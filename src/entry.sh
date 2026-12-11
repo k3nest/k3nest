@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# k3nest prototype entrypoint (throwaway spike, checkpoint 5):
+# k3nest prototype entrypoint (throwaway spike):
 # boot NODES VMs from qcow2 overlays on a cloud image, each with a serial log,
 # on an internal bridge with DHCP (dnsmasq) and NAT, configured by cloud-init
 # from NoCloud seeds whose URL is passed in the SMBIOS serial. cloud-init
@@ -8,7 +8,10 @@
 set -Eeuo pipefail
 
 : "${STORAGE:=/storage}"
-: "${GUEST_ARCH:=x86_64}"          # prototype is x86_64 only
+# Guest architecture follows the host by default (KVM needs them to match).
+HOST_ARCH="$(uname -m)"
+[[ "$HOST_ARCH" == arm64 ]] && HOST_ARCH=aarch64
+: "${GUEST_ARCH:=$HOST_ARCH}"      # x86_64 | aarch64
 : "${NODES:=2}"
 : "${NODE_CPUS:=2}"
 : "${NODE_MEM:=2048}"              # MiB, per node
@@ -34,17 +37,28 @@ source "$(dirname "$0")/seed.sh"
 mkdir -p "$STORAGE/base" "$STORAGE/nodes" "$STORAGE/logs" "$RUN_DIR"
 
 # --- accelerator: KVM only when present and the guest arch matches the host --
-if [[ -e /dev/kvm && "$GUEST_ARCH" == "$(uname -m)" ]]; then
+if [[ -e /dev/kvm && "$GUEST_ARCH" == "$HOST_ARCH" ]]; then
   ACCEL_ARGS=(-accel kvm -cpu host)
-  log "accelerator: KVM"
+  log "guest arch $GUEST_ARCH on host $HOST_ARCH, accelerator: KVM"
 else
   ACCEL_ARGS=(-accel tcg,thread=multi -cpu max)
-  warn "no usable /dev/kvm for $GUEST_ARCH guests on $(uname -m): using TCG software emulation (much slower; for development only)"
+  log "guest arch $GUEST_ARCH on host $HOST_ARCH"
+  warn "no usable /dev/kvm for $GUEST_ARCH guests on $HOST_ARCH: using TCG software emulation (much slower; for development only)"
 fi
 
-# --- base image: download once, verify against the published SHA256SUMS ----
 base_name="$(basename "$BASE_IMAGE_URL")"
 base="$STORAGE/base/$base_name"
+
+# --- refuse existing node disks made from another base image (e.g. another
+# arch) before downloading anything -------------------------------------------
+disk_backing() { qemu-img info -U "$1" | sed -n 's/^backing file: \([^ ]*\).*/\1/p'; }
+for d in "$STORAGE"/nodes/node*/disk.qcow2; do
+  [[ -f "$d" ]] || continue
+  b="$(disk_backing "$d")"
+  [[ "$b" == "$base" ]] || die "$d is based on '$b', but GUEST_ARCH=$GUEST_ARCH needs '$base'. Use another volume, set GUEST_ARCH to match, or reset the nodes: rm -rf $STORAGE/nodes"
+done
+
+# --- base image: download once, verify against the published SHA256SUMS ----
 if [[ ! -f "$base" ]]; then
   log "downloading base image $BASE_IMAGE_URL"
   curl -fL --retry 3 --progress-bar -o "$base.part" "$BASE_IMAGE_URL"
@@ -56,13 +70,22 @@ if [[ ! -f "$base" ]]; then
 fi
 
 # --- per-node overlay disk ---------------------------------------------------
-prepare_disk() {  # prepare_disk <node-index>; sets DISK
+prepare_disk() {  # prepare_disk <node-index>; sets DISK and FW_ARGS
   local dir="$STORAGE/nodes/node$1"
   DISK="$dir/disk.qcow2"
   mkdir -p "$dir"
   if [[ ! -f "$DISK" ]]; then
     qemu-img create -q -f qcow2 -F qcow2 -b "$base" "$DISK" "$NODE_DISK"
     log "node$1: created overlay $DISK (backing: $base_name)"
+  else
+    # Already checked at startup; keep the guard in case of later reuse.
+    [[ "$(disk_backing "$DISK")" == "$base" ]] || die "node$1 disk has an unexpected backing file; reset it: rm -rf $dir"
+  fi
+  FW_ARGS=()
+  if [[ -n "$FIRMWARE_CODE" ]]; then
+    [[ -f "$dir/efivars.fd" ]] || cp --sparse=always "$FIRMWARE_VARS" "$dir/efivars.fd"
+    FW_ARGS=(-drive "if=pflash,format=raw,unit=0,readonly=on,file=$FIRMWARE_CODE"
+             -drive "if=pflash,format=raw,unit=1,file=$dir/efivars.fd")
   fi
 }
 
@@ -83,7 +106,7 @@ start_node() {  # start_node <node-index>
 
   "$QEMU_BIN" \
     -name "$name" \
-    -machine "$MACHINE" "${ACCEL_ARGS[@]}" "${FIRMWARE_ARGS[@]}" \
+    -machine "$MACHINE" "${ACCEL_ARGS[@]}" "${FW_ARGS[@]}" \
     -smp "$NODE_CPUS" -m "$NODE_MEM" \
     -drive "file=$DISK,if=virtio,format=qcow2,discard=unmap" \
     "${NET_ARGS[@]}" \

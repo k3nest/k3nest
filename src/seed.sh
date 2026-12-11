@@ -2,7 +2,7 @@
 # Per-node cloud-init NoCloud seeds, served over HTTP on the bridge address.
 # The VM learns the URL from its SMBIOS serial number:
 #   ds=nocloud;s=http://<gw>:<port>/<node>/      (trailing slash is required)
-# Note: SMBIOS seeding is verified for x86_64 only; arm64 (UEFI) is unverified.
+# SMBIOS seeding is verified for x86_64 (SeaBIOS) and aarch64 (UEFI), both under TCG.
 #
 # node1 is the k3s server, all others are agents. The seeds carry the cluster
 # token, so the seed directory is root-only; see design/06 for the known gap

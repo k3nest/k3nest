@@ -1,11 +1,13 @@
-# k3nest prototype image (checkpoint 6). Prototype guests are x86_64 only;
-# multi-arch (amd64 + arm64) comes after the prototype.
+# k3nest prototype image. Guest arch follows the host by default (GUEST_ARCH
+# overrides: x86_64 or aarch64).
+# Both QEMUs are installed so either can be tried on one machine; a real
+# multi-arch image would install only the QEMU and firmware for its own arch.
 FROM debian:trixie-slim
 
 ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      qemu-system-x86 qemu-utils \
+      qemu-system-x86 qemu-system-arm qemu-efi-aarch64 qemu-utils \
       iproute2 iptables dnsmasq-base iputils-ping \
       ca-certificates curl socat tini openssh-client \
  && rm -rf /var/lib/apt/lists/*
