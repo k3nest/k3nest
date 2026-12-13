@@ -7,7 +7,6 @@ CLAUDE.md
 .idea
 .vscode
 .DS_Store
-spike
 README.md
 Dockerfile
 .dockerignore

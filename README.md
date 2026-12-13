@@ -4,8 +4,7 @@ Run a whole multi-node k3s cluster from one container: the nodes are QEMU/KVM vi
 on a network inside the container.
 
 **Status: early development.** The container brings up a k3s cluster, keeps it across restarts and shuts it down cleanly.
-There is no management UI, no way to add nodes to a running cluster and no release yet. The shell prototype the supervisor
-was ported from is still in `spike/`.
+There is no management UI, no way to add nodes to a running cluster and no release yet.
 
 ## Layout
 
@@ -14,7 +13,6 @@ was ported from is still in `spike/`.
 | `packages/app` | The supervisor, a [lakutata](https://github.com/lakutata/lakutata) application: the main process of the container |
 | `packages/ui` | The management UI, a Next.js application served by the supervisor |
 | `packages/cli` | The `k3nest` command, which calls the supervisor running in the same container |
-| `spike` | The shell prototype |
 
 ## Development
 
