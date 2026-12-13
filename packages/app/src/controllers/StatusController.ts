@@ -14,7 +14,7 @@ export interface SupervisorStatus {
 }
 
 /**
- * The actions of the control channel, called by the k3nest command
+ * The actions of the control channel, called by the k3nest command, when the supervisor does not run the cluster
  */
 export class StatusController extends Controller {
     @Inject(Application)

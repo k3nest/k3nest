@@ -15,7 +15,7 @@ RUN npm ci --no-audit --no-fund
 COPY packages packages
 RUN npm run build \
  && npm prune --omit=dev --no-audit --no-fund \
- && rm -rf packages/*/src packages/*/build/tests packages/ui/app packages/ui/.next/cache packages/ui/.next/standalone
+ && rm -rf packages/*/src packages/*/build/tests packages/app/fixtures packages/ui/app packages/ui/.next/cache packages/ui/.next/standalone
 
 # The image. Both QEMUs are installed so that the guests of either architecture can be tried on one machine; a release
 # image needs only the QEMU and the firmware of its own architecture
@@ -24,14 +24,15 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       qemu-system-x86 qemu-system-arm qemu-efi-aarch64 qemu-utils \
       iproute2 iptables dnsmasq-base iputils-ping \
-      tini openssh-client \
+      ca-certificates curl tini openssh-client \
  && rm -rf /var/lib/apt/lists/*
 # K3NEST_CLUSTER: the supervisor creates the network and the virtual machines only where it is 1
 ENV NODE_ENV=production K3NEST_CLUSTER=1
 WORKDIR /opt/k3nest
 COPY --from=build /opt/k3nest ./
-RUN chmod +x packages/cli/build/App.js \
- && ln -s /opt/k3nest/packages/cli/build/App.js /usr/local/bin/k3nest
+RUN chmod +x packages/cli/build/App.js packages/app/resources/k3nest-ssh \
+ && ln -s /opt/k3nest/packages/cli/build/App.js /usr/local/bin/k3nest \
+ && ln -s /opt/k3nest/packages/app/resources/k3nest-ssh /usr/local/bin/k3nest-ssh
 VOLUME /storage
 STOPSIGNAL SIGTERM
 # The supervisor runs as root: it creates the bridge, the taps and the firewall rules, and opens /dev/kvm.

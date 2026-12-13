@@ -1,7 +1,7 @@
 import {Component, DTO, type ILogger} from 'lakutata'
 import {Configurable, Inject} from 'lakutata/decorator/di'
 import {type InterfaceListener, listenOn} from '@lakutata/netif'
-import {readFile} from 'node:fs/promises'
+import {appendFile, mkdir, readFile, writeFile} from 'node:fs/promises'
 import {createServer, type IncomingMessage, type ServerResponse} from 'node:http'
 import path from 'node:path'
 
@@ -33,12 +33,20 @@ export class SeedServer extends Component {
     @Configurable(DTO.String().required())
     protected readonly root: string
 
+    /**
+     * The file the requests are written to, emptied at each start
+     */
+    @Configurable(DTO.String().required())
+    protected readonly logFile: string
+
     @Configurable(DTO.Boolean())
     protected readonly strict: boolean = true
 
     #listener: InterfaceListener | undefined
 
     protected async startup(): Promise<void> {
+        await mkdir(path.dirname(this.logFile), {recursive: true})
+        await writeFile(this.logFile, '')
         const server = createServer((request: IncomingMessage, response: ServerResponse): void => {
             void this.serve(request, response)
         })
@@ -80,6 +88,8 @@ export class SeedServer extends Component {
         }
         response.writeHead(status, {'Content-Type': 'text/plain', 'Content-Length': content.length, Connection: 'close'})
         response.end(request.method === 'HEAD' ? undefined : content)
-        this.log.info('[seed-http] %s %s %s %d', request.socket.remoteAddress ?? '?', request.method, pathname, status)
+        const line: string = `${request.socket.remoteAddress ?? '?'} ${request.method} ${pathname} ${status}`
+        this.log.info('[seed-http] %s', line)
+        await appendFile(this.logFile, `${line}\n`).catch((error: Error): void => this.log.warn('Seed server log: %s', error.message))
     }
 }

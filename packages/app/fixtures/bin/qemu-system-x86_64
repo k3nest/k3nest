@@ -1,0 +1,21 @@
+#!/usr/bin/env node
+// Stands in for QEMU in the tests of the Nodes component: it has a QMP socket, and powers off after FAKE_PRESSES presses of
+// the power button (never when it is 0)
+import {appendFileSync} from 'node:fs'
+import {createServer} from 'node:net'
+
+const argument = name => process.argv[process.argv.indexOf(name) + 1]
+const serial = argument('-serial').replace('file:', '')
+let presses = 0
+createServer(socket => {
+    socket.on('error', () => undefined)
+    socket.write('{"QMP": {}}\r\n')
+    socket.on('data', data => {
+        for (const line of data.toString().split('\n').filter(Boolean)) {
+            socket.write('{"return": {}}\r\n')
+            if (!line.includes('system_powerdown')) continue
+            appendFileSync(serial, `pressed ${++presses}\n`)
+            if (presses === Number(process.env.FAKE_PRESSES)) setTimeout(() => process.exit(0), 50)
+        }
+    })
+}).listen(argument('-qmp').slice('unix:'.length).split(',')[0])

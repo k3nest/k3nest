@@ -2,7 +2,7 @@ import {after, before, describe, it} from 'node:test'
 import assert from 'node:assert'
 import {Container} from 'lakutata'
 import {Logger} from 'lakutata/com/logger'
-import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs'
+import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {request} from 'node:http'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
@@ -46,6 +46,7 @@ describe('SeedServer', (): void => {
             interfaceName: process.platform === 'linux' ? 'lo' : 'lo0',
             port: PORT,
             root: path.join(directory, 'seed'),
+            logFile: path.join(directory, 'logs', 'seed-http.log'),
             strict: false
         })
     })
@@ -75,6 +76,11 @@ describe('SeedServer', (): void => {
         for (const target of ['/../secret', '/node1/../../secret', '/node1/%2e%2e/secret', '//secret', '/node1/user-data/../user-data']) {
             assert.strictEqual((await send('GET', target)).status, 404, target)
         }
+    })
+
+    it('writes the requests to its log', async (): Promise<void> => {
+        await send('GET', '/node1/user-data')
+        assert.match(readFileSync(path.join(directory, 'logs', 'seed-http.log'), 'utf8'), /^127\.0\.0\.1 GET \/node1\/user-data 200$/m)
     })
 
     it('refuses the other methods', async (): Promise<void> => {

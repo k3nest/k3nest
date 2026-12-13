@@ -3,8 +3,9 @@
 Run a whole multi-node k3s cluster from one container: the nodes are QEMU/KVM virtual machines, each with its own kernel,
 on a network inside the container.
 
-**Status: early development, not usable yet.** The supervisor is a skeleton; the behaviour it has to reproduce is in the
-shell prototype in `spike/`, which does boot a working cluster and is removed once the supervisor has caught up.
+**Status: early development.** The container brings up a k3s cluster, keeps it across restarts and shuts it down cleanly.
+There is no management UI, no way to add nodes to a running cluster and no release yet. The shell prototype the supervisor
+was ported from is still in `spike/`.
 
 ## Layout
 
@@ -26,8 +27,31 @@ npm run dev            # the supervisor without a cluster: the UI on http://127.
 npm run docker:build   # build the image k3nest:<version>
 ```
 
+## Running it
+
+On a Linux host with KVM (so far verified with nested virtualization on an Apple silicon Mac, not yet on a real Linux host):
+
 ```bash
-docker run -d --name k3nest --cap-add NET_ADMIN --device /dev/net/tun k3nest:0.0.1
-docker exec k3nest k3nest status
-docker stop k3nest
+docker run -d --name k3nest -v k3nest:/storage \
+  --device /dev/kvm --device /dev/vhost-net --device /dev/net/tun --cap-add NET_ADMIN \
+  -p 127.0.0.1:6443:6443 --stop-timeout 180 k3nest:0.0.1
+docker exec k3nest k3nest status                                          # what it is doing, and its nodes
+kubectl --kubeconfig <(docker exec k3nest cat /storage/cluster/kubeconfig) get nodes
+docker stop k3nest                                                        # powers the nodes off, then exits with 0
 ```
+
+- The first start downloads an Ubuntu cloud image (about 620 MB) and k3s; it takes a few minutes.
+- `--stop-timeout 180` matters: with the 10 seconds Docker gives by default, the nodes are killed before they have
+  powered off.
+- Without `/dev/kvm` the nodes run on software emulation, which is much slower.
+- The kubeconfig and everything else under `/storage/cluster` give full control of the cluster.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `NODES` | `2` | The number of nodes. The first is the k3s server, the others are agents |
+| `NODE_CPUS`, `NODE_MEM`, `NODE_DISK` | `2`, `2048`, `20G` | The processors, the memory in MiB and the disk of each node |
+| `K3S_VERSION` | `v1.37.3+k3s1` | The k3s release installed on new nodes |
+| `NET_PREFIX`, `NET_DOMAIN` | `10.89.0`, `k3nest.internal` | The internal network, a /24, and its domain |
+| `API_PORT` | `6443` | The port of the container forwarded to the Kubernetes API |
+| `SHUTDOWN_TIMEOUT` | `150` | How long the nodes have to power off, in seconds; keep it under the stop timeout |
+| `GUEST_ARCH` | the host's | `x86_64` or `aarch64`; KVM needs the architecture of the host |

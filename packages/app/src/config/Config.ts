@@ -3,10 +3,23 @@ import {buildEntrypoints, httpServiceEntrypoint} from 'lakutata/com/entrypoint'
 import {expressHTTPEntrypoint, jsonEnvelope} from 'lakutata/adapter/express'
 import compression from 'compression'
 import renderUI, {type UIHandler} from 'ui'
+import {BaseImages} from '../components/BaseImages.js'
+import {ClusterSpec} from '../components/ClusterSpec.js'
+import {Dnsmasq} from '../components/Dnsmasq.js'
+import {GuestAccess} from '../components/GuestAccess.js'
+import {Host} from '../components/Host.js'
+import {Kubeconfig} from '../components/Kubeconfig.js'
+import {Network} from '../components/Network.js'
+import {Nodes} from '../components/Nodes.js'
+import {Reconciler} from '../components/Reconciler.js'
+import {Secrets} from '../components/Secrets.js'
+import {Seeds} from '../components/Seeds.js'
 import {SeedServer} from '../components/SeedServer.js'
 import {Shutdown} from '../components/Shutdown.js'
+import {ClusterController} from '../controllers/ClusterController.js'
 import {HealthController} from '../controllers/HealthController.js'
 import {StatusController} from '../controllers/StatusController.js'
+import {BRIDGE, RUN_DIRECTORY} from '../lib/constants.js'
 
 export interface SupervisorOptions {
     /**
@@ -22,6 +35,66 @@ export interface SupervisorOptions {
      * npm run dev) only the UI and the control channel are served, and the network of the machine is left alone
      */
     cluster?: boolean
+}
+
+type Environment = Record<string, string | undefined>
+
+/**
+ * The options of the cluster set in the environment of the container; the others keep their defaults, in ClusterSpec. An
+ * empty variable counts as not set
+ * @param env
+ */
+export function clusterOptions(env: Environment): Record<string, string | number> {
+    const number = (value: string | undefined): number | undefined => value ? Number(value) : undefined
+    const options: Record<string, string | number | undefined> = {
+        storage: env.STORAGE,
+        nodes: number(env.NODES),
+        guestArch: env.GUEST_ARCH,
+        nodeCpus: number(env.NODE_CPUS),
+        nodeMemory: number(env.NODE_MEM),
+        nodeDisk: env.NODE_DISK,
+        netPrefix: env.NET_PREFIX,
+        netDomain: env.NET_DOMAIN,
+        vhost: env.VHOST,
+        seedPort: number(env.SEED_PORT),
+        apiPort: number(env.API_PORT),
+        k3sVersion: env.K3S_VERSION,
+        ubuntuRelease: env.UBUNTU_RELEASE,
+        shutdownTimeout: number(env.SHUTDOWN_TIMEOUT),
+        baseImageUrl: env.BASE_IMAGE_URL,
+        baseImageSumsUrl: env.BASE_IMAGE_SUMS_URL
+    }
+    return Object.fromEntries(Object.entries(options).filter((entry): entry is [string, string | number] => entry[1] !== undefined && entry[1] !== ''))
+}
+
+/**
+ * The components of the cluster
+ * @param env
+ */
+function clusterComponents(env: Environment): NonNullable<ApplicationOptions['components']> {
+    const spec: Record<string, string | number> = clusterOptions(env)
+    return {
+        spec: {class: ClusterSpec, ...spec},
+        host: {class: Host},
+        baseImages: {class: BaseImages},
+        secrets: {class: Secrets},
+        network: {class: Network},
+        dnsmasq: {class: Dnsmasq},
+        seeds: {class: Seeds},
+        nodes: {class: Nodes},
+        guestAccess: {class: GuestAccess},
+        kubeconfig: {class: Kubeconfig},
+        //Not an adapter of the entrypoint: every HTTP adapter serves all the HTTP actions, so the bridge would serve the
+        //API of the UI and the port of the UI the seeds, which carry the cluster token
+        seedServer: {
+            class: SeedServer,
+            interfaceName: BRIDGE,
+            port: spec.seedPort ?? 8000,
+            root: `${RUN_DIRECTORY}/seed`,
+            logFile: `${spec.storage ?? '/storage'}/logs/seed-http.log`
+        },
+        reconciler: {class: Reconciler}
+    }
 }
 
 /**
@@ -45,18 +118,9 @@ export function config(options: SupervisorOptions = {}): ApplicationOptions {
         components: {
             log: {level: 'info'},
             shutdown: {class: Shutdown},
-            ...(cluster ? {
-                //Not an adapter of the entrypoint: every HTTP adapter serves all the HTTP actions, so the bridge would
-                //serve the API of the UI and the port of the UI the seeds, which carry the cluster token
-                seedServer: {
-                    class: SeedServer,
-                    interfaceName: 'k3br0',
-                    port: Number(process.env.SEED_PORT ?? 8000),
-                    root: '/run/k3nest/seed'
-                }
-            } : {}),
+            ...(cluster ? clusterComponents(process.env) : {}),
             entrypoint: buildEntrypoints({
-                controllers: [HealthController, StatusController],
+                controllers: [HealthController, cluster ? ClusterController : StatusController],
                 http: expressHTTPEntrypoint({
                     port: port,
                     //Loopback only until the UI has authentication: on all the interfaces, the guests and their pods
@@ -75,7 +139,7 @@ export function config(options: SupervisorOptions = {}): ApplicationOptions {
             })
         },
         //Shutdown first: it handles the signals from then on, during the rest of the launch too. Long work does not
-        //belong here, it starts once the application has launched
-        bootstrap: ['shutdown', ...(cluster ? ['seedServer'] : []), 'entrypoint']
+        //belong here: the reconciler does it once the application has launched
+        bootstrap: ['shutdown', ...(cluster ? ['seedServer'] : []), 'entrypoint', ...(cluster ? ['reconciler'] : [])]
     }
 }
