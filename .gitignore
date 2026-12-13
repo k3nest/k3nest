@@ -3,3 +3,17 @@
 
 # 本地说明文件，不入库
 /CLAUDE.md
+
+# 依赖与构建产物
+node_modules
+build
+dist
+.next
+next-env.d.ts
+*.tsbuildinfo
+*.log
+.env
+.env.*
+.DS_Store
+.idea
+.vscode

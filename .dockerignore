@@ -1,0 +1,21 @@
+# Local-only notes: they must never end up in an image
+design
+CLAUDE.md
+
+.git
+.gitignore
+.idea
+.vscode
+.DS_Store
+spike
+README.md
+Dockerfile
+.dockerignore
+dist
+*.log
+.env
+.env.*
+**/node_modules
+**/build
+**/.next
+**/next-env.d.ts

@@ -1,0 +1,22 @@
+{
+  "name": "cli",
+  "version": "0.0.1",
+  "description": "Operate the k3nest supervisor running in this container",
+  "private": true,
+  "type": "module",
+  "main": "build/App.js",
+  "bin": {
+    "k3nest": "build/App.js"
+  },
+  "scripts": {
+    "clean": "lakutata clean",
+    "build": "tsc",
+    "rebuild": "npm run clean && npm run build",
+    "start": "node build/App.js",
+    "test": "node --test \"build/tests/**/*.spec.js\""
+  },
+  "dependencies": {
+    "commander": "^15.0.0",
+    "lakutata": "^3.3.0"
+  }
+}
