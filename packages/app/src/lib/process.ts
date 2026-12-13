@@ -1,4 +1,4 @@
-import {type ChildProcess, execFile, spawn} from 'node:child_process'
+import {type ChildProcess, execFile, type ExecFileException, spawn} from 'node:child_process'
 import {createInterface} from 'node:readline'
 import {CommandFailedException} from '../exceptions/CommandFailedException.js'
 
@@ -10,13 +10,16 @@ import {CommandFailedException} from '../exceptions/CommandFailedException.js'
  */
 export function run(command: string, args: string[], signal?: AbortSignal): Promise<string> {
     return new Promise((resolve: (output: string) => void, reject: (error: Error) => void): void => {
-        execFile(command, args, {signal: signal, maxBuffer: 16 * 1024 * 1024}, (error: Error | null, stdout: string, stderr: string): void => {
+        execFile(command, args, {signal: signal, maxBuffer: 16 * 1024 * 1024}, (error: ExecFileException | null, stdout: string, stderr: string): void => {
             if (!error) return resolve(stdout)
             if (signal?.aborted) return reject(signal.reason)
-            reject(new CommandFailedException('{command} failed: {reason}', {
+            const failure: CommandFailedException = new CommandFailedException('{command} failed: {reason}', {
                 command: [command, ...args].join(' '),
                 reason: stderr.trim() || error.message
-            }))
+            })
+            failure.reason = stderr.trim() || error.message
+            if (typeof error.code === 'number') failure.exitStatus = error.code
+            reject(failure)
         })
     })
 }

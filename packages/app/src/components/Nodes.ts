@@ -2,7 +2,7 @@ import {Component, DTO, type ILogger} from 'lakutata'
 import {Configurable, Inject} from 'lakutata/decorator/di'
 import {type ChildProcess, spawn} from 'node:child_process'
 import {existsSync} from 'node:fs'
-import {mkdir, writeFile} from 'node:fs/promises'
+import {type FileHandle, mkdir, open, readFile, rm, writeFile} from 'node:fs/promises'
 import {setTimeout as sleep} from 'node:timers/promises'
 import {stripVTControlCharacters} from 'node:util'
 import {ARCHITECTURES, qemuArguments} from '../lib/machine.js'
@@ -21,9 +21,14 @@ interface RunningNode {
      * Settles when QEMU ends, with whether it ended by itself and without an error
      */
     ended: Promise<boolean>
+    /**
+     * Whether its end was asked for
+     */
+    stopping: boolean
 }
 
 export interface NodeStatus {
+    index: number
     name: string
     role: 'server' | 'agent'
     address: string
@@ -60,16 +65,18 @@ export class Nodes extends Component {
 
     readonly #running: Map<number, RunningNode> = new Map()
 
-    readonly #unfollow: (() => void)[] = []
-
-    #poweringOff: boolean = false
+    /**
+     * Ends the mirroring of the serial log of each node
+     */
+    readonly #unfollow: Map<number, () => void> = new Map()
 
     protected async destroy(): Promise<void> {
-        for (const unfollow of this.#unfollow) unfollow()
+        for (const unfollow of this.#unfollow.values()) unfollow()
     }
 
     public get status(): NodeStatus[] {
         return this.spec.indices.map((index: number): NodeStatus => ({
+            index: index,
             name: this.spec.nodeName(index),
             role: index === 1 ? 'server' : 'agent',
             address: this.spec.nodeAddress(index),
@@ -78,10 +85,11 @@ export class Nodes extends Component {
     }
 
     /**
-     * Start a node, its disk created the first time. Its seed must be written
+     * Start a node, its disk created the first time. Its seed must be written, and it must not be unfinished
      * @param index
      */
     public async start(index: number): Promise<void> {
+        if (this.isUnfinished(index)) throw new Error(`${this.spec.nodeName(index)} is unfinished: it cannot be started`)
         const name: string = this.spec.nodeName(index)
         const serialLog: string = this.spec.serialLog(index)
         await this.prepareDisk(index)
@@ -94,19 +102,22 @@ export class Nodes extends Component {
             detached: true
         })
         child.stderr!.on('data', (data: Buffer): void => this.log.warn('%s: QEMU: %s', name, data.toString().trim()))
-        this.#running.set(index, {
+        const node: RunningNode = {
             index: index,
             process: child,
+            stopping: false,
             ended: new Promise((resolve: (clean: boolean) => void): void => {
                 child.on('error', (error: Error): void => this.log.error('%s: QEMU cannot be started: %s', name, error.message))
                 child.on('close', (code: number | null, signal: NodeJS.Signals | null): void => {
                     this.#running.delete(index)
                     resolve(code === 0)
-                    if (!this.#poweringOff) this.reportExit(name, signal ?? `exit code ${code}`)
+                    if (!node.stopping) this.reportExit(name, signal ?? `exit code ${code}`)
                 })
             })
-        })
-        this.#unfollow.push(follow(serialLog, (line: string): void => {
+        }
+        this.#running.set(index, node)
+        this.#unfollow.get(index)?.()
+        this.#unfollow.set(index, follow(serialLog, (line: string): void => {
             //The firmware and the boot loader draw on the screen; the file keeps everything
             const text: string = stripVTControlCharacters(line).replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '').trimEnd()
             if (text) this.log.info('[%s] %s', name, text)
@@ -119,14 +130,15 @@ export class Nodes extends Component {
      * @returns whether every node powered off by itself
      */
     public async powerOff(): Promise<boolean> {
-        this.#poweringOff = true
         const nodes: RunningNode[] = [...this.#running.values()]
         if (!nodes.length) return true
         this.log.info('Powering off %d node(s), in %d s at most', nodes.length, this.spec.shutdownTimeout)
         return (await Promise.all(nodes.map((node: RunningNode): Promise<boolean> => this.powerOffNode(node)))).every(Boolean)
     }
 
-    protected async powerOffNode({index, process, ended}: RunningNode): Promise<boolean> {
+    protected async powerOffNode(node: RunningNode): Promise<boolean> {
+        const {index, process, ended} = node
+        node.stopping = true
         const name: string = this.spec.nodeName(index)
         const started: number = Date.now()
         const deadline: number = started + this.spec.shutdownTimeout * 1000
@@ -161,6 +173,95 @@ export class Nodes extends Component {
     }
 
     /**
+     * Stop a node, if it runs, and delete its disk: the next start makes it a new node
+     * @param index
+     * @param graceful let its guest power off, rather than end it at once
+     */
+    public async discard(index: number, graceful: boolean): Promise<void> {
+        const node: RunningNode | undefined = this.#running.get(index)
+        if (node && graceful) await this.powerOffNode(node)
+        else if (node) {
+            node.stopping = true
+            node.process.kill('SIGKILL')
+            await node.ended
+        }
+        const directory: string = this.spec.nodeDirectory(index)
+        await mkdir(directory, {recursive: true})
+        //Before anything is deleted: whatever remains after a power cut is known to be unfinished
+        await this.writeIncomplete(index, 'it was being rebuilt')
+        for (const file of ['disk.qcow2', 'efivars.fd', 'ssh_host_key']) await rm(`${directory}/${file}`, {force: true})
+        this.log.info('%s: disk deleted', this.spec.nodeName(index))
+    }
+
+    /**
+     * Whether a node is still to be installed
+     * @param index
+     */
+    public isIncomplete(index: number): boolean {
+        return !this.hasDisk(index) || existsSync(this.incompleteFile(index))
+    }
+
+    /**
+     * Whether a node has a disk whose installation did not complete. Such a node is not used, and nothing is done to it
+     * until someone decides to rebuild it: when the power goes during the first boot or the installation, anything may be
+     * damaged, in the system as in k3s (seen: empty SSH host keys, empty certificates, half a database)
+     * @param index
+     */
+    public isUnfinished(index: number): boolean {
+        return this.hasDisk(index) && existsSync(this.incompleteFile(index))
+    }
+
+    public hasDisk(index: number): boolean {
+        return existsSync(`${this.spec.nodeDirectory(index)}/disk.qcow2`)
+    }
+
+    /**
+     * Why a node is unfinished
+     * @param index
+     */
+    public async failureOf(index: number): Promise<string> {
+        return (await readFile(this.incompleteFile(index), 'utf8')).trim() || 'its installation was interrupted'
+    }
+
+    /**
+     * Keep the reason why the installation of a node failed, for the next start
+     * @param index
+     * @param reason
+     */
+    public async recordFailure(index: number, reason: string): Promise<void> {
+        await this.writeIncomplete(index, reason)
+    }
+
+    /**
+     * Record that a node is installed, once its guest has written everything to its disk
+     * @param index
+     */
+    public async markComplete(index: number): Promise<void> {
+        await rm(this.incompleteFile(index))
+        await this.syncDirectory(index)
+    }
+
+    /**
+     * There from before the disk is created until the node is installed
+     */
+    protected incompleteFile(index: number): string {
+        return `${this.spec.nodeDirectory(index)}/incomplete`
+    }
+
+    protected async writeIncomplete(index: number, reason: string): Promise<void> {
+        await writeFile(this.incompleteFile(index), reason && `${reason}\n`)
+        await this.syncDirectory(index)
+    }
+
+    /**
+     * Make the creations and the removals of files in the directory of a node survive a power cut
+     */
+    protected async syncDirectory(index: number): Promise<void> {
+        const directory: FileHandle = await open(this.spec.nodeDirectory(index))
+        await directory.sync().finally((): Promise<void> => directory.close())
+    }
+
+    /**
      * Create what the node keeps in the storage: its disk, an overlay of the base image, and its UEFI variables
      * @param index
      */
@@ -168,7 +269,8 @@ export class Nodes extends Component {
         const directory: string = this.spec.nodeDirectory(index)
         const disk: string = `${directory}/disk.qcow2`
         await mkdir(directory, {recursive: true})
-        if (!existsSync(disk)) {
+        if (!this.hasDisk(index)) {
+            await this.writeIncomplete(index, '')
             await run('qemu-img', ['create', '-q', '-f', 'qcow2', '-F', 'qcow2', '-b', this.baseImages.file, disk, this.spec.nodeDisk])
             this.log.info('%s: disk created: %s', this.spec.nodeName(index), disk)
         }

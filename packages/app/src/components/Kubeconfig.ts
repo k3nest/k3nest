@@ -5,9 +5,9 @@ import {setTimeout as sleep} from 'node:timers/promises'
 import type {ClusterSpec} from './ClusterSpec.js'
 import type {GuestAccess} from './GuestAccess.js'
 
-const ATTEMPTS: number = 120
+const ATTEMPTS: number = 400
 
-const INTERVAL: number = 10000
+const INTERVAL: number = 3000
 
 /**
  * The kubeconfig of the administrator, copied from node 1 to the storage. Its server is https://127.0.0.1:6443, what
@@ -36,7 +36,7 @@ export class Kubeconfig extends Component {
         for (let attempt: number = 0; attempt < ATTEMPTS; attempt++) {
             signal.throwIfAborted()
             try {
-                const content: string = await this.guestAccess.run(1, 'sudo k3s kubectl get --raw=/readyz >/dev/null 2>&1 && sudo cat /etc/rancher/k3s/k3s.yaml', signal)
+                const content: string = await this.guestAccess.run(1, 'sudo k3s kubectl get --raw=/readyz >/dev/null 2>&1 && sudo cat /etc/rancher/k3s/k3s.yaml', {signal: signal, timeout: 60000})
                 if (content.trim()) {
                     const temporary: string = `${this.file}.tmp`
                     await writeFile(temporary, content, {mode: 0o600})

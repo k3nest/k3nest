@@ -1,28 +1,14 @@
 import {Component, type ILogger} from 'lakutata'
 import {Inject} from 'lakutata/decorator/di'
-import {createHash, type Hash} from 'node:crypto'
-import {createReadStream, existsSync} from 'node:fs'
-import {mkdir, readdir, rename, stat} from 'node:fs/promises'
+import {existsSync} from 'node:fs'
+import {readdir} from 'node:fs/promises'
 import path from 'node:path'
-import {pipeline} from 'node:stream/promises'
 import {SetupException} from '../exceptions/SetupException.js'
+import {download, downloadText, findChecksum} from '../lib/download.js'
 import {ARCHITECTURES} from '../lib/machine.js'
 import {run} from '../lib/process.js'
 import type {ClusterSpec} from './ClusterSpec.js'
 import type {Host} from './Host.js'
-
-/**
- * Find the checksum of a file in a SHA256SUMS file
- * @param sums its content: a checksum, a space, "*" or a space, and a file name on each line
- * @param name
- */
-export function findChecksum(sums: string, name: string): string | undefined {
-    for (const line of sums.split('\n')) {
-        const [, checksum, file] = line.match(/^([0-9a-f]{64}) [ *](.+)$/) ?? []
-        if (file === name) return checksum
-    }
-    return undefined
-}
 
 /**
  * The cloud image the disks of the nodes are based on: downloaded once, verified, then never written to
@@ -86,25 +72,15 @@ export class BaseImages extends Component {
     public async ensure(signal: AbortSignal): Promise<void> {
         if (existsSync(this.file)) return
         const name: string = path.basename(this.file)
-        const partial: string = `${this.file}.part`
         const sumsUrl: string = this.spec.baseImageSumsUrl ?? `https://cloud-images.ubuntu.com/${this.spec.ubuntuRelease}/current/SHA256SUMS`
-        await mkdir(path.dirname(this.file), {recursive: true})
-        //curl rather than fetch(): it follows the proxy of the environment, and tries again
-        const expected: string | undefined = findChecksum(await run('curl', ['-fsSL', '--retry', '3', sumsUrl], signal), name)
-        if (!expected) throw new SetupException('{sums} has no checksum for {name}', {sums: sumsUrl, name: name})
+        const checksum: string | undefined = findChecksum(await downloadText(sumsUrl, signal), name)
+        if (!checksum) throw new SetupException('{sums} has no checksum for {name}', {sums: sumsUrl, name: name})
         this.log.info('Downloading the base image %s', this.url)
-        const progress: NodeJS.Timeout = setInterval((): void => {
-            stat(partial).then(({size}): void => this.log.info('Downloading the base image: %d MiB', Math.round(size / 1048576)), (): void => undefined)
-        }, 10000)
-        try {
-            await run('curl', ['-fL', '--retry', '3', '--no-progress-meter', '-o', partial, this.url], signal)
-        } finally {
-            clearInterval(progress)
-        }
-        const hash: Hash = createHash('sha256')
-        await pipeline(createReadStream(partial), hash, {signal: signal})
-        if (hash.digest('hex') !== expected) throw new SetupException('The checksum of {url} is not the one of {sums}', {url: this.url, sums: sumsUrl})
-        await rename(partial, this.file)
+        await download(this.url, this.file, {
+            signal: signal,
+            checksum: checksum,
+            progress: (size: number): void => this.log.info('Downloading the base image: %d MiB', size)
+        })
         this.log.info('Base image verified: %s', this.file)
     }
 }

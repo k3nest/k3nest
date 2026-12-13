@@ -11,8 +11,8 @@ import path from 'node:path'
 const SEED_PATH: RegExp = /^\/[a-z0-9-]+\/[a-z-]+$/
 
 /**
- * Serves the cloud-init seeds of the nodes, as plain files, on the bridge only. They carry the cluster token: in strict
- * mode it does not listen unless the system refuses the connections coming through the other interfaces
+ * Serves the cloud-init seeds of the nodes, as plain files, on the bridge only: in strict mode it does not listen unless the
+ * system refuses the connections coming through the other interfaces
  */
 export class SeedServer extends Component {
     @Inject('log')

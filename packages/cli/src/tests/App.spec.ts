@@ -51,6 +51,14 @@ describe('k3nest command', (): void => {
         assert.deepStrictEqual(messages, [{cmd: 'status'}])
     })
 
+    it('asks for a node to be rebuilt', async (): Promise<void> => {
+        messages.length = 0
+        assert.strictEqual((await k3nest(port, 'rebuild', 'node2')).code, 0)
+        assert.strictEqual((await k3nest(port, 'rebuild', 'node2', '--force')).code, 0)
+        assert.notStrictEqual((await k3nest(port, 'rebuild')).code, 0)
+        assert.deepStrictEqual(messages, [{cmd: 'rebuild', node: 'node2', force: false}, {cmd: 'rebuild', node: 'node2', force: true}])
+    })
+
     it('fails when the supervisor does not answer', async (): Promise<void> => {
         //A port nothing listens on
         const {code, stdout, stderr} = await k3nest(1, 'status')

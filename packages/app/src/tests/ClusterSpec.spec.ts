@@ -1,9 +1,9 @@
 import {after, describe, it} from 'node:test'
 import assert from 'node:assert'
 import {Container} from 'lakutata'
-import {findChecksum} from '../components/BaseImages.js'
 import {ClusterSpec} from '../components/ClusterSpec.js'
 import {clusterOptions} from '../config/Config.js'
+import {findChecksum} from '../lib/download.js'
 import {planMachines} from '../lib/machine.js'
 
 describe('ClusterSpec', (): void => {

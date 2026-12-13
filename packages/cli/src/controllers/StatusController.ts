@@ -5,7 +5,7 @@ import {Inject} from 'lakutata/decorator/di'
 /**
  * How long the supervisor has to answer, in milliseconds
  */
-const TIMEOUT: number = 10000
+export const TIMEOUT: number = 10000
 
 export class StatusController extends Controller {
     @Inject('supervisor')

@@ -18,10 +18,12 @@
     "compression": "^1.8.1",
     "express": "^5.2.1",
     "lakutata": "^3.3.0",
+    "ssh2": "^1.17.0",
     "ui": "^0.0.1"
   },
   "devDependencies": {
     "@types/compression": "^1.8.1",
-    "@types/express": "^5.0.6"
+    "@types/express": "^5.0.6",
+    "@types/ssh2": "^1.15.6"
   }
 }

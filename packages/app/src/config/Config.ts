@@ -8,9 +8,11 @@ import {ClusterSpec} from '../components/ClusterSpec.js'
 import {Dnsmasq} from '../components/Dnsmasq.js'
 import {GuestAccess} from '../components/GuestAccess.js'
 import {Host} from '../components/Host.js'
+import {K3sReleases} from '../components/K3sReleases.js'
 import {Kubeconfig} from '../components/Kubeconfig.js'
 import {Network} from '../components/Network.js'
 import {Nodes} from '../components/Nodes.js'
+import {Provisioner} from '../components/Provisioner.js'
 import {Reconciler} from '../components/Reconciler.js'
 import {Secrets} from '../components/Secrets.js'
 import {Seeds} from '../components/Seeds.js'
@@ -59,6 +61,8 @@ export function clusterOptions(env: Environment): Record<string, string | number
         seedPort: number(env.SEED_PORT),
         apiPort: number(env.API_PORT),
         k3sVersion: env.K3S_VERSION,
+        k3sDownloadUrl: env.K3S_DOWNLOAD_URL,
+        k3sInstallerUrl: env.K3S_INSTALLER_URL,
         ubuntuRelease: env.UBUNTU_RELEASE,
         shutdownTimeout: number(env.SHUTDOWN_TIMEOUT),
         baseImageUrl: env.BASE_IMAGE_URL,
@@ -83,9 +87,11 @@ function clusterComponents(env: Environment): NonNullable<ApplicationOptions['co
         seeds: {class: Seeds},
         nodes: {class: Nodes},
         guestAccess: {class: GuestAccess},
+        k3sReleases: {class: K3sReleases},
+        provisioner: {class: Provisioner},
         kubeconfig: {class: Kubeconfig},
         //Not an adapter of the entrypoint: every HTTP adapter serves all the HTTP actions, so the bridge would serve the
-        //API of the UI and the port of the UI the seeds, which carry the cluster token
+        //API of the UI to the guests and their pods
         seedServer: {
             class: SeedServer,
             interfaceName: BRIDGE,

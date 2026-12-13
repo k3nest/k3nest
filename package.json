@@ -22,6 +22,8 @@
     "node": ">=22.13.0"
   },
   "allowScripts": {
-    "@lakutata/netif@3.3.2": true
+    "@lakutata/netif@3.3.2": true,
+    "ssh2": false,
+    "cpu-features": false
   }
 }

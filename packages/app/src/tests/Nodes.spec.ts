@@ -25,6 +25,7 @@ class FakeNetwork extends Component {
 }
 
 class FakeBaseImages extends Component {
+    public readonly file: string = '/base.img'
 }
 
 class FakeShutdown extends Component {
@@ -77,7 +78,7 @@ describe('Nodes', {timeout: 30000}, (): void => {
         await container.registerNamed('baseImages', FakeBaseImages)
         await container.registerNamed('shutdown', FakeShutdown)
         for (const name of ['run', 'storage/logs', 'storage/nodes/node1', 'storage/nodes/node2']) mkdirSync(path.join(directory, name), {recursive: true})
-        for (const index of [1, 2]) writeFileSync(path.join(directory, `storage/nodes/node${index}/disk.qcow2`), '')
+        for (const index of [1, 2]) writeFileSync(path.join(directory, `storage/nodes/node${index}/disk.qcow2`), 'former disk')
         shutdown = await container.get<FakeShutdown>('shutdown')
         nodes = await container.set(Nodes, {powerDownInterval: 400})
     })
@@ -96,6 +97,38 @@ describe('Nodes', {timeout: 30000}, (): void => {
         for (const index of [1, 2]) await nodes.start(index)
         await until((): boolean => [1, 2].every((index: number): boolean => existsSync(`${directory}/run/node${index}.qmp`)))
     }
+
+    const file = (index: number, name: string): string => `${directory}/storage/nodes/node${index}/${name}`
+
+    it('refuses to start a node whose installation did not complete, and leaves its disk alone', async (): Promise<void> => {
+        writeFileSync(file(2, 'incomplete'), '')
+        assert.strictEqual(nodes.isUnfinished(2), true)
+        assert.strictEqual(await nodes.failureOf(2), 'its installation was interrupted')
+        await nodes.recordFailure(2, 'no space left')
+        assert.strictEqual(await nodes.failureOf(2), 'no space left')
+        await assert.rejects(nodes.start(2), /node2 is unfinished/)
+        assert.strictEqual(readFileSync(file(2, 'disk.qcow2'), 'utf8'), 'former disk')
+        //Made before this was recorded: it counts as installed
+        assert.deepStrictEqual([nodes.isUnfinished(1), nodes.isIncomplete(1)], [false, false])
+    })
+
+    it('makes a new node once the former one is discarded', async (): Promise<void> => {
+        await start(1)
+        writeFileSync(file(2, 'ssh_host_key'), 'former key')
+        await nodes.discard(2, true)
+        assert.deepStrictEqual(running(), [true, false])
+        assert.deepStrictEqual([nodes.hasDisk(2), nodes.isIncomplete(2), nodes.isUnfinished(2)], [false, true, false])
+        assert.ok(!existsSync(file(2, 'ssh_host_key')))
+        await nodes.start(2)
+        assert.strictEqual(readFileSync(file(2, 'disk.qcow2'), 'utf8'), 'new disk\n')
+        assert.deepStrictEqual([nodes.isIncomplete(2), nodes.isUnfinished(2)], [true, true])
+        await nodes.markComplete(2)
+        assert.deepStrictEqual([nodes.isIncomplete(2), nodes.isUnfinished(2)], [false, false])
+        await nodes.discard(2, false)
+        //Neither end is a crash
+        assert.deepStrictEqual([shutdown.failures, shutdown.stops], [[], 0])
+        await nodes.powerOff()
+    })
 
     it('powers the nodes off cleanly', async (): Promise<void> => {
         await start(1)

@@ -8,8 +8,9 @@ import {ARCHITECTURES, dnsmasqArguments, type HostFacts, type MachinePlan, planM
 import {renderSeed, type Seed} from '../lib/seed.js'
 
 /**
- * What the shell prototype generated with the same environment, recorded with programs standing in for QEMU and dnsmasq,
- * that wrote their arguments: the program first, then an argument on each line
+ * What is generated for an environment. The command lines were recorded from the shell prototype, with programs standing in
+ * for QEMU and dnsmasq, that wrote their arguments: the program first, then an argument on each line. A change here reaches
+ * the clusters that exist: make it on purpose, and update the files with it
  */
 const GOLDEN: URL = new URL('../../fixtures/golden/', import.meta.url)
 
@@ -26,7 +27,7 @@ const CASES: { name: string, env: Record<string, string>, facts: HostFacts }[] =
     }
 ]
 
-describe('The same output as the shell prototype', (): void => {
+describe('The command lines and the seeds', (): void => {
     const container: Container = new Container()
 
     after((): Promise<void> => container.destroy())
@@ -47,10 +48,7 @@ describe('The same output as the shell prototype', (): void => {
         it(`${name}: the seeds`, async (): Promise<void> => {
             const spec: ClusterSpec = await container.build(ClusterSpec, clusterOptions(env))
             for (const index of spec.indices) {
-                const seed: Seed = renderSeed(spec, index, {
-                    token: 'golden-token-0123456789abcdef',
-                    publicKey: 'ssh-ed25519 AAAAgoldenPublicKeyPlaceholder k3nest-dev'
-                })
+                const seed: Seed = renderSeed(spec, index, 'ssh-ed25519 AAAAgoldenPublicKeyPlaceholder k3nest-dev')
                 for (const [file, content] of Object.entries(seed)) assert.strictEqual(content, golden(`seed/node${index}/${file}`), `node${index}/${file}`)
             }
         })

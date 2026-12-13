@@ -4,89 +4,25 @@ fqdn: node2.k3nest.internal
 ssh_authorized_keys:
   - ssh-ed25519 AAAAgoldenPublicKeyPlaceholder k3nest-dev
 write_files:
-  - path: /etc/rancher/k3s/config.yaml
-    permissions: '0600'
-    content: |
-      token: "golden-token-0123456789abcdef"
-      node-ip: "10.89.0.12"
-      server: "https://10.89.0.11:6443"
   - path: /usr/local/sbin/k3nest-netcheck
     permissions: '0755'
     content: |
       #!/bin/sh
-      # Guest network self-check; results go to the serial console as K3NEST-CHECK lines.
-      # Placeholders (__X__) are filled in by seed.sh.
+      # Checks the network of a node on its first boot. The results go to the serial console as K3NEST-CHECK lines, and from
+      # there to the log of the container: nothing secret may be printed. The placeholders (__X__) are filled in by lib/seed.ts.
       exec > /dev/console 2>&1
       say() { echo "K3NEST-CHECK $*"; }
       say "addr: $(ip -4 -o addr show scope global | awk '{print $2, $4}')"
       say "route: $(ip route show default)"
       if ping -c1 -W3 10.89.0.1 >/dev/null 2>&1; then say "ping-gw: ok"; else say "ping-gw: FAIL"; fi
-      say "dns get.k3s.io: $(getent hosts get.k3s.io | head -1)"
-      say "https get.k3s.io: $(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 https://get.k3s.io 2>&1)"
-      for peer in node1 ; do
+      for peer in node1; do
         fq="$peer.k3nest.internal"; n=0
         until ping -c1 -W2 "$fq" >/dev/null 2>&1 || [ "$n" -ge 60 ]; do n=$((n + 1)); sleep 2; done
         if [ "$n" -lt 60 ]; then say "ping $fq: ok ($(getent hosts "$fq" | awk '{print $1}'), after $n retries)"
         else say "ping $fq: FAIL"; fi
       done
+      # Not needed to install k3s, only to pull the images of the workloads: 401 is the answer expected
+      say "https registry-1.docker.io: $(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 https://registry-1.docker.io/v2/ 2>&1)"
       say "netcheck done"
-  - path: /usr/local/sbin/k3nest-k3s
-    permissions: '0755'
-    content: |
-      #!/bin/sh
-      # Installs k3s (pinned version) as server or agent, then reports progress to the
-      # serial console as K3NEST-CHECK lines. Must never print the token or kubeconfig:
-      # the serial log ends up in `docker logs` and in the storage volume.
-      # The token, node IP and server URL come from /etc/rancher/k3s/config.yaml (0600).
-      # Placeholders (__X__) are filled in by seed.sh.
-      exec > /dev/console 2>&1
-      ROLE=agent                       # server | agent
-      NODES=2
-      up()  { cut -d. -f1 /proc/uptime; }
-      say() { echo "K3NEST-CHECK [t=$(up)s] $*"; }
-      SVC=k3s; [ "$ROLE" = agent ] && SVC=k3s-agent
-      
-      say "installing k3s v1.37.3+k3s1 as $ROLE"
-      if ! curl -sfL https://get.k3s.io \
-          | INSTALL_K3S_VERSION='v1.37.3+k3s1' INSTALL_K3S_EXEC="$ROLE" sh - \
-            > /var/log/k3nest-k3s-install.log 2>&1; then
-        say "install FAILED; last lines of /var/log/k3nest-k3s-install.log:"
-        tail -n 15 /var/log/k3nest-k3s-install.log
-        exit 1
-      fi
-      say "install done; $SVC is $(systemctl is-active "$SVC")"
-      
-      # Kernel feature check (answers "does this base image have what k3s needs").
-      k3s check-config 2>&1 | sed 's/\x1b\[[0-9;]*m//g' > /var/log/k3nest-check-config.log
-      say "check-config: $(grep -E '^STATUS' /var/log/k3nest-check-config.log)"
-      grep -E ': (missing|fail)' /var/log/k3nest-check-config.log | head -n 12 | sed 's/^/K3NEST-CHECK   /'
-      
-      if [ "$ROLE" = server ]; then
-        last=""; i=0
-        while [ "$i" -lt 240 ]; do        # up to 20 minutes
-          st=$(k3s kubectl get nodes --no-headers 2>/dev/null | awk '{printf "%s=%s ", $1, $2}')
-          if [ "$st" != "$last" ]; then say "nodes: ${st:-<api not ready>}"; last=$st; fi
-          ready=$(k3s kubectl get nodes --no-headers 2>/dev/null | awk '$2 == "Ready"' | wc -l)
-          if [ "$ready" -ge "$NODES" ]; then
-            say "cluster ready: $ready/$NODES nodes Ready"
-            say "pods: $(k3s kubectl get pods -A --no-headers 2>/dev/null | awk '{printf "%s=%s ", $2, $4}')"
-            exit 0
-          fi
-          sleep 5; i=$((i + 1))
-        done
-        say "TIMEOUT waiting for $NODES Ready nodes; k3s journal tail:"
-        journalctl -u k3s -n 30 --no-pager | cut -c1-220
-        exit 1
-      else
-        i=0
-        while [ "$i" -lt 240 ]; do
-          if systemctl is-active -q k3s-agent; then say "k3s-agent active"; exit 0; fi
-          sleep 5; i=$((i + 1))
-        done
-        say "TIMEOUT: k3s-agent not active; journal tail:"
-        journalctl -u k3s-agent -n 30 --no-pager | cut -c1-220
-        exit 1
-      fi
 runcmd:
   - [/usr/local/sbin/k3nest-netcheck]
-  - [systemd-run, --unit=k3nest-k3s, --description=k3nest k3s install, /usr/local/sbin/k3nest-k3s]

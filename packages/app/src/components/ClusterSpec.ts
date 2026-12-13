@@ -66,8 +66,24 @@ export class ClusterSpec extends Component {
     @Configurable(DTO.Number().port())
     public readonly apiPort: number = 6443
 
+    /**
+     * The k3s release of a new cluster. The nodes that have k3s keep their version, and the ones added get the version of
+     * the server
+     */
     @Configurable(DTO.String().pattern(/^v\d+\.\d+\.\d+[\w.+-]*$/))
     public readonly k3sVersion: string = 'v1.37.3+k3s1'
+
+    /**
+     * Where the k3s releases are downloaded from: <url>/<version>/<file>
+     */
+    @Configurable(DTO.String().uri())
+    public readonly k3sDownloadUrl: string = 'https://github.com/k3s-io/k3s/releases/download'
+
+    /**
+     * The k3s install.sh, the one of the version in the sources of k3s by default
+     */
+    @Configurable(DTO.String().uri().optional())
+    public readonly k3sInstallerUrl?: string
 
     @Configurable(DTO.String().pattern(/^[a-z]+$/))
     public readonly ubuntuRelease: string = 'noble'

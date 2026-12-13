@@ -38,7 +38,12 @@ kubectl --kubeconfig <(docker exec k3nest cat /storage/cluster/kubeconfig) get n
 docker stop k3nest                                                        # powers the nodes off, then exits with 0
 ```
 
-- The first start downloads an Ubuntu cloud image (about 620 MB) and k3s; it takes a few minutes.
+- The first start downloads an Ubuntu cloud image (about 620 MB) and a k3s release with its images (about 230 MB) into
+  `/storage`. The nodes get them from there: adding or resetting one needs no internet.
+- To add nodes, create the container again with a larger `NODES`.
+- A node whose installation fails or is interrupted, be it by a `docker stop`, is reported and left alone, while the others
+  go on. `k3nest status`
+  says why. `k3nest rebuild <node>` destroys it and builds it again; with `--force`, also an agent that is installed.
 - `--stop-timeout 180` matters: with the 10 seconds Docker gives by default, the nodes are killed before they have
   powered off.
 - Without `/dev/kvm` the nodes run on software emulation, which is much slower.
@@ -48,7 +53,9 @@ docker stop k3nest                                                        # powe
 |---|---|---|
 | `NODES` | `2` | The number of nodes. The first is the k3s server, the others are agents |
 | `NODE_CPUS`, `NODE_MEM`, `NODE_DISK` | `2`, `2048`, `20G` | The processors, the memory in MiB and the disk of each node |
-| `K3S_VERSION` | `v1.37.3+k3s1` | The k3s release installed on new nodes |
+| `K3S_VERSION` | `v1.37.3+k3s1` | The k3s release of a new cluster. Nodes added later get the version of the server |
+| `K3S_DOWNLOAD_URL` | GitHub | Where the releases are downloaded from: `<url>/<version>/<file>` |
+| `K3S_INSTALLER_URL` | the k3s sources | The address of the `install.sh` of k3s, which `K3S_DOWNLOAD_URL` does not cover |
 | `NET_PREFIX`, `NET_DOMAIN` | `10.89.0`, `k3nest.internal` | The internal network, a /24, and its domain |
 | `API_PORT` | `6443` | The port of the container forwarded to the Kubernetes API |
 | `SHUTDOWN_TIMEOUT` | `150` | How long the nodes have to power off, in seconds; keep it under the stop timeout |

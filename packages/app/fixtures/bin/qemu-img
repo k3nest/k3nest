@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stands in for qemu-img in the tests: "create … <disk> <size>" writes a file that is not the former one
+[ "$1" = create ] || exit 1
+for last; do disk=$file; file=$last; done
+echo "new disk" > "$disk"

@@ -2,6 +2,7 @@ import type {ApplicationOptions} from 'lakutata'
 import {buildEntrypoints, buildHTTPServiceProxy} from 'lakutata/com/entrypoint'
 import {commanderCLIEntrypoint} from 'lakutata/adapter/commander'
 import {readFileSync} from 'node:fs'
+import {NodeController} from '../controllers/NodeController.js'
 import {StatusController} from '../controllers/StatusController.js'
 
 const manifest: { version: string, description: string } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
@@ -20,7 +21,7 @@ export function config(controlPort: number = Number(process.env.CONTROL_PORT ?? 
             log: {level: 'error', destinations: [process.stderr]},
             supervisor: buildHTTPServiceProxy({url: `http://127.0.0.1:${controlPort}/`}),
             entrypoint: buildEntrypoints({
-                controllers: [StatusController],
+                controllers: [StatusController, NodeController],
                 cli: commanderCLIEntrypoint({bin: 'k3nest', description: manifest.description, version: manifest.version})
             })
         },
