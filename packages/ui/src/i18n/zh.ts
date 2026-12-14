@@ -9,7 +9,7 @@ export const zh: Messages = {
     kindShort: {Deployment: '部署', StatefulSet: '有状态', DaemonSet: '守护进程', CronJob: '定时任务', Job: '任务'},
     layer: {gateway: '网关层', web: '展现层', service: '服务层', middleware: '中间件', persistence: '持久层', monitoring: '监控', cloud: '外部通道', task: '任务', other: '未分层'},
     grouping: {layer: '分层', application: '应用', kind: '类型'},
-    groupingNote: {layer: '按架构层次排列，由网关至数据', application: '按应用标签归类', kind: '按工作负载类型归类'},
+    groupingNote: {layer: '按架构层次自上而下排列', application: '按应用标签归类', kind: '按工作负载类型归类'},
     density: {tiles: '标准', compact: '紧凑', folded: '折叠'},
     densityNote: {tiles: '每项两行，适用于 60 项以内', compact: '每项一行，适用于 150 项以内', folded: '每组一行，异常项始终显示'},
     serving: {
@@ -55,7 +55,8 @@ export const zh: Messages = {
         cpu: 'CPU', memory: '内存',
         all: '全部', needing: '待处理', jobs: '任务',
         filter: '筛选', filterHint: '按名称、镜像或节点筛选', clear: '清除筛选条件', nothingFits: '没有符合筛选条件的结果', view: '筛选与显示',
-        grouping: '分组', density: '显示密度', arrange: '设置分层…',
+        grouping: '分组', density: '显示密度',
+        ofMark: (count: number, mark: string) => `${count} 个${mark}`,
         elsewhere: (count: number) => `其他 ${count} 个命名空间存在异常：`,
         others: (count: number) => `另有 ${count} 个`,
         noApplication: '未设置应用标签', hasEntry: '已配置访问入口', hasService: '已配置 Service',
@@ -84,10 +85,15 @@ export const zh: Messages = {
         paused: '更新已暂停',
         tab: {run: '运行状态', config: '配置', logs: '日志', events: '事件', yaml: 'YAML'}
     },
-    arrange: {
-        title: '设置分层', text: '以下分层根据镜像、名称和访问入口自动推断，可逐项调整。分层仅以标签形式保存在工作负载上，不会触发重启。',
-        submit: (count: number) => `保存 ${count} 个工作负载的分层`,
-        because: {image: '根据镜像识别', name: '根据名称推断', ingress: '由 Ingress 对外提供访问', storage: '使用持久化存储', everyNode: '在每个节点上运行', otherwise: '无可用依据'}
+    layers: {
+        title: '自定义分层', text: '分层自上而下显示在概要页。可调整分层的名称和顺序，并将工作负载拖动到其他分层。分层仅以标签形式保存在工作负载上，不会触发重启。',
+        name: '分层名称', unnamed: '未命名', add: '添加分层', up: (name: string) => `上移 ${name}`, down: (name: string) => `下移 ${name}`, drop: (name: string) => `删除 ${name}`, twice: '分层名称重复',
+        dashed: '虚线框表示系统自动归类，保存后将写入标签。', nothing: '将工作负载拖动到此处', drag: (name: string) => `拖动 ${name}`, move: '移动到', moveTo: (name: string) => `将 ${name} 移动到其他分层`,
+        lost: '请将以下工作负载移动到某一分层，否则保存后将由系统自动归类。',
+        scope: '适用范围', scopeOf: {namespace: '仅当前命名空间', cluster: '所有命名空间'},
+        scopeNote: {namespace: (name: string) => `分层的名称和顺序仅对 ${name} 生效。`, cluster: '作为所有命名空间的默认分层，已单独设置分层的命名空间不受影响。'},
+        writes: (count: number) => `保存时将更新 ${count} 个工作负载的分层标签`, saving: '正在保存', reset: '恢复默认分层', resetAll: '恢复系统预设分层',
+        guessed: (count: number) => `${count} 个工作负载尚未设置分层，当前根据镜像、名称和访问入口自动归类。`, accept: '确认归类', adjust: '调整分层', byGuess: '自动归类'
     },
     missing: {
         title: (names: string, why: string) => `以下数据读取失败：${names}（${why}）。相关内容的状态未知，不代表不存在。`,
@@ -104,7 +110,7 @@ export const zh: Messages = {
     },
     empty: {
         title: (name: string) => `命名空间 ${name} 中没有工作负载`,
-        text: '通过 kubectl 或 Helm 部署应用后，工作负载将显示在此处。',
+        text: '部署应用后，工作负载将显示在此处。',
         noNamespace: (name: string) => `命名空间 ${name} 不存在`,
         noNamespaceText: '该命名空间可能已被删除。'
     },
@@ -182,7 +188,7 @@ export const zh: Messages = {
         restoreText: '已执行的步骤将被撤销。', forceText: {WAIT_BUDGET: '忽略中断预算（PodDisruptionBudget），直接删除上述容器组。', WAIT_PODS: '不再等待容器组终止，容器组将随虚拟机一同停止。', WAIT_NEW_LOSSES: '上述数据将永久丢失。', other: '跳过等待，直接执行后续步骤。'}},
     settings: {
         look: '外观', theme: '主题', system: '跟随系统', light: '浅色', dark: '深色', language: '语言', transparency: '透明效果', transparencyNote: '导航栏和菜单以半透明方式显示', keys: '单键快捷键',
-        keysNote: '例如按 / 筛选，按 ? 显示快捷键列表', about: '关于 k3nest', aboutText: '在单个容器中运行的多节点 k3s 集群', licences: '第三方软件许可'
+        keysNote: '例如按 / 筛选，按 ? 显示快捷键列表', about: '关于 k3nest', aboutText: '在单个容器中运行的多节点 k3s 集群', licences: '第三方软件许可', licencesCount: (count: number) => `共 ${count} 个软件包`, licencesMain: '主要组件', licencesAll: '全部软件包', licencesSystem: '系统组件', licencesSystemNote: '许可证全文位于容器内的 /usr/share/doc。', licencesDownloaded: '首次启动时下载', licencesVarious: '多种许可证', licencesLost: '许可证列表加载失败'
     },
     pages: {
         gone: '页面不存在', goneText: '请检查访问地址是否正确。'
@@ -204,6 +210,29 @@ export const zh: Messages = {
         surplus: '除本次变更外，集群中的其他组件还将引入以下变化：', anyway: '仍然执行',
         sent: '正在执行', done: '已完成', failed: '变更后状态异常', background: '关闭此窗口不影响操作继续执行。',
         reading: '正在读取当前状态', layered: (count: number, of: number) => `已保存 ${count}/${of}`, notLayered: (count: number) => `${count} 个保存失败：`, readOnly: '只读', readOnlyText: '当前角色仅可查看该命名空间，无修改权限'
+    },
+    create: {
+        menu: '新建',
+        title: {app: '部署应用', yaml: '通过 YAML 创建', namespace: '创建命名空间'},
+        about: {app: '填写镜像、端口和副本数', yaml: '支持同时创建多个资源', namespace: '用于隔离不同的应用或团队'},
+        name: '应用名称', image: '镜像', untagged: '未指定标签，将使用 latest', port: '容器端口', portNote: '应用在容器内监听的端口',
+        access: '访问方式', accessOf: {none: '不开放', cluster: '集群内部', host: '域名访问'},
+        accessNote: {none: '不创建 Service，仅应用自身运行。', cluster: '创建 Service，集群内的其他应用可通过应用名称访问。', host: '创建 Service 和 Ingress，可从集群外部通过域名访问。域名需解析到运行 k3nest 的主机。'},
+        host: '域名', path: '路径', address: '访问地址：',
+        more: '更多设置', variable: '变量名', value: '值', addVariable: '添加环境变量', drop: (name: string) => name ? `删除 ${name}` : '删除该变量',
+        resources: '资源配置', cpuRequest: 'CPU 请求', cpuLimit: 'CPU 限制', memoryRequest: '内存请求', memoryLimit: '内存限制', resourcesNote: '请求用于调度，限制为可使用的上限。留空表示不设置。',
+        data: '数据持久化', mount: '挂载路径', size: '容量', dataNote: '为该路径创建存储卷，容器重新创建后数据仍会保留。使用存储卷时副本数最多为 1。留空表示不设置。',
+        newNamespace: '创建新的命名空间…', namespaceName: '命名空间名称', defaultNamespace: '默认命名空间', defaultNamespaceNote: '用于未在 YAML 中指定命名空间的资源',
+        yamlHint: '在此粘贴或输入 YAML，多个资源以 --- 分隔',
+        next: '下一步', back: '上一步', checking: '正在校验', go: '创建', goAll: (count: number) => `创建 ${count} 个资源`, again: '重试', making: '正在创建',
+        reviewed: 'Kubernetes 校验已通过，确认后将创建以下资源。', stuck: '以下资源存在问题，请返回修改。', nothingNew: '以下资源均已存在，无需创建。', partly: '部分资源未创建，已创建的资源予以保留。',
+        state: {new: '将创建', later: '依赖同批创建的其他资源，将在创建时校验', made: '已创建', exists: '已存在，不作修改'}, notMade: '未创建', taken: '同名资源已存在，请更换名称', unknownKind: (kind: string) => `集群中不存在资源类型 ${kind}`,
+        starting: '应用正在启动', running: '应用已就绪', unhealthy: '应用启动异常',
+        line: (line: number) => `第 ${line} 行：`, fault: {syntax: 'YAML 语法错误', noKind: '缺少 apiVersion 或 kind', noName: '缺少 metadata.name', empty: '请输入 YAML 内容'},
+        problem: {
+            required: '必填项', name: '仅支持小写字母、数字和连字符，以字母开头，不超过 63 个字符', image: '镜像名称无效', port: '端口范围为 1 至 65535', host: '域名无效', path: '路径须以 / 开头',
+            quantity: '数值无效，例如 500m、1、256Mi', order: '请求不得超过限制', variable: '变量名无效', twice: '变量名重复', mount: '须为以 / 开头的绝对路径'
+        }
     },
     logs: {
         which: '选择容器组', all: (count: number) => count === 1 ? '1 个容器组' : `全部 ${count} 个容器组`, container: '容器', previous: '上次运行的日志', find: '搜索日志', before: '上一处', next: '下一处', only: '仅显示匹配行',

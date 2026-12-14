@@ -1,31 +1,79 @@
 .groups {
     display: grid;
-    gap: 14px;
-    align-items: start;
+    gap: 8px;
 }
 
-.groups[data-sides="2"] {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+/* On a phone a name stands above each: it has to be nearer to its own than to the one before */
+.groups:has(> [data-narrow]) {
+    gap: 16px;
 }
 
-/* Small groups stand beside each other as far as there is room, in their order. The width follows from how many are in one */
-.side {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    min-width: 0;
-}
-
+/* A layer is a band over the whole width: its name at the left, what is in it at the right */
 .zone {
-    flex: var(--many) 1 var(--basis, min(100%, calc(var(--many) * 204px + 10px)));
+    display: grid;
+    --name: 148px;
+    grid-template-columns: var(--name) minmax(0, 1fr);
     min-width: 0;
-    padding: 0 8px 8px;
     border-radius: var(--r-xl);
-    background: color-mix(in srgb, var(--surface) 62%, var(--page));
+    background:
+        linear-gradient(to right, color-mix(in srgb, var(--accent) 4%, transparent) calc(var(--name) - 1px), var(--line) calc(var(--name) - 1px) var(--name), transparent var(--name)),
+        color-mix(in srgb, var(--surface) 62%, var(--page));
     box-shadow: inset 0 0 0 1px var(--line);
     /* Outside the window a group is not drawn, but it is there for a search in the page and for a screen reader */
     content-visibility: auto;
-    contain-intrinsic-size: auto 180px;
+    contain-intrinsic-size: auto 92px;
+}
+
+.zone > .head {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    align-content: center;
+    align-items: baseline;
+    justify-items: start;
+    gap: 3px 7px;
+    /* In the middle of one row of tiles. Beside many rows it stays in sight while they go by */
+    position: sticky;
+    top: calc(var(--bar, 52px) + 4px);
+    align-self: start;
+    min-height: 84px;
+    padding: 12px 10px 12px 14px;
+}
+
+.zone[data-density="compact"] > .head {
+    min-height: 56px;
+}
+
+.icon {
+    align-self: center;
+    margin-right: 3px;
+    color: var(--accent-text);
+}
+
+/* Below the name */
+.zone > .head > .state {
+    grid-column: 2 / -1;
+}
+
+.zone:not([data-narrow]):not([data-density="folded"]) .title {
+    font: var(--t-title);
+    font-size: .9375rem;
+    color: var(--text);
+}
+
+.state {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font: var(--t-small);
+    color: var(--text-2);
+}
+
+.state[data-state="failed"] {
+    color: var(--bad-text);
+}
+
+.state[data-state="warning"] {
+    color: var(--warn-text);
 }
 
 .head {
@@ -91,7 +139,8 @@
     display: grid;
     grid-template-columns: repeat(var(--columns, auto-fill), minmax(var(--least, min(190px, 100%)), 1fr));
     gap: 8px 14px;
-    padding-right: 8px;
+    padding: 10px 18px 10px 12px;
+    align-content: center;
 }
 
 .zone[data-density="compact"] .tiles,
@@ -120,29 +169,41 @@
     background: var(--hover);
 }
 
-.zone[data-density="folded"] .head {
-    min-height: 36px;
+/* A folded layer is one line, with what needs a person below it */
+.zone[data-density="folded"] {
+    --name: 0px;
+    grid-template-columns: minmax(0, 1fr);
 }
 
-.zone[data-density="folded"]:not(:has(.tiles)) {
-    padding-bottom: 0;
+.zone:is([data-density="folded"], [data-narrow]) > .head {
+    position: static;
+    display: flex;
+    align-self: stretch;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 0 12px;
+}
+
+.zone[data-density="folded"] .tiles {
+    padding-top: 0;
+}
+
+.zone[data-density="folded"] .rest {
+    justify-self: start;
+    margin: 0 8px 8px;
 }
 
 /* Narrow: the name of the group above a list in one surface, and it stays at the top while its rows go by */
-.zone[data-narrow],
-.zone[data-density="folded"] {
-    flex: 1 1 100%;
-}
-
 .zone[data-narrow] {
-    padding: 0;
+    display: block;
     background: none;
     box-shadow: none;
     border-radius: 0;
     content-visibility: visible;
 }
 
-.zone[data-narrow] .head {
+.zone[data-narrow] > .head {
     position: sticky;
     top: var(--bar, 44px);
     z-index: 3;
@@ -205,10 +266,4 @@
 
 .zone[data-narrow][data-density="folded"] .tiles {
     display: block;
-}
-
-@container main (min-width: 1600px) {
-    .side {
-        gap: 14px;
-    }
 }

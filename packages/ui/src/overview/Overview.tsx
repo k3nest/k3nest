@@ -17,7 +17,6 @@ import {Push} from '../parts/Push'
 import {setLens} from '../shell/lens'
 import {workloadHref} from '../shell/nav'
 import {Actions} from './Actions'
-import {Arrange} from './Arrange'
 import {Band} from './Band'
 import {EmptyNamespace, NoNamespace, Refused, Waiting} from './Empty'
 import {FactsRow, Folds, Rail, useSections} from './Facts'
@@ -25,15 +24,15 @@ import {filters, FilterSheet} from './FilterSheet'
 import {Groups, hold, release} from './Groups'
 import {Elsewhere, Header, Lens, Missing} from './Header'
 import {Inspector} from './Inspector'
-import {active, columns, densityFor, fits, keyOf, useChanges, useZones, type Density, type Filter, type Placed, type Zone} from './layout'
+import {LayerEditor, LayerHint} from './LayerEditor'
+import {active, densityFor, fits, keyOf, useChanges, useZones, type Density, type Filter, type Placed, type Zone} from './layout'
 import s from './Overview.module.css'
 
 const DENSITY: string = 'k3nest.density'
 /**
- * The widths of the main area at which its form changes: two columns of rows, boxes, the rail at the side, two columns of
- * groups
+ * The widths of the main area at which its form changes: two columns of rows, boxes, the rail at the side
  */
-const LIMITS: readonly number[] = [520, 640, 1120, 1600]
+const LIMITS: readonly number[] = [520, 640, 1120]
 
 const summaries = (snapshot: Snapshot) => snapshot.cluster?.namespaces
 
@@ -61,7 +60,8 @@ export function Overview({namespace}: { namespace: string }) {
     const refused: Reason | undefined = trouble.deployments ?? trouble.statefulSets ?? trouble.daemonSets ?? trouble.jobs ?? trouble.cronJobs
     if (!overview.total && refused) return <Refused reason={refused}/>
     if (!overview.total) return <EmptyNamespace overview={overview}/>
-    return <Board key={overview.grouping} overview={overview}/>
+    //Other layers, or another order of them, are another picture
+    return <Board key={`${overview.grouping}/${overview.grouping === 'layer' ? overview.layout.layers.map(({id}) => id).join() : ''}`} overview={overview}/>
 }
 
 function Board({overview}: { overview: NamespaceOverview }) {
@@ -147,19 +147,8 @@ function Board({overview}: { overview: NamespaceOverview }) {
     const ready: boolean = step !== undefined
     const narrow: boolean = screen.short || (step ?? 2) < 2
     const railed: boolean = !narrow && (step ?? 0) >= 3
-    const double: boolean = (step ?? 0) >= 4
     const pinned: boolean = screen.size === 'ultra' && railed
 
-    const sides: Zone[][] = useMemo(() => {
-        if (!double) return [zones]
-        const lines = (zone: Zone): number => {
-            if (density === 'folded') return 52 + zone.places.filter((place: Placed) => place.workload.mark !== 'ok').length * 12
-            return 60 + Math.ceil(zone.places.length / 3) * (density === 'tiles' ? 72 : 46)
-        }
-        return columns(zones, lines).filter((side: Zone[]) => side.length)
-        // The sides are chosen once for the groups there are: they do not change with what happens in them
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [zones, double, density])
     const found: number = useMemo(() => zones.reduce((sum: number, zone: Zone) => sum + zone.places.filter((place: Placed) => !place.gone && fits(place.workload, filter)).length, 0), [zones, filter])
     const onFind = (): void => {
         const first: HTMLElement | null | undefined = map.current?.querySelector<HTMLElement>('[data-key]:not([data-faint]) [data-tile]')
@@ -187,11 +176,12 @@ function Board({overview}: { overview: NamespaceOverview }) {
                         <Elsewhere names={overview.elsewhere} summaries={around}/>
                         <Lens/>
                         <Missing namespace={overview.namespace}/>
+                        <LayerHint overview={overview}/>
                         {railed || narrow ? null : <FactsRow sections={sections}/>}
                     </div>
                     <div className={s.map} ref={map}>
                         <Band attention={overview.attention} namespace={overview.namespace} most={narrow ? 5 : 3}/>
-                        <Groups sides={sides} grouping={overview.grouping} density={density} filter={filter} narrow={narrow} low={screen.short} changes={changes} selected={inspected && selected} leaving={leaving}
+                        <Groups zones={zones} layers={overview.layout.layers} grouping={overview.grouping} density={density} filter={filter} narrow={narrow} low={screen.short} changes={changes} selected={inspected && selected} leaving={leaving}
                             onOpen={onOpen} onActions={onActions} onLogs={onLogs}/>
                         {found ? null : (
                             <div className={s.nothing}>
@@ -208,7 +198,7 @@ function Board({overview}: { overview: NamespaceOverview }) {
                 </>
             ) : null}
             <Actions target={target} entries={overview.entries} onClose={() => setTarget(undefined)}/>
-            <Arrange namespace={overview.namespace} onDone={() => setQuery({group: 'layer'})}/>
+            <LayerEditor namespace={overview.namespace}/>
             <FilterSheet overview={overview} filter={{...filter, text}} onFilter={onFilter} density={density} onDensity={onDensity} onGrouping={onGrouping}/>
         </div>
     )

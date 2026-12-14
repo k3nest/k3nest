@@ -1,7 +1,9 @@
 'use client'
 
+import {useEffect, useState} from 'react'
+import {cx} from '../lib/cx'
 import {Link} from '../lib/Link'
-import {ChevronRight, SearchX} from 'lucide-react'
+import {ChevronLeft, ChevronRight, Scale, SearchX} from 'lucide-react'
 import {Switch} from 'react-aria-components/Switch'
 import {languageOf, setLook, useLook, type Language, type Theme} from '../lib/look'
 import {useNamespaceName} from '../lib/address'
@@ -57,10 +59,6 @@ function Toggle({title, note, on, onChange}: { title: string, note: string, on: 
     )
 }
 
-const LICENCES: readonly [string, string, string][] = [
-    ['React', 'MIT', 'react.txt'], ['Next.js', 'MIT', 'next.txt'], ['React Aria Components', 'Apache-2.0', 'react-aria.txt'], ['Lucide', 'ISC', 'lucide.txt'], ['CodeMirror', 'MIT', 'codemirror.txt'], ['Lezer', 'MIT', 'lezer.txt'], ['yaml', 'ISC', 'yaml.txt'], ['JetBrains Mono', 'OFL-1.1', 'jetbrains-mono.txt']
-]
-
 /**
  * How it looks, and what is in it
  */
@@ -81,8 +79,43 @@ export function SettingsPage() {
                 <div className={s.list}>
                     <div className={s.row}><span className={s.brand}><BrandMark size={34}/><span><b>k3nest</b><small>{t.settings.aboutText}</small></span></span></div>
                 </div>
-                <h2>{t.settings.licences}</h2>
-                <ul className={s.list}>{LICENCES.map(([name, kind, file]: [string, string, string]) => <li key={name}><a href={`/licences/${file}`} target="_blank"><span>{name}</span><code>{kind}</code><ChevronRight size={16} aria-hidden/></a></li>)}</ul>
+                <ul className={s.list}><li><Link href="/licences/"><Scale size={20} strokeWidth={1.6} aria-hidden/><span>{t.settings.licences}</span><ChevronRight size={16} aria-hidden/></Link></li></ul>
+            </div>
+        </Page>
+    )
+}
+
+interface Licences {
+    main: string[]
+    packages: { name: string, version: string, licence: string, file: string }[]
+    system: { name: string, licence: string, downloaded?: true }[]
+}
+
+/**
+ * Everything k3nest is made of, with its licence: collected from what is installed when the pages are built
+ */
+export function LicencesPage() {
+    const {t} = useWords()
+    const [all, setAll] = useState<Licences | null>()
+    useEffect(() => {
+        fetch('/licence-texts/index.json').then(async (response: Response) => setAll(response.ok ? await response.json() as Licences : null), () => setAll(null))
+    }, [])
+    const row = ({name, version, licence, file}: Licences['packages'][number]) => <li key={`${name}@${version}`}><a href={`/licence-texts/${file}`} target="_blank" rel="noreferrer"><span>{name} <small>{version}</small></span><code>{licence}</code><ChevronRight size={16} aria-hidden/></a></li>
+    const main = all?.main.flatMap((name: string) => all.packages.filter((each) => each.name === name).slice(0, 1)) ?? []
+    return (
+        <Page name={t.settings.licences} back={<Link href="/settings/" className={cx('ctl', s.back)}><ChevronLeft size={18} aria-hidden/>{t.place.settings}</Link>}>
+            <div className={s.page}>
+                {all === null ? <p>{t.settings.licencesLost}</p> : all ? (
+                    <>
+                        <h2>{t.settings.licencesMain}</h2>
+                        <ul className={s.list}>{main.map(row)}</ul>
+                        <h2>{t.settings.licencesSystem}</h2>
+                        <ul className={s.list}>{all.system.map(({name, licence, downloaded}) => <li key={name} className={s.row}><span><b>{name}</b>{downloaded ? <small>{t.settings.licencesDownloaded}</small> : null}</span><code>{licence || t.settings.licencesVarious}</code></li>)}</ul>
+                        <p className={s.under}>{t.settings.licencesSystemNote}</p>
+                        <h2>{t.settings.licencesAll} <small>{t.settings.licencesCount(all.packages.length)}</small></h2>
+                        <ul className={s.list}>{all.packages.map(row)}</ul>
+                    </>
+                ) : null}
             </div>
         </Page>
     )

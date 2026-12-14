@@ -1,8 +1,8 @@
 import {describe, it} from 'node:test'
 import assert from 'node:assert'
 import {
-    bestGrouping, clusterOverview, guessLayers, LAYER_LABEL, LAYERS, MARKS, namespaceOverview, nextRun, quantityOf, reasonOfWarning, tagOf, type ClusterData, type ClusterOverview, type Grouping,
-    type KubeObject, type LayerGuess, type Mark, type NamespaceOverview, type NamespaceSummary, type WorkloadGroup, type WorkloadView
+    clusterOverview, guessLayers, LAYER_LABEL, LAYERS, MARKS, namespaceOverview, nextRun, quantityOf, reasonOfWarning,
+    tagOf, type ClusterData, type ClusterOverview, type Grouping, type KubeObject, type LayerGuess, type Mark, type NamespaceOverview, type NamespaceSummary, type WorkloadGroup, type WorkloadView, layoutOf, LAYOUT_HOME, LAYOUT_KEY, LAYOUT_NAME
 } from '../health/index.js'
 import {sampleCluster, type SampleOptions} from '../samples/index.js'
 import {ago, cronJob, daemonSet, DAY, deployment, HOUR, ingress, job, NOW, pod, service, statefulSet, warning} from './objects.js'
@@ -104,7 +104,7 @@ describe('the overviews', (): void => {
             daemonSets: [daemonSet({metadata: {labels: {'svccontroller.k3s.cattle.io/svcname': 'x'}}})], pods: [pod({name: 'by-hand', owner: null}), pod({name: 'db-1', owner: {kind: 'Cluster', name: 'db'}}), pod()]
         }
         const overview: NamespaceOverview = namespaceOverview(data, 'shop', {now: NOW})
-        assert.deepStrictEqual(workloadsOf(overview).map(({name}: WorkloadView): string => name), ['report', 'migrate'])
+        assert.deepStrictEqual(workloadsOf(overview).map(({name}: WorkloadView): string => name), ['migrate', 'report'])
         assert.deepStrictEqual(overview.loosePods!.map(({name}: { name: string }): string => name), ['by-hand', 'db-1'])
     })
 
@@ -195,20 +195,39 @@ describe('the overviews', (): void => {
 describe('the groups', (): void => {
     const keys = (data: ClusterData, grouping?: Grouping): string[] => namespaceOverview(data, 'shop', {now: NOW, grouping: grouping}).groups.map(({key}: WorkloadGroup): string => key)
 
-    it('are layers when half of what serves has one, in the order of the page', (): void => {
+    const layout = (namespace: string, layers: unknown): KubeObject => ({kind: 'ConfigMap', metadata: {name: LAYOUT_NAME, namespace: namespace, resourceVersion: `of ${namespace}`}, data: {[LAYOUT_KEY]: typeof layers === 'string' ? layers : JSON.stringify({layers: layers})}} as KubeObject)
+
+    it('are layers unless others are asked for, from the people down to the data', (): void => {
         const data: ClusterData = {
-            deployments: [layered('a', 'persistence'), layered('b'), layered('c', 'billing'), layered('d', undefined, {'k8s.kuboard.cn/layer': 'svc'}), layered('e')], statefulSets: [statefulSet({metadata: {labels: {'k8s.kuboard.cn/layer': 'cloud'}}})],
+            deployments: [layered('a', 'persistence'), layered('b'), layered('c', 'billing'), layered('d', undefined, {'k8s.kuboard.cn/layer': 'gateway'}), layered('e', 'web')], statefulSets: [statefulSet({metadata: {labels: {'k8s.kuboard.cn/layer': 'cloud'}}})],
             jobs: [job()], cronJobs: [cronJob()]
         }
-        assert.deepStrictEqual(keys(data), ['service', 'middleware', 'persistence', 'billing', 'task', 'other'])
+        //What only a label knows comes after what is known
+        assert.deepStrictEqual(keys(data), ['web', 'gateway', 'service', 'middleware', 'persistence', 'task', 'billing'])
         assert.deepStrictEqual(keys(data, 'kind'), ['Deployment', 'StatefulSet', 'CronJob', 'Job'])
+        const of = (name: string, application?: string): KubeObject => layered(name, undefined, application ? {'app.kubernetes.io/part-of': application} : {})
+        assert.deepStrictEqual(keys({deployments: [of('a', 'shop'), of('b', 'blog'), of('c')]}, 'application'), ['blog', 'shop', ''])
     })
 
-    it('are applications when there are several, else kinds', (): void => {
-        const of = (name: string, application?: string): KubeObject => layered(name, undefined, application ? {'app.kubernetes.io/part-of': application} : {})
-        assert.deepStrictEqual(keys({deployments: [of('a', 'shop'), of('b', 'blog'), of('c')]}), ['blog', 'shop', ''])
-        assert.deepStrictEqual(keys({deployments: [of('a', 'shop'), of('b', 'shop'), of('c')]}), ['Deployment'])
-        assert.strictEqual(bestGrouping([]), 'kind')
+    it('are the layers somebody has chosen: for the namespace, else for all', (): void => {
+        const deployments: KubeObject[] = [layered('a', 'persistence'), layered('b'), layered('c', 'billing')]
+        const common: KubeObject = layout(LAYOUT_HOME, [{id: 'persistence'}, {id: 'service', name: ' Core '}])
+        const own: KubeObject = layout('shop', [{id: 'billing', name: '计费'}, {id: 'persistence'}, {id: 'task'}])
+        const page = (layouts: KubeObject[]): NamespaceOverview => namespaceOverview({deployments: deployments, cronJobs: [cronJob()], layouts: layouts}, 'shop', {now: NOW})
+        const keysOf = (layouts: KubeObject[]): string[] => page(layouts).groups.map(({key}: WorkloadGroup): string => key)
+        assert.deepStrictEqual(keysOf([common]), ['persistence', 'service', 'billing', 'other'])
+        assert.deepStrictEqual(page([common]).layout, {layers: [{id: 'persistence'}, {id: 'service', name: 'Core'}], from: 'cluster', common: `of ${LAYOUT_HOME}`})
+        //A guess for a layer that there is not stands without one, and nothing is said of a guess
+        assert.deepStrictEqual(keysOf([common, own]), ['billing', 'persistence', 'task', 'other'])
+        assert.strictEqual(page([common, own]).layout.from, 'namespace')
+        assert.deepStrictEqual(page([own]).groups.at(-1)!.workloads.map(({name, layer, layerGuessed}: WorkloadView): unknown[] => [name, layer, layerGuessed]), [['b', undefined, undefined]])
+        assert.strictEqual(page([layout('blog', [{id: 'x'}])]).layout.from, 'default')
+    })
+
+    it('do without what is written down wrong', (): void => {
+        for (const layers of ['', 'no json', '{}', [], [{id: ''}, {id: 'a b'}, {id: 'other'}, {id: '支付'}, 'web', null, {name: 'x'}]]) assert.strictEqual(layoutOf([layout('shop', layers)], 'shop').from, 'default', JSON.stringify(layers))
+        assert.deepStrictEqual(layoutOf([layout('shop', [{id: 'web', name: 5}, {id: 'web', name: 'twice'}, {id: 'a.b-c_d', name: 'n'.repeat(99)}])], 'shop').layers, [{id: 'web'}, {id: 'a.b-c_d', name: 'n'.repeat(40)}])
+        assert.strictEqual(layoutOf([layout('shop', Array.from({length: 99}, (_: unknown, i: number): object => ({id: `l${i}`})))], 'shop').layers.length, 40)
     })
 
     it('keep the order by name when a state changes', (): void => {
@@ -216,7 +235,7 @@ describe('the groups', (): void => {
         assert.deepStrictEqual([names(0), names(3)], [['a', 'b', 'c'], ['a', 'b', 'c']])
     })
 
-    it('are guessed for those without a layer, and the guesses are not in the overview', (): void => {
+    it('are guessed for those without a layer, and said to be guesses', (): void => {
         const image = (name: string, value: string, kind: object = {}): KubeObject => deployment({name: name, spec: {template: {metadata: {labels: {app: name}}, spec: {containers: [{image: value}]}}, ...kind}})
         const data: ClusterData = {
             deployments: [image('cache', 'docker.io/library/redis:8'), image('front', 'own/front:1'), image('edge-gateway', 'own/edge:1'), image('worker', 'own/worker:1'), image('consultation', 'own/consultation:1'), layered('done', 'web')],
@@ -228,7 +247,10 @@ describe('the groups', (): void => {
             'agent monitoring everyNode', 'cache middleware image', 'consultation service otherwise', 'edge-gateway gateway name', 'files persistence storage', 'front web ingress', 'worker service otherwise'
         ])
         for (const {layer} of guesses) assert.ok(LAYERS.includes(layer))
-        assert.strictEqual(workloadsOf(namespaceOverview(data, 'shop', {now: NOW})).filter(({layer}: WorkloadView): boolean => !!layer).length, 1)
+        const views: WorkloadView[] = workloadsOf(namespaceOverview(data, 'shop', {now: NOW}))
+        assert.deepStrictEqual(views.filter(({layerGuessed}: WorkloadView): boolean => !!layerGuessed).map(({name, layer}: WorkloadView): string => `${name} ${layer}`).sort(), guesses.map(({name, layer}: LayerGuess): string => `${name} ${layer}`))
+        //Jobs have their place, which is no guess
+        assert.deepStrictEqual(views.filter(({layerGuessed}: WorkloadView): boolean => !layerGuessed).map(({kind, layer}: WorkloadView): string => `${kind} ${layer}`), ['Deployment web', 'Job task'])
     })
 })
 

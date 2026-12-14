@@ -1,7 +1,8 @@
 import {attentionOf, brokenIngresses, isNeedy, type Suspect} from './attention.js'
 import {claimUseOf, claimView, judgeClaim, usesClaim, type ClaimUse, type ClaimUser} from './claims.js'
 import {entriesOf, judgeBackend, judgeBalancer, selects, type Backend, type JudgedEntry} from './entries.js'
-import {bestGrouping, countMarks, groupsOf, worstOf} from './grouping.js'
+import {countMarks, groupsOf, worstOf} from './grouping.js'
+import {guessLayers, layoutOf, type LayerGuess} from './layers.js'
 import {byName, controllerOf, later, MINUTE, quantityOf, timeOf, type Owner} from './kube.js'
 import {workloadsIn, type Workload} from './lists.js'
 import {judgeNode} from './nodes.js'
@@ -9,7 +10,7 @@ import {hasEnded, podView} from './pods.js'
 import type {Judgement} from './reasons.js'
 import {surroundings, type Surroundings} from './surroundings.js'
 import type {
-    Attention, ChangeView, ClaimView, ClusterData, ClusterOverview, Grouping, KubeObject, Mark, NamespaceOverview, NamespaceSummary, PodView, Usage, WorkloadView
+    Attention, ChangeView, ClaimView, ClusterData, ClusterOverview, Grouping, KubeObject, LayerSpec, Layout, Mark, NamespaceOverview, NamespaceSummary, PodView, Usage, WorkloadView
 } from './types.js'
 import {belongings, judgeWorkload, type Belongings, type JudgedWorkload} from './views.js'
 import {warningViews} from './warnings.js'
@@ -255,6 +256,21 @@ function missingOf(data: ClusterData, lists: readonly (keyof ClusterData)[]): (k
 }
 
 /**
+ * Give those a place that were given no layer: where the guess says, or where Jobs are. A layer that this namespace does not
+ * have is no place
+ */
+function placed(views: readonly WorkloadView[], guesses: readonly LayerGuess[], {layers}: Layout): WorkloadView[] {
+    const there: ReadonlySet<string> = new Set(layers.map(({id}: LayerSpec): string => id))
+    const guessed: ReadonlyMap<string, string> = new Map(guesses.map(({kind, name, layer}: LayerGuess): [string, string] => [`${kind}/${name}`, layer]))
+    return views.map((view: WorkloadView): WorkloadView => {
+        if (view.layer) return view
+        const guess: string | undefined = guessed.get(`${view.kind}/${view.name}`)
+        if (guess !== undefined) return there.has(guess) ? {...view, layer: guess, layerGuessed: true} : view
+        return there.has('task') ? {...view, layer: 'task'} : view
+    })
+}
+
+/**
  * The page of a namespace, from the objects of Kubernetes. Its pods, Services and so on may be missing: it then says less,
  * and nothing that they would take back. The objects are not changed
  * @param data
@@ -265,7 +281,8 @@ export function namespaceOverview(data: ClusterData, namespace: string, options:
     const common: Common = commonOf(data, options.now)
     const namespaces: Map<string, Workload[]> = byNamespace(data)
     const found: Found = find(namespace, namespaces.get(namespace) ?? [], data.pods !== undefined, common)
-    const views: WorkloadView[] = found.workloads.map(({view}: JudgedWorkload): WorkloadView => view)
+    const layout: Layout = layoutOf(data.layouts, namespace)
+    const views: WorkloadView[] = placed(found.workloads.map(({view}: JudgedWorkload): WorkloadView => view), guessLayers(data, namespace), layout)
     const attention: Attention[] = attentionIn([[namespace, found]], common, false)
     const told: Set<string> = new Set(attention.map(({id}: Attention): string => id))
     const loaded: Set<string | undefined> = new Set((data.pods ?? []).map((pod: KubeObject): string | undefined => pod.metadata.namespace))
@@ -276,14 +293,16 @@ export function namespaceOverview(data: ClusterData, namespace: string, options:
         //A lost node that is told here already does not make every namespace a place to look at
         if (rows.some(({id}: Attention): boolean => !told.has(id))) elsewhere.push(name)
     }
-    const grouping: Grouping = options.grouping ?? bestGrouping(views)
+    //The layers say what an application looks like: the other ways to group are for who asks for them
+    const grouping: Grouping = options.grouping ?? 'layer'
     const overview: NamespaceOverview = {
         namespace: namespace,
         total: views.length,
         counts: countMarks(views),
         attention: attention,
         grouping: grouping,
-        groups: groupsOf(views, grouping),
+        groups: groupsOf(views, grouping, layout.layers),
+        layout: layout,
         entries: found.entries.map(({view}: JudgedEntry): NamespaceOverview['entries'][number] => view),
         changes: changesOf(found.workloads, common.around.now),
         warnings: warningViews(within(data.warnings, namespace), workloadFinder(data, namespace)),

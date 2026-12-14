@@ -20,6 +20,6 @@ export {belongings, judgeWorkload, tagOf, type Belongings, type JudgedWorkload} 
 export {workloadOf} from './workloads.js'
 export {nextRun} from './cron.js'
 export {quantityOf} from './kube.js'
-export {bestGrouping, groupsOf, NO_APPLICATION} from './grouping.js'
-export {guessLayers, layerOf, LAYER_LABEL, LAYERS, type Layer, type LayerGuess} from './layers.js'
+export {groupsOf, NO_APPLICATION} from './grouping.js'
+export {guessLayers, layerOf, layoutOf, LAYER_LABEL, LAYERS, LAYOUT_HOME, LAYOUT_KEY, LAYOUT_NAME, type Layer, type LayerGuess} from './layers.js'
 export {reasonOfWarning} from './warnings.js'

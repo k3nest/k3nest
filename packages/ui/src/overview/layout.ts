@@ -45,26 +45,32 @@ export function useZones(overview: NamespaceOverview): Zone[] {
     return zones
 }
 
+const place = (order: string[], key: string): number => order.indexOf(key) < 0 ? order.length : order.indexOf(key)
+
 export function arrange(overview: NamespaceOverview, before: Zone[]): Zone[] {
     if (!before.length) {
         return overview.groups.map((group: WorkloadGroup) => ({key: group.key, counts: group.counts, size: group.workloads.length, places: group.workloads.map((workload: WorkloadView) => ({workload, gone: false}))}))
     }
     const groups: Map<string, WorkloadGroup> = new Map(overview.groups.map((group: WorkloadGroup) => [group.key, group]))
+    //What stands in another group now has moved, and leaves no gap: a person has sent it there, or more is known of it
+    const there: ReadonlySet<string> = new Set(overview.groups.flatMap((group: WorkloadGroup) => group.workloads.map(keyOf)))
     const zones: Zone[] = before.map((zone: Zone) => {
         const group: WorkloadGroup | undefined = groups.get(zone.key)
         groups.delete(zone.key)
         const fresh: Map<string, WorkloadView> = new Map(group?.workloads.map((one: WorkloadView) => [keyOf(one), one]))
-        const places: Placed[] = zone.places.map((place: Placed) => {
+        const places: Placed[] = zone.places.flatMap((place: Placed) => {
             const workload: WorkloadView | undefined = fresh.get(keyOf(place.workload))
             fresh.delete(keyOf(place.workload))
-            if (!workload) return place.gone ? place : {workload: place.workload, gone: true}
-            return workload === place.workload && !place.gone ? place : {workload, gone: false}
+            if (!workload) return there.has(keyOf(place.workload)) ? [] : [place.gone ? place : {workload: place.workload, gone: true}]
+            return [workload === place.workload && !place.gone ? place : {workload, gone: false}]
         })
         for (const workload of fresh.values()) places.push({workload, gone: false})
         return {key: zone.key, places, size: zone.size, counts: group?.counts ?? {failed: 0, warning: 0, unknown: 0, progress: 0, ok: 0, idle: 0}}
     })
     for (const group of groups.values()) zones.push({key: group.key, counts: group.counts, size: group.workloads.length, places: group.workloads.map((workload: WorkloadView) => ({workload, gone: false}))})
-    return zones
+    //A layer that was empty until now has its place between the others
+    const order: string[] = overview.groups.map(({key}: WorkloadGroup) => key)
+    return overview.grouping === 'layer' ? zones.filter((zone: Zone) => zone.places.length).sort((one: Zone, other: Zone) => place(order, one.key) - place(order, other.key)) : zones
 }
 
 const MOST_RINGS: number = 12
@@ -119,20 +125,4 @@ export function fits(one: WorkloadView, filter: Filter): boolean {
     if (!filter.text) return true
     const text: string = filter.text.toLowerCase()
     return one.name.toLowerCase().includes(text) || one.images.some((image: string) => image.toLowerCase().includes(text)) || one.nodes.some((node: string) => node.toLowerCase() === text)
-}
-
-const RIGHT: ReadonlySet<string> = new Set(['middleware', 'monitoring', 'cloud', 'other'])
-
-/**
- * Two columns of groups, for a very wide page: middleware and monitoring at the right, as on a drawing of the application.
- * When that leaves one side nearly empty, the groups go where there is room, in their order
- */
-export function columns(zones: Zone[], height: (zone: Zone) => number): [Zone[], Zone[]] {
-    const sum = (side: Zone[]): number => side.reduce((all: number, zone: Zone) => all + height(zone), 0)
-    const left: Zone[] = zones.filter((zone: Zone) => !RIGHT.has(zone.key))
-    const right: Zone[] = zones.filter((zone: Zone) => RIGHT.has(zone.key))
-    if (left.length && right.length && Math.max(sum(left), sum(right)) < 1.9 * Math.min(sum(left), sum(right))) return [left, right]
-    const sides: [Zone[], Zone[]] = [[], []]
-    for (const zone of zones) sides[sum(sides[0]) <= sum(sides[1]) ? 0 : 1].push(zone)
-    return sides
 }

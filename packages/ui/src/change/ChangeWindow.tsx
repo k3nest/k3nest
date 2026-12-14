@@ -4,9 +4,9 @@ import {useEffect, useRef, useState, type ReactNode} from 'react'
 import {Link} from '../lib/Link'
 import {Radio, RadioGroup} from 'react-aria-components/RadioGroup'
 import type {Reason} from 'shared'
-import type {Layer, NamespaceOverview, WorkloadGroup, WorkloadView} from 'shared/health'
+import type {LayerSpec, Layout, NamespaceOverview, WorkloadGroup, WorkloadView} from 'shared/health'
 import {reasonOf} from '../api/http'
-import {orders, useKnown} from '../data/store'
+import {orders, useKnown, useLayout} from '../data/store'
 import {useWords, type Words} from '../i18n'
 import {Age} from '../parts/Age'
 import {Field} from '../parts/Field'
@@ -15,6 +15,7 @@ import {PodCells} from '../parts/PodCells'
 import {Push} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
 import {Stepper} from '../parts/Stepper'
+import {nameOfLayer} from '../overview/layers'
 import {serving} from '../overview/Tile'
 import {workloadHref} from '../shell/nav'
 import {asked, askFor, type Asked} from './asked'
@@ -22,8 +23,6 @@ import {outcomeOf, podsOf, type Outcome} from './outcome'
 import {changesOf, Conflict, type ImageChange, type Order, type Revision, type Subject} from './orders'
 import type {Difference} from './patch'
 import s from './ChangeWindow.module.css'
-
-const LAYERS: readonly Exclude<Layer, 'task' | 'other'>[] = ['gateway', 'web', 'service', 'middleware', 'persistence', 'monitoring', 'cloud']
 
 /**
  * So many replicas are a slip of the finger
@@ -49,9 +48,13 @@ type Draft = { order: Order | undefined, go: string, look?: 'danger' }
 /**
  * What the person fills in, for each kind of change
  */
-function Form({what, subject, kind, onDraft}: { what: Asked['what'], subject: Subject, kind: string, onDraft: (draft: Draft) => void }) {
+function Form({what, subject, kind, namespace, onDraft}: { what: Asked['what'], subject: Subject, kind: string, namespace: string, onDraft: (draft: Draft) => void }) {
     const words: Words = useWords()
     const {t} = words
+    const layout: Layout = useLayout(namespace)
+    const known: string[] = layout.layers.map(({id}: LayerSpec) => id)
+    //One that only the label knows can be kept
+    const layers: string[] = subject.layer && !known.includes(subject.layer) ? [...known, subject.layer] : known
     const [count, setCount] = useState<number>(what === 'start' ? subject.before : subject.replicas)
     const [images, setImages] = useState<Record<string, string>>({})
     const older: Revision[] = subject.revisions?.slice(1) ?? []
@@ -115,7 +118,7 @@ function Form({what, subject, kind, onDraft}: { what: Asked['what'], subject: Su
             return (
                 <>
                     <RadioGroup className={s.choices} data-even aria-label={t.grouping.layer} value={layer} onChange={setLayer}>
-                        {[...LAYERS, ''].map((each) => <Radio key={each} value={each} className={s.choice}><i aria-hidden/><span><b>{each ? t.layer[each as Layer] : t.change.noLayer}</b></span></Radio>)}
+                        {[...layers, ''].map((each: string) => <Radio key={each} value={each} className={s.choice}><i aria-hidden/><span><b>{each ? nameOfLayer(each, layout.layers, t) : t.change.noLayer}</b></span></Radio>)}
                     </RadioGroup>
                     <p className={s.text}>{t.change.layerText}</p>
                 </>
@@ -242,7 +245,7 @@ function Asking({asked: one, onClose}: { asked: Asked, onClose: () => void }) {
                     </>
                 ) : !subject ? reason ? null : <p className={s.text} role="status">{t.change.reading}</p> : (
                     <>
-                        {step.at === 'surplus' ? <><p className={s.warn}><StatusMark mark="warning" size={15} silent/>{t.change.surplus}</p><Changes all={step.all}/></> : <Form key={turn} what={what} subject={subject} kind={target.kind} onDraft={setDraft}/>}
+                        {step.at === 'surplus' ? <><p className={s.warn}><StatusMark mark="warning" size={15} silent/>{t.change.surplus}</p><Changes all={step.all}/></> : <Form key={turn} what={what} subject={subject} kind={target.kind} namespace={target.namespace} onDraft={setDraft}/>}
                         {notes.map((note: string) => <p key={note} className={s.warn}><StatusMark mark="warning" size={15} silent/>{note}</p>)}
                     </>
                 )}

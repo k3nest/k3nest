@@ -3,8 +3,9 @@
 import {useEffect} from 'react'
 import {ListFilter} from 'lucide-react'
 import {usePathname, useRouter} from 'next/navigation'
+import {CreateMenu} from '../create/CreateMenu'
 import {lastNamespace, useQuery, useRemember} from '../lib/address'
-import {useScreen} from '../lib/size'
+import {roomy, useScreen} from '../lib/size'
 import {AllNamespaces} from '../overview/AllNamespaces'
 import {filters} from '../overview/FilterSheet'
 import {Overview} from '../overview/Overview'
@@ -33,5 +34,5 @@ export function OverviewPage() {
     const {t} = useWords()
     const screen = useScreen()
     const narrow: boolean = screen.size === 'compact' || screen.short
-    return <Page name={namespace ?? t.namespaces.all} title={<><NamespacePicker form="title"/><ReadOnly namespace={namespace}/></>} actions={narrow && namespace ? <IconPush icon={ListFilter} label={t.overview.view} size={20} onPress={() => filters.set(true)}/> : null}>{namespace ? <Overview key={namespace} namespace={namespace}/> : <AllNamespaces/>}</Page>
+    return <Page name={namespace ?? t.namespaces.all} title={<><NamespacePicker form="title"/><ReadOnly namespace={namespace}/></>} actions={<><CreateMenu namespace={namespace} small={!roomy(screen)}/>{narrow && namespace ? <IconPush icon={ListFilter} label={t.overview.view} size={20} onPress={() => filters.set(true)}/> : null}</>}>{namespace ? <Overview key={namespace} namespace={namespace}/> : <AllNamespaces/>}</Page>
 }

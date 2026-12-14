@@ -3,10 +3,11 @@ import type {Permission} from 'shared/access'
 import type {Choice} from 'shared/samples'
 import type {Order, Subject, Target} from '../change/orders'
 import type {Difference} from '../change/patch'
+import type {Piece} from '../create/pieces'
 import type {Kind} from './kinds'
 import type {Followed, ListSpec} from './list'
 import type {LogReader, LogSource} from '../logs/follow'
-import type {ClusterData, ClusterOverview, Grouping, KubeObject, LayerGuess, NamespaceOverview} from 'shared/health'
+import type {ClusterData, ClusterOverview, Grouping, KubeObject, LayerSpec, Layout, NamespaceOverview} from 'shared/health'
 
 /**
  * Where the connection is broken: between the browser and k3nest, or between k3nest and the API of the cluster. The third
@@ -112,6 +113,33 @@ export type Wanted = { namespace: string } | 'all' | 'nodes'
 export type Trouble = Partial<Record<keyof ClusterData, Reason>>
 
 /**
+ * What became of an object that shall be made, or what would.
+ *  new      Kubernetes would take it
+ *  later    it needs another one of the same order first, and can only be judged then
+ *  made     it is there now
+ *  exists   there is one of this name: it is left as it is
+ *  unknown  the cluster has no such kind
+ *  refused  with the reason
+ */
+export interface Trial {
+    piece: Piece
+    kind?: Kind
+    namespace?: string
+    state: 'new' | 'later' | 'made' | 'exists' | 'unknown' | 'refused'
+    reason?: Reason
+}
+
+export interface Creator {
+    /**
+     * Find out what would become of objects. Nothing is made
+     * @param namespace for those that name none
+     * @returns them in the order in which they can be made
+     */
+    attempt(pieces: readonly Piece[], namespace: string): Promise<Trial[]>
+    make(trial: Trial): Promise<Trial>
+}
+
+/**
  * Where the pages get their data and leave their orders. The demonstration has one of its own
  */
 export interface Source {
@@ -182,9 +210,15 @@ export interface Source {
      */
     download?(source: LogSource): Promise<void>
     /**
-     * The layers that would suit the workloads that have none. Guesses, until a person accepts them
+     * The layers of a namespace. The same object as long as they are the same
      */
-    guessLayers(namespace: string): LayerGuess[]
+    layout(namespace: string): Layout
+    /**
+     * Write down other layers, or take them away. Not there where nothing can be kept
+     * @param layers undefined: none of its own any more
+     * @param version what was seen: where somebody else was faster nothing is written
+     */
+    saveLayout?(namespace: string, layers: readonly LayerSpec[] | undefined, version: string | undefined): Promise<void>
     /**
      * Ask whether this person may change the workloads of a namespace: the answer is in the snapshot
      */
@@ -205,4 +239,8 @@ export interface Source {
      * @returns what went wrong
      */
     changeAll(orders: [Target, Order][], onDone: (count: number) => void): Promise<{ target: Target, error: unknown }[]>
+    /**
+     * Makes new objects. Not there where none can be made
+     */
+    creator?: Creator
 }

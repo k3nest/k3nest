@@ -11,6 +11,8 @@ import type {Snapshot, Trouble} from '../data/model'
 import {orders, useNamespace, useOverviews, useSnapshot, useTrouble, useWanted} from '../data/store'
 import {setQuery, useNamespaceName, useQuery, useRemember} from '../lib/address'
 import {cx} from '../lib/cx'
+import {CreateMenu} from '../create/CreateMenu'
+import {roomy, useScreen} from '../lib/size'
 import {useWords, type Words} from '../i18n'
 import {EmptyState, Refused, Waiting} from '../overview/Empty'
 import {Missing} from '../overview/Header'
@@ -26,10 +28,11 @@ import {judgedKey, KindList, NotYet, type Judged} from './KindList'
 import back from '../views/NodePages.module.css'
 import s from './Lists.module.css'
 
-function Frame({name, children}: { name: string, children: (namespace: string | undefined) => ReactNode }) {
+function Frame({name, children, makes}: { name: string, children: (namespace: string | undefined) => ReactNode, makes?: boolean }) {
     const namespace: string | undefined = useNamespaceName()
     useRemember(namespace)
-    return <Page name={`${name}${namespace ? ` · ${namespace}` : ''}`} title={<><NamespacePicker form="title"/><ReadOnly namespace={namespace}/></>}><div className={s.page}><h2 className="only-read">{name}</h2>{children(namespace)}</div></Page>
+    const screen = useScreen()
+    return <Page name={`${name}${namespace ? ` · ${namespace}` : ''}`} title={<><NamespacePicker form="title"/><ReadOnly namespace={namespace}/></>} actions={makes ? <CreateMenu namespace={namespace} small={!roomy(screen)}/> : null}><div className={s.page}><h2 className="only-read">{name}</h2>{children(namespace)}</div></Page>
 }
 
 /**
@@ -77,7 +80,7 @@ function Workloads({overviews, spaced}: { overviews: NamespaceOverview[], spaced
 
 export function WorkloadsPage() {
     const {t} = useWords()
-    return <Frame name={t.place.workloads}>{(namespace) => <Judge namespace={namespace}>{(overviews) => <Workloads overviews={overviews} spaced={!namespace}/>}</Judge>}</Frame>
+    return <Frame name={t.place.workloads} makes>{(namespace) => <Judge namespace={namespace}>{(overviews) => <Workloads overviews={overviews} spaced={!namespace}/>}</Judge>}</Frame>
 }
 
 function Pods({overviews, spaced}: { overviews: NamespaceOverview[], spaced: boolean }) {

@@ -1,7 +1,6 @@
 import {byName} from './kube.js'
-import {LAYERS} from './layers.js'
-import {SERVING_KINDS, WORKLOAD_KINDS} from './lists.js'
-import {MARKS, type Grouping, type Mark, type WorkloadGroup, type WorkloadView} from './types.js'
+import {WORKLOAD_KINDS} from './lists.js'
+import {MARKS, type Grouping, type LayerSpec, type Mark, type WorkloadGroup, type WorkloadKind, type WorkloadView} from './types.js'
 
 /**
  * The key of the group of those that belong to no application
@@ -27,44 +26,32 @@ export function worstOf(counts: Record<Mark, number>): Mark {
 }
 
 /**
- * The grouping that says most about these workloads: by layer when at least half have one, else by application when at least
- * half have one and there are several, else by kind. Jobs are not asked for a layer, as long as there is something else
- * @param workloads
- */
-export function bestGrouping(workloads: readonly WorkloadView[]): Grouping {
-    const serving: WorkloadView[] = workloads.filter((workload: WorkloadView): boolean => SERVING_KINDS.includes(workload.kind))
-    const asked: readonly WorkloadView[] = serving.length ? serving : workloads
-    const layered: number = asked.filter((workload: WorkloadView): boolean => !!workload.layer).length
-    if (asked.length && layered * 2 >= asked.length) return 'layer'
-    const applications: string[] = workloads.flatMap(({application}: WorkloadView): string[] => application ? [application] : [])
-    return applications.length * 2 >= workloads.length && new Set(applications).size > 1 ? 'application' : 'kind'
-}
-
-/**
  * The group a workload belongs to
  */
 function groupOf(workload: WorkloadView, grouping: Grouping): string {
     if (grouping === 'kind') return workload.kind
     if (grouping === 'application') return workload.application ?? NO_APPLICATION
-    return workload.layer ?? (SERVING_KINDS.includes(workload.kind) ? 'other' : 'task')
+    return workload.layer ?? 'other'
 }
 
 /**
- * The order of the groups: as in LAYERS, with the layers someone invented after the known ones; by name; or as in WORKLOAD_KINDS
+ * The order of the groups: as the layers are in the layout, then those that only a label knows, then those without one; by
+ * name; or as in WORKLOAD_KINDS
  */
-function placeOf(key: string, grouping: Grouping): number {
+function placeOf(key: string, grouping: Grouping, layers: readonly LayerSpec[]): number {
     if (grouping === 'application') return key === NO_APPLICATION ? 1 : 0
-    const order: readonly string[] = grouping === 'layer' ? LAYERS : WORKLOAD_KINDS
-    const place: number = order.indexOf(key)
-    return place >= 0 ? place : order.indexOf('task') - 0.5
+    if (grouping === 'kind') return WORKLOAD_KINDS.indexOf(key as WorkloadKind)
+    const place: number = layers.findIndex(({id}: LayerSpec): boolean => id === key)
+    return place >= 0 ? place : key === 'other' ? Infinity : layers.length
 }
 
 /**
  * Put workloads into groups. Their order is by name and never depends on their state, so that everything stays where it is
  * @param workloads
  * @param grouping
+ * @param layers in their order
  */
-export function groupsOf(workloads: readonly WorkloadView[], grouping: Grouping): WorkloadGroup[] {
+export function groupsOf(workloads: readonly WorkloadView[], grouping: Grouping, layers: readonly LayerSpec[] = []): WorkloadGroup[] {
     const groups: Map<string, WorkloadView[]> = new Map()
     for (const workload of workloads) {
         const key: string = groupOf(workload, grouping)
@@ -73,7 +60,7 @@ export function groupsOf(workloads: readonly WorkloadView[], grouping: Grouping)
         else groups.set(key, [workload])
     }
     return [...groups.entries()]
-        .sort(([a]: [string, WorkloadView[]], [b]: [string, WorkloadView[]]): number => placeOf(a, grouping) - placeOf(b, grouping) || byName(a, b))
+        .sort(([a]: [string, WorkloadView[]], [b]: [string, WorkloadView[]]): number => Math.sign(placeOf(a, grouping, layers) - placeOf(b, grouping, layers)) || byName(a, b))
         .map(([key, some]: [string, WorkloadView[]]): WorkloadGroup => ({
             key: key,
             counts: countMarks(some),

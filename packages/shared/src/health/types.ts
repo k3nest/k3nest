@@ -64,7 +64,11 @@ export interface WorkloadView {
      * When it was last rolled out
      */
     changedAt?: string
+    /**
+     * The layer it was given; or the one it is taken to belong to, when layerGuessed says so
+     */
     layer?: string
+    layerGuessed?: true
     application?: string
     /**
      * Whether a Service selects its pods, and whether an entry leads to it: an Ingress, or a Service that is open by itself
@@ -120,10 +124,34 @@ export interface Attention {
 
 export type Grouping = 'layer' | 'application' | 'kind'
 
+/**
+ * A layer of the overview. The id stands in the labels of the workloads; a name only where somebody has chosen one, as the
+ * known layers are called in the language of the reader
+ */
+export interface LayerSpec {
+    id: string
+    name?: string
+}
+
+/**
+ * The layers of a namespace, in their order
+ */
+export interface Layout {
+    layers: LayerSpec[]
+    /**
+     * Who has chosen them: for this namespace, for all, or nobody
+     */
+    from: 'namespace' | 'cluster' | 'default'
+    /**
+     * The versions of what they were read from, when there is something: a change says what it has seen
+     */
+    own?: string
+    common?: string
+}
+
 export interface WorkloadGroup {
     /**
-     * The code of a layer (gateway, web, service, middleware, persistence, monitoring, cloud, other), the name of an
-     * application, or a kind
+     * The id of a layer, or other for none; the name of an application; or a kind
      */
     key: string
     counts: Record<Mark, number>
@@ -197,6 +225,7 @@ export interface NamespaceOverview {
     attention: Attention[]
     grouping: Grouping
     groups: WorkloadGroup[]
+    layout: Layout
     entries: EntryView[]
     changes: ChangeView[]
     warnings: WarningView[]
@@ -262,6 +291,7 @@ export interface KubeObject {
         creationTimestamp?: string
         deletionTimestamp?: string
         generation?: number
+        resourceVersion?: string
         ownerReferences?: { kind: string, name: string, controller?: boolean }[]
     }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -282,6 +312,10 @@ export interface ClusterData {
     jobs?: KubeObject[]
     namespaces?: KubeObject[]
     nodes?: KubeObject[]
+    /**
+     * The ConfigMaps in which layers are written down: see LAYOUT_NAME
+     */
+    layouts?: KubeObject[]
     /**
      * Of the namespace that is open
      */

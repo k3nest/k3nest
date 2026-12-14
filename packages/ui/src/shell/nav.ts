@@ -54,7 +54,7 @@ export const FIVE: readonly Place[] = [
     place('search', '/search/', Search, true)
 ]
 
-const UNDER: Record<string, PlaceName> = {'/': 'overview', '/workload/': 'overview', '/node/': 'nodes'}
+const UNDER: Record<string, PlaceName> = {'/': 'overview', '/workload/': 'overview', '/node/': 'nodes', '/licences/': 'settings'}
 
 /**
  * The kinds that stand in a list of the navigation. All others are found under the resources of the cluster

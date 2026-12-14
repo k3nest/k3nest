@@ -5,7 +5,10 @@ import {Link} from '../lib/Link'
 import {Loader, Lock, PackageOpen, SearchX, Unplug, type LucideIcon} from 'lucide-react'
 import type {Reason} from 'shared'
 import type {NamespaceOverview} from 'shared/health'
+import {useCreations} from '../create/CreateMenu'
 import {useScreen} from '../lib/size'
+import type {Item} from '../parts/Float'
+import {Push} from '../parts/Push'
 import type {Link as Connection, Snapshot} from '../data/model'
 import {useSnapshot} from '../data/store'
 import {useWords, type Words} from '../i18n'
@@ -33,11 +36,13 @@ export function EmptyState({icon: Icon, title, children}: { icon: LucideIcon, ti
 export function EmptyNamespace({overview}: { overview: NamespaceOverview }) {
     const {t} = useWords()
     const sections = useSections(overview)
+    const ways: Item[] = useCreations(overview.namespace).slice(0, 2)
     return (
         <div className={s.page}>
             <Band attention={overview.attention} namespace={overview.namespace} most={3}/>
             <EmptyState icon={PackageOpen} title={t.empty.title(overview.namespace)}>
                 <p>{t.empty.text}</p>
+                {ways.length ? <div className={s.ways}>{ways.map(({id, text, icon, act}: Item, i: number) => <Push key={id} look={i ? 'plain' : 'main'} icon={icon} onPress={act}>{text}</Push>)}</div> : null}
             </EmptyState>
             <div className={s.rest}><Folds sections={sections}/></div>
         </div>

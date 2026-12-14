@@ -1,5 +1,5 @@
 import type {NodeView, Reason} from 'shared'
-import {clusterOverview, guessLayers, namespaceOverview, quantityOf, type ClusterData, type Grouping, type KubeObject, type LayerGuess, type NamespaceOverview} from 'shared/health'
+import {clusterOverview, LAYOUT_NAME, layoutOf, namespaceOverview, quantityOf, type ClusterData, type Grouping, type KubeObject, type Layout, type NamespaceOverview} from 'shared/health'
 import type {ApiState} from 'shared/live'
 import {kubeJson, reach} from '../api/http'
 import {session, type SessionState} from '../api/session'
@@ -10,8 +10,10 @@ import {now} from '../lib/clock'
 import {share} from '../lib/share'
 import type {Store} from '../lib/store'
 import {carryOut, carryOutAll, look, rightTo} from './change'
+import {creator} from './create'
 import {apiState, channel, doing, followTopics, isAway, isLive, nodeViews, operations, tooOpen} from './line'
 import {kinds} from './discovery'
+import {saveLayout} from './layouts'
 import {blocked} from './channel'
 import {download, logs} from './logs'
 import type {ListSpec, ListState} from '../data/list'
@@ -27,7 +29,7 @@ const GATHER: number = 300
 /**
  * How long a page waits for the pods, which say why something is wrong, before it is drawn without them
  */
-const PATIENCE: number = 800
+const PATIENCE: number = 1200
 
 /**
  * Some judgements are about the time that has gone by
@@ -50,7 +52,8 @@ const CLUSTER: Record<string, ListSpec> = {
     daemonSets: {path: '/apis/apps/v1/daemonsets', project: workload},
     jobs: {path: '/apis/batch/v1/jobs', project: workload},
     cronJobs: {path: '/apis/batch/v1/cronjobs', project: workload},
-    nodes: {path: '/api/v1/nodes', project: node}
+    nodes: {path: '/api/v1/nodes', project: node},
+    layouts: {path: '/api/v1/configmaps', fieldSelector: `metadata.name=${LAYOUT_NAME}`, project: plain}
 }
 
 /**
@@ -104,6 +107,8 @@ class Live implements Source {
     readonly #pages: Map<string, NamespaceOverview> = new Map()
 
     readonly #fresh: Set<string> = new Set()
+
+    readonly #layouts: Map<string, Layout> = new Map()
 
     #snapshot: Snapshot = {link: {state: 'up'}, may: [], cluster: undefined, nodes: [], load: {}, operations: [], tooOpen: [], rights: {}}
 
@@ -180,7 +185,8 @@ class Live implements Source {
         const found: Trouble = {}
         for (const [name, kept] of Object.entries(lists) as [keyof ClusterData, Kept][]) {
             const {items, reason}: ListState = kept.state
-            if (items || !reason || isAway(reason) || METRICS.has(name) && reason.code === 'K8S_NotFound') continue
+            //Without the chosen layers there are those everybody begins with
+            if (items || !reason || isAway(reason) || name === 'layouts' || METRICS.has(name) && reason.code === 'K8S_NotFound') continue
             found[name] = reason
         }
         const result: Trouble = share(this.#troubles.get(key), found)
@@ -200,7 +206,13 @@ class Live implements Source {
 
     public kinds = kinds
 
-    public guessLayers = (namespace: string): LayerGuess[] => guessLayers(this.#data(namespace), namespace)
+    public layout = (namespace: string): Layout => {
+        const layout: Layout = share(this.#layouts.get(namespace), layoutOf(this.#cluster.layouts?.state.items, namespace))
+        this.#layouts.set(namespace, layout)
+        return layout
+    }
+
+    public saveLayout = saveLayout
 
     public sizes = sizes
 
@@ -231,6 +243,8 @@ class Live implements Source {
 
     public changeAll = carryOutAll
 
+    public creator = creator
+
     #begin(name: string, specs: Record<string, ListSpec>): Opened {
         const lists: Lists = listsOf(specs)
         const opened: Opened = {lists, count: 0, release: this.#hold(Object.values(lists)), at: Date.now()}
@@ -248,12 +262,13 @@ class Live implements Source {
     }
 
     /**
-     * Whether there is enough for a page: every list of workloads, and the pods of the namespace unless they are late
+     * Whether there is enough for a page: every list of workloads, the pods of the namespace, and what tells the layer of those
+     * that were given none, unless they are late
      */
     #ready(name: string): boolean {
         if (!Object.values(this.#cluster).every((kept: Kept) => kept.settled)) return false
         const opened: Opened | undefined = this.#opened.get(name)
-        return !opened || !!opened.lists.pods?.settled || Date.now() - opened.at >= PATIENCE
+        return !opened || [opened.lists.pods, opened.lists.services, opened.lists.ingresses].every((kept: Kept | undefined) => !kept || kept.settled) || Date.now() - opened.at >= PATIENCE
     }
 
     #data(namespace?: string): ClusterData {

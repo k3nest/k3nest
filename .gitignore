@@ -10,6 +10,7 @@ build
 dist
 .next
 packages/ui/out
+packages/ui/public/licence-texts
 next-env.d.ts
 *.tsbuildinfo
 *.log

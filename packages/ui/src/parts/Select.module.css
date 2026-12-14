@@ -1,0 +1,52 @@
+.field {
+    display: grid;
+    align-content: start;
+    gap: 5px;
+}
+
+.field label {
+    font: var(--t-name);
+}
+
+.box {
+    position: relative;
+    display: grid;
+}
+
+.box select {
+    appearance: none;
+    width: 100%;
+    min-height: 38px;
+    padding: 0 34px 0 12px;
+    border: 1px solid var(--edge);
+    border-radius: var(--r-md);
+    background: var(--surface);
+    font: var(--t-body);
+    text-overflow: ellipsis;
+    outline-offset: 0;
+}
+
+.box select:hover {
+    background: color-mix(in srgb, var(--surface) 97%, var(--text));
+}
+
+.box svg {
+    position: absolute;
+    right: 11px;
+    top: 50%;
+    translate: 0 -50%;
+    color: var(--text-3);
+    pointer-events: none;
+}
+
+.note {
+    font: var(--t-small);
+    color: var(--text-3);
+}
+
+@media (any-pointer: coarse) {
+    .box select {
+        min-height: 46px;
+        font-size: 1rem;
+    }
+}

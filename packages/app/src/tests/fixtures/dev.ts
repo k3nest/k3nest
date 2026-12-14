@@ -10,15 +10,17 @@ import type {Guard} from '../../web/Guard.js'
 import type {Topics} from '../../web/Topics.js'
 import {FakeKube, type Mode} from './kube/FakeKube.js'
 import {fillSample} from './kube/samples.js'
+import {API_PORT, BUILT, PORT, startPages} from './pages.js'
 import {PlayedNodes, TROUBLES} from './PlayedNodes.js'
 import {StandIn} from './StandIn.js'
 
 /**
- * npm run dev: the API and the pages without a cluster, for working on the UI. Kubernetes is a server that stands in for it,
+ * npm run dev:sample: the API and the pages without a cluster, for working on the UI: a change of a page is there at once, one of the
+ * supervisor after a new start. BUILT=1 serves the pages as they were built. Kubernetes is a server that stands in for it,
  * with sample objects that change by themselves, and who asks is an administrator without signing in. SAMPLE_WORKLOADS and
  * SAMPLE_SCENE: how many workloads there are, and what is wrong with them
  *
- * While it runs, these addresses change what the UI sees:
+ * While it runs, these addresses change what the UI sees, on the port after the next (8082):
  *  /dev/kube/<refuse, hang, unauthorized, notReady, up>   what becomes of the Kubernetes API
  *  /dev/role/<viewer, operator, administrator>            who asks, from the next request on
  *  /dev/nodes/<wait, interrupt, fail, end>                what becomes of the newest operation, or of the machine of a node
@@ -75,10 +77,11 @@ const before = async (app: Express, module: Module): Promise<void> => {
 }
 
 Application
-    .run(standIn.application({address: '127.0.0.1', port: kube.port, kubeconfig: path.join(directory, 'kubeconfig')}, {port: Number(process.env.PORT ?? 8080), before: before, fallback: express.static(PAGES)}))
+    .run(standIn.application({address: '127.0.0.1', port: kube.port, kubeconfig: path.join(directory, 'kubeconfig')}, {port: API_PORT, before: before, fallback: express.static(PAGES)}))
     .onLaunched((app: Application, log: ILogger): void => {
         setInterval(advance, TICK)
-        log.info('%s runs without a cluster: the UI is on http://127.0.0.1:%d, everybody is an administrator, and Kubernetes is a stand-in', app.appName, process.env.PORT ?? 8080)
+        startPages()
+        log.info('%s runs without a cluster: the UI is on http://localhost:%d%s, everybody is an administrator, and Kubernetes is a stand-in', app.appName, PORT, BUILT ? ', as it was built' : ' and shows changes at once')
     })
     .onUncaughtException((error: Error, log: ILogger): void => log.error(error, 'Uncaught exception: %s', error.message))
     .onFatalException((error: Error, log: ILogger): void => log.error('It cannot start: %s', error.message))

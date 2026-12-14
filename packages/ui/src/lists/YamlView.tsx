@@ -1,18 +1,16 @@
 'use client'
 
 import {useEffect, useMemo, useRef, useState, type ReactNode} from 'react'
-import {defaultHighlightStyle, foldGutter, HighlightStyle, syntaxHighlighting} from '@codemirror/language'
-import {yaml} from '@codemirror/lang-yaml'
-import {highlightSelectionMatches, openSearchPanel, search, searchKeymap} from '@codemirror/search'
+import {openSearchPanel} from '@codemirror/search'
 import {EditorState} from '@codemirror/state'
-import {drawSelection, EditorView, keymap, lineNumbers} from '@codemirror/view'
-import {tags} from '@lezer/highlight'
+import {EditorView} from '@codemirror/view'
 import {Check, Copy, Eye, EyeOff, Search} from 'lucide-react'
 import type {KubeObject} from 'shared/health'
 import {stringify} from 'yaml'
 import {useWords, type Words} from '../i18n'
 import {copyText} from '../lib/copy'
 import {Push} from '../parts/Push'
+import {yamlExtensions} from './editor'
 import s from './YamlView.module.css'
 
 /**
@@ -27,16 +25,8 @@ function textOf(object: KubeObject, managed: boolean): string {
     return stringify(Object.fromEntries(Object.entries(whole).sort(([one], [other]) => rank(one) - rank(other))), {lineWidth: 0, aliasDuplicateObjects: false})
 }
 
-const COLOURS: HighlightStyle = HighlightStyle.define([
-    {tag: [tags.propertyName, tags.definition(tags.propertyName)], color: 'var(--accent-text)'},
-    {tag: [tags.string, tags.special(tags.string), tags.content], color: 'var(--text)'},
-    {tag: [tags.number, tags.bool, tags.null, tags.atom], color: 'var(--progress-text)'},
-    {tag: [tags.comment, tags.meta], color: 'var(--text-3)'},
-    {tag: [tags.punctuation, tags.separator, tags.squareBracket, tags.brace], color: 'var(--text-2)'}
-])
-
 /**
- * An object as YAML, to read: the editor for changing it comes later, and will be the same one. Loaded when it is opened
+ * An object as YAML, to read. Loaded when it is opened
  */
 export function YamlView({object, name, above}: { object: KubeObject, name: string, above?: ReactNode }) {
     const words: Words = useWords()
@@ -53,9 +43,7 @@ export function YamlView({object, name, above}: { object: KubeObject, name: stri
             state: EditorState.create({
                 doc: '',
                 extensions: [
-                    lineNumbers(), foldGutter(), drawSelection(), highlightSelectionMatches(), search({top: true}), keymap.of(searchKeymap), yaml(), syntaxHighlighting(COLOURS), syntaxHighlighting(defaultHighlightStyle, {fallback: true}),
-                    EditorState.readOnly.of(true), EditorView.contentAttributes.of({'aria-label': `YAML: ${name}`, 'aria-readonly': 'true'}), EditorView.lineWrapping,
-                    EditorState.phrases.of(language === 'zh' ? {Find: '查找', next: '下一处', previous: '上一处', all: '全部选中', 'match case': '区分大小写', regexp: '正则', 'by word': '整词', close: '关闭'} : {})
+                    yamlExtensions(language), EditorState.readOnly.of(true), EditorView.contentAttributes.of({'aria-label': `YAML: ${name}`, 'aria-readonly': 'true'})
                 ]
             })
         })

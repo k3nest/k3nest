@@ -1,7 +1,7 @@
 import {byName} from './kube.js'
 import {SERVING_KINDS, workloadsIn} from './lists.js'
 import {selects} from './entries.js'
-import type {ClusterData, KubeObject, WorkloadKind} from './types.js'
+import type {ClusterData, KubeObject, LayerSpec, Layout, WorkloadKind} from './types.js'
 
 /**
  * The label that holds the layer of a workload. It stands on the workload itself only: a selector could not be changed
@@ -10,12 +10,61 @@ import type {ClusterData, KubeObject, WorkloadKind} from './types.js'
 export const LAYER_LABEL: string = 'k3nest.dev/layer'
 
 /**
- * The layers, in the order of the page. task is where Jobs and CronJobs without a label go, and other where the rest goes:
- * both are never written. cloud is for what stands for something outside the cluster, such as a tunnel
+ * The layers there are unless somebody has chosen others, from the people down to the data as on a drawing of the application,
+ * then what stands beside it. task is where Jobs and CronJobs go, and other is none: it is where the rest stands, and never
+ * written. cloud is for what stands for something outside the cluster, such as a tunnel
  */
-export const LAYERS = ['gateway', 'web', 'service', 'middleware', 'persistence', 'monitoring', 'cloud', 'task', 'other'] as const
+export const LAYERS = ['web', 'gateway', 'service', 'middleware', 'persistence', 'monitoring', 'cloud', 'task', 'other'] as const
 
 export type Layer = typeof LAYERS[number]
+
+/**
+ * Where somebody has written down other layers: a ConfigMap of this name, in the namespace they are for, or in LAYOUT_HOME for
+ * all that have none of their own. Who may change what is in a namespace can change its layers
+ */
+export const LAYOUT_NAME: string = 'k3nest-layers'
+
+export const LAYOUT_HOME: string = 'kube-system'
+
+export const LAYOUT_KEY: string = 'layers.json'
+
+const MOST_LAYERS: number = 40
+
+/**
+ * What a label can hold
+ */
+const ID: RegExp = /^[A-Za-z0-9]([\w.-]{0,61}[A-Za-z0-9])?$/
+
+function specsOf(object: KubeObject | undefined): LayerSpec[] | undefined {
+    let found: unknown
+    try {
+        found = (JSON.parse((object?.data as Record<string, string> | undefined)?.[LAYOUT_KEY] ?? '') as { layers?: unknown }).layers
+    } catch {
+        return undefined
+    }
+    if (!Array.isArray(found)) return undefined
+    const specs: Map<string, LayerSpec> = new Map()
+    for (const {id, name} of found.slice(0, MOST_LAYERS).map((each: unknown): Partial<Record<'id' | 'name', unknown>> => each && typeof each === 'object' ? each : {})) {
+        if (typeof id !== 'string' || !ID.test(id) || id === 'other' || specs.has(id)) continue
+        specs.set(id, {id: id, ...(typeof name === 'string' && name.trim() ? {name: name.trim().slice(0, 40)} : {})})
+    }
+    return specs.size ? [...specs.values()] : undefined
+}
+
+/**
+ * The layers of a namespace: its own, those for all, or the ones everybody begins with. What cannot be read counts as not there
+ * @param layouts the ConfigMaps called LAYOUT_NAME
+ * @param namespace
+ */
+export function layoutOf(layouts: readonly KubeObject[] | undefined, namespace: string): Layout {
+    const at = (name: string): KubeObject | undefined => layouts?.find(({metadata}: KubeObject): boolean => metadata.name === LAYOUT_NAME && metadata.namespace === name)
+    const [own, common]: (KubeObject | undefined)[] = [at(namespace), at(LAYOUT_HOME)]
+    const versions: Pick<Layout, 'own' | 'common'> = {...(own ? {own: own.metadata.resourceVersion ?? ''} : {}), ...(common ? {common: common.metadata.resourceVersion ?? ''} : {})}
+    const [mine, all]: (LayerSpec[] | undefined)[] = [specsOf(own), specsOf(common)]
+    if (mine) return {layers: mine, from: 'namespace', ...versions}
+    if (all) return {layers: all, from: 'cluster', ...versions}
+    return {layers: LAYERS.filter((id: Layer): boolean => id !== 'other').map((id: Layer): LayerSpec => ({id: id})), from: 'default', ...versions}
+}
 
 /**
  * The label of Kuboard is read, so that what was made for it keeps its place, and never written
@@ -75,8 +124,8 @@ function knownLayerOf(image: string): Layer | undefined {
 }
 
 /**
- * A layer that is offered for a workload that has none, and why. It is a guess: it is shown as one, and is no part of the
- * overview until a person accepts it and the label is written
+ * Where a workload stands that was given no layer, and why. It is a guess, and shown as one, until a person accepts it and the
+ * label is written
  */
 export interface LayerGuess {
     kind: WorkloadKind

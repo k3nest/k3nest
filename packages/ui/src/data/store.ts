@@ -1,7 +1,7 @@
 import {useEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react'
 import type {NodeView, Operation} from 'shared'
 import type {Permission} from 'shared/access'
-import type {Attention, Grouping, NamespaceOverview} from 'shared/health'
+import type {Attention, Grouping, Layout, NamespaceOverview} from 'shared/health'
 import {isOver, saidOf, stateOf, type NodeState} from '../nodes/state'
 import type {Followed, ListSpec, ListState} from './list'
 import {unreachable} from './unreachable'
@@ -45,6 +45,13 @@ export function useNamespace(name: string, grouping?: Grouping): NamespaceOvervi
  */
 export function useKnown(name: string, grouping?: Grouping): NamespaceOverview | undefined | null {
     return useSyncExternalStore(subscribe, () => source.namespace(name, grouping), () => undefined)
+}
+
+/**
+ * The layers of a namespace, also of one that is not open
+ */
+export function useLayout(namespace: string): Layout {
+    return useSyncExternalStore(subscribe, () => source.layout(namespace), () => unreachable.layout(''))
 }
 
 /**

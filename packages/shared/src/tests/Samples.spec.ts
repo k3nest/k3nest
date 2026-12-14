@@ -69,7 +69,8 @@ describe('the samples', (): void => {
         const overview: NamespaceOverview = page(data)
         assert.strictEqual(overview.total, workloads)
         assert.deepStrictEqual([overview.grouping, overview.missing], ['layer', undefined])
-        assert.strictEqual(page(sample({workloads: workloads, scene: scene, layers: false})).groups.some(({workloads: some}: WorkloadGroup): boolean => some.some(({layer}: WorkloadView): boolean => !!layer)), false)
+        //Also without a single label there is a picture: nothing stands without a layer
+        assert.strictEqual(page(sample({workloads: workloads, scene: scene, layers: false})).groups.some(({key}: WorkloadGroup): boolean => key === 'other'), false)
     })
 
     it('are objects as the API gives them: the owners, the claims and the metrics fit the pods, and no name is there twice', (): void => {

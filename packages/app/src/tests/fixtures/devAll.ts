@@ -9,6 +9,7 @@ import type {Guard} from '../../web/Guard.js'
 import type {Topics} from '../../web/Topics.js'
 import {FakeKube, type Mode} from './kube/FakeKube.js'
 import {fillSample} from './kube/samples.js'
+import {API_PORT, BUILT, PORT, startPages} from './pages.js'
 import {PlayedNodes, TROUBLES} from './PlayedNodes.js'
 import {newStorage, UI} from './UI.js'
 
@@ -22,8 +23,6 @@ import {newStorage, UI} from './UI.js'
  *  /link                                              makes a one-time link
  *  /end                                               ends all sessions
  */
-const PORT: number = Number(process.env.PORT ?? 8080)
-
 const TICK: number = 4000
 
 /**
@@ -41,7 +40,7 @@ const advance: () => void = fillSample(kube, {
     ...(process.env.SAMPLE_LAYERS === '0' ? {layers: false} : {})
 })
 writeFileSync(`${storage}/kubeconfig`, kube.kubeconfig, {mode: 0o600})
-const ui: UI = await UI.launch({port: PORT, storage: storage, run: `${storage}/run`, kube: {address: '127.0.0.1', port: kube.port, kubeconfig: `${storage}/kubeconfig`}}, {accounts: {simplePasswords: true}, guard: {trustedProxies: ['127.0.0.1', '::1']}})
+const ui: UI = await UI.launch({port: API_PORT, storage: storage, run: `${storage}/run`, kube: {address: '127.0.0.1', port: kube.port, kubeconfig: `${storage}/kubeconfig`}}, {accounts: {simplePasswords: true}, guard: {trustedProxies: ['127.0.0.1', '::1']}})
 const played: PlayedNodes = new PlayedNodes(kube)
 played.install(await ui.object<Guard>('guard'), await ui.object<Topics>('topics'))
 const accounts: Accounts = await ui.object<Accounts>('accounts')
@@ -59,6 +58,7 @@ createServer((request, response): void => {
     response.end(`${what === 'link' ? link() : 'done'}\n`)
 }).listen(Number(process.env.SWITCH_PORT ?? PORT + 1), '127.0.0.1')
 setInterval(advance, TICK)
-say(`The UI is on http://localhost:${PORT}. ${people.length ? `User names: ${ROLES.join(', ')}; password: ${PASSWORD}` : link()}`)
+startPages()
+say(`The UI is on http://localhost:${PORT}${BUILT ? ', as it was built' : ' and shows changes at once'}. ${people.length ? `User names: ${ROLES.join(', ')}; password: ${PASSWORD}` : link()}`)
 process.on('SIGINT', (): void => process.exit(0))
 process.on('SIGTERM', (): void => process.exit(0))

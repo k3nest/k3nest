@@ -1,7 +1,7 @@
 import type {NodeView, Operation, Plan, Reason} from 'shared'
 import {permissionsOf, type Permission} from 'shared/access'
 import {
-    clusterOverview, guessLayers, judgeNode, namespaceOverview, quantityOf, type ClaimView, type ClusterData, type ClusterOverview, type Grouping, type Judgement, type KubeObject, type LayerGuess, type NamespaceOverview
+    clusterOverview, judgeNode, LAYOUT_KEY, LAYOUT_NAME, layoutOf, namespaceOverview, quantityOf, type ClaimView, type ClusterData, type ClusterOverview, type Grouping, type Judgement, type KubeObject, type LayerSpec, type Layout, type NamespaceOverview
 } from 'shared/health'
 import {advanceSample, changeSample, Fleet, FLEET_HOST, sampleCluster, SAMPLE_NAMESPACE, versionOf, versionsOf, type Choice, type FleetVolume} from 'shared/samples'
 import {ApiError, pause} from '../api/http'
@@ -43,6 +43,11 @@ class Demonstration implements Source {
      */
     #kept: Map<string, KubeObject[]> = new Map()
     #fresh: Set<string> = new Set()
+    #known: Map<string, Layout> = new Map()
+    /**
+     * The layers that were chosen here. They last as long as the page
+     */
+    #layouts: KubeObject[] = []
     #snapshot!: Snapshot
     #link: Link = {state: 'up'}
     #tick: number = 0
@@ -85,7 +90,7 @@ class Demonstration implements Source {
         if (!this.#data.namespaces?.some((object: KubeObject) => object.metadata.name === name)) return null
         const key: string = `${name}|${grouping ?? ''}`
         if (this.#fresh.has(key)) return this.#pages.get(key)
-        const page: NamespaceOverview = share(this.#pages.get(key), namespaceOverview(this.#of(name), name, {now: new Date(this.#until()), grouping}))
+        const page: NamespaceOverview = share(this.#pages.get(key), namespaceOverview({...this.#of(name), layouts: this.#layouts}, name, {now: new Date(this.#until()), grouping}))
         //Asked for without a grouping it gives the best one, which is then asked for by its name
         for (const each of grouping ? [key] : [key, `${name}|${page.grouping}`]) {
             this.#pages.set(each, page)
@@ -155,7 +160,20 @@ class Demonstration implements Source {
 
     public kinds = (): Promise<Kind[]> => Promise.resolve(DEMO_KINDS)
 
-    public guessLayers = (namespace: string): LayerGuess[] => guessLayers(this.#of(namespace), namespace)
+    public layout = (namespace: string): Layout => {
+        const layout: Layout = share(this.#known.get(namespace), layoutOf(this.#layouts, namespace))
+        this.#known.set(namespace, layout)
+        return layout
+    }
+
+    public saveLayout = async (namespace: string, layers: readonly LayerSpec[] | undefined): Promise<void> => {
+        await pause(200)
+        this.#layouts = [
+            ...this.#layouts.filter(({metadata}: KubeObject) => metadata.namespace !== namespace),
+            ...layers ? [{apiVersion: 'v1', kind: 'ConfigMap', metadata: {name: LAYOUT_NAME, namespace, resourceVersion: String(Date.now())}, data: {[LAYOUT_KEY]: JSON.stringify({layers})}} as KubeObject] : []
+        ]
+        this.#publish()
+    }
 
     public askRight = (): void => undefined
 

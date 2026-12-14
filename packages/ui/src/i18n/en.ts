@@ -55,7 +55,8 @@ export const en = {
         cpu: 'CPU', memory: 'Memory',
         all: 'All', needing: 'Needs attention', jobs: 'Jobs',
         filter: 'Filter', filterHint: 'Name, image, node', clear: 'Clear the filter', nothingFits: 'No results match the filter', view: 'Filter and view',
-        grouping: 'Group by', density: 'Density', arrange: 'Set layers…',
+        grouping: 'Group by', density: 'Density',
+        ofMark: (count: number, mark: string) => `${count} ${mark.toLowerCase()}`,
         elsewhere: (count: number) => count === 1 ? '1 other namespace needs attention:' : `${count} other namespaces need attention:`,
         others: (count: number) => `and ${count} more`,
         noApplication: 'No application', hasEntry: 'has an entry', hasService: 'has a Service',
@@ -84,10 +85,15 @@ export const en = {
         paused: 'Rollouts paused',
         tab: {run: 'Status', config: 'Config', logs: 'Logs', events: 'Events', yaml: 'YAML'}
     },
-    arrange: {
-        title: 'Set layers', text: 'These layers are inferred from images, names and entries. Adjust them as needed. A layer is stored as a label on the workload and triggers no restart.',
-        submit: (count: number) => `Save the layers of ${s(count, 'workload')}`,
-        because: {image: 'recognized image', name: 'inferred from the name', ingress: 'exposed by an Ingress', storage: 'uses persistent storage', everyNode: 'runs on every node', otherwise: 'no indication'}
+    layers: {
+        title: 'Customize layers', text: 'The overview shows the layers from top to bottom. Change their names and order, and drag workloads to other layers. A layer is stored as a label on the workload and triggers no restart.',
+        name: 'Layer name', unnamed: 'Unnamed', add: 'Add a layer', up: (name: string) => `Move ${name} up`, down: (name: string) => `Move ${name} down`, drop: (name: string) => `Delete ${name}`, twice: 'This name is used twice',
+        dashed: 'A dashed frame means assigned automatically. Saving writes the label.', nothing: 'Drag workloads here', drag: (name: string) => `Drag ${name}`, move: 'Move to', moveTo: (name: string) => `Move ${name} to another layer`,
+        lost: 'Move these workloads to a layer. Otherwise they are assigned automatically once saved.',
+        scope: 'Applies to', scopeOf: {namespace: 'This namespace', cluster: 'All namespaces'},
+        scopeNote: {namespace: (name: string) => `Names and order apply to ${name} only.`, cluster: 'The default for all namespaces. Those with layers of their own keep them.'},
+        writes: (count: number) => count === 1 ? 'Saving updates the layer label of 1 workload' : `Saving updates the layer labels of ${count} workloads`, saving: 'Saving', reset: 'Restore the default layers', resetAll: 'Restore the built-in layers',
+        guessed: (count: number) => `${count === 1 ? '1 workload has' : `${count} workloads have`} no layer yet, assigned automatically by image, name and entries.`, accept: 'Accept', adjust: 'Adjust layers', byGuess: 'assigned automatically'
     },
     missing: {
         title: (names: string, why: string) => `Could not be read: ${names} (${why}). Their status is unknown; this does not mean they do not exist.`,
@@ -104,7 +110,7 @@ export const en = {
     },
     empty: {
         title: (name: string) => `No workloads in ${name}`,
-        text: 'Workloads appear here once they are deployed with kubectl or Helm.',
+        text: 'Workloads appear here once an application is deployed.',
         noNamespace: (name: string) => `Namespace ${name} not found`,
         noNamespaceText: 'The namespace may have been deleted.'
     },
@@ -182,7 +188,7 @@ export const en = {
         restoreText: 'The steps completed so far are undone.', forceText: {WAIT_BUDGET: 'Ignores the PodDisruptionBudgets and deletes the pods above.', WAIT_PODS: 'Stops waiting for the pods; they end with the virtual machine.', WAIT_NEW_LOSSES: 'The data above is permanently lost.', other: 'Skips the wait and continues with the next steps.'}},
     settings: {
         look: 'Appearance', theme: 'Theme', system: 'System', light: 'Light', dark: 'Dark', language: 'Language', transparency: 'Transparency', transparencyNote: 'Navigation bars and menus are translucent', keys: 'Single-key shortcuts',
-        keysNote: 'For example / to filter and ? to list the shortcuts', about: 'About k3nest', aboutText: 'A multi-node k3s cluster in a single container', licences: 'Third-party licences'
+        keysNote: 'For example / to filter and ? to list the shortcuts', about: 'About k3nest', aboutText: 'A multi-node k3s cluster in a single container', licences: 'Third-party licences', licencesCount: (count: number) => `${count} packages`, licencesMain: 'Main components', licencesAll: 'All packages', licencesSystem: 'System components', licencesSystemNote: 'The full texts are in /usr/share/doc in the container.', licencesDownloaded: 'downloaded at the first start', licencesVarious: 'various licences', licencesLost: 'The list of licences could not be loaded'
     },
     pages: {
         gone: 'Page not found', goneText: 'Check that the address is correct.'
@@ -204,6 +210,29 @@ export const en = {
         surplus: 'Other components of the cluster also introduce these changes:', anyway: 'Proceed anyway',
         sent: 'In progress', done: 'Completed', failed: 'Unhealthy after the change', background: 'The operation continues when this window is closed.',
         reading: 'Reading the current state', layered: (count: number, of: number) => `${count} of ${of} saved`, notLayered: (count: number) => `${count} could not be saved:`, readOnly: 'Read only', readOnlyText: 'Your role can view this namespace but not modify it'
+    },
+    create: {
+        menu: 'New',
+        title: {app: 'Deploy an application', yaml: 'Create from YAML', namespace: 'Create a namespace'},
+        about: {app: 'Image, port and replicas', yaml: 'One or several resources at a time', namespace: 'Separates applications or teams'},
+        name: 'Application name', image: 'Image', untagged: 'Without a tag, latest is used', port: 'Container port', portNote: 'The port the application listens on',
+        access: 'Access', accessOf: {none: 'None', cluster: 'In the cluster', host: 'Host name'},
+        accessNote: {none: 'No Service is created.', cluster: 'Creates a Service. Other applications in the cluster reach it by its name.', host: 'Creates a Service and an Ingress. The host name has to resolve to the host of k3nest.'},
+        host: 'Host name', path: 'Path', address: 'Address:',
+        more: 'More settings', variable: 'Name', value: 'Value', addVariable: 'Add a variable', drop: (name: string) => name ? `Remove ${name}` : 'Remove this variable',
+        resources: 'Resources', cpuRequest: 'CPU request', cpuLimit: 'CPU limit', memoryRequest: 'Memory request', memoryLimit: 'Memory limit', resourcesNote: 'Requests are used for scheduling, limits are the most it can use. Leave empty for none.',
+        data: 'Persistent data', mount: 'Mount path', size: 'Size', dataNote: 'Creates a volume for this path, so that its data survives when the container is recreated. With a volume there can be 1 replica at most. Leave empty for none.',
+        newNamespace: 'Create a new namespace…', namespaceName: 'Namespace name', defaultNamespace: 'Default namespace', defaultNamespaceNote: 'For resources that name no namespace in the YAML',
+        yamlHint: 'Paste or type YAML here. Separate several resources with ---',
+        next: 'Next', back: 'Back', checking: 'Checking', go: 'Create', goAll: (count: number) => count === 1 ? 'Create 1 resource' : `Create ${count} resources`, again: 'Retry', making: 'Creating',
+        reviewed: 'Kubernetes accepts these resources. They are created once confirmed.', stuck: 'There are problems with these resources. Go back to correct them.', nothingNew: 'All of these resources exist already.', partly: 'Some resources were not created. Those that were created are kept.',
+        state: {new: 'will be created', later: 'depends on another resource created here, checked when it is created', made: 'created', exists: 'exists already, left unchanged'}, notMade: 'not created', taken: 'A resource with this name exists already. Choose another name', unknownKind: (kind: string) => `This cluster has no resource type ${kind}`,
+        starting: 'The application is starting', running: 'The application is ready', unhealthy: 'The application does not start properly',
+        line: (line: number) => `Line ${line}: `, fault: {syntax: 'invalid YAML', noKind: 'apiVersion or kind is missing', noName: 'metadata.name is missing', empty: 'Enter some YAML'},
+        problem: {
+            required: 'Required', name: 'Lowercase letters, digits and hyphens, beginning with a letter, 63 characters at most', image: 'Invalid image name', port: 'A port is between 1 and 65535', host: 'Invalid host name', path: 'A path begins with /',
+            quantity: 'Invalid value. Examples: 500m, 1, 256Mi', order: 'A request cannot exceed its limit', variable: 'Invalid name', twice: 'This name is used twice', mount: 'An absolute path, beginning with /'
+        }
     },
     logs: {
         which: 'Select pods', all: (count: number) => count === 1 ? '1 pod' : `All ${count} pods`, container: 'Container', previous: 'Previous run', find: 'Search the log', before: 'Previous match', next: 'Next match', only: 'Matching lines only',

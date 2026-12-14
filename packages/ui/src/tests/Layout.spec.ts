@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {describe, it} from 'node:test'
 import type {Mark, NamespaceOverview, WorkloadView} from 'shared/health'
-import {arrange, columns, densityFor, fits, type Placed, type Zone} from '../overview/layout.ts'
+import {arrange, densityFor, fits, type Placed, type Zone} from '../overview/layout.ts'
 
 const COUNTS: Record<Mark, number> = {failed: 0, warning: 0, unknown: 0, progress: 0, ok: 0, idle: 0}
 
@@ -13,7 +13,7 @@ function workload(name: string, extra: Partial<WorkloadView> = {}): WorkloadView
 
 function page(groups: Record<string, WorkloadView[]>): NamespaceOverview {
     return {
-        namespace: 'shop', total: 0, counts: COUNTS, attention: [], grouping: 'layer', entries: [], changes: [], warnings: [], claims: [], elsewhere: [],
+        namespace: 'shop', total: 0, counts: COUNTS, attention: [], grouping: 'layer', entries: [], changes: [], warnings: [], claims: [], elsewhere: [], layout: {layers: Object.keys(groups).map((id) => ({id})), from: 'default'},
         groups: Object.entries(groups).map(([key, workloads]) => ({key, workloads, counts: COUNTS}))
     }
 }
@@ -36,11 +36,11 @@ describe('the map of a namespace', () => {
         assert.deepEqual(names(arrange(page({web: [workload('a'), workload('b')]}), without)[0]), ['a', 'b'])
     })
 
-    it('keeps a group that has lost everything, and adds a new one at the end', () => {
+    it('keeps a group that has lost everything, and puts a new one where it belongs', () => {
         const first: Zone[] = arrange(page({gateway: [workload('a')], web: [workload('b')]}), [])
         const second: Zone[] = arrange(page({service: [workload('c')], web: [workload('b')]}), first)
-        assert.deepEqual(second.map(({key}: Zone) => key), ['gateway', 'web', 'service'])
-        assert.deepEqual(names(second[0]), ['(a)'])
+        assert.deepEqual(second.map(({key}: Zone) => key), ['service', 'web', 'gateway'])
+        assert.deepEqual(names(second[2]), ['(a)'])
     })
 
     it('does not draw again what did not change', () => {
@@ -49,12 +49,12 @@ describe('the map of a namespace', () => {
         assert.equal(arrange(page({web: [same]}), first)[0].places[0], first[0].places[0])
     })
 
-    it('has middleware and monitoring at the right, unless one side would be empty', () => {
-        const zone = (key: string, size: number): Zone => ({key, places: [], size, counts: COUNTS})
-        const height = ({size}: Zone): number => size
-        assert.deepEqual(columns([zone('web', 3), zone('service', 4), zone('middleware', 5)], height).map((side: Zone[]) => side.map(({key}: Zone) => key)), [['web', 'service'], ['middleware']])
-        //Alone at the right, the one middleware would leave that side empty: then the groups go where there is room
-        assert.deepEqual(columns([zone('web', 3), zone('service', 30), zone('middleware', 1)], height).map((side: Zone[]) => side.map(({key}: Zone) => key)), [['web', 'middleware'], ['service']])
+    it('leaves no gap where one has moved to another layer', () => {
+        const first: Zone[] = arrange(page({web: [workload('a')], service: [workload('b'), workload('c')]}), [])
+        const second: Zone[] = arrange(page({web: [workload('a'), workload('b')], service: [workload('c')]}), first)
+        assert.deepEqual(second.map(names), [['a', 'b'], ['c']])
+        //The last one takes the layer with it
+        assert.deepEqual(arrange(page({web: [workload('a'), workload('b'), workload('c')]}), second).map(({key}: Zone) => key), ['web'])
     })
 
     it('gets denser with the number of workloads', () => {

@@ -17,7 +17,7 @@ import {StatusMark} from '../parts/StatusMark'
 import {setLens, useLens} from '../shell/lens'
 import {overviewHref} from '../shell/nav'
 import {useCarried} from '../shell/NestStrip'
-import {arranging} from './Arrange'
+import {editing, useMayLayer} from './LayerEditor'
 import type {Density, Filter} from './layout'
 import s from './Header.module.css'
 
@@ -113,7 +113,7 @@ export function Header({overview, filter, onFilter, density, onDensity, onGroupi
     const {t} = useWords()
     const pick = (mark: Mark): void => onFilter({mark: filter.mark === mark ? undefined : mark})
     const line: Mark | undefined = filter.mark === 'needy' ? undefined : filter.mark
-    const layered: boolean = overview.grouping !== 'layer'
+    const may: boolean = useMayLayer(overview.namespace)
     if (narrow) {
         return (
             <header className={s.header} data-narrow>
@@ -149,7 +149,7 @@ export function Header({overview, filter, onFilter, density, onDensity, onGroupi
                 </SearchField>
                 <IconPush icon={SlidersHorizontal} label={t.overview.view} className={s.view} onPress={onFilterSheet}/>
                 <span className={s.menus}>
-                    {layered ? <Push small look="quiet" icon={Layers} onPress={() => arranging.set(true)}>{t.overview.arrange}</Push> : null}
+                    {may ? <Push small look="quiet" icon={Layers} onPress={() => editing.set(true)}>{t.layers.title}</Push> : null}
                     <MenuPush label={t.overview.grouping} placement="bottom end" picked={[overview.grouping]}
                         trigger={<Push small look="quiet">{t.overview.grouping}: {t.grouping[overview.grouping]}<ChevronDown size={14} aria-hidden/></Push>}
                         sections={[

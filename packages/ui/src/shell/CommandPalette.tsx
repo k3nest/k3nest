@@ -13,6 +13,8 @@ import type {NodeView} from 'shared'
 import type {Attention, ClusterOverview, Mark, NamespaceOverview, NamespaceSummary, WorkloadGroup, WorkloadView} from 'shared/health'
 import {useCanAdd, useKnown, useNodes, useNodeStates, useSnapshot} from '../data/store'
 import type {Snapshot} from '../data/model'
+import {useCreations} from '../create/CreateMenu'
+import type {Item} from '../parts/Float'
 import {useNamespaceName} from '../lib/address'
 import {useKey} from '../lib/keys'
 import {cx} from '../lib/cx'
@@ -56,6 +58,7 @@ function useHits(text: string, onDone: () => void): HitGroup[] {
     const nodes: NodeView[] = useNodes()
     const states: Map<string, NodeState> = useNodeStates()
     const addable: boolean = useCanAdd()
+    const creations: Item[] = useCreations(namespace)
     return useMemo(() => {
         const go = (href: string) => (): void => {
             onDone()
@@ -85,6 +88,10 @@ function useHits(text: string, onDone: () => void): HitGroup[] {
             }), wanted ? MOST : 3)},
             {title: t.palette.pages, hits: pick([...CLUSTER, ...BASE].map((place: Place) => ({id: `p:${place.name}`, text: t.place[place.name], icon: place.icon, act: go(hrefOf(place, namespace))})), wanted ? MOST : 12)},
             {title: t.palette.actions, hits: pick([
+                ...creations.map(({id, text, icon, act}: Item) => ({id: `c:${id}`, text, icon, act: () => {
+                    onDone()
+                    act!()
+                }})),
                 ...addable ? [{id: 'x:add', text: t.nodes.add, icon: Plus, act: go('/nodes/?add=1')}] : [],
                 {id: 'x:look', text: t.palette.theme, icon: SunMoon, act: () => {
                     onDone()
@@ -94,7 +101,7 @@ function useHits(text: string, onDone: () => void): HitGroup[] {
             ], MOST)}
         ]
         return groups.filter((group: HitGroup) => group.hits.length)
-    }, [text, overview, cluster, nodes, states, namespace, addable, visit, onDone, t])
+    }, [text, overview, cluster, nodes, states, namespace, addable, creations.length, visit, onDone, t]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /**

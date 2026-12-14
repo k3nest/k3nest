@@ -18,4 +18,5 @@ dist
 **/build
 **/.next
 packages/ui/out
+packages/ui/public/licence-texts
 **/next-env.d.ts

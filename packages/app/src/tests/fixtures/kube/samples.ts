@@ -8,7 +8,7 @@ import type {Change, KubeObject, ResourceType} from './objects.js'
  */
 const LISTS: Record<keyof ClusterData, [group: string, version: string, resource: string]> = {
     namespaces: ['', 'v1', 'namespaces'],
-    nodes: ['', 'v1', 'nodes'],
+    nodes: ['', 'v1', 'nodes'], layouts: ['', 'v1', 'configmaps'],
     deployments: ['apps', 'v1', 'deployments'],
     statefulSets: ['apps', 'v1', 'statefulsets'],
     daemonSets: ['apps', 'v1', 'daemonsets'],

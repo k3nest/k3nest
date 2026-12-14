@@ -8,7 +8,8 @@
   "scripts": {
     "build": "lakutata run rebuild",
     "test": "npm run build && lakutata run test",
-    "dev": "npm run build && npm run dev -w app",
+    "dev": "npm run build -w shared && npm run dev -w app",
+    "dev:sample": "npm run build -w shared && npm run dev:sample -w app",
     "start": "npm start -w app",
     "version:patch": "lakutata version patch --yes",
     "docker:build": "docker build --tag k3nest:$npm_package_version ."

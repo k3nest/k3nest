@@ -1,7 +1,9 @@
+import {layoutOf, type Layout} from 'shared/health'
 import type {Snapshot, Source, Trouble} from './model'
 
 const EMPTY: Snapshot = {link: {state: 'browser'}, may: [], cluster: undefined, nodes: [], load: {}, operations: [], tooOpen: [], rights: {}}
 const NOTHING: Trouble = {}
+const NO_LAYOUT: Layout = layoutOf(undefined, '')
 
 /**
  * The source until the pages are connected to the supervisor: it knows nothing, and says so
@@ -26,7 +28,7 @@ export const unreachable: Source = {
     list: () => ({state: {}, subscribe: () => () => undefined, hold: () => () => undefined}),
     read: () => Promise.reject(new Error('There is no connection')),
     kinds: () => Promise.resolve([]),
-    guessLayers: () => [],
+    layout: () => NO_LAYOUT,
     askRight: () => undefined,
     look: () => Promise.reject(new Error('There is no connection')),
     change: () => Promise.reject(new Error('There is no connection')),

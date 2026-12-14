@@ -204,3 +204,38 @@ label.row:active {
     vertical-align: middle;
     white-space: nowrap;
 }
+
+
+.back {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    min-height: 32px;
+    margin-left: -6px;
+    padding: 0 8px 0 2px;
+    border-radius: var(--r-md);
+    color: var(--accent-text);
+    font: var(--t-name);
+}
+
+.back:hover {
+    background: var(--hover);
+}
+
+
+.under {
+    padding: 0 16px;
+    font: var(--t-small);
+    color: var(--text-3);
+}
+
+.page h2 small {
+    margin-left: 6px;
+    font: var(--t-small);
+    color: var(--text-3);
+}
+
+.list li a small {
+    margin-left: 4px;
+    color: var(--text-3);
+}

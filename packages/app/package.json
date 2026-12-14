@@ -9,8 +9,10 @@
     "clean": "lakutata clean",
     "build": "tsc",
     "rebuild": "npm run clean && npm run build",
-    "dev": "npm run rebuild && node build/tests/fixtures/dev.js",
+    "dev": "npm run rebuild && node build/tests/fixtures/devReal.js",
+    "dev:sample": "npm run rebuild && node build/tests/fixtures/dev.js",
     "dev:all": "npm run rebuild && node build/tests/fixtures/devAll.js",
+    "dev:built": "npm run rebuild && BUILT=1 node build/tests/fixtures/devAll.js",
     "dev:door": "npm run rebuild && UI_TRUSTED_PROXIES=127.0.0.1 node build/App.js",
     "start": "node build/App.js",
     "test": "node --test \"build/tests/**/*.spec.js\""

@@ -4,6 +4,7 @@ import {lazy, Suspense, useEffect, useState, type ReactNode} from 'react'
 import {usePathname} from 'next/navigation'
 import {I18nProvider} from 'react-aria-components/I18nProvider'
 import {asked} from '../change/asked'
+import {creating} from '../create/creating'
 import {useSnapshot} from '../data/store'
 import type {Snapshot} from '../data/model'
 import {useScreen} from '../lib/size'
@@ -20,6 +21,7 @@ import s from './Shell.module.css'
  * Loaded when somebody wants to change something for the first time
  */
 const ChangeWindow = lazy(() => import('../change/ChangeWindow'))
+const CreateWindow = lazy(() => import('../create/CreateWindow'))
 
 const stateOf = (snapshot: Snapshot): string => snapshot.link.state
 const HIDDEN: string = 'k3nest.sidebar'
@@ -36,6 +38,7 @@ export function Shell({children}: { children: ReactNode }) {
     const {size, short} = useScreen()
     const path: string = usePathname()
     const changing: boolean = !!asked.use()
+    const making: boolean = !!creating.use()
     const link: string = useSnapshot(stateOf)
     const [hidden, setHidden] = useState<boolean>(() => localStorage.getItem(HIDDEN) === 'hidden')
     const form: 'side' | 'rail' | 'tabs' = short || size === 'medium' ? 'rail' : size === 'compact' ? 'tabs' : 'side'
@@ -44,7 +47,7 @@ export function Shell({children}: { children: ReactNode }) {
         setHidden(next)
         localStorage.setItem(HIDDEN, next ? 'hidden' : '')
     }
-    const below: boolean = path === '/nodes/' || path === '/node/' || path === '/activity/' || path === '/settings/'
+    const below: boolean = path === '/nodes/' || path === '/node/' || path === '/activity/' || path === '/settings/' || path === '/licences/'
     //The half that has no data of its own any more is frozen: without a browser connection everything, without the API only
     //what the cluster says
     const frozen: boolean = link === 'api' && !below
@@ -65,6 +68,7 @@ export function Shell({children}: { children: ReactNode }) {
             <CommandPalette/>
             <Keys/>
             {changing ? <Safe><Suspense><ChangeWindow/></Suspense></Safe> : null}
+            {making ? <Safe><Suspense><CreateWindow/></Suspense></Safe> : null}
         </I18nProvider>
     )
 }

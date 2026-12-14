@@ -12,10 +12,10 @@ import s from './Stepper.module.css'
 /**
  * A number that is mostly changed by a step or two: buttons for the finger, a field for who knows the number
  */
-export function Stepper({label, value, onChange, min, max, step = 1, unit}: { label: string, value: number, onChange: (value: number) => void, min: number, max: number, step?: number, unit?: string }) {
+export function Stepper({label, value, onChange, min, max, step = 1, unit, stacked}: { label: string, value: number, onChange: (value: number) => void, min: number, max: number, step?: number, unit?: string, stacked?: boolean }) {
     const {t} = useWords()
     return (
-        <NumberField className={s.field} value={value} onChange={(next: number) => Number.isNaN(next) || onChange(next)} minValue={min} maxValue={max} step={step}>
+        <NumberField className={s.field} data-stacked={stacked || undefined} value={value} onChange={(next: number) => Number.isNaN(next) || onChange(next)} minValue={min} maxValue={max} step={step}>
             <Label>{label}</Label>
             <Group className={s.group}>
                 <Button slot="decrement" className={s.button} aria-label={`${label}: ${t.adding.fewer}`}><Minus size={16} aria-hidden/></Button>

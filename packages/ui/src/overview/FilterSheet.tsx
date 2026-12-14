@@ -13,8 +13,8 @@ import {Choice} from '../parts/Choice'
 import {Window} from '../parts/Float'
 import {Push} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
-import {arranging} from './Arrange'
 import {Chips} from './Header'
+import {editing, useMayLayer} from './LayerEditor'
 import {active, type Density, type Filter} from './layout'
 import s from './FilterSheet.module.css'
 
@@ -42,6 +42,7 @@ export function FilterSheet({overview, filter, onFilter, density, onDensity, onG
     const nodes: NodeView[] = useNodes()
     const lens: string | undefined = useLens()
     const states = useNodeStates()
+    const may: boolean = useMayLayer(overview.namespace)
     return (
         <Window open={open} onClose={onClose} title={t.overview.view}>
             <div className={s.form}>
@@ -51,10 +52,10 @@ export function FilterSheet({overview, filter, onFilter, density, onDensity, onG
                 <Chips overview={overview} filter={filter} onFilter={onFilter}/>
                 <h3>{t.overview.grouping}</h3>
                 <Choice wide label={t.overview.grouping} value={overview.grouping} onChange={onGrouping} options={(['layer', 'application', 'kind'] as Grouping[]).map((id: Grouping) => ({id, text: t.grouping[id]}))}/>
-                {overview.grouping === 'layer' ? null : <Push onPress={() => {
+                {may ? <Push onPress={() => {
                     onClose()
-                    arranging.set(true)
-                }}>{t.overview.arrange}</Push>}
+                    editing.set(true)
+                }}>{t.layers.title}</Push> : null}
                 <h3>{t.overview.density}</h3>
                 <Choice wide label={t.overview.density} value={density} onChange={onDensity} options={(['tiles', 'compact', 'folded'] as Density[]).map((id: Density) => ({id, text: t.density[id]}))}/>
                 <h3>{t.lens.title}</h3>

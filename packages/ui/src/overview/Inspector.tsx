@@ -3,8 +3,9 @@
 import {useEffect, useRef, type ReactNode} from 'react'
 import {Link} from '../lib/Link'
 import {ArrowUpRight, Cable, Ellipsis, ScrollText, X} from 'lucide-react'
-import type {EntryView, PodView, WorkloadView} from 'shared/health'
+import type {EntryView, Layout, PodView, WorkloadView} from 'shared/health'
 import {ingressPorts} from '../api/session'
+import {useLayout} from '../data/store'
 import {cx} from '../lib/cx'
 import {hrefOf, type IngressPorts} from '../lib/entry'
 import {useWords, type Words} from '../i18n'
@@ -14,6 +15,7 @@ import {MiddleText} from '../parts/MiddleText'
 import {PodCells} from '../parts/PodCells'
 import {StatusMark} from '../parts/StatusMark'
 import {nodeHref, workloadHref} from '../shell/nav'
+import {nameOfLayer} from './layers'
 import {serving} from './Tile'
 import s from './Inspector.module.css'
 
@@ -74,6 +76,7 @@ export function WorkloadFacts({workload: one, entries}: { workload: WorkloadView
     const {t, format} = useWords()
     const row = (name: string, value: ReactNode): ReactNode => <><dt>{name}</dt><dd>{value}</dd></>
     const ports: IngressPorts = ingressPorts.use()
+    const layout: Layout = useLayout(one.namespace)
     const mine: EntryView[] = entries.filter((each: EntryView) => each.workload === one.name)
     return (
         <dl className={s.facts}>
@@ -82,7 +85,7 @@ export function WorkloadFacts({workload: one, entries}: { workload: WorkloadView
                 : row(t.workload.service, one.service ? t.workload.inside : t.workload.noService)}
             {one.changedAt ? row(t.workload.changed, <><Age at={one.changedAt} form="ago"/> <span className={s.faint}>{format.moment(one.changedAt)}</span></>) : null}
             {one.application ? row(t.grouping.application, one.application) : null}
-            {one.layer ? row(t.grouping.layer, (t.layer as Record<string, string>)[one.layer] ?? one.layer) : null}
+            {one.layer ? row(t.grouping.layer, <>{nameOfLayer(one.layer, layout.layers, t)}{one.layerGuessed ? <small>{t.layers.byGuess}</small> : null}</>) : null}
         </dl>
     )
 }

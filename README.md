@@ -21,9 +21,11 @@ Node.js 22.13 or later, Python 3 and a C++ compiler (a dependency compiles a nat
 ```bash
 npm install
 npm test               # build the packages and run their tests
-npm run dev            # the supervisor without a cluster: the UI on http://localhost:8080, its files in the temporary directory
-npm run dev -w ui      # the pages of the UI with hot reload on http://localhost:3000, in a second terminal
-npm run dev:all -w app # the UI with its sign-in, in front of a sample cluster that does not exist
+npm run dev            # the UI on http://localhost:8080 with hot reload, in front of the k3nest that runs on http://localhost
+                       # (another one: CLUSTER=http://<address>). What is done there is real
+npm run dev:sample     # the same in front of a sample cluster that does not exist
+npm run dev:all -w app # the same with the sign-in: it prints the user names and the password
+npm run dev:built -w app # the same with the pages as they were built (npm run build), without hot reload
 npm run docker:build   # build the image k3nest:<version>
 ```
 

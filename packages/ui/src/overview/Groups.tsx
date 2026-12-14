@@ -1,22 +1,23 @@
 'use client'
 
-import {memo, useState, type CSSProperties, type KeyboardEvent} from 'react'
-import {ChevronDown} from 'lucide-react'
-import {MARKS, type Grouping, type Mark, type WorkloadKind, type WorkloadView} from 'shared/health'
+import {memo, useState, type KeyboardEvent} from 'react'
+import {ChevronDown, type LucideIcon} from 'lucide-react'
+import {MARKS, type Grouping, type LayerSpec, type Mark, type WorkloadKind, type WorkloadView} from 'shared/health'
 import {cx} from '../lib/cx'
 import {useWords, type Messages} from '../i18n'
 import {HealthLine} from '../parts/HealthLine'
 import {StatusMark} from '../parts/StatusMark'
 import {active, fits, keyOf, type Density, type Filter, type Placed, type Zone} from './layout'
+import {iconOfLayer, nameOfLayer} from './layers'
 import {Tile, type Form, type TileProps} from './Tile'
 import s from './Groups.module.css'
 
 /**
  * The name of a group. A layer somebody invented has no words here: it is called what it was called
  */
-export function groupName(key: string, grouping: Grouping, t: Messages): string {
+export function groupName(key: string, grouping: Grouping, layers: readonly LayerSpec[], t: Messages): string {
     if (grouping === 'kind') return t.kind[key as WorkloadKind] ?? key
-    if (grouping === 'layer') return (t.layer as Record<string, string>)[key] ?? key
+    if (grouping === 'layer') return nameOfLayer(key, layers, t)
     return key || t.overview.noApplication
 }
 
@@ -57,6 +58,7 @@ const SHELF: number = 12
 interface ZoneProps extends Pick<TileProps, 'onOpen' | 'onActions' | 'onLogs'> {
     zone: Zone
     grouping: Grouping
+    layers: readonly LayerSpec[]
     density: Density
     filter: Filter
     /**
@@ -76,7 +78,7 @@ interface ZoneProps extends Pick<TileProps, 'onOpen' | 'onActions' | 'onLogs'> {
  * A group on the map. What needs a person is in sight however dense the page is: a folded group shows it, and one line for
  * the rest
  */
-export const ZoneView = memo(function ZoneView({zone, grouping, density, filter, narrow, low, changes, selected, leaving, ...acts}: ZoneProps) {
+export const ZoneView = memo(function ZoneView({zone, grouping, layers, density, filter, narrow, low, changes, selected, leaving, ...acts}: ZoneProps) {
     const {t} = useWords()
     const [wanted, setWanted] = useState<boolean>()
     const [stop, setStop] = useState<string>()
@@ -95,18 +97,23 @@ export const ZoneView = memo(function ZoneView({zone, grouping, density, filter,
     const focused: string | undefined = places.some((place: Placed) => keyOf(place.workload) === stop) ? stop : places.length ? keyOf(places[0].workload) : undefined
     const formOf = (one: WorkloadView): Form => narrow ? low ? 'short' : density === 'tiles' || one.reason && one.mark !== 'idle' && one.mark !== 'ok' ? 'row' : 'short' : density === 'tiles' ? 'tile' : 'line'
     const calm: number = zone.counts.ok + zone.counts.idle
-    const name: string = groupName(zone.key, grouping, t)
+    const name: string = groupName(zone.key, grouping, layers, t)
     const toggle = (): void => setWanted(!open)
+    //Where there is room the name stands beside what is in the layer, as on a drawing
+    const beside: boolean = !narrow && density !== 'folded'
+    const Icon: LucideIcon | undefined = grouping === 'layer' ? iconOfLayer(zone.key) : undefined
+    const worst: Mark = MARKS.find((mark: Mark) => zone.counts[mark] > 0) ?? 'ok'
     return (
-        <section className={s.zone} style={{'--many': Math.min(zone.size, 12)} as CSSProperties} data-zone data-density={density} data-narrow={narrow || undefined} aria-label={name}>
+        <section className={s.zone} data-zone data-density={density} data-narrow={narrow || undefined} aria-label={name}>
             <header className={s.head}>
                 {foldable && !filtering ? (
                     <button type="button" className={s.fold} aria-expanded={open} onClick={toggle}>
                         <ChevronDown className={s.arrow} size={16} strokeWidth={2} aria-hidden/>
                         <h3 className={s.title}>{name}</h3>
                     </button>
-                ) : <h3 className={s.title}>{name}</h3>}
+                ) : <>{beside && Icon ? <Icon className={s.icon} size={20} strokeWidth={1.5} aria-hidden/> : null}<h3 className={s.title}>{name}</h3></>}
                 <span className={cx(s.total, 'num')}>{total}</span>
+                {beside && worst !== 'ok' && worst !== 'idle' ? <span className={cx(s.state, 'num')} data-state={worst}><StatusMark mark={worst} size={12} silent/>{t.overview.ofMark(zone.counts[worst], t.mark[worst])}</span> : null}
                 {foldable && loud ? <span className={s.tiny}><HealthLine counts={zone.counts} small/></span> : null}
                 {density === 'folded' || narrow && foldable ? (
                     <span className={cx(s.counts, 'num')}>
@@ -129,33 +136,23 @@ export const ZoneView = memo(function ZoneView({zone, grouping, density, filter,
 })
 
 /**
- * Opening the inspector takes room from the map. Each group keeps its share of the width, and as many columns as it has:
- * the tiles get a little narrower, and none of them goes to another place
+ * Opening the inspector takes room from the map. Each group keeps as many columns as it has: the tiles get a little narrower,
+ * and none of them goes to another place
  */
 export function hold(map: HTMLElement): void {
-    for (const zone of map.querySelectorAll<HTMLElement>('[data-zone]')) {
-        const list: HTMLElement | null = zone.querySelector('ul')
-        zone.style.setProperty('--basis', `calc(${100 * zone.offsetWidth / zone.parentElement!.offsetWidth}% - 3px)`)
-        list?.style.setProperty('--columns', String(getComputedStyle(list).gridTemplateColumns.split(' ').length))
-        list?.style.setProperty('--least', '0px')
+    for (const list of map.querySelectorAll<HTMLElement>('[data-zone] ul')) {
+        list.style.setProperty('--columns', String(getComputedStyle(list).gridTemplateColumns.split(' ').length))
+        list.style.setProperty('--least', '0px')
     }
 }
 
 export function release(map: HTMLElement): void {
-    for (const each of map.querySelectorAll<HTMLElement>('[data-zone], [data-zone] ul')) for (const name of ['--basis', '--columns', '--least']) each.style.removeProperty(name)
+    for (const list of map.querySelectorAll<HTMLElement>('[data-zone] ul')) for (const name of ['--columns', '--least']) list.style.removeProperty(name)
 }
 
 /**
- * All groups, in one or two columns
+ * All groups, one below the other: the order from top to bottom says what stands before what
  */
-export function Groups({sides, ...rest}: Omit<ZoneProps, 'zone'> & { sides: Zone[][] }) {
-    return (
-        <div className={s.groups} data-sides={sides.length} onKeyDown={steer}>
-            {sides.map((zones: Zone[], i: number) => (
-                <div key={i} className={s.side}>
-                    {zones.map((zone: Zone) => <ZoneView key={zone.key} zone={zone} {...rest}/>)}
-                </div>
-            ))}
-        </div>
-    )
+export function Groups({zones, ...rest}: Omit<ZoneProps, 'zone'> & { zones: Zone[] }) {
+    return <div className={s.groups} onKeyDown={steer}>{zones.map((zone: Zone) => <ZoneView key={zone.key} zone={zone} {...rest}/>)}</div>
 }
