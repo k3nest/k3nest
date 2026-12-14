@@ -1,5 +1,5 @@
 import {
-    Activity, Boxes, Cable, Container, Cpu, FileSliders, HardDrive, KeyRound, Layers, LayoutGrid, Library, Search, Settings, TriangleAlert,
+    Activity, Boxes, Cable, Container, Cpu, FileSliders, HardDrive, Layers, LayoutGrid, Library, Search, Settings, TriangleAlert,
     type LucideIcon
 } from 'lucide-react'
 import type {WorkloadKind} from 'shared/health'
@@ -39,7 +39,6 @@ export const CLUSTER: readonly Place[] = [
 
 export const BASE: readonly Place[] = [
     place('nodes', '/nodes/', Cpu),
-    place('access', '/access/', KeyRound),
     place('activity', '/activity/', Activity),
     place('settings', '/settings/', Settings)
 ]

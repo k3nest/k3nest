@@ -48,6 +48,10 @@
     background: var(--hover);
 }
 
+.line:active {
+    background: var(--pressed);
+}
+
 .line:focus-visible {
     outline-offset: -2px;
     border-radius: var(--r-xl);

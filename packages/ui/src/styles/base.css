@@ -56,7 +56,6 @@ button {
     background: none;
     border: 0;
     padding: 0;
-    cursor: default;
     touch-action: manipulation;
 }
 
@@ -64,6 +63,24 @@ a {
     color: inherit;
     text-decoration: none;
     touch-action: manipulation;
+}
+
+/* Whatever can be pressed says so (the user's wish): the hand, also where the element is none that browsers know */
+:is(a[href], button, summary, select, label:has(:is(input, select)), [role="button"], [role="link"], [role="tab"], [role="option"], [role^="menuitem"], [role="radio"], [role="switch"], [role="checkbox"], [data-press]) {
+    cursor: pointer;
+}
+
+label:has(input:is([type="text"], [type="password"], [type="search"], [type="number"], :not([type]))) {
+    cursor: auto;
+}
+
+:is(a, button, select, input, [role]):is(:disabled, [data-disabled], [aria-disabled="true"]) {
+    cursor: not-allowed;
+}
+
+/* And answers when it is pressed. Without weight, so that a control with a better answer of its own keeps that */
+:where(a[href], button, summary, [role="button"], [role="tab"], [role="radio"], [role="switch"]):where(:active):where(:not(:disabled, [data-disabled], [aria-disabled="true"])) {
+    opacity: .65;
 }
 
 code, kbd {

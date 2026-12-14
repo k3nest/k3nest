@@ -2,7 +2,7 @@
 
 import {useEffect, useState, type ReactNode} from 'react'
 import {Link} from '../lib/Link'
-import {Box, FileCode, Loader, Lock, PackageOpen, SearchX, Ship, Unplug, type LucideIcon} from 'lucide-react'
+import {Loader, Lock, PackageOpen, SearchX, Unplug, type LucideIcon} from 'lucide-react'
 import type {Reason} from 'shared'
 import type {NamespaceOverview} from 'shared/health'
 import {useScreen} from '../lib/size'
@@ -33,18 +33,11 @@ export function EmptyState({icon: Icon, title, children}: { icon: LucideIcon, ti
 export function EmptyNamespace({overview}: { overview: NamespaceOverview }) {
     const {t} = useWords()
     const sections = useSections(overview)
-    const ways: [LucideIcon, string, string][] = [[Box, t.empty.image, t.empty.imageNote], [FileCode, t.empty.yaml, t.empty.yamlNote], [Ship, t.empty.chart, t.empty.chartNote]]
     return (
         <div className={s.page}>
             <Band attention={overview.attention} namespace={overview.namespace} most={3}/>
             <EmptyState icon={PackageOpen} title={t.empty.title(overview.namespace)}>
                 <p>{t.empty.text}</p>
-                <ul className={s.ways}>
-                    {ways.map(([Icon, title, note]: [LucideIcon, string, string]) => (
-                        <li key={title}><Icon size={20} strokeWidth={1.5} aria-hidden/><span><b>{title}</b>{note}</span></li>
-                    ))}
-                </ul>
-                <p className={s.later}>{t.later.create}</p>
             </EmptyState>
             <div className={s.rest}><Folds sections={sections}/></div>
         </div>

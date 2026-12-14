@@ -9,7 +9,7 @@ import {Header} from 'react-aria-components/Header'
 import {Input} from 'react-aria-components/Input'
 import {ListBox, ListBoxItem, ListBoxSection} from 'react-aria-components/ListBox'
 import {SearchField} from 'react-aria-components/SearchField'
-import {ChevronsUpDown, Layers, Search} from 'lucide-react'
+import {Check, ChevronsUpDown, Layers, Search} from 'lucide-react'
 import type {ClusterOverview, NamespaceSummary} from 'shared/health'
 import {useSnapshot} from '../data/store'
 import type {Snapshot} from '../data/model'
@@ -36,10 +36,12 @@ function Choices({onDone}: { onDone: () => void }) {
     const {touch} = useScreen()
     const own: NamespaceSummary[] = cluster?.namespaces.filter((one: NamespaceSummary) => !one.system) ?? []
     const system: NamespaceSummary[] = cluster?.namespaces.filter((one: NamespaceSummary) => one.system) ?? []
+    const tick = <Check className={s.tick} size={14} strokeWidth={2.25} role="img" aria-label={t.namespaces.here}/>
     const item = (one: NamespaceSummary) => (
-        <ListBoxItem key={one.name} id={one.name} textValue={one.name} className={s.item}>
+        <ListBoxItem key={one.name} id={one.name} textValue={one.name} className={s.item} data-here={here === one.name || undefined}>
             <StatusMark mark={one.mark} size={13}/>
             <span className={s.label}>{one.name}</span>
+            {here === one.name ? tick : null}
             {one.needy ? <span className={s.needy}>{t.overview.needyShort(one.needy)}</span> : null}
             <span className={cx(s.total, 'num')}>{one.total}</span>
         </ListBoxItem>
@@ -49,7 +51,8 @@ function Choices({onDone}: { onDone: () => void }) {
             <SearchField className={s.find} aria-label={t.namespaces.find} autoFocus={!touch}>
                 <Search size={15} strokeWidth={1.75} aria-hidden/><Input placeholder={t.namespaces.find}/>
             </SearchField>
-            <ListBox aria-label={t.namespaces.title} className={s.list} selectionMode="single" selectedKeys={[here ?? ALL]} disallowEmptySelection
+            {/* No selection: a list that has one gives a click to it, and never calls onAction */}
+            <ListBox aria-label={t.namespaces.title} className={s.list}
                 renderEmptyState={() => <p className={s.none}>{t.namespaces.none}</p>}
                 onAction={(key) => {
                     onDone()
@@ -59,8 +62,9 @@ function Choices({onDone}: { onDone: () => void }) {
                     setQuery({ns: key === ALL ? EVERY : String(key)})
                 }}>
                 <ListBoxSection className={s.section}>
-                    <ListBoxItem id={ALL} textValue={t.namespaces.all} className={s.item}>
+                    <ListBoxItem id={ALL} textValue={t.namespaces.all} className={s.item} data-here={!here || undefined}>
                         <Layers size={14} strokeWidth={1.75} aria-hidden/><span className={s.label}>{t.namespaces.all}</span>
+                        {here ? null : tick}
                         {cluster ? <span className={cx(s.total, 'num')}>{cluster.total}</span> : null}
                     </ListBoxItem>
                 </ListBoxSection>

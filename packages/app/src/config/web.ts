@@ -114,7 +114,7 @@ export function webComponents(options: WebOptions, env: Environment): NonNullabl
     if (env.UI_TLS && !['self', 'files', 'off'].includes(env.UI_TLS)) throw new SetupException('UI_TLS has to be self, files or off, not "{value}"', {value: env.UI_TLS})
     return {
         audit: {class: Audit, directory: `${options.storage}/audit`},
-        accounts: {class: Accounts, file: `${options.storage}/ui/accounts.ldif`, socket: `${options.run}/accounts.sock`},
+        accounts: {class: Accounts, file: `${options.storage}/ui/accounts.ldif`, socket: `${options.run}/accounts.sock`, simplePasswords: env.UI_SIMPLE_PASSWORDS === '1'},
         sessions: {class: Sessions, ...given({idle: duration('UI_SESSION_IDLE', env.UI_SESSION_IDLE), length: duration('UI_SESSION_MAX', env.UI_SESSION_MAX)})},
         tickets: {class: Tickets},
         signIn: {class: SignIn, ...given({failures: env.UI_SIGNIN_FAILURES ? Number(env.UI_SIGNIN_FAILURES) : undefined})},

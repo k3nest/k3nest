@@ -23,7 +23,6 @@
     border-radius: var(--r-sm);
     color: var(--text-2);
     font: var(--t-ui);
-    cursor: default;
     transition: color var(--t-fade) ease-out;
 }
 

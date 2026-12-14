@@ -95,6 +95,18 @@
     flex-wrap: nowrap;
 }
 
+label.row {
+    transition: background-color var(--t-fade) ease-out;
+}
+
+label.row:hover {
+    background: var(--hover);
+}
+
+label.row:active {
+    background: var(--pressed);
+}
+
 .row > span:first-child {
     flex: 1;
     min-width: 180px;

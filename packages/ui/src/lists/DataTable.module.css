@@ -109,6 +109,13 @@
     white-space: nowrap;
 }
 
+.head button:hover {
+    color: var(--text);
+    text-decoration: underline;
+    text-decoration-color: var(--line-2);
+    text-underline-offset: 4px;
+}
+
 .head [aria-sort] button {
     color: var(--text);
     font-weight: 600;
@@ -131,6 +138,14 @@
 
 .row:hover {
     background: var(--hover);
+}
+
+.row:hover [role="rowheader"] a {
+    color: var(--accent-text);
+}
+
+.row:active {
+    background: var(--pressed);
 }
 
 .row:last-child {

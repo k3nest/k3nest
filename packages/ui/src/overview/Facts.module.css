@@ -22,6 +22,14 @@
     color: var(--text-2);
 }
 
+.head:hover {
+    background: var(--hover);
+}
+
+.head:active {
+    background: var(--pressed);
+}
+
 .head:focus-visible {
     outline-offset: -2px;
     border-radius: var(--r-xl);

@@ -110,6 +110,12 @@ export class Accounts extends Component {
     @Configurable(DTO.String().required())
     protected readonly socket: string
 
+    /**
+     * Take any password, such as 12345678: for a test environment
+     */
+    @Configurable(DTO.Boolean())
+    protected readonly simplePasswords: boolean = false
+
     #server: LDAPServerEngine | undefined
 
     #client: LDAPPool | undefined
@@ -132,6 +138,7 @@ export class Accounts extends Component {
     #turn: Promise<unknown> = Promise.resolve()
 
     protected async startup(): Promise<void> {
+        if (this.simplePasswords) this.log.warn('UI_SIMPLE_PASSWORDS is set: any password is accepted, however easy to guess. For a test environment only')
         try {
             await this.open()
         } catch (error) {
@@ -163,7 +170,7 @@ export class Accounts extends Component {
             //SignIn limits the guesses
             bindThrottle: {maxFailures: 0, ipMaxFailures: 0, delay: 0},
             passwordPolicy: {
-                default: {checkQuality: 2, minLength: PASSWORD_LENGTH.min, maxLength: PASSWORD_LENGTH.max, mustChange: true, safeModify: true, maxRecordedFailure: 1}
+                default: {checkQuality: this.simplePasswords ? 0 : 2, minLength: this.simplePasswords ? 1 : PASSWORD_LENGTH.min, maxLength: PASSWORD_LENGTH.max, mustChange: true, safeModify: true, maxRecordedFailure: 1}
             }
         })
         server.events.on('error', (error: Error): void => this.log.error('Accounts: %s', error.message))
@@ -457,7 +464,7 @@ export class Accounts extends Component {
 
     protected judge(password: string, username: string): void {
         const fault: PasswordFault | undefined = passwordFault(password, username)
-        if (fault) throw new AccessException('E_PASSWORD', {reason: fault})
+        if (fault && (!this.simplePasswords || fault === 'tooLong')) throw new AccessException('E_PASSWORD', {reason: fault})
     }
 
     protected async entry(attribute: 'uid' | 'entryUUID', value: string): Promise<Entry | undefined> {

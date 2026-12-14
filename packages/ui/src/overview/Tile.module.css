@@ -25,7 +25,6 @@
     background: var(--body);
     box-shadow: inset 0 0 0 1px var(--line);
     container-type: inline-size;
-    cursor: default;
     transition: background-color var(--t-fade) ease-out, box-shadow var(--t-fade) ease-out, transform var(--t-press) var(--ease-spring);
 }
 

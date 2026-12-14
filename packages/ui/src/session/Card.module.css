@@ -75,8 +75,11 @@
     min-height: 32px;
     border-radius: var(--r-sm);
     color: var(--text-2);
-    cursor: default;
     list-style: none;
+}
+
+.below summary:hover {
+    color: var(--text);
 }
 
 .below summary::-webkit-details-marker {

@@ -11,3 +11,16 @@ export function saying(order: Promise<unknown>): void {
     notice.set(undefined)
     order.catch((error: unknown) => notice.set(reasonOf(error)))
 }
+
+/**
+ * What has just been done where nothing on the page shows it, such as a copied name. It goes away by itself
+ */
+export const told: Store<string | undefined> = store<string | undefined>(undefined)
+
+let timer: ReturnType<typeof setTimeout> | undefined
+
+export function tell(text: string): void {
+    told.set(text)
+    clearTimeout(timer)
+    timer = setTimeout(() => told.set(undefined), 2400)
+}

@@ -83,6 +83,22 @@ describe('The front door', {timeout: 60000}, (): void => {
         assert.match(ui.output, /over HTTP/)
     })
 
+    it('takes a simple password only where it was told to', async (): Promise<void> => {
+        const create = async (env: Record<string, string>): Promise<Answer> => {
+            ui = await SupervisorProcess.start({env: {UI_TLS: 'off', ...env}})
+            return ui.browser().enter('/api/enter', {secret: await ui.link(), action: 'create', username: 'alice', password: '12345678'})
+        }
+        const refused: Answer = await create({})
+        assert.deepStrictEqual([refused.status, refused.body.errno, refused.body.params], [400, 'E_PASSWORD', {reason: 'tooShort'}])
+        await ui.stop()
+        assert.strictEqual((await create({UI_SIMPLE_PASSWORDS: '1'})).status, 200)
+        assert.match(ui.output, /any password is accepted/)
+        const alice: Browser = ui.browser()
+        assert.strictEqual((await alice.enter('/api/session', {username: 'alice', password: '12345678'})).status, 200)
+        assert.strictEqual((await alice.send('/api/profile/password', {method: 'POST', body: {current: '12345678', next: '1234'}})).status, 200)
+        assert.strictEqual((await ui.browser().enter('/api/session', {username: 'alice', password: '12345678'})).body.errno, 'E_CREDENTIALS')
+    })
+
     it('tells where it can be opened', async (): Promise<void> => {
         const link = async (env: Record<string, string>, front: object = {}): Promise<string> => {
             ui = await SupervisorProcess.start({env: env, components: {front: front}})

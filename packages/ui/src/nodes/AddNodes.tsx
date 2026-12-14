@@ -1,7 +1,6 @@
 'use client'
 
 import {useEffect, useState} from 'react'
-import {Container, Server} from 'lucide-react'
 import type {Plan, Reason} from 'shared'
 import {reasonOf} from '../api/http'
 import type {NewNodes, Sizes} from '../data/model'
@@ -77,10 +76,6 @@ function Form({onDone}: { onDone: (added: boolean) => void }) {
                 <Push look="main" isDisabled={!current || !found?.plan.startable} isPending={busy} onPress={go}>{t.adding.submit(wanted?.count ?? 1)}</Push>
             </div>
         }>
-            <div className={s.kinds} role="radiogroup" aria-label={t.adding.title}>
-                <div className={s.kind} role="radio" aria-checked="true" tabIndex={0}><Container size={22} strokeWidth={1.5} aria-hidden/><b>{t.adding.here}</b><span>{t.adding.hereNote}</span></div>
-                <div className={s.kind} role="radio" aria-checked="false" aria-disabled="true" data-outside><Server size={22} strokeWidth={1.5} aria-hidden/><b>{t.adding.outside}<i>{t.later.short}</i></b><span>{t.adding.outsideNote}</span></div>
-            </div>
             {sizes && wanted ? (
                 <div className={s.sizes}>
                     <Stepper label={t.adding.count} value={wanted.count} onChange={set('count')} min={1} max={sizes.most.count}/>

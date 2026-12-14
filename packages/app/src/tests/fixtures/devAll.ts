@@ -7,7 +7,6 @@ import type {Sessions} from '../../components/Sessions.js'
 import type {SignIn} from '../../components/SignIn.js'
 import type {Guard} from '../../web/Guard.js'
 import type {Topics} from '../../web/Topics.js'
-import {PASSWORD} from './Browser.js'
 import {FakeKube, type Mode} from './kube/FakeKube.js'
 import {fillSample} from './kube/samples.js'
 import {PlayedNodes, TROUBLES} from './PlayedNodes.js'
@@ -27,6 +26,11 @@ const PORT: number = Number(process.env.PORT ?? 8080)
 
 const TICK: number = 4000
 
+/**
+ * Easy to type: nothing is behind it
+ */
+const PASSWORD: string = '12345678'
+
 const ROLES: readonly Role[] = ['administrator', 'operator', 'viewer']
 
 const storage: string = newStorage()
@@ -37,7 +41,7 @@ const advance: () => void = fillSample(kube, {
     ...(process.env.SAMPLE_LAYERS === '0' ? {layers: false} : {})
 })
 writeFileSync(`${storage}/kubeconfig`, kube.kubeconfig, {mode: 0o600})
-const ui: UI = await UI.launch({port: PORT, storage: storage, run: `${storage}/run`, kube: {address: '127.0.0.1', port: kube.port, kubeconfig: `${storage}/kubeconfig`}}, {guard: {trustedProxies: ['127.0.0.1', '::1']}})
+const ui: UI = await UI.launch({port: PORT, storage: storage, run: `${storage}/run`, kube: {address: '127.0.0.1', port: kube.port, kubeconfig: `${storage}/kubeconfig`}}, {accounts: {simplePasswords: true}, guard: {trustedProxies: ['127.0.0.1', '::1']}})
 const played: PlayedNodes = new PlayedNodes(kube)
 played.install(await ui.object<Guard>('guard'), await ui.object<Topics>('topics'))
 const accounts: Accounts = await ui.object<Accounts>('accounts')

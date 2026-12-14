@@ -93,7 +93,6 @@
     padding: 0 10px;
     border-radius: 9px;
     outline: none;
-    cursor: default;
     scroll-margin: 30px 0 10px;
 }
 
@@ -105,6 +104,10 @@
 
 .item:is([data-focused], [data-hovered]) {
     background: var(--selected);
+}
+
+.item[data-pressed] {
+    background: var(--pressed);
 }
 
 .item[data-focused] {

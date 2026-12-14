@@ -166,7 +166,6 @@
     margin-top: 4px;
     color: var(--text-2);
     font: var(--t-small);
-    cursor: default;
 }
 
 .raw pre {

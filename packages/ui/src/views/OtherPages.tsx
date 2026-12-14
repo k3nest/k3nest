@@ -1,7 +1,7 @@
 'use client'
 
 import {Link} from '../lib/Link'
-import {ChevronRight, KeyRound, SearchX} from 'lucide-react'
+import {ChevronRight, SearchX} from 'lucide-react'
 import {Switch} from 'react-aria-components/Switch'
 import {languageOf, setLook, useLook, type Language, type Theme} from '../lib/look'
 import {useNamespaceName} from '../lib/address'
@@ -12,7 +12,6 @@ import {NamespacePicker} from '../shell/NamespacePicker'
 import {CLUSTER, hrefOf, type Place} from '../shell/nav'
 import {Page} from '../shell/Page'
 import {Choice} from '../parts/Choice'
-import {Soon} from '../parts/Soon'
 import {EmptyState} from '../overview/Empty'
 import s from './OtherPages.module.css'
 
@@ -22,14 +21,6 @@ import s from './OtherPages.module.css'
 export function NotFoundPage() {
     const {t} = useWords()
     return <Page name={t.pages.gone}><EmptyState icon={SearchX} title={t.pages.gone}><p>{t.pages.goneText}</p><Link className={s.way} href="/overview/">{t.place.overview}</Link></EmptyState></Page>
-}
-
-/**
- * A page of the navigation that is not built yet
- */
-export function AccessPage() {
-    const {t} = useWords()
-    return <Page name={t.place.access}><Soon icon={KeyRound} title={t.place.access} text={t.pages.access}/></Page>
 }
 
 /**
@@ -71,12 +62,11 @@ const LICENCES: readonly [string, string, string][] = [
 ]
 
 /**
- * How it looks, which is here already; and who may do what, which is not
+ * How it looks, and what is in it
  */
 export function SettingsPage() {
     const {t} = useWords()
     const look = useLook()
-    const later: [string, string][] = [[t.settings.users, t.settings.usersNote], [t.settings.certificate, t.settings.certificateNote], [t.settings.tailnet, t.settings.tailnetNote]]
     return (
         <Page name={t.place.settings}>
             <div className={s.page}>
@@ -87,13 +77,9 @@ export function SettingsPage() {
                     <Toggle title={t.settings.transparency} note={t.settings.transparencyNote} on={look.transparency} onChange={(transparency: boolean) => setLook({transparency})}/>
                     <Toggle title={t.settings.keys} note={t.settings.keysNote} on={look.keys} onChange={(keys: boolean) => setLook({keys})}/>
                 </div>
-                <h2>{t.later.actions}</h2>
-                <div className={s.list} data-later>
-                    {later.map(([title, note]: [string, string]) => <div key={title} className={s.row}><span><b>{title}</b><small>{note}</small></span><em>{t.pages.soon}</em></div>)}
-                </div>
                 <h2 id="about">{t.settings.about}</h2>
                 <div className={s.list}>
-                    <div className={s.row}><span className={s.brand}><BrandMark size={34}/><span><b>k3nest</b><small>{t.settings.logo}</small></span></span></div>
+                    <div className={s.row}><span className={s.brand}><BrandMark size={34}/><span><b>k3nest</b><small>{t.settings.aboutText}</small></span></span></div>
                 </div>
                 <h2>{t.settings.licences}</h2>
                 <ul className={s.list}>{LICENCES.map(([name, kind, file]: [string, string, string]) => <li key={name}><a href={`/licences/${file}`} target="_blank"><span>{name}</span><code>{kind}</code><ChevronRight size={16} aria-hidden/></a></li>)}</ul>

@@ -2,7 +2,7 @@
 
 import {useState, type ReactNode} from 'react'
 import {Link, useGo} from '../lib/Link'
-import {ChevronLeft, Ellipsis, Plus, SearchX, SquareTerminal} from 'lucide-react'
+import {ChevronLeft, Ellipsis, Plus, SearchX} from 'lucide-react'
 import type {NodeView, Operation} from 'shared'
 import type {NamespaceOverview, WorkloadGroup, WorkloadView} from 'shared/health'
 import {useCanAdd, useKnown, useNodes, useNodeStates, useOperations, useSnapshot, useWanted} from '../data/store'
@@ -21,7 +21,6 @@ import {Age} from '../parts/Age'
 import {BuildTrack, Elapsed, StepList} from '../parts/BuildTrack'
 import {MenuPush, type Item} from '../parts/Float'
 import {IconPush, Push} from '../parts/Push'
-import {Soon} from '../parts/Soon'
 import {StatusMark} from '../parts/StatusMark'
 import {Tabs} from '../parts/Tabs'
 import {Page} from '../shell/Page'
@@ -115,7 +114,6 @@ export function NodePage() {
                             <Carries node={node.name}/>
                         </div>
                     )},
-                    {id: 'console', text: t.nodes.console, body: <Soon icon={SquareTerminal} title={t.nodes.console} text={t.pages.console}/>},
                     {id: 'history', text: t.place.activity, body: operations.length ? <ul className={s.history}>{operations.map((each: Operation) => <OperationLine key={each.id} operation={each}/>)}</ul> : <p className={s.none}>{t.activity.none}</p>}
                 ]}/>
             </div>
@@ -129,5 +127,6 @@ function Menu(props: { node: NodeView, onRemove: (node: NodeView) => void, onReb
     const {t} = useWords()
     const items: Item[] = useNodeItems(props)
     const label: string = t.action.moreOf(props.node.name)
+    if (!items.length) return null
     return <MenuPush label={label} placement="bottom end" trigger={<IconPush icon={Ellipsis} label={label}/>} sections={[false, true].map((bad: boolean) => ({items: items.filter((item: Item) => !!item.bad === bad)})).filter((section) => section.items.length)}/>
 }

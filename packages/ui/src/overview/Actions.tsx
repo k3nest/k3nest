@@ -14,6 +14,7 @@ import {useWords, type Words} from '../i18n'
 import {Items, Pop, Window, type Item} from '../parts/Float'
 import {StatusMark} from '../parts/StatusMark'
 import {workloadHref} from '../shell/nav'
+import {tell} from '../shell/notice'
 import {serving} from './Tile'
 import s from './Actions.module.css'
 
@@ -57,7 +58,7 @@ export function Actions({target, entries, onClose}: { target: { workload: Worklo
             {id: 'open', text: t.action.open, icon: AppWindow, act: () => go(workloadHref(one))},
             {id: 'logs', text: t.action.logs, icon: ScrollText, act: () => go(`${workloadHref(one)}&tab=logs`)},
             ...entry ? [{id: 'visit', text: entry.host, icon: ArrowUpRight, act: () => void window.open(hrefOf(entry, ports), '_blank', 'noreferrer')}] : [],
-            {id: 'copy', text: t.action.copyName, icon: Copy, act: () => void copyText(one.name)}
+            {id: 'copy', text: t.action.copyName, icon: Copy, act: () => void copyText(one.name).then((done: boolean) => done && tell(t.action.copied))}
         ]},
         ...one && changes.length ? [{title: t.action.change, items: changes}] : []
     ] : []

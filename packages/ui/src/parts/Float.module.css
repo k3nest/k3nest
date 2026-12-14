@@ -51,7 +51,6 @@
     padding: 4px 10px;
     border-radius: 7px;
     outline: none;
-    cursor: default;
     user-select: none;
     -webkit-user-select: none;
 }
@@ -73,6 +72,10 @@
 .item:is([data-focused], [data-hovered]) .note {
     color: inherit;
     opacity: .85;
+}
+
+.item[data-pressed] {
+    opacity: .8;
 }
 
 .item[data-disabled] {

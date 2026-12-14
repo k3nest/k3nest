@@ -2,7 +2,7 @@
 
 import {useEffect, useState, type ReactNode} from 'react'
 import {Link} from '../lib/Link'
-import {Ellipsis, Pause, Power, Terminal, Trash2, Hammer, SquareTerminal} from 'lucide-react'
+import {Ellipsis, Power, Trash2, Hammer} from 'lucide-react'
 import type {NodeView, Operation} from 'shared'
 import type {NodeLoad} from '../data/model'
 import {orders, usePermission, useReachable} from '../data/store'
@@ -57,9 +57,7 @@ export function useNodeItems({node, onRemove, onRebuild}: Pick<NodeProps, 'node'
         return allowed || !reason ? undefined : reasons.text(reason, words)
     }
     return [
-        {id: 'console', text: t.nodes.console, icon: SquareTerminal, off: !node.can.console.allowed, note: why('console')},
         ...power ? [{id: 'power', text: t.operation['node.start'], icon: Power, off: !reachable || !node.can.power.allowed, note: why('power'), act: () => saying(orders().startNode(node.name))}] : [],
-        {id: 'drain', text: t.nodes.drain, icon: Pause, off: !node.can.drain.allowed, note: why('drain')},
         ...rebuild ? [{id: 'rebuild', text: t.nodes.rebuild, icon: Hammer, bad: true, off: !reachable || !node.can.rebuild.allowed, note: why('rebuild'), act: () => onRebuild(node)}] : [],
         ...remove ? [{id: 'remove', text: t.nodes.remove, icon: Trash2, bad: true, off: !reachable || !node.can.remove.allowed, note: why('remove'), act: () => onRemove(node)}] : []
     ]
@@ -83,9 +81,6 @@ export function Failure({node, operation, onRemove, onRebuild}: Pick<NodeProps, 
             {node.failure?.raw ? <details><summary>{t.nodes.lastLines}</summary><pre>{node.failure.raw}</pre></details> : null}
             <p className={s.where}>{t.nodes.noRetry}</p>
             <div className={s.choices}>
-                <Push icon={SquareTerminal} isDisabled>{t.nodes.console}</Push>
-                {on ? <Push icon={Terminal} isDisabled>{t.nodes.terminal}</Push> : null}
-                <span className={s.soon}>{t.later.short}</span>
                 <span className={s.destroy}>
                     {rebuild ? <Push look="bad" isDisabled={!node.can.rebuild.allowed} onPress={() => onRebuild(node)}>{t.nodes.rebuild}</Push> : null}
                     {remove ? <Push look="bad" isDisabled={!node.can.remove.allowed} onPress={() => onRemove(node)}>{t.nodes.remove}</Push> : null}
@@ -133,8 +128,8 @@ export function NodeCard(props: NodeProps): ReactNode {
                 <h3><Link href={nodeHref(node.name)}>{node.name}</Link></h3>
                 <span className={s.word} data-state={state.mark}>{t.node[state.word]}</span>
                 <span className={s.role}>{node.role}</span>
-                <MenuPush label={t.action.moreOf(node.name)} placement="bottom end" trigger={<IconPush icon={Ellipsis} label={t.action.moreOf(node.name)} className={s.menu}/>}
-                    sections={[false, true].map((bad: boolean) => ({items: items.filter((item: Item) => !!item.bad === bad)})).filter((section) => section.items.length)}/>
+                {items.length ? <MenuPush label={t.action.moreOf(node.name)} placement="bottom end" trigger={<IconPush icon={Ellipsis} label={t.action.moreOf(node.name)} className={s.menu}/>}
+                    sections={[false, true].map((bad: boolean) => ({items: items.filter((item: Item) => !!item.bad === bad)})).filter((section) => section.items.length)}/> : null}
             </header>
             {failed ? <Failure {...props} operation={operation}/> : running || arrived ? (
                 <div className={s.work}>

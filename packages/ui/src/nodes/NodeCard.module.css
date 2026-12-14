@@ -238,11 +238,14 @@
     }
 }
 
+.failure summary:hover {
+    color: var(--text);
+}
+
 .failure summary {
     width: fit-content;
     min-height: 24px;
     color: var(--text-2);
-    cursor: default;
 }
 
 .failure pre {
@@ -264,15 +267,11 @@
     gap: 8px;
 }
 
-.soon {
-    font: var(--t-small);
-    color: var(--text-3);
-}
-
 .destroy {
     display: flex;
     flex-wrap: wrap;
-    margin-left: auto;
+    /* The words of the buttons stand below the text */
+    margin-left: -12px;
 }
 
 @media (pointer: coarse) {

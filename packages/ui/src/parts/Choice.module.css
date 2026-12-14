@@ -32,6 +32,15 @@
     }
 }
 
+.option[data-hovered]:not([data-selected]) {
+    background: var(--hover);
+    color: var(--text);
+}
+
+.option[data-pressed]:not([data-selected]) {
+    background: var(--pressed);
+}
+
 .option[data-selected] {
     color: var(--text);
     font-weight: 550;

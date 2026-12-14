@@ -108,6 +108,7 @@
 }
 
 .chip:hover {
+    background: color-mix(in srgb, var(--surface) 94%, var(--text));
     box-shadow: inset 0 0 0 1px var(--line-2);
 }
 

@@ -1,7 +1,7 @@
 'use client'
 
 import {useState} from 'react'
-import {Info, KeyRound, LogOut, RectangleEllipsis, Settings, UserRound} from 'lucide-react'
+import {Info, LogOut, RectangleEllipsis, Settings, UserRound} from 'lucide-react'
 import {Button} from 'react-aria-components/Button'
 import type {SessionView} from 'shared/access'
 import {session, signOut, type SessionState} from '../api/session'
@@ -55,7 +55,6 @@ export function Account({form}: { form: 'side' | 'rail' | 'bar' }) {
                         <Choice label={t.settings.language} value={languageOf(look)} onChange={(language) => setLook({language})} options={[{id: 'zh', text: '中文'}, {id: 'en', text: 'English'}]}/>
                     </div>
                     <ul className={s.links}>
-                        <li><button type="button" onClick={go(close, '/access/')}><KeyRound size={16} strokeWidth={1.75} aria-hidden/>{t.place.access}</button></li>
                         <li><button type="button" onClick={go(close, '/settings/')}><Settings size={16} strokeWidth={1.75} aria-hidden/>{t.place.settings}</button></li>
                         <li><button type="button" onClick={go(close, '/settings/#about')}><Info size={16} strokeWidth={1.75} aria-hidden/>{t.settings.about}</button></li>
                         {who && !who.identity.emergency && who.mode === 'builtin' ? <li><button type="button" onClick={() => {

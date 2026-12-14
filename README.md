@@ -98,6 +98,7 @@ docker exec k3nest k3nest operation <id> cancel               # or continue, for
 | `UI_TRUSTED_PROXIES` | | The addresses or networks of reverse proxies whose `X-Forwarded-*` headers are believed |
 | `UI_SESSION_IDLE`, `UI_SESSION_MAX` | `1h`, `12h` | When a session ends: without use (`0`: never), and in any case |
 | `UI_SIGNIN_FAILURES` | `5` | The wrong passwords for an account within 15 minutes that close its form for the rest of them |
+| `UI_SIMPLE_PASSWORDS` | | `1`: accept any password, such as `12345678`. For a test environment only |
 | `GUEST_ARCH` | the host's | `x86_64` or `aarch64`; KVM needs the architecture of the host |
 
 ### The management UI

@@ -143,12 +143,9 @@ export function Nodes() {
                 {narrow || !addable ? null : <Push look="main" icon={Plus} isDisabled={!reachable} onPress={() => open(true)}>{t.nodes.add}</Push>}
             </header>
             {narrow ? <NestStrip form="page"/> : null}
-            <h2 className={s.heading}>{t.nodes.inside}</h2>
             {narrow ? <ul className={s.rows}>{props.map((each: NodeProps) => <NodeRow key={each.node.name} {...each}/>)}</ul>
                 : form === 'cards' ? <ul className={s.cards}>{props.map((each: NodeProps) => <NodeCard key={each.node.name} {...each}/>)}</ul>
                     : <NodeTable all={props}/>}
-            <h2 className={s.heading}>{t.nodes.outside}</h2>
-            <div className={s.outside}><Server size={22} strokeWidth={1.5} aria-hidden/><p>{t.nodes.outsideLater}</p></div>
             <AddNodes open={adding && addable} onClose={(added: boolean) => {
                 open(false)
                 //The sheet closes into the new card

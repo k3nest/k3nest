@@ -61,47 +61,6 @@
     color: var(--text-3);
 }
 
-.ways {
-    display: grid;
-    gap: 1px;
-    width: min(440px, 100%);
-    margin-top: 14px;
-    border-radius: var(--r-xl);
-    background: var(--line);
-    box-shadow: 0 0 0 1px var(--line);
-    overflow: hidden;
-    text-align: left;
-}
-
-.ways li {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    padding: 12px 16px;
-    background: var(--surface);
-}
-
-.ways svg {
-    flex: none;
-    color: var(--text-3);
-}
-
-.ways span {
-    display: grid;
-    font: var(--t-small);
-    color: var(--text-3);
-}
-
-.ways b {
-    font: var(--t-name);
-    color: var(--text);
-}
-
-.empty .later {
-    font: var(--t-small);
-    color: var(--text-3);
-}
-
 .rest {
     width: min(440px, 100%);
     margin-inline: auto;

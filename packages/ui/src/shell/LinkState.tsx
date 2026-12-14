@@ -16,7 +16,7 @@ import {PopTrigger} from '../parts/Float'
 import {StatusMark} from '../parts/StatusMark'
 import {useWorstNode} from './Navigation'
 import {nodeHref} from './nav'
-import {notice} from './notice'
+import {notice, told} from './notice'
 import s from './LinkState.module.css'
 
 const linkOf = (snapshot: Snapshot): Connection => snapshot.link
@@ -63,9 +63,11 @@ export function Notices() {
     const {t, format} = words
     const open: readonly string[] = useSnapshot(tooOpenOf)
     const reason: Reason | undefined = notice.use()
+    const said: string | undefined = told.use()
     return (
         <>
             {open.length ? <div className={s.notice} role="alert"><StatusMark mark="warning" size={15} silent/><p>{t.link.rights(open.includes('*') ? t.link.everywhere : format.list([...open]))}</p></div> : null}
+            {said ? <div className={s.notice} role="status"><StatusMark mark="ok" size={15} silent/><p>{said}</p></div> : null}
             {reason ? <div className={s.notice} data-failed role="alert"><StatusMark mark="failed" size={15} silent/><p>{words.reasons.text(reason, words)}</p><button type="button" aria-label={t.action.close} onClick={() => notice.set(undefined)}><X size={16} aria-hidden/></button></div> : null}
         </>
     )
