@@ -1,0 +1,213 @@
+.face {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 28px;
+    padding: 0 9px;
+    border-radius: var(--r-full);
+    font: var(--t-small);
+    color: var(--text-2);
+    white-space: nowrap;
+    transition: background-color var(--t-fade) ease-out;
+}
+
+.face:is([data-hovered], [aria-expanded="true"]) {
+    background: var(--hover);
+}
+
+.live {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ok);
+}
+
+.live[data-state="failed"] {
+    border-radius: 1px;
+    transform: rotate(45deg);
+    background: var(--bad);
+}
+
+.pop {
+    padding: 14px 18px;
+}
+
+.chain {
+    display: grid;
+}
+
+.chain li {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+
+.chain b {
+    font: var(--t-name);
+}
+
+.chain li[data-state] {
+    margin-left: 3px;
+    padding: 9px 0 9px 13px;
+    border-left: 2px solid var(--line-2);
+    color: var(--text-2);
+    font: var(--t-small);
+}
+
+.chain li[data-state="failed"] {
+    border-left: 2px dashed var(--bad);
+    color: var(--bad-text);
+}
+
+.banner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    margin: 8px 8px 0;
+    padding: 7px 8px 7px 14px;
+    border-radius: var(--r-lg);
+    background: var(--text);
+    color: var(--page);
+    animation: open var(--t-control) var(--ease-spring);
+}
+
+@keyframes open {
+    from {
+        opacity: 0;
+        margin-top: -40px;
+    }
+}
+
+.banner > svg {
+    flex: none;
+}
+
+.banner p {
+    display: flex;
+    flex-wrap: wrap;
+    flex: 1;
+    min-width: 0;
+}
+
+.banner b {
+    font-weight: 600;
+}
+
+.banner p {
+    margin-left: -18px;
+    clip-path: inset(0 0 0 18px);
+}
+
+.banner p > * {
+    position: relative;
+    padding-left: 18px;
+}
+
+.banner p > *::before {
+    content: "·";
+    position: absolute;
+    left: 7px;
+    opacity: .6;
+}
+
+.banner a {
+    flex: none;
+    padding: 3px 11px;
+    border-radius: var(--r-full);
+    box-shadow: inset 0 0 0 1px currentColor;
+    font-weight: 550;
+}
+
+.banner button {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+}
+
+.banner[data-back] {
+    background: color-mix(in srgb, var(--ok) var(--tint), var(--page));
+    color: var(--text);
+    box-shadow: inset 0 -1px 0 var(--line);
+}
+
+@media (max-width: 639.98px) {
+    .face {
+        padding: 0 4px;
+    }
+
+    .face[data-hovered] {
+        background: none;
+    }
+
+    .face span:last-child {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    .live {
+        width: 9px;
+        height: 9px;
+    }
+
+    .face {
+        width: 36px;
+        height: 36px;
+        justify-content: center;
+    }
+
+    .banner {
+        font: var(--t-small);
+    }
+}
+
+.live[data-state="warning"] {
+    background: var(--warn);
+}
+
+.polling {
+    max-width: 240px;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+    font: var(--t-small);
+    color: var(--text-2);
+}
+
+.polling a {
+    color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.notice {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    margin: 8px 8px 0;
+    padding: 7px 8px 7px 14px;
+    border-radius: var(--r-lg);
+    background: color-mix(in srgb, var(--warn) var(--tint), var(--page));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 45%, transparent);
+}
+
+.notice[data-failed] {
+    background: color-mix(in srgb, var(--bad) var(--tint), var(--page));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bad) 45%, transparent);
+}
+
+.notice p {
+    flex: 1;
+}
+
+.notice button {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+}

@@ -1,0 +1,25 @@
+/**
+ * Judges the state of the cluster from the objects of Kubernetes, and makes the pages of it. Pure functions: they change
+ * nothing, ask nobody, and give the same for the same objects and the same time, whatever the order of the objects.
+ *
+ * Who keeps only a part of each pod must keep all that is read here:
+ *  metadata: name, namespace, labels, ownerReferences, creationTimestamp, deletionTimestamp
+ *  spec: nodeName, restartPolicy, volumes (persistentVolumeClaim), and of containers and initContainers the name, image,
+ *   resources.limits.memory, startupProbe and restartPolicy
+ *  status: phase, reason, message, startTime, conditions, containerStatuses, initContainerStatuses
+ * Without the conditions every pod looks as if it were not ready
+ */
+export * from './types.js'
+export {namespaceOverview, clusterOverview, type OverviewOptions} from './overview.js'
+export {REASONS, reasonInfo, type Judgement, type ReasonCode, type ReasonInfo} from './reasons.js'
+export {surroundings, type Surroundings} from './surroundings.js'
+export {judgePod, podView} from './pods.js'
+export {judgeNode} from './nodes.js'
+export {judgeClaim} from './claims.js'
+export {belongings, judgeWorkload, tagOf, type Belongings, type JudgedWorkload} from './views.js'
+export {workloadOf} from './workloads.js'
+export {nextRun} from './cron.js'
+export {quantityOf} from './kube.js'
+export {bestGrouping, groupsOf, NO_APPLICATION} from './grouping.js'
+export {guessLayers, layerOf, LAYER_LABEL, LAYERS, type Layer, type LayerGuess} from './layers.js'
+export {reasonOfWarning} from './warnings.js'

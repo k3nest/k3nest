@@ -1,0 +1,331 @@
+import type {NodeView, Reason} from 'shared'
+import {clusterOverview, guessLayers, namespaceOverview, quantityOf, type ClusterData, type Grouping, type KubeObject, type LayerGuess, type NamespaceOverview} from 'shared/health'
+import type {ApiState} from 'shared/live'
+import {kubeJson, reach} from '../api/http'
+import {session, type SessionState} from '../api/session'
+import type {Link, NodeLoad, Snapshot, Source, Trouble, Wanted} from '../data/model'
+import type {Order, Target} from '../change/orders'
+import type {Difference} from '../change/patch'
+import {now} from '../lib/clock'
+import {share} from '../lib/share'
+import type {Store} from '../lib/store'
+import {carryOut, carryOutAll, look, rightTo} from './change'
+import {apiState, channel, doing, followTopics, isAway, isLive, nodeViews, operations, tooOpen} from './line'
+import {kinds} from './discovery'
+import {blocked} from './channel'
+import {download, logs} from './logs'
+import type {ListSpec, ListState} from '../data/list'
+import {listOf, type Kept} from './kept'
+import {addNodes, decide, operationLog, planAddition, planTaking, sizes, startNode, takeNode} from './nodes'
+import {node, plain, pod, workload} from './project'
+
+/**
+ * Changes are gathered for so long before anything is drawn, in milliseconds: a rollout of many pods is one picture
+ */
+const GATHER: number = 300
+
+/**
+ * How long a page waits for the pods, which say why something is wrong, before it is drawn without them
+ */
+const PATIENCE: number = 800
+
+/**
+ * Some judgements are about the time that has gone by
+ */
+const BEAT: number = 15_000
+
+const SAMPLES: number = 20_000
+
+/**
+ * k3s without its metrics server is a choice, and nothing to report
+ */
+const METRICS: ReadonlySet<string> = new Set(['podMetrics', 'nodeMetrics'])
+
+type Lists = Partial<Record<keyof ClusterData | 'nodeMetrics', Kept>>
+
+const CLUSTER: Record<string, ListSpec> = {
+    namespaces: {path: '/api/v1/namespaces', project: plain},
+    deployments: {path: '/apis/apps/v1/deployments', project: workload},
+    statefulSets: {path: '/apis/apps/v1/statefulsets', project: workload},
+    daemonSets: {path: '/apis/apps/v1/daemonsets', project: workload},
+    jobs: {path: '/apis/batch/v1/jobs', project: workload},
+    cronJobs: {path: '/apis/batch/v1/cronjobs', project: workload},
+    nodes: {path: '/api/v1/nodes', project: node}
+}
+
+/**
+ * How often the metrics are read: less often on a phone
+ */
+const pace = (): number => matchMedia('(pointer: coarse) and (max-width: 640px)').matches ? 3 * SAMPLES : SAMPLES
+
+const within = (namespace: string): Record<string, ListSpec> => {
+    const core: string = `/api/v1/namespaces/${namespace}`
+    return {
+        pods: {path: `${core}/pods`, fieldSelector: 'status.phase!=Succeeded', project: pod, rank: 1},
+        services: {path: `${core}/services`, project: plain, rank: 1},
+        ingresses: {path: `/apis/networking.k8s.io/v1/namespaces/${namespace}/ingresses`, project: plain, rank: 1},
+        claims: {path: `${core}/persistentvolumeclaims`, project: plain, rank: 1},
+        warnings: {path: `${core}/events`, fieldSelector: 'type=Warning', project: plain, rank: 2},
+        quotas: {path: `${core}/resourcequotas`, project: plain, rank: 2},
+        podMetrics: {path: `/apis/metrics.k8s.io/v1beta1/namespaces/${namespace}/pods`, every: pace(), rank: 3}
+    }
+}
+
+/**
+ * The pods of all namespaces: only they say why something does not run, and what is on a node
+ */
+const wide = (wanted: 'all' | 'nodes'): Record<string, ListSpec> => ({
+    pods: {path: '/api/v1/pods', fieldSelector: 'status.phase!=Succeeded', project: pod, rank: 1},
+    ...wanted === 'all' ? {podMetrics: {path: '/apis/metrics.k8s.io/v1beta1/pods', every: pace(), rank: 3}} : {nodeMetrics: {path: '/apis/metrics.k8s.io/v1beta1/nodes', every: pace(), rank: 3}}
+})
+
+const listsOf = (specs: Record<string, ListSpec>): Lists => Object.fromEntries(Object.entries(specs).map(([name, spec]: [string, ListSpec]) => [name, listOf(spec)]))
+
+/**
+ * A namespace that is on the screen, or all of them
+ */
+interface Opened {
+    lists: Lists
+    count: number
+    release: () => void
+    at: number
+}
+
+/**
+ * The cluster as it is: from the lists of Kubernetes and what k3nest tells, both followed
+ */
+class Live implements Source {
+    readonly #listeners: Set<() => void> = new Set()
+
+    readonly #cluster: Lists = listsOf(CLUSTER)
+
+    readonly #opened: Map<string, Opened> = new Map()
+
+    readonly #pages: Map<string, NamespaceOverview> = new Map()
+
+    readonly #fresh: Set<string> = new Set()
+
+    #snapshot: Snapshot = {link: {state: 'up'}, may: [], cluster: undefined, nodes: [], load: {}, operations: [], tooOpen: [], rights: {}}
+
+    #version: number = 0
+
+    #timer: ReturnType<typeof setTimeout> | undefined
+
+    #troubles: Map<string, Trouble> = new Map()
+
+    readonly #rights: Map<string, Store<boolean | undefined>> = new Map()
+
+    public constructor() {
+        this.#hold(Object.values(this.#cluster))
+        for (const store of [apiState, nodeViews, operations, reach, session, blocked, tooOpen, doing]) store.subscribe(this.#soon)
+        const connect = (): void => {
+            const {state} = session.get()
+            if (state === 'in') channel.start()
+            else if (state !== 'checking') channel.stop()
+        }
+        session.subscribe(connect)
+        connect()
+        followTopics(new AbortController().signal)
+        const wake = (): void => {
+            if (document.hidden) return
+            channel.retry()
+            this.#soon()
+        }
+        addEventListener('online', wake)
+        document.addEventListener('visibilitychange', wake)
+        setInterval(() => document.hidden || this.#publish(), BEAT)
+        this.#publish()
+    }
+
+    public subscribe = (listener: () => void): (() => void) => {
+        this.#listeners.add(listener)
+        return () => this.#listeners.delete(listener)
+    }
+
+    public snapshot = (): Snapshot => this.#snapshot
+
+    public version = (): number => this.#version
+
+    public open = (wanted: Wanted): (() => void) => {
+        const name: string = typeof wanted === 'string' ? `*${wanted}` : wanted.namespace
+        const opened: Opened = this.#opened.get(name) ?? this.#begin(name, typeof wanted === 'string' ? wide(wanted) : within(name))
+        opened.count++
+        this.#soon()
+        return () => {
+            if (--opened.count) return
+            opened.release()
+            this.#opened.delete(name)
+        }
+    }
+
+    public namespace = (name: string, grouping?: Grouping): NamespaceOverview | undefined | null => {
+        if (!name) return undefined
+        const all: KubeObject[] | undefined = this.#cluster.namespaces?.state.items
+        if (all && !all.some((object: KubeObject) => object.metadata.name === name)) return null
+        const key: string = `${name}|${grouping ?? ''}`
+        if (this.#fresh.has(key)) return this.#pages.get(key)
+        if (!this.#ready(name)) return undefined
+        const page: NamespaceOverview = share(this.#pages.get(key), namespaceOverview(this.#data(name), name, {now: this.#at(), grouping}))
+        //Asked for without a grouping it gives the best one, which is then asked for by its name
+        for (const each of grouping ? [key] : [key, `${name}|${page.grouping}`]) {
+            this.#pages.set(each, page)
+            this.#fresh.add(each)
+        }
+        return page
+    }
+
+    public trouble = (namespace?: string): Trouble => {
+        const key: string = namespace ?? ''
+        const lists: Lists = {...this.#cluster, ...namespace ? this.#opened.get(namespace)?.lists : {}}
+        const found: Trouble = {}
+        for (const [name, kept] of Object.entries(lists) as [keyof ClusterData, Kept][]) {
+            const {items, reason}: ListState = kept.state
+            if (items || !reason || isAway(reason) || METRICS.has(name) && reason.code === 'K8S_NotFound') continue
+            found[name] = reason
+        }
+        const result: Trouble = share(this.#troubles.get(key), found)
+        this.#troubles.set(key, result)
+        return result
+    }
+
+    public pod = (namespace: string, name: string): KubeObject | undefined => this.#opened.get(namespace)?.lists.pods?.state.items?.find(({metadata}: KubeObject) => metadata.name === name)
+
+    public logs = logs
+
+    public download = download
+
+    public list = listOf
+
+    public read = (path: string): Promise<KubeObject> => kubeJson<KubeObject>(path)
+
+    public kinds = kinds
+
+    public guessLayers = (namespace: string): LayerGuess[] => guessLayers(this.#data(namespace), namespace)
+
+    public sizes = sizes
+
+    public planAddition = planAddition
+
+    public addNodes = addNodes
+
+    public planTaking = planTaking
+
+    public takeNode = takeNode
+
+    public startNode = startNode
+
+    public decide = decide
+
+    public operationLog = operationLog
+
+    public askRight = (namespace: string): void => {
+        if (this.#rights.has(namespace)) return
+        const right: Store<boolean | undefined> = rightTo({verb: 'patch', group: 'apps', resource: 'deployments', namespace})
+        this.#rights.set(namespace, right)
+        right.subscribe(this.#soon)
+    }
+
+    public look = look
+
+    public change = (target: Target, order: Order, accepted: boolean = false): Promise<Difference[] | undefined> => carryOut(target, order, accepted)
+
+    public changeAll = carryOutAll
+
+    #begin(name: string, specs: Record<string, ListSpec>): Opened {
+        const lists: Lists = listsOf(specs)
+        const opened: Opened = {lists, count: 0, release: this.#hold(Object.values(lists)), at: Date.now()}
+        this.#opened.set(name, opened)
+        //It is drawn without the pods after a while
+        setTimeout(this.#soon, PATIENCE)
+        return opened
+    }
+
+    #hold(lists: Kept[]): () => void {
+        const all: (() => void)[] = lists.flatMap((kept: Kept) => [kept.hold(), kept.subscribe(this.#soon)])
+        return () => {
+            for (const release of all) release()
+        }
+    }
+
+    /**
+     * Whether there is enough for a page: every list of workloads, and the pods of the namespace unless they are late
+     */
+    #ready(name: string): boolean {
+        if (!Object.values(this.#cluster).every((kept: Kept) => kept.settled)) return false
+        const opened: Opened | undefined = this.#opened.get(name)
+        return !opened || !!opened.lists.pods?.settled || Date.now() - opened.at >= PATIENCE
+    }
+
+    #data(namespace?: string): ClusterData {
+        //Where a list of all namespaces is on the screen, every one of them has its pods
+        const lists: Lists = {...this.#cluster, ...namespace ? (this.#opened.get(namespace) ?? this.#opened.get('*all'))?.lists : {}}
+        return Object.fromEntries(Object.entries(lists).map(([name, kept]: [string, Kept]) => [name, kept.state.items]).filter(([, items]) => items)) as ClusterData
+    }
+
+    /**
+     * The time to judge at: what was right then is not made worse by a connection that is gone
+     */
+    #at(): Date {
+        const {since} = this.#snapshot.link
+        return new Date(since ? Math.min(Date.parse(since), now()) : now())
+    }
+
+    #link(): Link {
+        const {up, heard} = reach.get()
+        if (!up) return {state: 'browser', since: new Date(heard).toISOString()}
+        const api: ApiState | undefined = apiState.get()
+        if (!api || api.state === 'ready') return {state: 'up', ...isLive() ? {} : {polling: true}}
+        const reason: Reason | undefined = api.reason
+        const now: string | undefined = doing.get()
+        return {
+            state: 'api', since: api.since, ...reason ? {reason} : {},
+            ...reason?.code === 'E_STOPPING' || now === 'stopping' ? {phase: 'stopping'} : api.state === 'starting' ? {phase: 'starting', ...now ? {doing: now} : {}} : {}
+        }
+    }
+
+    #loads(): Record<string, NodeLoad> {
+        const loads: Record<string, NodeLoad> = {}
+        const lists: Lists | undefined = this.#opened.get('*nodes')?.lists
+        for (const {metadata, usage} of lists?.nodeMetrics?.state.items ?? []) loads[metadata.name] = {cpu: quantityOf(usage?.cpu), memory: quantityOf(usage?.memory)}
+        const pods: KubeObject[] | undefined = lists?.pods?.state.items
+        for (const {metadata} of pods ? this.#cluster.nodes?.state.items ?? [] : []) loads[metadata.name] = {...loads[metadata.name], pods: 0}
+        for (const {spec} of pods ?? []) {
+            const load: NodeLoad | undefined = loads[spec?.nodeName ?? '']
+            if (load) load.pods!++
+        }
+        return loads
+    }
+
+    readonly #soon = (): void => {
+        this.#timer ??= setTimeout(() => {
+            this.#timer = undefined
+            this.#publish()
+            //What is there for the first time does not wait
+        }, this.#snapshot.cluster ? GATHER : 30)
+    }
+
+    #publish(): void {
+        this.#version++
+        this.#fresh.clear()
+        const before: Snapshot = this.#snapshot
+        const link: Link = share(before.link, this.#link())
+        this.#snapshot = {...before, link}
+        const who: SessionState = session.get()
+        const person: Snapshot['person'] = who.state === 'in' || who.state === 'covered' ? {name: who.view.identity.displayName || who.view.identity.name, role: who.view.identity.role} : undefined
+        const next: Snapshot = {
+            link, person, may: who.state === 'in' || who.state === 'covered' ? who.view.permissions : [],
+            cluster: this.#ready('*all') ? clusterOverview(this.#data('*all'), {now: this.#at()}) : before.cluster,
+            nodes: (nodeViews.get() ?? []) as NodeView[],
+            load: this.#loads(),
+            operations: operations.get() ?? [],
+            tooOpen: tooOpen.get(),
+            rights: Object.fromEntries([...this.#rights].flatMap(([name, right]) => right.get() === undefined ? [] : [[name, right.get()!]]))
+        }
+        this.#snapshot = share(before, next)
+        for (const listener of [...this.#listeners]) listener()
+    }
+}
+
+let one: Live | undefined
+
+export const live = (): Source => one ??= new Live()

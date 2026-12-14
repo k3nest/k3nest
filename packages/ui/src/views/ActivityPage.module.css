@@ -1,0 +1,80 @@
+.page {
+    display: grid;
+    gap: 10px;
+    max-width: 920px;
+    padding: 8px var(--margin) 40px;
+}
+
+.page h2 {
+    padding: 8px 4px 0;
+    font: var(--t-name);
+    color: var(--text-2);
+}
+
+.list {
+    border-radius: var(--r-xl);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.line {
+    display: grid;
+    gap: 8px;
+    padding: 13px 16px 9px;
+}
+
+.line + .line {
+    border-top: 1px solid var(--line);
+}
+
+.head {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 2px 9px;
+}
+
+.what {
+    display: flex;
+    gap: 7px;
+}
+
+.what b {
+    font-weight: 550;
+}
+
+.what a {
+    position: relative;
+    color: var(--accent-text);
+    font-weight: 550;
+}
+
+.who {
+    margin-left: auto;
+    font: var(--t-small);
+    color: var(--text-3);
+}
+
+@media (pointer: coarse) {
+    .what a::after {
+        content: "";
+        position: absolute;
+        inset: -11px -8px;
+    }
+}
+
+.error {
+    color: var(--bad-text);
+}
+
+.foot {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 28px;
+    color: var(--text-2);
+}
+
+.foot > :first-child {
+    margin-right: auto;
+}

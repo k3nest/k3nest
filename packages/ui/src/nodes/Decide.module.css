@@ -1,0 +1,56 @@
+.decide {
+    display: grid;
+    gap: 8px;
+    justify-items: start;
+}
+
+.decide[data-asking] {
+    padding: 11px 12px;
+    border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--warn) var(--tint), transparent);
+}
+
+.why {
+    font: var(--t-name);
+}
+
+.why[data-failed] {
+    color: var(--bad-text);
+}
+
+.note {
+    color: var(--text-2);
+}
+
+.buttons,
+.sure {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.sure p {
+    flex-basis: 100%;
+}
+
+.decide details {
+    max-width: 100%;
+    font: var(--t-small);
+    color: var(--text-2);
+}
+
+.decide pre {
+    max-height: 160px;
+    margin: 6px 0 0;
+    overflow: auto;
+    font: var(--t-tag);
+    white-space: pre-wrap;
+}
+
+@media (any-pointer: coarse) {
+    .buttons button,
+    .sure button {
+        min-height: 44px;
+    }
+}

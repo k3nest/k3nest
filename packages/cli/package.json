@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "commander": "^15.0.0",
-    "lakutata": "^3.3.0"
+    "lakutata": "^3.3.0",
+    "shared": "^0.0.1"
   }
 }

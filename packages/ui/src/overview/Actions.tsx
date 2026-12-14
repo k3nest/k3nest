@@ -1,0 +1,77 @@
+'use client'
+
+import {useMemo, type RefObject} from 'react'
+import {AppWindow, ArrowUpRight, Copy, Image, Layers, Play, RotateCcw, RotateCw, ScrollText, SlidersVertical} from 'lucide-react'
+import type {EntryView, WorkloadView} from 'shared/health'
+import {ingressPorts} from '../api/session'
+import {askFor, type Asked} from '../change/asked'
+import {useMay, useReachable} from '../data/store'
+import {copyText} from '../lib/copy'
+import {hrefOf, type IngressPorts} from '../lib/entry'
+import {useScreen} from '../lib/size'
+import {useGo} from '../lib/Link'
+import {useWords, type Words} from '../i18n'
+import {Items, Pop, Window, type Item} from '../parts/Float'
+import {StatusMark} from '../parts/StatusMark'
+import {workloadHref} from '../shell/nav'
+import {serving} from './Tile'
+import s from './Actions.module.css'
+
+/**
+ * What this person can change of a workload, as far as its kind has it
+ */
+export function useChanges(one: WorkloadView | undefined): Item[] {
+    const {t} = useWords()
+    const may: boolean = useMay(one?.namespace)(one?.namespace) === true
+    const off: boolean = !useReachable('cluster')
+    if (!one || !may) return []
+    const item = (what: Asked['what'], text: string, icon: Item['icon']): Item => ({id: what, text, icon, off, act: () => askFor(what, one)})
+    const running: boolean = one.kind === 'Deployment' || one.kind === 'StatefulSet' || one.kind === 'DaemonSet'
+    const counted: boolean = one.kind === 'Deployment' || one.kind === 'StatefulSet'
+    const stopped: boolean = counted && one.wanted === 0
+    return [
+        ...running && !stopped ? [item('restart', t.action.restart, RotateCw)] : [],
+        //The pods of a Job cannot be changed once it is there
+        ...one.kind === 'Job' ? [] : [item('image', t.action.image, Image)],
+        ...stopped ? [item('start', t.action.start, Play)] : counted ? [item('scale', t.action.scale, SlidersVertical)] : [],
+        ...running ? [item('rollBack', t.action.rollback, RotateCcw)] : [],
+        item('layer', t.action.layer, Layers)
+    ]
+}
+
+/**
+ * What can be done with a workload: a menu at the pointer, a sheet under a finger
+ */
+export function Actions({target, entries, onClose}: { target: { workload: WorkloadView, at: Element } | undefined, entries: EntryView[], onClose: () => void }) {
+    const words: Words = useWords()
+    const {t, reasons} = words
+    const go = useGo()
+    const ports: IngressPorts = ingressPorts.use()
+    const {size, touch, short} = useScreen()
+    const anchor: RefObject<Element | null> = useMemo(() => ({current: target?.at ?? null}), [target])
+    const one: WorkloadView | undefined = target?.workload
+    const entry: EntryView | undefined = one && entries.find((each: EntryView) => each.workload === one.name && each.port === undefined)
+    const changes: Item[] = useChanges(one)
+    const sections: { title?: string, items: Item[] }[] = one ? [
+        {items: [
+            {id: 'open', text: t.action.open, icon: AppWindow, act: () => go(workloadHref(one))},
+            {id: 'logs', text: t.action.logs, icon: ScrollText, act: () => go(`${workloadHref(one)}&tab=logs`)},
+            ...entry ? [{id: 'visit', text: entry.host, icon: ArrowUpRight, act: () => void window.open(hrefOf(entry, ports), '_blank', 'noreferrer')}] : [],
+            {id: 'copy', text: t.action.copyName, icon: Copy, act: () => void copyText(one.name)}
+        ]},
+        ...one && changes.length ? [{title: t.action.change, items: changes}] : []
+    ] : []
+    if (size === 'compact' || short || touch && size === 'medium') {
+        return (
+            <Window open={!!one} onClose={onClose} title={one?.name ?? ''} width={420}>
+                {one ? <p className={s.why}><StatusMark mark={one.mark} size={16}/><span>{[one.reason && reasons.text(one.reason, words), serving(one, words)].filter(Boolean).join(' · ') || t.mark[one.mark]}</span></p> : null}
+                <div className={s.list}><Items label={t.action.more} sections={sections} close={onClose}/></div>
+            </Window>
+        )
+    }
+    return (
+        <Pop isOpen={!!one} onOpenChange={(open: boolean) => open || onClose()} triggerRef={anchor} placement="bottom end" offset={4}>
+            <Items label={t.action.moreOf(one?.name ?? '')} sections={sections} close={onClose}/>
+        </Pop>
+    )
+}

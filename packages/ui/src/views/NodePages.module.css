@@ -1,0 +1,185 @@
+.page {
+    display: grid;
+    gap: 14px;
+    max-width: 1200px;
+    padding: 4px var(--margin) 40px;
+}
+
+.back {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    min-height: 32px;
+    margin-left: -6px;
+    padding: 0 8px 0 2px;
+    border-radius: var(--r-md);
+    color: var(--accent-text);
+    font: var(--t-name);
+}
+
+.back:hover {
+    background: var(--hover);
+}
+
+.head {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+}
+
+.name {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.name h1 {
+    font: 650 1.5rem/2rem var(--font-ui);
+    letter-spacing: -.015em;
+}
+
+.word {
+    color: var(--text-2);
+}
+
+.word[data-state="failed"] {
+    color: var(--bad-text);
+}
+
+.word[data-state="progress"] {
+    color: var(--progress-text);
+}
+
+.said {
+    padding: 11px 14px;
+    border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--bad) var(--tint), var(--surface));
+    color: var(--bad-text);
+}
+
+.said[data-state="warning"] {
+    background: color-mix(in srgb, var(--warn) var(--tint), var(--surface));
+    color: var(--warn-text);
+}
+
+.role {
+    margin-left: auto;
+    color: var(--text-3);
+}
+
+.now {
+    display: grid;
+    gap: 14px;
+    align-items: start;
+}
+
+.box {
+    min-width: 0;
+    padding: 14px 16px 16px;
+    border-radius: var(--r-xl);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.box[data-state="failed"] {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bad) 55%, var(--surface));
+}
+
+.box h2 {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+    font: var(--t-name);
+}
+
+.box h2 span {
+    font-weight: 400;
+    color: var(--text-3);
+}
+
+.bars {
+    display: grid;
+    gap: 7px;
+}
+
+.facts {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 8px 20px;
+    margin-top: 14px;
+}
+
+.facts dt {
+    color: var(--text-3);
+}
+
+.facts code {
+    font: var(--t-tag);
+}
+
+.here {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.here a {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: max(28px, calc(var(--hit) - 8px));
+    padding: 0 10px;
+    border-radius: var(--r-md);
+    box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.here a:hover {
+    box-shadow: inset 0 0 0 1px var(--line-2);
+    background: var(--hover);
+}
+
+/* It runs nowhere else */
+.here i {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--accent-text);
+}
+
+.foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 8px;
+}
+
+.last {
+    margin: 8px 0 0;
+    padding: 10px 12px;
+    border-radius: var(--r-md);
+    background: light-dark(#FBFCFE, #0D1015);
+    box-shadow: inset 0 0 0 1px var(--line);
+    font: var(--t-code);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.history {
+    border-radius: var(--r-xl);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.none {
+    padding: 20px 4px;
+    color: var(--text-3);
+}
+
+@container main (min-width: 860px) {
+    .now {
+        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    }
+}

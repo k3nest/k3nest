@@ -1,0 +1,37 @@
+.bar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    min-height: 32px;
+    padding: env(safe-area-inset-top) 16px 0;
+    background: var(--text);
+    color: var(--page);
+    font: var(--t-ui);
+}
+
+.bar p {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 8px;
+    padding: 5px 0;
+}
+
+.bar p > span::before {
+    content: "·";
+    margin-right: 8px;
+}
+
+.bar button {
+    flex: none;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.bar button:focus-visible {
+    outline-color: currentColor;
+}

@@ -1,0 +1,277 @@
+.place {
+    min-width: 0;
+}
+
+.place:empty {
+    display: none;
+}
+
+.band {
+    border-radius: var(--r-xl);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+    overflow: hidden;
+    /* It opens in place; the page keeps what one looks at where it is */
+    animation: open var(--t-control) var(--ease-spring);
+}
+
+@keyframes open {
+    from {
+        opacity: 0;
+        transform: translateY(-6px);
+    }
+}
+
+.title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px 4px;
+}
+
+.title h2 {
+    font: var(--t-name);
+    color: var(--text);
+}
+
+.title > span {
+    font: var(--t-small);
+    color: var(--text-3);
+}
+
+.rows {
+    padding: 0 6px 6px;
+}
+
+.row {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(120px, max-content) minmax(0, 1fr) auto auto;
+    align-items: center;
+    column-gap: 10px;
+    min-height: 40px;
+    padding: 4px 6px 4px 8px;
+    border-radius: var(--r-md);
+    transition: background-color var(--t-fade) ease-out, opacity var(--t-fade) ease-out;
+}
+
+.row + .row::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 33px;
+    right: 8px;
+    height: 1px;
+    background: var(--line);
+}
+
+.row:hover {
+    background: var(--hover);
+}
+
+.name {
+    min-width: 0;
+    max-width: 260px;
+    font: var(--t-name);
+    display: flex;
+}
+
+/* The whole row leads to it; the actions lie above */
+.name::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+}
+
+.name:focus-visible {
+    outline: none;
+}
+
+.name:focus-visible::after {
+    outline: 2px solid var(--accent-text);
+    outline-offset: -2px;
+}
+
+.where {
+    flex: none;
+    color: var(--text-3);
+    font-weight: 400;
+    white-space: pre;
+}
+
+.facts {
+    display: flex;
+    flex-wrap: wrap;
+    min-width: 0;
+    color: var(--text-2);
+}
+
+.facts b {
+    font-weight: 550;
+}
+
+.row[data-state="failed"] .facts b {
+    color: var(--bad-text);
+}
+
+.row[data-state="warning"] .facts b {
+    color: var(--warn-text);
+}
+
+/* A dot stands before each part. The one at the start of a line falls outside, and is cut off */
+.facts {
+    margin-left: -16px;
+    clip-path: inset(0 0 0 16px);
+}
+
+.facts {
+    /* Above the link that covers the row only because it is clipped */
+    pointer-events: none;
+}
+
+.facts > * {
+    position: relative;
+    padding-left: 16px;
+}
+
+.facts > *::before {
+    content: "·";
+    position: absolute;
+    left: 6px;
+    color: var(--text-3);
+}
+
+.change {
+    color: var(--text-3);
+}
+
+.since {
+    color: var(--text-3);
+    font: var(--t-small);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.actions {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    justify-content: flex-end;
+    min-width: 60px;
+}
+
+.chevron {
+    color: var(--disabled);
+}
+
+.row[data-solved] .facts {
+    color: var(--ok-text);
+}
+
+.fresh,
+.all {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    width: calc(100% - 12px);
+    min-height: var(--row);
+    margin: 0 6px 6px;
+    border-radius: var(--r-md);
+    font: var(--t-name);
+    color: var(--accent-text);
+}
+
+/* In the line of the title, as it must not move the rows that are being held still */
+.fresh {
+    width: auto;
+    min-height: 24px;
+    margin: -2px -4px -2px auto;
+    padding: 0 10px;
+    border-radius: var(--r-full);
+    background: var(--selected);
+    animation: open var(--t-control) var(--ease-spring);
+}
+
+.all:hover {
+    background: var(--hover);
+}
+
+@container main (max-width: 639.98px) {
+    .title {
+        padding: 12px 14px 2px;
+    }
+
+    .row {
+        grid-template-columns: auto minmax(0, 1fr) auto auto;
+        grid-template-areas: "mark name since go" ". facts facts facts";
+        column-gap: 9px;
+        row-gap: 1px;
+        min-height: 60px;
+        padding: 8px 4px 9px 8px;
+        align-content: center;
+    }
+
+    .mark {
+        grid-area: mark;
+    }
+
+    .name {
+        grid-area: name;
+        max-width: none;
+    }
+
+    .facts {
+        grid-area: facts;
+        font: var(--t-small);
+    }
+
+    .since {
+        grid-area: since;
+    }
+
+    .chevron {
+        grid-area: go;
+    }
+
+    .row + .row::before {
+        left: 34px;
+        right: -6px;
+    }
+}
+
+/* Between: the facts get a line of their own before the name is cut */
+@container main (min-width: 640px) and (max-width: 819.98px) {
+    .row {
+        grid-template-columns: auto minmax(0, 1fr) auto auto;
+        grid-template-areas: "mark name since actions" ". facts facts actions";
+        row-gap: 0;
+        padding-block: 7px;
+    }
+
+    .mark {
+        grid-area: mark;
+    }
+
+    .name {
+        grid-area: name;
+    }
+
+    .facts {
+        grid-area: facts;
+        font: var(--t-small);
+    }
+
+    .since {
+        grid-area: since;
+    }
+
+    .actions {
+        grid-area: actions;
+    }
+}
+
+:global([data-frozen]) .row .facts b {
+    color: var(--text-2);
+}

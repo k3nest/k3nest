@@ -1,0 +1,103 @@
+import type {KubeObject} from 'shared/health'
+
+/**
+ * A kind of object the API of the cluster has
+ */
+export interface Kind {
+    group: string
+    version: string
+    /**
+     * The name in the path: deployments
+     */
+    resource: string
+    kind: string
+    namespaced: boolean
+}
+
+/**
+ * A kind in an address of the UI: v1/pods, apps/v1/deployments
+ */
+export const keyOfKind = ({group, version, resource}: Pick<Kind, 'group' | 'version' | 'resource'>): string => [group, version, resource].filter(Boolean).join('/')
+
+/**
+ * Where the objects of a kind are in the API: all of them, those of a namespace, or one
+ */
+export function pathOfKind({group, version, resource, namespaced}: Omit<Kind, 'kind'>, namespace?: string, name?: string): string {
+    const place: string = namespaced && namespace ? `/namespaces/${encodeURIComponent(namespace)}` : ''
+    return `${group ? `/apis/${group}` : '/api'}/${version}${place}/${resource}${name === undefined ? '' : `/${encodeURIComponent(name)}`}`
+}
+
+const kind = (group: string, version: string, resource: string, name: string, namespaced: boolean = true): Kind => ({group, version, resource, kind: name, namespaced})
+
+/**
+ * The kinds that have a place of their own in the navigation. All others are asked for
+ */
+export const KINDS = {
+    services: kind('', 'v1', 'services', 'Service'),
+    ingresses: kind('networking.k8s.io', 'v1', 'ingresses', 'Ingress'),
+    configMaps: kind('', 'v1', 'configmaps', 'ConfigMap'),
+    secrets: kind('', 'v1', 'secrets', 'Secret'),
+    claims: kind('', 'v1', 'persistentvolumeclaims', 'PersistentVolumeClaim'),
+    volumes: kind('', 'v1', 'persistentvolumes', 'PersistentVolume', false),
+    storageClasses: kind('storage.k8s.io', 'v1', 'storageclasses', 'StorageClass', false),
+    pods: kind('', 'v1', 'pods', 'Pod'),
+    deployments: kind('apps', 'v1', 'deployments', 'Deployment'),
+    statefulSets: kind('apps', 'v1', 'statefulsets', 'StatefulSet'),
+    daemonSets: kind('apps', 'v1', 'daemonsets', 'DaemonSet'),
+    cronJobs: kind('batch', 'v1', 'cronjobs', 'CronJob'),
+    jobs: kind('batch', 'v1', 'jobs', 'Job')
+} as const
+
+/**
+ * Read a kind out of an address. Whether it is one of a namespace is known of the common ones only
+ */
+export function kindOfKey(key: string): Omit<Kind, 'kind' | 'namespaced'> | undefined {
+    const parts: string[] = key.split('/')
+    if (parts.length === 2) return {group: '', version: parts[0], resource: parts[1]}
+    return parts.length === 3 ? {group: parts[0], version: parts[1], resource: parts[2]} : undefined
+}
+
+export const isSecrets = ({group, resource}: Pick<Kind, 'group' | 'resource'>): boolean => !group && resource === 'secrets'
+
+interface Discovered {
+    items?: { metadata?: { name?: string }, versions?: { version: string, resources?: { resource: string, responseKind?: { kind?: string }, scope?: string, verbs?: string[] }[] }[] }[]
+}
+
+/**
+ * The kinds in an answer to the discovery of all groups at once. Of each group the version it prefers, which is the first
+ */
+export function kindsOfDiscovery({items = []}: Discovered): Kind[] {
+    return items.flatMap(({metadata, versions = []}) => {
+        const seen: Set<string> = new Set()
+        return versions.flatMap(({version, resources = []}) => resources.flatMap(({resource, responseKind, scope, verbs}): Kind[] => {
+            if (seen.has(resource) || !verbs?.includes('list') || !responseKind?.kind) return []
+            seen.add(resource)
+            return [{group: metadata?.name ?? '', version, resource, kind: responseKind.kind, namespaced: scope === 'Namespaced'}]
+        }))
+    })
+}
+
+/**
+ * The kinds in an answer to the discovery of one version of one group
+ */
+export function kindsOfVersion(group: string, version: string, {resources = []}: { resources?: { name: string, kind: string, namespaced: boolean, verbs?: string[] }[] }): Kind[] {
+    return resources.filter(({name, verbs}) => !name.includes('/') && verbs?.includes('list')).map(({name, kind, namespaced}) => ({group, version, resource: name, kind, namespaced}))
+}
+
+/**
+ * A row of a table as the API makes it, kept like an object
+ */
+export interface TableRow extends KubeObject {
+    cells: unknown[]
+}
+
+export interface TableColumn {
+    name: string
+    type: string
+    format?: string
+    description?: string
+    /**
+     * 0: for everybody. More: only where there is room
+     */
+    priority?: number
+}

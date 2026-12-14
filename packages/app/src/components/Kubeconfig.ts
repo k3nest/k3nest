@@ -1,9 +1,10 @@
 import {Component, type ILogger} from 'lakutata'
 import {Inject} from 'lakutata/decorator/di'
-import {rename, writeFile} from 'node:fs/promises'
 import {setTimeout as sleep} from 'node:timers/promises'
+import {writeDurably} from '../lib/durableFile.js'
 import type {ClusterSpec} from './ClusterSpec.js'
-import type {GuestAccess} from './GuestAccess.js'
+import type {NodeAccess} from './NodeAccess.js'
+import type {NodeRegistry} from './NodeRegistry.js'
 
 const ATTEMPTS: number = 400
 
@@ -20,8 +21,11 @@ export class Kubeconfig extends Component {
     @Inject('spec')
     protected readonly spec: ClusterSpec
 
-    @Inject('guestAccess')
-    protected readonly guestAccess: GuestAccess
+    @Inject('registry')
+    protected readonly registry: NodeRegistry
+
+    @Inject('nodeAccess')
+    protected readonly nodeAccess: NodeAccess
 
     public get file(): string {
         return `${this.spec.clusterDirectory}/kubeconfig`
@@ -36,11 +40,9 @@ export class Kubeconfig extends Component {
         for (let attempt: number = 0; attempt < ATTEMPTS; attempt++) {
             signal.throwIfAborted()
             try {
-                const content: string = await this.guestAccess.run(1, 'sudo k3s kubectl get --raw=/readyz >/dev/null 2>&1 && sudo cat /etc/rancher/k3s/k3s.yaml', {signal: signal, timeout: 60000})
+                const content: string = await this.nodeAccess.run(this.registry.server.name, 'sudo k3s kubectl get --raw=/readyz >/dev/null 2>&1 && sudo cat /etc/rancher/k3s/k3s.yaml', {signal: signal, timeout: 60000})
                 if (content.trim()) {
-                    const temporary: string = `${this.file}.tmp`
-                    await writeFile(temporary, content, {mode: 0o600})
-                    await rename(temporary, this.file)
+                    await writeDurably(this.file, content)
                     this.log.info('The Kubernetes API is ready, kubeconfig of the administrator: %s', this.file)
                     return true
                 }

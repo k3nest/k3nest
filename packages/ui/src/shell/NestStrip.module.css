@@ -1,0 +1,118 @@
+/* The nest: a hollow in which the machines of the container lie */
+.strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding: 4px;
+    border-radius: 12px;
+    background: var(--sunken);
+    box-shadow: inset 0 1px 2px light-dark(rgb(20 26 40 / .07), rgb(0 0 0 / .5)), inset 0 0 0 .5px var(--line);
+}
+
+.cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-width: 0;
+    height: 30px;
+    padding: 0 5px;
+    border-radius: var(--r-md);
+    background: var(--surface);
+    box-shadow: 0 0 0 .5px var(--line-2), 0 1px 2px light-dark(rgb(20 26 40 / .07), transparent);
+    font: 550 .75rem/1rem var(--font-ui);
+    font-variant-numeric: tabular-nums;
+    transition: box-shadow var(--t-fade) ease-out, background-color var(--t-fade) ease-out, transform var(--t-press) var(--ease-spring);
+}
+
+.cell[data-hovered] {
+    box-shadow: 0 0 0 1.5px var(--accent-text);
+}
+
+.cell[data-pressed] {
+    transform: scale(.95);
+}
+
+.cell[data-state="failed"] {
+    background: color-mix(in srgb, var(--bad) var(--tint), var(--surface));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--bad) 55%, var(--surface));
+}
+
+.cell[data-outside] {
+    background: none;
+    box-shadow: none;
+    border: 1px dashed var(--edge);
+}
+
+.cell span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.add {
+    display: grid;
+    place-items: center;
+    height: 30px;
+    border-radius: var(--r-md);
+    color: var(--text-3);
+    transition: background-color var(--t-fade) ease-out, color var(--t-fade) ease-out;
+}
+
+.add:hover {
+    background: var(--hover);
+    color: var(--text);
+}
+
+.card {
+    white-space: nowrap;
+}
+
+.strip[data-form="rail"] {
+    grid-template-columns: 1fr;
+    gap: 3px;
+    padding: 3px;
+    max-height: 30dvh;
+    overflow: auto;
+    scrollbar-width: none;
+    border-radius: 11px;
+}
+
+.strip[data-form="rail"] .cell {
+    height: 28px;
+    gap: 4px;
+    padding: 0 3px;
+}
+
+@media (pointer: coarse) {
+    .strip[data-form="rail"] {
+        gap: 4px;
+        max-height: 40dvh;
+    }
+
+    .strip[data-form="rail"] .cell {
+        height: 40px;
+    }
+}
+
+.strip[data-form="low"] {
+    grid-template-columns: repeat(3, 1fr);
+    place-items: center;
+    gap: 6px 2px;
+    min-height: 44px;
+    align-content: center;
+    padding: 6px;
+}
+
+.strip[data-form="page"] {
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    gap: 6px;
+    padding: 6px;
+    border-radius: var(--r-xl);
+}
+
+.strip[data-form="page"] :is(.cell, .add) {
+    height: 40px;
+    border-radius: 10px;
+    font-size: .875rem;
+}

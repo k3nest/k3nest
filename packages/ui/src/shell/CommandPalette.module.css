@@ -1,0 +1,134 @@
+.backdrop {
+    position: fixed;
+    inset: 0;
+    height: var(--visual-viewport-height);
+    z-index: 110;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: min(14vh, 140px) 16px 16px;
+    background: light-dark(rgb(20 26 40 / .18), rgb(0 0 0 / .45));
+    transition: opacity 140ms ease-out;
+}
+
+.backdrop:is([data-entering], [data-exiting]) {
+    opacity: 0;
+}
+
+.window {
+    width: min(620px, 100%);
+    max-height: min(560px, 100%);
+    display: flex;
+    border-radius: 18px;
+    box-shadow: var(--shadow-sheet);
+    overflow: hidden;
+    transition: transform var(--t-control) var(--ease-spring);
+}
+
+.window[data-entering] {
+    transform: scale(.96) translateY(-8px);
+}
+
+.dialog {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    outline: none;
+}
+
+.find {
+    position: relative;
+    flex: none;
+    display: flex;
+    align-items: center;
+    border-bottom: 1px solid var(--line);
+}
+
+.find svg {
+    position: absolute;
+    left: 18px;
+    color: var(--text-3);
+}
+
+.find input {
+    width: 100%;
+    height: 54px;
+    padding: 0 18px 0 48px;
+    border: 0;
+    background: none;
+    outline: none;
+    font: 400 1.0625rem/1.5rem var(--font-ui);
+}
+
+.find input::-webkit-search-cancel-button {
+    display: none;
+}
+
+.find input::placeholder {
+    color: var(--text-3);
+    opacity: 1;
+}
+
+.list {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 6px 8px 10px;
+    outline: none;
+}
+
+.heading {
+    padding: 9px 10px 3px;
+    font: var(--t-small);
+    color: var(--text-3);
+}
+
+.item {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-height: max(34px, var(--row));
+    padding: 0 10px;
+    border-radius: 9px;
+    outline: none;
+    cursor: default;
+    scroll-margin: 30px 0 10px;
+}
+
+.item > svg {
+    flex: none;
+    width: 16px;
+    color: var(--text-3);
+}
+
+.item:is([data-focused], [data-hovered]) {
+    background: var(--selected);
+}
+
+.item[data-focused] {
+    box-shadow: inset 0 0 0 1.5px var(--accent-text);
+}
+
+.label {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+}
+
+.note {
+    margin-left: auto;
+    flex: none;
+    font: var(--t-small);
+    color: var(--text-3);
+}
+
+.none {
+    padding: 36px 16px;
+    text-align: center;
+    color: var(--text-3);
+}

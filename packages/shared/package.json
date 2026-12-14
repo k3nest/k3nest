@@ -1,0 +1,17 @@
+{
+  "name": "shared",
+  "version": "0.0.1",
+  "description": "What the supervisor and its UI agree on: types, codes, and the rules that judge the state of the cluster",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {"types": "./build/index.d.ts", "default": "./build/index.js"},
+    "./*": {"types": "./build/*/index.d.ts", "default": "./build/*/index.js"}
+  },
+  "scripts": {
+    "clean": "lakutata clean",
+    "build": "tsc",
+    "rebuild": "npm run clean && npm run build",
+    "test": "node --test \"build/tests/**/*.spec.js\""
+  }
+}

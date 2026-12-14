@@ -1,0 +1,17 @@
+.log {
+    max-height: 340px;
+    margin: 0;
+    padding: 10px 12px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    border-radius: var(--r-md);
+    background: var(--sunken);
+    font: var(--t-tag);
+    line-height: 1.55;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.none {
+    color: var(--text-2);
+}

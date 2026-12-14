@@ -1,0 +1,110 @@
+.frame {
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--line);
+    overflow: hidden;
+}
+
+.bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    min-height: 42px;
+    padding: 5px 8px 5px 14px;
+    border-bottom: 1px solid var(--line);
+    color: var(--text-2);
+}
+
+.right {
+    display: flex;
+    flex-wrap: wrap;
+    margin-left: auto;
+}
+
+.code :global(.cm-editor) {
+    background: var(--surface);
+    color: var(--text);
+    font: var(--t-code);
+    outline: none;
+}
+
+.code :global(.cm-scroller) {
+    font-family: var(--font-mono);
+    line-height: 1.55;
+}
+
+.code :global(.cm-gutters) {
+    border: 0;
+    background: var(--surface);
+    color: var(--text-3);
+}
+
+.code :global(.cm-selectionBackground),
+.code :global(.cm-focused .cm-selectionBackground) {
+    background: color-mix(in srgb, var(--accent) 26%, transparent) !important;
+}
+
+.code :global(.cm-selectionMatch) {
+    background: color-mix(in srgb, var(--warn) 24%, transparent);
+}
+
+.code :global(.cm-searchMatch) {
+    background: light-dark(#FFE08A, #6B5200);
+}
+
+.code :global(.cm-searchMatch-selected) {
+    outline: 1.5px solid var(--accent-text);
+}
+
+.code :global(.cm-panels) {
+    background: var(--sunken);
+    color: var(--text);
+    border-bottom: 1px solid var(--line);
+}
+
+.code :global(.cm-panel.cm-search) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 34px 8px 12px;
+    font: var(--t-small);
+}
+
+.code :global(.cm-panel.cm-search br) {
+    display: none;
+}
+
+.code :global(.cm-panel.cm-search :is(.cm-textfield, .cm-button)) {
+    min-height: 28px;
+    margin: 0;
+    padding: 0 9px;
+    border: 1px solid var(--edge);
+    border-radius: var(--r-sm);
+    background: var(--surface);
+    background-image: none;
+    color: var(--text);
+    font: var(--t-small);
+}
+
+.code :global(.cm-panel.cm-search label) {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.code :global(.cm-panel.cm-search [name="close"]) {
+    top: 8px;
+    right: 8px;
+    width: 26px;
+    height: 26px;
+    font-size: 18px;
+}
+
+.code :global(.cm-foldPlaceholder) {
+    border: 0;
+    background: var(--selected);
+    color: var(--accent-text);
+    padding: 0 6px;
+}

@@ -1,0 +1,521 @@
+.mark {
+    flex: none;
+}
+
+.skip {
+    position: fixed;
+    z-index: 200;
+    top: 8px;
+    left: 8px;
+    padding: 8px 14px;
+    border-radius: var(--r-md);
+    background: var(--accent);
+    color: var(--on-accent);
+    transform: translateY(-60px);
+}
+
+.skip:focus {
+    transform: none;
+}
+
+.shell {
+    --side: 232px;
+    min-height: 100dvh;
+    padding-left: var(--side);
+}
+
+.shell[data-form="rail"] {
+    --side: calc(60px + env(safe-area-inset-left));
+}
+
+.shell:is([data-form="tabs"], [data-form="none"]) {
+    --side: 0px;
+}
+
+.shell[data-form="tabs"] {
+    --tabs: calc(58px + max(14px, env(safe-area-inset-bottom)));
+}
+
+.content {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+/* The API of the cluster does not answer: what is known stays, without its colours, as it is not live */
+[data-frozen] .content,
+.content[data-frozen] {
+    --accent: var(--off);
+}
+
+.main {
+    flex: 1;
+    min-width: 0;
+    container: main / inline-size;
+    padding-bottom: 64px;
+    transition: filter 240ms ease-out;
+}
+
+:is([data-frozen] .content, .content[data-frozen]) .main {
+    filter: saturate(.4);
+}
+
+.shell[data-form="tabs"] .main {
+    padding-bottom: calc(var(--tabs) + 62px);
+}
+
+/* ------------------------------------------------------------------------------------------------------- the bar */
+
+.bar {
+    position: sticky;
+    top: var(--above, 0px);
+    z-index: 30;
+    background: var(--page);
+    box-shadow: 0 1px 0 transparent;
+    transition: box-shadow var(--t-fade) ease-out;
+}
+
+.bar[data-scrolled] {
+    box-shadow: 0 1px 0 var(--line);
+}
+
+.tools {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 52px;
+    padding: 0 var(--margin);
+}
+
+.title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 0 1 auto;
+    font: var(--t-title-lg);
+    font-size: 1.125rem;
+    letter-spacing: -.01em;
+}
+
+/* On a phone the name is large, and gets small as soon as the page moves below it */
+.title[data-large] {
+    font: 700 1.75rem/2.125rem var(--font-ui);
+    letter-spacing: -.015em;
+    transform-origin: left center;
+    transition: transform var(--t-control) var(--ease-spring);
+}
+
+.bar[data-scrolled] .title[data-large] {
+    transform: scale(.66);
+}
+
+.right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+    flex: none;
+}
+
+.search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: clamp(160px, 18vw, 260px);
+    height: 32px;
+    padding: 0 8px 0 11px;
+    border-radius: var(--r-md);
+    background: light-dark(rgb(24 27 34 / .055), rgb(255 255 255 / .07));
+    color: var(--text-3);
+    transition: background-color var(--t-fade) ease-out;
+}
+
+.search:hover {
+    background: light-dark(rgb(24 27 34 / .085), rgb(255 255 255 / .11));
+}
+
+.search kbd {
+    margin-left: auto;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: var(--surface);
+    box-shadow: 0 0 0 .5px var(--line-2);
+    font: var(--t-micro);
+    line-height: 1rem;
+}
+
+@media (max-width: 639.98px) {
+    .right {
+        gap: 9px;
+    }
+}
+
+/* ----------------------------------------------------------------------------------------------------- the sidebar */
+
+.sidebar {
+    position: fixed;
+    inset: var(--above, 0px) auto 0 0;
+    z-index: 35;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: var(--side);
+    padding: 0 10px 8px 12px;
+    background: var(--page);
+    box-shadow: 1px 0 0 var(--line);
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 52px;
+    flex: none;
+    margin-bottom: -4px;
+    padding-left: 2px;
+}
+
+.home {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font: 650 1.0625rem/1.5rem var(--font-ui);
+    letter-spacing: -.02em;
+    border-radius: var(--r-sm);
+}
+
+.hide {
+    opacity: 0;
+    transition: opacity var(--t-fade) ease-out;
+}
+
+.sidebar:hover .hide,
+.hide:focus-visible {
+    opacity: 1;
+}
+
+.nav {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    margin: 0 -4px;
+    padding: 0 4px;
+    scrollbar-width: none;
+}
+
+.part {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 28px;
+    margin-top: 8px;
+    padding: 0 2px 2px 10px;
+}
+
+.nav > .part:first-child {
+    margin-top: 2px;
+}
+
+.part h2 {
+    flex: none;
+    font: var(--t-small);
+    font-weight: 550;
+    color: var(--text-3);
+}
+
+.entry {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: max(30px, var(--row));
+    padding: 0 10px;
+    border-radius: var(--r-md);
+    color: var(--text);
+    transition: background-color var(--t-fade) ease-out;
+}
+
+.entry svg {
+    flex: none;
+    color: var(--text-2);
+}
+
+.entry:hover {
+    background: var(--hover);
+}
+
+.entry:active {
+    background: var(--pressed);
+}
+
+.entry[aria-current] {
+    background: var(--selected);
+    color: var(--accent-text);
+    font-weight: 600;
+}
+
+.entry[aria-current] svg {
+    color: var(--accent-text);
+}
+
+.count {
+    margin-left: auto;
+    font: var(--t-small);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-3);
+}
+
+.entry[aria-current] .count {
+    color: inherit;
+}
+
+/* -------------------------------------------------------------------------------------------------------- the rail */
+
+.rail {
+    position: fixed;
+    inset: var(--above, 0px) auto 0 0;
+    z-index: 35;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    width: var(--side);
+    padding: max(10px, env(safe-area-inset-top)) 3px max(12px, env(safe-area-inset-bottom)) calc(3px + env(safe-area-inset-left));
+    background: var(--page);
+    box-shadow: 1px 0 0 var(--line);
+}
+
+.rail > :first-child {
+    width: 100%;
+    flex: none;
+}
+
+.rail .five {
+    width: 100%;
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    scrollbar-width: none;
+}
+
+.rail ul {
+    display: grid;
+    gap: 4px;
+}
+
+.rail li a,
+.tabs li a {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 2px;
+    min-height: 52px;
+    border-radius: var(--r-lg);
+    font: 500 .75rem/1rem var(--font-ui);
+    color: var(--text-2);
+    text-align: center;
+    white-space: nowrap;
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+:global(:lang(en)) .rail li a,
+:global(:lang(en)) .tabs li a {
+    font-size: .6875rem;
+    letter-spacing: -.01em;
+}
+
+:global(:lang(en)) .rail li a {
+    font-size: .65625rem;
+    letter-spacing: -.02em;
+}
+
+.rail li a:hover {
+    background: var(--hover);
+}
+
+.rail li a[aria-current] {
+    background: var(--selected);
+    color: var(--accent-text);
+    font-weight: 600;
+}
+
+.plate {
+    position: relative;
+    display: grid;
+}
+
+.badge {
+    position: absolute !important;
+    top: -4px;
+    right: -9px;
+}
+
+.rail[data-short] {
+    gap: 4px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+}
+
+.rail[data-short] li a {
+    min-height: 44px;
+    gap: 0;
+}
+
+.rail[data-short] ul {
+    gap: 1px;
+}
+
+
+/* ----------------------------------------------------------------------------------------------------- the tab bar */
+
+/* What scrolls fades out below the bar, so that nothing is read between it and the edge */
+.shell[data-form="tabs"]::after {
+    content: "";
+    position: fixed;
+    z-index: 39;
+    inset: auto 0 0;
+    height: calc(var(--tabs) + 18px);
+    background: linear-gradient(to top, var(--page) 24%, transparent);
+    pointer-events: none;
+}
+
+.tabs {
+    position: fixed;
+    z-index: 40;
+    left: 14px;
+    right: 14px;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    height: 58px;
+    padding: 4px;
+    border-radius: 29px;
+}
+
+.tabs[data-solid] {
+    --glass-a: 100%;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+.tabs ul {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    height: 100%;
+}
+
+.tabs li {
+    position: relative;
+}
+
+.tabs li a {
+    height: 100%;
+    min-height: 0;
+    border-radius: 25px;
+    gap: 1px;
+}
+
+.tabs li a[aria-current] {
+    color: var(--accent-text);
+    font-weight: 600;
+}
+
+.slide {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 20%;
+    border-radius: 25px;
+    background: light-dark(rgb(51 80 176 / .11), rgb(163 183 247 / .16));
+    transform: translateX(calc(var(--at) * 100%));
+    transition: transform var(--t-panel) var(--ease-spring);
+}
+
+.tabs li a:active .plate {
+    transform: scale(.9);
+}
+
+.plate {
+    transition: transform var(--t-press) var(--ease-spring);
+}
+
+/* The keyboard is open: the bars would stand in the way of what is typed */
+@supports selector(:has(:focus)) {
+    @media (max-width: 639.98px) and (max-height: 480px) {
+        .shell:has(input:focus) .tabs {
+            display: none;
+        }
+    }
+}
+
+/* The narrowest phones: five English words side by side */
+@media (max-width: 359.98px) {
+    .title[data-large] {
+        font-size: 1.5rem;
+    }
+
+    :global(:lang(en)) .tabs li a {
+        font-size: .625rem;
+    }
+}
+
+@media (min-width: 1920px) {
+    .shell[data-form="side"] {
+        --side: 248px;
+    }
+}
+
+@media (max-height: 499.98px) {
+    .tools {
+        height: 42px;
+    }
+
+    .title {
+        font-size: 1rem;
+    }
+}
+
+/* ------------------------------------------------------------------------------------ before the scripts have run */
+
+.shape i {
+    position: fixed;
+    inset: var(--above, 0px) auto 0 0;
+    width: 232px;
+    box-shadow: 1px 0 0 var(--line);
+}
+
+.shape b {
+    display: none;
+}
+
+@media (max-width: 1023.98px), (max-height: 499.98px) {
+    .shape i {
+        width: 60px;
+    }
+}
+
+@media (max-width: 639.98px) and (min-height: 500px) {
+    .shape i {
+        display: none;
+    }
+
+    .shape b {
+        display: block;
+        position: fixed;
+        left: 14px;
+        right: 14px;
+        bottom: 14px;
+        height: 58px;
+        border-radius: 29px;
+        background: var(--surface);
+        box-shadow: 0 0 0 1px var(--line);
+    }
+}
+
+@media (min-width: 1920px) {
+    .shape i {
+        width: 248px;
+    }
+}

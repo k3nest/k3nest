@@ -3,13 +3,13 @@ import assert from 'node:assert'
 import {Container} from 'lakutata'
 import {readFileSync} from 'node:fs'
 import {ClusterSpec} from '../components/ClusterSpec.js'
-import {clusterOptions} from '../config/Config.js'
-import {ARCHITECTURES, dnsmasqArguments, type HostFacts, type MachinePlan, planMachines, qemuArguments} from '../lib/machine.js'
+import {clusterOptions} from '../config/cluster.js'
+import {ARCHITECTURES, dnsmasqArguments, dnsmasqHosts, type HostFacts, type MachinePlan, planMachines, qemuArguments} from '../lib/machine.js'
+import type {NodeRecord} from '../lib/nodes.js'
 import {renderSeed, type Seed} from '../lib/seed.js'
 
 /**
- * What is generated for an environment. The command lines were recorded from the shell prototype, with programs standing in
- * for QEMU and dnsmasq, that wrote their arguments: the program first, then an argument on each line. A change here reaches
+ * What is generated for an environment, recorded: the program first, then an argument on each line. A change here reaches
  * the clusters that exist: make it on purpose, and update the files with it
  */
 const GOLDEN: URL = new URL('../../fixtures/golden/', import.meta.url)
@@ -27,6 +27,19 @@ const CASES: { name: string, env: Record<string, string>, facts: HostFacts }[] =
     }
 ]
 
+/**
+ * The nodes of a new cluster
+ */
+const nodesOf = (spec: ClusterSpec): NodeRecord[] => Array.from({length: spec.nodes}, (_: unknown, position: number): NodeRecord => ({
+    name: `node${position + 1}`,
+    kind: 'vm',
+    role: position ? 'agent' : 'server',
+    architecture: 'aarch64',
+    installation: 'pending',
+    vm: {index: position + 1, slot: position + 1, cpus: spec.nodeCpus, memory: spec.nodeMemory, disk: spec.nodeDisk},
+    added: {at: '2026-12-14T00:00:00Z', by: {kind: 'supervisor'}}
+}))
+
 describe('The command lines and the seeds', (): void => {
     const container: Container = new Container()
 
@@ -39,17 +52,18 @@ describe('The command lines and the seeds', (): void => {
             const spec: ClusterSpec = await container.build(ClusterSpec, clusterOptions(env))
             const plan: MachinePlan = planMachines(spec, facts)
             assert.deepStrictEqual(['dnsmasq', ...dnsmasqArguments(spec), ''], golden('dnsmasq.argv').split('\n'))
-            for (const index of spec.indices) assert.deepStrictEqual(
-                [ARCHITECTURES[plan.architecture].qemu, ...qemuArguments(spec, plan, index), ''],
-                golden(`node${index}.argv`).split('\n')
+            assert.strictEqual(dnsmasqHosts(spec, nodesOf(spec)), golden('dnsmasq.hosts'))
+            for (const node of nodesOf(spec)) assert.deepStrictEqual(
+                [ARCHITECTURES[plan.architecture].qemu, ...qemuArguments(spec, plan, node), ''],
+                golden(`${node.name}.argv`).split('\n')
             )
         })
 
         it(`${name}: the seeds`, async (): Promise<void> => {
             const spec: ClusterSpec = await container.build(ClusterSpec, clusterOptions(env))
-            for (const index of spec.indices) {
-                const seed: Seed = renderSeed(spec, index, 'ssh-ed25519 AAAAgoldenPublicKeyPlaceholder k3nest-dev')
-                for (const [file, content] of Object.entries(seed)) assert.strictEqual(content, golden(`seed/node${index}/${file}`), `node${index}/${file}`)
+            for (const {name: node} of nodesOf(spec)) {
+                const seed: Seed = renderSeed(spec, node, nodesOf(spec), 'ssh-ed25519 AAAAgoldenPublicKeyPlaceholder k3nest-dev')
+                for (const [file, content] of Object.entries(seed)) assert.strictEqual(content, golden(`seed/${node}/${file}`), `${node}/${file}`)
             }
         })
     }

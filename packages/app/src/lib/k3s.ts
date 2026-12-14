@@ -1,5 +1,6 @@
+import type {Architecture} from 'shared'
 import type {ClusterSpec} from '../components/ClusterSpec.js'
-import type {Architecture} from './machine.js'
+import type {NodeRecord} from './nodes.js'
 
 /**
  * The names of the files of a k3s release, by architecture. The images are the ones k3s itself runs (CoreDNS, Traefik…):
@@ -11,16 +12,44 @@ export const RELEASE_FILES: Record<Architecture, { binary: string, images: strin
 }
 
 /**
- * The k3s configuration of a node, /etc/rancher/k3s/config.yaml. It carries the cluster token
- * @param spec
- * @param index the number of the node: 1 is the server, the others are agents
- * @param token
+ * The label that lets k3s open the ports 80 and 443 on a node, and those of the other services of type LoadBalancer. As soon
+ * as one node has it, only those that have it are used: a machine added from outside keeps its own web server
  */
-export function k3sConfiguration(spec: ClusterSpec, index: number, token: string): string {
-    const common: string = `token: "${token}"\nnode-ip: "${spec.nodeAddress(index)}"\n`
-    return index === 1
-        ? `${common}tls-san:\n  - "${spec.nodeName(index)}.${spec.netDomain}"\nwrite-kubeconfig-mode: "0600"\n`
-        : `${common}server: "https://${spec.nodeAddress(1)}:6443"\n`
+const BALANCER_LABEL: string = 'svccontroller.k3s.cattle.io/enablelb=true'
+
+/**
+ * What the nodes join the cluster with. The one of the server opens everything, its certification authorities included, so
+ * the agents get another, which is good for joining as an agent only
+ */
+export interface ClusterTokens {
+    server: string
+    agent: string
+}
+
+/**
+ * The k3s configuration of a node, /etc/rancher/k3s/config.yaml. It carries a token
+ * @param spec
+ * @param node
+ * @param server the node the agents join
+ * @param tokens
+ */
+export function k3sConfiguration(spec: ClusterSpec, node: NodeRecord, server: NodeRecord, tokens: ClusterTokens): string {
+    const lines: string[] = [
+        `node-ip: "${spec.nodeAddress(node.vm.slot)}"`,
+        'node-label:',
+        `  - "${BALANCER_LABEL}"`
+    ]
+    if (node.role === 'server') lines.push(
+        `token: "${tokens.server}"`,
+        `agent-token: "${tokens.agent}"`,
+        `cluster-cidr: "${spec.podRange}"`,
+        `service-cidr: "${spec.serviceRange}"`,
+        'tls-san:',
+        `  - "${node.name}.${spec.netDomain}"`,
+        'write-kubeconfig-mode: "0600"'
+    )
+    else lines.push(`token: "${tokens.agent}"`, `server: "https://${spec.nodeAddress(server.vm.slot)}:6443"`)
+    return `${lines.join('\n')}\n`
 }
 
 /**
@@ -29,29 +58,4 @@ export function k3sConfiguration(spec: ClusterSpec, index: number, token: string
  */
 export function installedVersion(output: string): string | undefined {
     return output.match(/^k3s version (v\S+)/m)?.[1]
-}
-
-interface Resource {
-    kind: string
-    metadata: { name: string }
-    status?: { conditions?: { type: string, status: string }[] }
-    spec?: { renewTime?: string }
-}
-
-/**
- * The nodes that are ready, by name
- * @param list what "kubectl get nodes,leases -n kube-node-lease -o json" prints
- * @param since when the virtual machines were started. After a restart the database still says Ready from before: a node
- * counts once it has renewed its lease since then
- */
-export function readyNodes(list: string, since: Date): string[] {
-    const {items} = JSON.parse(list) as { items: Resource[] }
-    const alive: Set<string> = new Set(items
-        .filter((item: Resource): boolean => item.kind === 'Lease' && new Date(item.spec?.renewTime ?? 0) >= since)
-        .map((item: Resource): string => item.metadata.name))
-    return items
-        .filter((item: Resource): boolean => item.kind === 'Node' && alive.has(item.metadata.name)
-            && !!item.status?.conditions?.some((condition): boolean => condition.type === 'Ready' && condition.status === 'True'))
-        .map((item: Resource): string => item.metadata.name)
-        .sort()
 }

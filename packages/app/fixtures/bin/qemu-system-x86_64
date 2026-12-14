@@ -1,11 +1,21 @@
 #!/usr/bin/env node
-// Stands in for QEMU in the tests of the Nodes component: it has a QMP socket, and powers off after FAKE_PRESSES presses of
-// the power button (never when it is 0)
-import {appendFileSync} from 'node:fs'
+// Stands in for QEMU in the tests of the Machines component: it has a QMP socket, and powers off after FAKE_PRESSES presses
+// of the power button (never when it is 0). What is typed on its serial line comes back
+import {appendFileSync, constants, openSync, readSync} from 'node:fs'
 import {createServer} from 'node:net'
 
 const argument = name => process.argv[process.argv.indexOf(name) + 1]
-const serial = argument('-serial').replace('file:', '')
+const serial = Object.fromEntries(argument('-chardev').split(',').slice(1).map(option => option.split('=')))
+// Not a stream: a read that waits would keep this process from ending
+const input = openSync(serial['input-path'], constants.O_RDONLY | constants.O_NONBLOCK)
+const buffer = Buffer.alloc(1024)
+setInterval(() => {
+    try {
+        appendFileSync(serial.path, buffer.subarray(0, readSync(input, buffer)))
+    } catch {
+        // Nothing was typed
+    }
+}, 20)
 let presses = 0
 createServer(socket => {
     socket.on('error', () => undefined)
@@ -14,7 +24,7 @@ createServer(socket => {
         for (const line of data.toString().split('\n').filter(Boolean)) {
             socket.write('{"return": {}}\r\n')
             if (!line.includes('system_powerdown')) continue
-            appendFileSync(serial, `pressed ${++presses}\n`)
+            appendFileSync(serial.path, `pressed ${++presses}\n`)
             if (presses === Number(process.env.FAKE_PRESSES)) setTimeout(() => process.exit(0), 50)
         }
     })

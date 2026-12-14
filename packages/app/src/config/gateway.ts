@@ -1,0 +1,34 @@
+import type {ApplicationOptions} from 'lakutata'
+import {ClusterApi} from '../components/ClusterApi.js'
+import {ClusterRoles} from '../components/ClusterRoles.js'
+import {Gateway} from '../web/Gateway.js'
+import {KubePipe} from '../web/KubePipe.js'
+import {KubeProxy} from '../web/KubeProxy.js'
+import {LiveChannel} from '../web/LiveChannel.js'
+import {Topics} from '../web/Topics.js'
+
+/**
+ * Where the Kubernetes API is, and the kubeconfig of its administrator
+ */
+export interface KubeLocation {
+    address: string
+    port?: number
+    kubeconfig: string
+}
+
+/**
+ * The components between the browsers and the Kubernetes API. clusterApi connects once it is created. gateway needs the
+ * components guard, tickets and audit, and has to be created before the entrypoint: without it, no browser reaches Kubernetes
+ * @param location
+ */
+export function gatewayComponents(location: KubeLocation): NonNullable<ApplicationOptions['components']> {
+    return {
+        clusterRoles: {class: ClusterRoles},
+        clusterApi: {class: ClusterApi, ...location},
+        topics: {class: Topics},
+        kubeProxy: {class: KubeProxy},
+        kubePipe: {class: KubePipe},
+        liveChannel: {class: LiveChannel},
+        gateway: {class: Gateway}
+    }
+}

@@ -10,12 +10,13 @@ WORKDIR /opt/k3nest
 COPY package.json package-lock.json ./
 COPY packages/app/package.json packages/app/
 COPY packages/cli/package.json packages/cli/
+COPY packages/shared/package.json packages/shared/
 COPY packages/ui/package.json packages/ui/
 RUN npm ci --no-audit --no-fund
 COPY packages packages
 RUN npm run build \
  && npm prune --omit=dev --no-audit --no-fund \
- && rm -rf packages/*/src packages/*/build/tests packages/app/fixtures packages/ui/app packages/ui/.next/cache packages/ui/.next/standalone
+ && rm -rf packages/*/src packages/*/build/tests packages/app/fixtures packages/ui/app packages/ui/.next
 
 # The image. Both QEMUs are installed so that the guests of either architecture can be tried on one machine; a release
 # image needs only the QEMU and the firmware of its own architecture
@@ -24,7 +25,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       qemu-system-x86 qemu-system-arm qemu-efi-aarch64 qemu-utils \
       iproute2 iptables dnsmasq-base iputils-ping \
-      ca-certificates curl tini openssh-client \
+      ca-certificates curl tini openssh-client openssl \
  && rm -rf /var/lib/apt/lists/*
 # K3NEST_CLUSTER: the supervisor creates the network and the virtual machines only where it is 1
 ENV NODE_ENV=production K3NEST_CLUSTER=1

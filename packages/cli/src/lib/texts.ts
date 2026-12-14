@@ -1,0 +1,113 @@
+import type {InstallState, OperationKind, OperationState, Reason, StepCode} from 'shared'
+
+/**
+ * The words for the codes of the supervisor. A parameter is written {name}. A code without words is shown with its original
+ * text
+ */
+const REASONS: Record<string, string> = {
+    //What a plan finds
+    NAMES: 'new: {names}, each with {cpus} processors, {memory} MiB of memory and a disk of {disk}',
+    SERVER_READY: '{node}, the server, is ready',
+    SERVER_NOT_READY: '{node}, the server, does not answer now: the new nodes wait for it',
+    SERVER_FAILED: '{node}, the server, is not installed: rebuild it first',
+    FILES_CACHED: 'the base image and k3s {version} are in the storage',
+    FILES_TO_DOWNLOAD: 'the base image or k3s {version} has to be downloaded first',
+    MEMORY_OK: 'memory: {wanted} MiB wanted, {available} MiB available, {promised} MiB of them for the nodes there are',
+    MEMORY_TIGHT: 'memory: {left} MiB would be left to the host, which is little ({wanted} MiB wanted, {available} MiB available, {promised} MiB of them for the nodes there are)',
+    MEMORY_SHORT: 'not enough memory: {wanted} MiB wanted, {available} MiB available, {promised} MiB of them for the nodes there are, {reserve} MiB to be left to the host',
+    DISK_OK: 'disk: {free} GiB free',
+    DISK_TIGHT: 'disk: {free} GiB free, less than the disks may grow to: {wanted} GiB for the new nodes, {promised} GiB for the ones there are',
+    DISK_SHORT: 'not enough disk: {free} GiB free, {needed} GiB needed at least',
+    CPU_OK: 'processors: {wanted} wanted, {given} given, {host} in the host',
+    CPU_TIGHT: 'processors: {wanted} wanted and {given} given, more than twice the {host} of the host',
+    CPU_SHORT: 'more processors for a node than the host has: {host}',
+    NO_KVM: 'without /dev/kvm the nodes run on software emulation, which is much slower',
+    ONLY_SERVER: '{node} is the only server: without it there is no cluster',
+    NODE_BUSY: '{node} has an operation that is not over: {kind} ({operation})',
+    NOT_IN_CLUSTER: '{node} is not in the cluster: nothing runs on it',
+    JOINED_LATER: 'the installation of {node} has failed, but it has joined the cluster since',
+    LAST_AGENT: '{node} is the only agent: everything runs on the server then',
+    API_DOWN: 'the Kubernetes API does not answer: what runs on {node} is not known, is not moved away, and is lost',
+    NODE_SILENT: '{node} does not answer to Kubernetes: its pods cannot be moved away, they end with it',
+    PODS_MOVE: '{count} pod(s) are made again on other nodes',
+    PODS_STAY: '{count} pod(s) belong to the node and end with it',
+    PODS_UNMANAGED: '{count} pod(s) are lost: nothing makes them again',
+    PODS_SCRATCH: '{count} pod(s) lose what they keep in temporary directories (emptyDir)',
+    PODS_WITHOUT_ROOM: '{count} pod(s) have to wait: no other node can take them now',
+    VOLUMES_LOST: 'the data of {count} volume(s) is lost: it is on the disk of {node} only',
+    BUDGET_BLOCKS: '{count} PodDisruptionBudget(s) allow no pod to be moved now: it will be waited for',
+    BUDGETS_OVERLAP: '{count} pod(s) have more than one PodDisruptionBudget: Kubernetes refuses to move them',
+    VOLUME: '{size}, used by: {usedBy}',
+    BUDGET: '{ready} ready, {needed} needed',
+    //What an operation waits for
+    WAIT_QUEUED: 'waits for another operation to be over: {kind} ({operation})',
+    WAIT_SERVER: 'waits for {node}, the server, whose installation has failed: rebuild it',
+    WAIT_API: 'waits for the Kubernetes API, which does not answer',
+    WAIT_BUDGET: 'waits: the PodDisruptionBudgets do not allow these pods to be moved: {pods}. "force" deletes them all the same',
+    WAIT_PODS: 'waits: these pods have not ended yet: {pods}. "force" leaves them behind, to end with the node',
+    WAIT_NEW_LOSSES: 'waits: this would be lost too, and was not in the plan: {losses}. "force" accepts it',
+    //What went wrong
+    E_INTERRUPTED: 'it was interrupted by the end of the supervisor',
+    E_CANCELLED: 'it was cancelled',
+    E_DISK_GONE: 'its disk is gone',
+    E_NOT_INSTALLED: 'it is not installed'
+}
+
+export const KINDS: Record<OperationKind, string> = {
+    'node.add': 'add',
+    'node.remove': 'remove',
+    'node.rebuild': 'rebuild',
+    'node.drain': 'drain',
+    'node.start': 'start',
+    'cluster.create': 'create the cluster'
+}
+
+export const STEPS: Record<StepCode, string> = {
+    baseImage: 'get the base image',
+    k3sFiles: 'get the files of k3s',
+    network: 'set up the network',
+    prepare: 'make the disk',
+    start: 'start the machine',
+    reach: 'wait until it answers',
+    copy: 'copy k3s',
+    waitServer: 'wait for the server',
+    install: 'install k3s',
+    waitReady: 'wait until it is ready',
+    sync: 'write the disk',
+    cordon: 'let no new pod onto it',
+    drain: 'move the pods away',
+    powerOff: 'power off',
+    leaveCluster: 'leave the cluster',
+    deleteDisk: 'delete the disk',
+    forget: 'forget it'
+}
+
+export const STATES: Record<OperationState, string> = {
+    queued: 'queued',
+    running: 'running',
+    waiting: 'waiting',
+    interrupted: 'interrupted',
+    cancelling: 'going back',
+    succeeded: 'done',
+    failed: 'failed',
+    cancelled: 'cancelled'
+}
+
+export const INSTALLATIONS: Record<InstallState, string> = {
+    waiting: 'waiting',
+    copying: 'copying k3s',
+    waitingForServer: 'waiting for the server',
+    installing: 'installing',
+    installed: 'installed',
+    failed: 'failed'
+}
+
+/**
+ * A reason in words
+ * @param reason
+ */
+export function textOf({code, params = {}, raw}: Reason): string {
+    const words: string | undefined = REASONS[code]
+    if (words) return words.replace(/\{(\w+)}/g, (placeholder: string, name: string): string => String(params[name] ?? placeholder))
+    return raw ?? code
+}

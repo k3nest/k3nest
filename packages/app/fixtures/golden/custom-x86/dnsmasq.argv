@@ -4,10 +4,8 @@ dnsmasq
 --interface=k3br0
 --bind-interfaces
 --dhcp-authoritative
---dhcp-range=10.99.7.100,10.99.7.199,12h
---dhcp-host=52:54:00:6b:6e:01,node1,10.99.7.11,infinite
---dhcp-host=52:54:00:6b:6e:02,node2,10.99.7.12,infinite
---dhcp-host=52:54:00:6b:6e:03,node3,10.99.7.13,infinite
+--dhcp-range=10.99.7.0,static,255.255.255.0,12h
+--dhcp-hostsfile=/run/k3nest/dnsmasq.hosts
 --dhcp-leasefile=/run/k3nest/dnsmasq.leases
 --domain=lab.example
 --local=/lab.example/

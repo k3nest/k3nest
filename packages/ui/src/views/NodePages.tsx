@@ -1,0 +1,133 @@
+'use client'
+
+import {useState, type ReactNode} from 'react'
+import {Link, useGo} from '../lib/Link'
+import {ChevronLeft, Ellipsis, Plus, SearchX, SquareTerminal} from 'lucide-react'
+import type {NodeView, Operation} from 'shared'
+import type {NamespaceOverview, WorkloadGroup, WorkloadView} from 'shared/health'
+import {useCanAdd, useKnown, useNodes, useNodeStates, useOperations, useSnapshot, useWanted} from '../data/store'
+import type {NodeLoad, Snapshot} from '../data/model'
+import {setQuery, useNamespaceName, useQuery} from '../lib/address'
+import {cx} from '../lib/cx'
+import {useScreen} from '../lib/size'
+import {useWords, type Words} from '../i18n'
+import {Bar, Failure, Progress, useNodeItems} from '../nodes/NodeCard'
+import {Nodes} from '../nodes/Nodes'
+import {Decide} from '../nodes/Decide'
+import {TakeNode} from '../nodes/TakeNode'
+import {isOver, stateOf, type NodeState} from '../nodes/state'
+import {EmptyState} from '../overview/Empty'
+import {Age} from '../parts/Age'
+import {BuildTrack, Elapsed, StepList} from '../parts/BuildTrack'
+import {MenuPush, type Item} from '../parts/Float'
+import {IconPush, Push} from '../parts/Push'
+import {Soon} from '../parts/Soon'
+import {StatusMark} from '../parts/StatusMark'
+import {Tabs} from '../parts/Tabs'
+import {Page} from '../shell/Page'
+import {workloadHref} from '../shell/nav'
+import {OperationLine} from './ActivityPage'
+import s from './NodePages.module.css'
+
+export function NodesPage() {
+    const {t} = useWords()
+    const {size, short} = useScreen()
+    const addable: boolean = useCanAdd()
+    return <Page name={t.place.nodes} actions={size === 'compact' && !short && addable ? <IconPush icon={Plus} label={t.nodes.add} size={22} onPress={() => setQuery({add: '1'})}/> : null}><Nodes/></Page>
+}
+
+const loadOf = (snapshot: Snapshot): Record<string, NodeLoad> => snapshot.load
+
+function Carries({node}: { node: string }) {
+    const {t} = useWords()
+    const namespace: string | undefined = useNamespaceName()
+    const overview: NamespaceOverview | undefined | null = useKnown(namespace ?? '')
+    const here: WorkloadView[] = overview?.groups.flatMap((group: WorkloadGroup) => group.workloads).filter((one: WorkloadView) => one.nodes.includes(node)) ?? []
+    if (!namespace || !here.length) return null
+    return (
+        <section className={s.box}>
+            <h2>{t.nodes.carries}<span className="num">{namespace} · {here.length}</span></h2>
+            <ul className={s.here}>{here.map((one: WorkloadView) => <li key={`${one.kind}/${one.name}`}><Link href={workloadHref(one)}><StatusMark mark={one.mark} size={12}/>{one.name}{one.nodes.length === 1 && one.kind !== 'DaemonSet' ? <i title={t.lens.only(1)}/> : null}</Link></li>)}</ul>
+        </section>
+    )
+}
+
+/**
+ * A node on a page of its own
+ */
+export function NodePage() {
+    const words: Words = useWords()
+    const {t, format} = words
+    const go = useGo()
+    const name: string = useQuery('name') ?? ''
+    const node: NodeView | undefined = useNodes().find((each: NodeView) => each.name === name)
+    const operations: Operation[] = useOperations().filter((each: Operation) => each.node === name)
+    const states: Map<string, NodeState> = useNodeStates()
+    useWanted('nodes')
+    const load: NodeLoad | undefined = useSnapshot(loadOf)[name]
+    const [removing, setRemoving] = useState<NodeView>()
+    const [rebuilding, setRebuilding] = useState<NodeView>()
+    const [tab, setTab] = useState<string>('run')
+    const back: ReactNode = <Link href="/nodes/" className={cx('ctl', s.back)}><ChevronLeft size={18} aria-hidden/>{t.place.nodes}</Link>
+    if (!node) return <Page back={back} name={name} title={null}><EmptyState icon={SearchX} title={t.nodes.gone}><p>{t.nodes.goneText}</p><Push onPress={() => go('/nodes/')}>{t.nodes.back}</Push></EmptyState></Page>
+    const running: Operation | undefined = operations.find((each: Operation) => !isOver(each))
+    const failed: Operation | undefined = node.installation === 'failed' && !running ? operations.find((each: Operation) => each.state === 'failed') : undefined
+    const state: NodeState = states.get(node.name) ?? stateOf(node, running)
+    const broken: boolean = node.installation === 'failed' && !running
+    return (
+        <Page back={back} name={name} title={null} actions={<Menu node={node} onRemove={setRemoving} onRebuild={setRebuilding}/>}>
+            <div className={s.page}>
+                <header className={s.head}>
+                    <span className={s.name}><StatusMark mark={state.mark} size={22} silent/><h1>{node.name}</h1></span>
+                    <span className={s.word} data-state={state.mark}>{t.node[state.word]}</span>
+                    <span className={s.role}>{node.role}</span>
+                </header>
+                {state.reason ? <p className={s.said} data-state={state.mark}>{words.reasons.text(state.reason, words)}{state.since ? <> · <Age at={state.since}/></> : null}</p> : null}
+                {broken ? <section className={s.box} data-state="failed"><Failure node={node} operation={failed} onRemove={setRemoving} onRebuild={setRebuilding}/></section> : null}
+                {running ? (
+                    <section className={s.box}>
+                        <h2>{t.operation[running.kind]}<span><Elapsed operation={running}/></span></h2>
+                        <BuildTrack operation={running} bare/>
+                        <StepList operation={running}/>
+                        <p className={s.foot}><Progress operation={running}/></p>
+                        <Decide operation={running}/>
+                        {load?.lastLine && running.kind !== 'node.remove' ? <pre className={s.last}>{load.lastLine}</pre> : null}
+                    </section>
+                ) : null}
+                <Tabs label={node.name} open={tab} onOpen={setTab} tabs={[
+                    {id: 'run', text: t.workload.tab.run, body: (
+                        <div className={s.now}>
+                            <section className={s.box}>
+                                <h2>{t.nodes.machine}</h2>
+                                {node.machine ? (
+                                    <div className={s.bars}>
+                                        <Bar name={t.overview.cpu} used={load?.cpu} of={node.machine.cpus} text={`${load?.cpu === undefined ? '—' : load.cpu.toFixed(1)} / ${format.cores(node.machine.cpus)}`}/>
+                                        <Bar name={t.overview.memory} used={load?.memory} of={node.machine.memory * 2 ** 20} text={`${load?.memory === undefined ? '—' : (load.memory / 2 ** 30).toFixed(1)} / ${format.bytes(node.machine.memory * 2 ** 20)}`}/>
+                                    </div>
+                                ) : null}
+                                <dl className={s.facts}>
+                                    <dt>{t.nodes.disk}</dt><dd className="num">{node.machine?.disk ?? '—'}</dd>
+                                    <dt>{t.nodes.address}</dt><dd><code>{node.address}</code></dd>
+                                    <dt>{t.nodes.version}</dt><dd><code>{node.kubernetes?.version || '—'}</code></dd>
+                                    <dt>{t.place.pods}</dt><dd className="num">{load?.pods ?? '—'}</dd>
+                                </dl>
+                            </section>
+                            <Carries node={node.name}/>
+                        </div>
+                    )},
+                    {id: 'console', text: t.nodes.console, body: <Soon icon={SquareTerminal} title={t.nodes.console} text={t.pages.console}/>},
+                    {id: 'history', text: t.place.activity, body: operations.length ? <ul className={s.history}>{operations.map((each: Operation) => <OperationLine key={each.id} operation={each}/>)}</ul> : <p className={s.none}>{t.activity.none}</p>}
+                ]}/>
+            </div>
+            <TakeNode kind="node.remove" node={removing} onClose={() => setRemoving(undefined)}/>
+            <TakeNode kind="node.rebuild" node={rebuilding} onClose={() => setRebuilding(undefined)}/>
+        </Page>
+    )
+}
+
+function Menu(props: { node: NodeView, onRemove: (node: NodeView) => void, onRebuild: (node: NodeView) => void }) {
+    const {t} = useWords()
+    const items: Item[] = useNodeItems(props)
+    const label: string = t.action.moreOf(props.node.name)
+    return <MenuPush label={label} placement="bottom end" trigger={<IconPush icon={Ellipsis} label={label}/>} sections={[false, true].map((bad: boolean) => ({items: items.filter((item: Item) => !!item.bad === bad)})).filter((section) => section.items.length)}/>
+}

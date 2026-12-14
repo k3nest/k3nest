@@ -1,0 +1,75 @@
+.field {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 48px;
+}
+
+.group {
+    display: flex;
+    align-items: center;
+    padding: 2px;
+    border-radius: 10px;
+    background: light-dark(rgb(24 27 34 / .07), rgb(255 255 255 / .09));
+}
+
+.group[data-focus-within] {
+    box-shadow: 0 0 0 2px var(--accent-text);
+}
+
+.button {
+    display: grid;
+    place-items: center;
+    width: max(32px, calc(var(--hit) - 4px));
+    height: max(28px, calc(var(--hit) - 8px));
+    border-radius: 8px;
+    background: light-dark(#FFFFFF, #3A4150);
+    box-shadow: 0 0 0 .5px rgb(0 0 0 / .06), 0 1px 3px rgb(0 0 0 / .12);
+    transition: transform var(--t-press) var(--ease-spring);
+}
+
+.button[data-pressed] {
+    transform: scale(.92);
+}
+
+.button[data-disabled] {
+    color: var(--disabled);
+    box-shadow: none;
+    background: none;
+}
+
+.value {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 4px;
+    width: 88px;
+    font-variant-numeric: tabular-nums;
+}
+
+.value input {
+    width: 4ch;
+    padding: 0;
+    border: 0;
+    background: none;
+    outline: none;
+    font: var(--t-name);
+    font-size: max(.9375rem, 1em);
+    text-align: right;
+}
+
+.value input:only-child {
+    text-align: center;
+}
+
+.value span {
+    font: var(--t-small);
+    color: var(--text-2);
+}
+
+@media (pointer: coarse) {
+    .value input {
+        font-size: 1rem;
+    }
+}

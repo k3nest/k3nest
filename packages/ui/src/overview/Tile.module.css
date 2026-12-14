@@ -1,0 +1,382 @@
+/*
+ * A tile is always 64 px high, a line 40. A change of state changes colours and words in it, never a size, so that no other
+ * tile moves
+ */
+.tile {
+    --body: var(--surface);
+    position: relative;
+    min-width: 0;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    transition: opacity var(--t-fade) ease-out;
+}
+
+.body {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    height: 64px;
+    padding: 0 10px;
+    border-radius: var(--r-md);
+    background: var(--body);
+    box-shadow: inset 0 0 0 1px var(--line);
+    container-type: inline-size;
+    cursor: default;
+    transition: background-color var(--t-fade) ease-out, box-shadow var(--t-fade) ease-out, transform var(--t-press) var(--ease-spring);
+}
+
+.tile:hover {
+    --body: color-mix(in srgb, var(--surface) 97%, var(--text));
+}
+
+.tile:hover .body {
+    box-shadow: inset 0 0 0 1px var(--line-2);
+}
+
+.body:focus-visible {
+    outline-offset: 1px;
+    z-index: 2;
+}
+
+/* Seen from the side, like cards in a stack: the Service behind the workload, and behind it the way in from outside */
+.edge {
+    position: absolute;
+    top: 5px;
+    bottom: 5px;
+    right: -4px;
+    width: 12px;
+    border-radius: 0 6px 6px 0;
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line-2);
+}
+
+.entry {
+    top: 10px;
+    bottom: 10px;
+    right: -8px;
+    z-index: -1;
+    background: color-mix(in srgb, var(--line-2) 70%, var(--surface));
+    border-radius: 0 5px 5px 0;
+}
+
+.head,
+.foot,
+.side,
+.name {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+}
+
+.head {
+    gap: 8px;
+    justify-content: space-between;
+}
+
+.name {
+    gap: 7px;
+    font: var(--t-name);
+    color: var(--text);
+}
+
+.kind {
+    flex: none;
+    font: var(--t-micro);
+    color: var(--text-3);
+}
+
+.foot {
+    gap: 6px;
+    height: 18px;
+    padding-left: 21px;
+    font: var(--t-small);
+    color: var(--text-2);
+    white-space: nowrap;
+}
+
+.count {
+    flex: none;
+    font: var(--t-small);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-2);
+}
+
+.tag,
+.faintly {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-3);
+}
+
+.time {
+    flex: none;
+    color: var(--text-3);
+}
+
+.time::before {
+    content: "·";
+    margin-right: 5px;
+}
+
+.reason {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: var(--t-small);
+    color: var(--text-2);
+}
+
+/* No room: the time goes first, then the tag */
+@container (max-width: 208px) {
+    .time {
+        display: none;
+    }
+}
+
+@container (max-width: 150px) {
+    .foot .tag {
+        display: none;
+    }
+}
+
+/* Only a failure has a surface of its own. What has to be looked at and what is on its way has the mark and the words */
+.tile[data-state="failed"] {
+    --body: color-mix(in srgb, var(--bad) var(--tint), var(--surface));
+}
+
+.tile[data-state="failed"] .body {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bad) 55%, var(--surface));
+}
+
+.tile[data-state="failed"]:hover {
+    --body: color-mix(in srgb, var(--bad) calc(var(--tint) + 4%), var(--surface));
+}
+
+.tile[data-state="failed"] .reason,
+.tile[data-state="failed"] .count {
+    color: var(--bad-text);
+}
+
+.tile[data-state="warning"] .reason {
+    color: var(--warn-text);
+}
+
+.tile[data-state="progress"] .reason {
+    color: var(--progress-text);
+}
+
+.tile[data-state="idle"] .name,
+.tile[data-state="idle"] .count {
+    color: var(--text-3);
+}
+
+.tile[data-selected]:not([data-state="failed"]) {
+    --body: var(--selected);
+}
+
+.tile[data-selected] .body {
+    box-shadow: inset 0 0 0 1.5px var(--accent-text);
+}
+
+.tile[data-faint] {
+    opacity: .3;
+}
+
+.tile[data-gone] {
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* Logs and more, at the end of the second line. Restart is not there: one slip would hit what runs well */
+.quick {
+    position: absolute;
+    z-index: 2;
+    right: 6px;
+    bottom: 7px;
+    display: flex;
+    padding-left: 14px;
+    opacity: 0;
+    pointer-events: none;
+    background: linear-gradient(to right, transparent, var(--body) 14px);
+    transition: opacity 120ms ease-out;
+}
+
+.quick button {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: var(--r-sm);
+    color: var(--text-2);
+}
+
+.quick button:hover {
+    background: var(--pressed);
+    color: var(--text);
+}
+
+@media (hover: hover) {
+    .tile:hover .quick {
+        opacity: 1;
+        pointer-events: auto;
+    }
+}
+
+/* Once around, when something in it has changed */
+.ring {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    animation: ring 600ms ease-out forwards;
+    box-shadow: 0 0 0 2px var(--flash, var(--progress));
+}
+
+.tile[data-state="ok"] .ring {
+    --flash: var(--ok);
+}
+
+.tile[data-state="failed"] .ring {
+    --flash: var(--bad);
+}
+
+.tile[data-state="warning"] .ring {
+    --flash: var(--warn);
+}
+
+@keyframes ring {
+    0% {
+        opacity: 0;
+        inset: 0;
+    }
+
+    25% {
+        opacity: .9;
+    }
+
+    100% {
+        opacity: 0;
+        inset: -5px;
+    }
+}
+
+/* One line */
+.tile[data-form="line"] .body {
+    height: 40px;
+}
+
+.tile[data-form="line"] .edge {
+    top: 4px;
+    bottom: 4px;
+}
+
+.tile[data-form="line"] .entry {
+    top: 8px;
+    bottom: 8px;
+}
+
+.side {
+    flex: 0 1 auto;
+    gap: 7px;
+    justify-content: flex-end;
+}
+
+.tile:is([data-form="line"], [data-form="short"]) .name {
+    flex: 1 1 0;
+}
+
+.tile:is([data-form="line"], [data-form="short"]) .side {
+    flex: none;
+}
+
+/* With a reason the name keeps its room, and the reason takes what is left */
+.tile:is([data-form="line"], [data-form="short"]):not([data-state="ok"]) .name {
+    flex: none;
+    max-width: 58%;
+}
+
+.tile:is([data-form="line"], [data-form="short"]):not([data-state="ok"]) .side {
+    flex: 1 1 0;
+}
+
+.tile[data-form="line"] .quick {
+    bottom: 8px;
+}
+
+/* For a finger: rows of one list, over the whole width, with a hairline between them that starts at the words */
+.tile:is([data-form="row"], [data-form="short"]) .body {
+    border-radius: 0;
+    box-shadow: none;
+    background: none;
+    padding: 0 12px;
+}
+
+.tile[data-form="row"] .body {
+    height: 60px;
+    gap: 2px;
+}
+
+.tile[data-form="short"] .body {
+    height: 44px;
+}
+
+.tile[data-form="row"] .foot {
+    height: 19px;
+    padding-left: 23px;
+}
+
+.tile:is([data-form="row"], [data-form="short"]) + .tile::before {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    top: 0;
+    left: 35px;
+    right: 0;
+    height: 1px;
+    background: var(--line);
+}
+
+.tile:is([data-form="row"], [data-form="short"])[data-state="failed"] .body {
+    background: var(--body);
+}
+
+.tile[data-down] .body {
+    background: var(--pressed);
+}
+
+/* The connection is gone: nothing may look as if it were live */
+:global([data-frozen]) .tile .body {
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+}
+
+:global([data-frozen]) .tile:is([data-form="row"], [data-form="short"]) .body {
+    box-shadow: none;
+    background: none;
+}
+
+:global([data-frozen]) .tile :is(.reason, .count) {
+    color: var(--text-2);
+}
+
+/* The system chooses the colours: surfaces and shadows are gone, so edges are drawn as borders */
+@media (forced-colors: active) {
+    .body {
+        border: 1px solid;
+    }
+
+    .tile[data-selected] .body {
+        border: 3px solid Highlight;
+    }
+
+    .edge {
+        border: 1px solid;
+    }
+}

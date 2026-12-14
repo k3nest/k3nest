@@ -1,0 +1,343 @@
+.logs {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: max(380px, calc(100dvh - var(--from, 260px) - 20px));
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--line);
+    overflow: hidden;
+
+    /* 4.5:1 and more on the surface, for each theme */
+    --pod-0: light-dark(#1F5FA8, #8FC1F5);
+    --pod-1: light-dark(#8A4B00, #F0BE72);
+    --pod-2: light-dark(#1D6B4A, #7EDDB2);
+    --pod-3: light-dark(#8B2E7C, #EDA3E0);
+    --pod-4: light-dark(#5B4BB5, #BBAFF7);
+    --pod-5: light-dark(#00687A, #77D3E4);
+    --pod-6: light-dark(#A02E3D, #F8A6AF);
+    --pod-7: light-dark(#5E6200, #D3D667);
+}
+
+.logs[data-large] {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    height: auto;
+    border-radius: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+.bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    padding: 8px 8px 8px 10px;
+    border-bottom: 1px solid var(--line);
+}
+
+.pick {
+    max-width: 220px;
+}
+
+.pick > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.previous {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 28px;
+    padding: 0 10px;
+    border-radius: 7px;
+    box-shadow: inset 0 0 0 1px var(--line-2);
+    font: var(--t-name);
+    white-space: nowrap;
+}
+
+.previous[data-selected] {
+    background: var(--selected);
+    color: var(--accent-text);
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.find {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 1 1 200px;
+    min-width: 0;
+    max-width: 440px;
+    min-height: 30px;
+    padding: 0 4px 0 10px;
+    border-radius: var(--r-md);
+    background: var(--sunken);
+    color: var(--text-2);
+}
+
+.find:focus-within {
+    outline: 2px solid var(--accent-text);
+    outline-offset: -1px;
+}
+
+.find > svg {
+    flex: none;
+}
+
+.find input {
+    flex: 1;
+    min-width: 40px;
+    height: 30px;
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    outline: none;
+    color: var(--text);
+    -webkit-appearance: none;
+    appearance: none;
+    text-overflow: ellipsis;
+}
+
+.find input::placeholder {
+    color: var(--text-3);
+    opacity: 1;
+}
+
+.find input::-webkit-search-cancel-button {
+    display: none;
+}
+
+.find button {
+    width: 26px;
+    height: 26px;
+}
+
+.find .only {
+    width: auto;
+}
+
+.only {
+    flex: none;
+    padding: 0 8px;
+    border-radius: var(--r-sm);
+    font: var(--t-small);
+    white-space: nowrap;
+}
+
+.only[data-selected],
+.toggle[data-selected] {
+    background: var(--selected);
+    color: var(--accent-text);
+}
+
+.right {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin-left: auto;
+}
+
+.toggle {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: var(--r-md);
+    color: var(--text-2);
+}
+
+.toggle[data-hovered] {
+    background: var(--hover);
+}
+
+.said {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    padding: 4px 12px;
+    border-bottom: 1px solid var(--line);
+    font: var(--t-small);
+    color: var(--text-2);
+}
+
+.said > span {
+    flex: 1;
+}
+
+.scroller {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 6px 0 14px;
+    font: var(--t-code);
+    line-height: 19px;
+    outline-offset: -2px;
+    /* The place is kept by hand, or the end would be lost while it is followed */
+    overflow-anchor: none;
+}
+
+/* What is out of sight costs nothing, however long the log is */
+.chunk {
+    content-visibility: auto;
+    min-width: max-content;
+}
+
+.scroller[data-wrap] .chunk {
+    min-width: 0;
+}
+
+.chunk > div {
+    display: flex;
+    padding: 0 12px;
+    white-space: pre;
+}
+
+.chunk > div:hover {
+    background: var(--hover);
+}
+
+.scroller[data-wrap] .chunk > div {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.chunk i {
+    flex: none;
+    width: 8.5ch;
+    font-style: normal;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.chunk time {
+    display: none;
+    flex: none;
+    margin-right: 1.5ch;
+    color: var(--text-3);
+}
+
+.scroller[data-times] .chunk time {
+    display: block;
+}
+
+.scroller[data-wrap] .chunk span {
+    min-width: 0;
+}
+
+.chunk [data-level="bad"] > span {
+    color: var(--bad-text);
+}
+
+.chunk [data-level="warn"] > span {
+    color: var(--warn-text);
+}
+
+.chunk mark {
+    border-radius: 2px;
+    background: light-dark(#FFE08A, #6B5200);
+    color: inherit;
+}
+
+.chunk [data-found] {
+    background: var(--selected);
+}
+
+.chunk [data-found] mark {
+    outline: 1.5px solid var(--accent-text);
+}
+
+.edge {
+    padding: 6px 12px;
+    font: var(--t-small);
+    color: var(--text-3);
+}
+
+.none {
+    padding: 20px 4px;
+    color: var(--text-2);
+}
+
+.down {
+    position: absolute;
+    /* In the middle: the running operation stands in the corner */
+    left: 50%;
+    translate: -50% 0;
+    bottom: calc(16px + env(safe-area-inset-bottom) * var(--large, 0));
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 0 13px 0 10px;
+    border-radius: var(--r-full);
+    background: var(--accent);
+    color: var(--on-accent);
+    font: var(--t-name);
+    box-shadow: var(--shadow-float);
+}
+
+.logs[data-large] {
+    --large: 1;
+}
+
+/* A phone: the lines need the whole width */
+.logs[data-narrow]:not([data-large]) {
+    margin: 0 calc(-1 * var(--margin));
+    height: max(340px, calc(100dvh - var(--from, 260px) - 84px - env(safe-area-inset-bottom)));
+    border-radius: 0;
+}
+
+.logs[data-narrow] .find {
+    order: 5;
+    flex-basis: 100%;
+    max-width: none;
+}
+
+.logs[data-narrow] .chunk i {
+    width: 6.5ch;
+}
+
+:global([data-capsule="bar"]) .logs[data-narrow]:not([data-large]) {
+    height: max(300px, calc(100dvh - var(--from, 260px) - 134px - env(safe-area-inset-bottom)));
+}
+
+@media (any-pointer: coarse) {
+    .find,
+    .find input {
+        min-height: 44px;
+    }
+
+    .right > button {
+        width: 44px;
+    }
+
+    .edge button {
+        min-height: 44px;
+    }
+
+    .find input {
+        font-size: 1rem;
+    }
+
+    .find button {
+        min-width: 34px;
+        height: 34px;
+    }
+
+    .down {
+        min-height: 44px;
+        padding-right: 17px;
+    }
+
+    .toggle {
+        width: 44px;
+        height: 44px;
+    }
+}

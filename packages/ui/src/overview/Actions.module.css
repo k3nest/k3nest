@@ -1,0 +1,16 @@
+.why {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 4px 10px;
+    color: var(--text-2);
+}
+
+.list {
+    margin: 0 -8px;
+}
+
+.list [role="menuitem"] {
+    min-height: 48px;
+    font: var(--t-body);
+}

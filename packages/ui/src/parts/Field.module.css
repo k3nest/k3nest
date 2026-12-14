@@ -1,0 +1,84 @@
+.field {
+    display: grid;
+    gap: 5px;
+    text-align: left;
+}
+
+.label {
+    font: var(--t-name);
+}
+
+.box {
+    position: relative;
+    display: grid;
+}
+
+.input {
+    width: 100%;
+    min-height: 38px;
+    padding: 0 12px;
+    border: 1px solid var(--edge);
+    border-radius: var(--r-md);
+    background: var(--surface);
+    font: var(--t-body);
+    outline-offset: 0;
+}
+
+.input[data-code] {
+    font-family: var(--font-mono);
+}
+
+.input::placeholder {
+    color: var(--text-3);
+    opacity: 1;
+}
+
+.input[data-invalid] {
+    border-color: var(--bad);
+}
+
+.box:has(.eye) .input {
+    padding-right: 42px;
+}
+
+/* Edge shows a button of its own for the same */
+.input::-ms-reveal {
+    display: none;
+}
+
+.eye {
+    position: absolute;
+    right: 3px;
+    top: 3px;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: calc(100% - 6px);
+    border-radius: var(--r-sm);
+    color: var(--text-3);
+}
+
+.eye[data-hovered] {
+    background: var(--hover);
+}
+
+.note {
+    font: var(--t-small);
+    color: var(--text-3);
+}
+
+.note[data-wrong] {
+    color: var(--bad-text);
+}
+
+/* Below 16 px an iPhone zooms into what is typed in */
+@media (any-pointer: coarse) {
+    .input {
+        min-height: 46px;
+        font-size: 1rem;
+    }
+
+    .eye {
+        width: 42px;
+    }
+}

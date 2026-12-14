@@ -1,0 +1,183 @@
+.track {
+    display: flex;
+    gap: 3px;
+    width: 100%;
+}
+
+.segment {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    display: grid;
+    gap: 5px;
+    transition: flex-grow var(--t-panel) var(--ease-spring), opacity var(--t-fade) ease-out;
+}
+
+.line {
+    position: relative;
+    height: 5px;
+    border-radius: var(--r-cell);
+    background: light-dark(#D3D8E2, rgb(255 255 255 / .14));
+    overflow: hidden;
+}
+
+.segment:first-child .line {
+    border-radius: 3px var(--r-cell) var(--r-cell) 3px;
+}
+
+.segment:last-child .line {
+    border-radius: var(--r-cell) 3px 3px var(--r-cell);
+}
+
+.line i {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 0;
+    background: var(--progress);
+    transition: width 400ms ease-out;
+}
+
+.segment[data-state="done"] .line i {
+    width: 100%;
+}
+
+.segment[data-state="failed"] .line i {
+    width: 55%;
+    background: var(--bad);
+}
+
+/* Nobody knows how far it is: it moves, and does not fill */
+.segment[data-state="running"] .line i:not([data-counted]) {
+    width: 42%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, transparent, var(--progress) 60%);
+    animation: run 1.5s cubic-bezier(.45, 0, .55, 1) infinite;
+}
+
+@keyframes run {
+    from {
+        transform: translateX(-100%);
+    }
+
+    to {
+        transform: translateX(240%);
+    }
+}
+
+.label {
+    font: var(--t-small);
+    color: var(--text-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.segment[data-state="done"] .label {
+    color: var(--text-2);
+}
+
+.segment[data-state="running"] .label {
+    color: var(--progress-text);
+    font-weight: 550;
+}
+
+.segment[data-state="failed"] .label {
+    color: var(--bad-text);
+    font-weight: 550;
+}
+
+/* From here on there is no way back */
+.segment[data-limit] {
+    margin-left: 9px;
+}
+
+.segment[data-limit]::before {
+    content: "";
+    position: absolute;
+    left: -8px;
+    top: -4px;
+    width: 3px;
+    height: 13px;
+    border-radius: 1.5px;
+    background: var(--bad);
+}
+
+/* The node is ready: the parts close into one edge, once. The only thing here that bounces */
+.track[data-closed] {
+    gap: 0;
+    animation: close var(--t-arrive) var(--ease-arrive);
+}
+
+.track[data-closed] .line,
+.track[data-closed] .line i {
+    border-radius: 0;
+    background: var(--ok);
+    width: 100%;
+}
+
+@keyframes close {
+    from {
+        transform: scaleX(1.02);
+        gap: 3px;
+    }
+}
+
+.usual {
+    color: var(--text-3);
+}
+
+.list {
+    display: grid;
+}
+
+.list li {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-height: 32px;
+}
+
+.list li + li::before {
+    content: "";
+    position: absolute;
+    left: 6.25px;
+    top: -8px;
+    width: 1.5px;
+    height: 14px;
+    background: var(--line-2);
+}
+
+.list li[data-limit]::before {
+    background: var(--bad);
+    width: 10px;
+    left: 2px;
+    top: -2px;
+    height: 2px;
+}
+
+.list li[data-state="pending"] {
+    color: var(--text-3);
+}
+
+.list em {
+    margin-left: 8px;
+    font: var(--t-small);
+    font-style: normal;
+    color: var(--bad-text);
+}
+
+.took {
+    margin-left: auto;
+    color: var(--text-3);
+    font: var(--t-small);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .segment[data-state="running"] .line i:not([data-counted]) {
+        width: 100%;
+        background: repeating-linear-gradient(115deg, var(--progress) 0 5px, transparent 5px 9px);
+        animation: none !important;
+        transform: none;
+    }
+}

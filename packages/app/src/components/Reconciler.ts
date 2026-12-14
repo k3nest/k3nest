@@ -1,19 +1,34 @@
-import {Component, type ILogger} from 'lakutata'
-import {Inject} from 'lakutata/decorator/di'
+import {Component, DTO, type ILogger} from 'lakutata'
+import {Configurable, Inject} from 'lakutata/decorator/di'
+import {EventEmitter, once} from 'node:events'
 import {mkdir} from 'node:fs/promises'
-import {RefusedException} from '../exceptions/RefusedException.js'
+import {setTimeout as sleep} from 'node:timers/promises'
+import type {Operation, StepCode} from 'shared'
+import {SetupException} from '../exceptions/SetupException.js'
+import type {NodeRecord} from '../lib/nodes.js'
+import {hasReached, isOpen, type StepContext} from '../lib/operations.js'
 import type {BaseImages} from './BaseImages.js'
+import type {ClusterNodes} from './ClusterNodes.js'
 import type {ClusterSpec} from './ClusterSpec.js'
 import type {Dnsmasq} from './Dnsmasq.js'
-import type {GuestAccess} from './GuestAccess.js'
-import type {Kubeconfig} from './Kubeconfig.js'
-import type {Network} from './Network.js'
-import type {Nodes} from './Nodes.js'
-import type {Provisioner} from './Provisioner.js'
-import type {Secrets} from './Secrets.js'
+import type {Host} from './Host.js'
+import type {HostCapacity} from './HostCapacity.js'
 import type {K3sReleases} from './K3sReleases.js'
-import type {Seeds} from './Seeds.js'
+import type {Kubeconfig} from './Kubeconfig.js'
+import type {Machines} from './Machines.js'
+import type {Network} from './Network.js'
+import type {NodeLifecycle} from './NodeLifecycle.js'
+import type {NodeRegistry} from './NodeRegistry.js'
+import type {Operations} from './Operations.js'
+import type {Secrets} from './Secrets.js'
 import type {Shutdown} from './Shutdown.js'
+
+const READY_TIMEOUT: number = 20 * 60000
+
+/**
+ * What the supervisor is doing. The words for it are made where it is shown
+ */
+export type Phase = 'preparing' | 'files' | 'network' | 'starting' | 'installing' | 'waiting' | 'running' | 'stopping'
 
 /**
  * Brings the cluster up, in the background, once the supervisor has launched: the first time it lasts minutes, and a stop
@@ -29,6 +44,12 @@ export class Reconciler extends Component {
     @Inject('spec')
     protected readonly spec: ClusterSpec
 
+    @Inject('host')
+    protected readonly host: Host
+
+    @Inject('registry')
+    protected readonly registry: NodeRegistry
+
     @Inject('baseImages')
     protected readonly baseImages: BaseImages
 
@@ -41,108 +62,79 @@ export class Reconciler extends Component {
     @Inject('dnsmasq')
     protected readonly dnsmasq: Dnsmasq
 
-    @Inject('seeds')
-    protected readonly seeds: Seeds
-
-    @Inject('nodes')
-    protected readonly nodes: Nodes
-
-    @Inject('guestAccess')
-    protected readonly guestAccess: GuestAccess
+    @Inject('machines')
+    protected readonly machines: Machines
 
     @Inject('k3sReleases')
     protected readonly releases: K3sReleases
 
-    @Inject('provisioner')
-    protected readonly provisioner: Provisioner
+    @Inject('capacity')
+    protected readonly capacity: HostCapacity
+
+    @Inject('operations')
+    protected readonly operations: Operations
+
+    @Inject('lifecycle')
+    protected readonly lifecycle: NodeLifecycle
+
+    @Inject('clusterNodes')
+    protected readonly clusterNodes: ClusterNodes
 
     @Inject('kubeconfig')
     protected readonly kubeconfig: Kubeconfig
 
+    /**
+     * How long a stop waits for what is being done to the nodes, in milliseconds. A step that hangs, on a disk that does not
+     * answer, must not take the time from the machines that only have to be powered off
+     */
+    @Configurable(DTO.Number().integer().min(1))
+    protected readonly stopPatience: number = 15000
+
     readonly #abort: AbortController = new AbortController()
 
-    #work: Promise<void> = Promise.resolve()
+    #work: Promise<unknown> = Promise.resolve()
+
+    #phase: Phase = 'preparing'
 
     /**
-     * The nodes being rebuilt
+     * phase: the supervisor does something else now
      */
-    readonly #rebuilding: Map<number, Promise<void>> = new Map()
-
-    /**
-     * The last work of the provisioner on each node
-     */
-    readonly #provisions: Map<number, { abort: AbortController, done: Promise<void> }> = new Map()
-
-    #phase: string = 'waiting'
+    public readonly events: EventEmitter<{ phase: [Phase] }> = new EventEmitter()
 
     /**
      * What is being done, for the status
      */
-    public get phase(): string {
+    public get phase(): Phase {
         return this.#abort.signal.aborted ? 'stopping' : this.#phase
     }
 
-    /**
-     * Destroy a node and build it again. It is done in the background: the status tells how far it is
-     * @param index
-     * @param force also when the node is installed, and may hold something
-     */
-    public rebuild(index: number, force: boolean): void {
-        const name: string = this.spec.nodeName(index)
-        //What the storage says, not how far the supervisor is with the node: one that is installed may not answer any more
-        const installed: boolean = !this.nodes.isIncomplete(index)
-        if (this.#abort.signal.aborted) throw new RefusedException('The supervisor is stopping')
-        if (this.#rebuilding.has(index)) throw new RefusedException('{name} is being rebuilt already', {name: name})
-        if (installed && index === 1) throw new RefusedException('{name} is the server of the cluster: rebuilding it would destroy the cluster. For a new cluster, stop the container and delete {nodes} and {cluster}', {
-            name: name,
-            nodes: `${this.spec.storage}/nodes`,
-            cluster: this.spec.clusterDirectory
-        })
-        if (installed && !force) throw new RefusedException('{name} is installed: rebuilding it destroys everything on its disk, the local volumes of its pods among it. To do it nevertheless, add --force', {name: name})
-        if (!installed && this.provisioner.state(index) !== 'failed') throw new RefusedException('{name} is being installed ({state}): wait until it is installed, or failed', {name: name, state: this.provisioner.state(index)})
-        this.log.warn('%s is being rebuilt, as asked: its disk is deleted', name)
-        this.#rebuilding.set(index, this.rebuildNode(index, installed, this.#abort.signal)
-            .catch((error: Error): void => {
-                if (this.#abort.signal.aborted) return
-                if (this.nodes.isIncomplete(index)) this.provisioner.fail(index, `it could not be rebuilt: ${error.message}`)
-                else this.log.error('%s is not rebuilt, and left as it was: %s', name, error.message)
-            })
-            .finally((): unknown => this.#rebuilding.delete(index)))
-    }
-
-    protected async rebuildNode(index: number, graceful: boolean, signal: AbortSignal): Promise<void> {
-        //First, so that nothing is deleted when it fails
-        await this.releases.current(signal)
-        //It may still be waiting for a node that does not answer
-        this.#provisions.get(index)?.abort.abort()
-        await this.#provisions.get(index)?.done
-        await this.nodes.discard(index, graceful)
-        this.guestAccess.disconnect(index)
-        await this.startNode(index, signal)
-        await this.provision(index, signal)
-    }
-
-    /**
-     * Bring k3s up in a node
-     * @returns once the node is installed, or failed, or is being rebuilt
-     */
-    protected async provision(index: number, signal: AbortSignal): Promise<void> {
-        const abort: AbortController = new AbortController()
-        const done: Promise<void> = this.provisioner.provision(index, AbortSignal.any([signal, abort.signal])).catch((error: Error): void => {
-            if (!abort.signal.aborted || signal.aborted) throw error
-        })
-        this.#provisions.set(index, {abort: abort, done: done})
-        return done
-    }
-
-    protected async startNode(index: number, signal: AbortSignal): Promise<void> {
-        signal.throwIfAborted()
-        await this.seeds.write(index)
-        await this.nodes.start(index)
-    }
-
     protected async init(): Promise<void> {
+        //Every open live channel listens
+        this.events.setMaxListeners(0)
         this.shutdown.register('the cluster', (): Promise<boolean> => this.stop())
+        this.operations.define('cluster.create', {
+            //Before any node is made: what goes wrong with a download is never the failure of a node
+            steps: {
+                baseImage: ({signal, progress}: StepContext): Promise<void> => this.baseImages.ensure(signal, (done: number, total?: number): void => progress(done, total)),
+                k3sFiles: async ({signal, progress}: StepContext): Promise<void> => {
+                    await this.releases.current(this.host.plan.architecture, signal, (done: number, total?: number): void => progress(done, total))
+                },
+                network: async ({operation}: StepContext): Promise<void> => {
+                    await this.secrets.ensure(false)
+                    await this.network.setup()
+                    await this.registry.create(this.host.plan.architecture, operation.by)
+                    await this.dnsmasq.start()
+                }
+            },
+            onFailure: async (): Promise<'end'> => 'end',
+            //The next start makes another one: what was downloaded is still there
+            onRestart: async (): Promise<'end'> => 'end'
+        })
+    }
+
+    protected enter(phase: Phase): void {
+        this.#phase = phase
+        this.events.emit('phase', this.phase)
     }
 
     protected async launched(): Promise<void> {
@@ -155,53 +147,129 @@ export class Reconciler extends Component {
     }
 
     /**
-     * Each step completes what it finds, so a restart goes through the same ones. The exception is a node whose installation
-     * did not complete: it is reported, and not started
+     * Make the cluster, or start the one there is. Nothing that is broken is repaired: a node whose installation did not
+     * complete is reported, and not started
      * @param signal aborted when the supervisor stops
      */
     protected async bringUp(signal: AbortSignal): Promise<void> {
-        let started: Date = new Date()
-        let missing: string | undefined
-        const steps: [string, () => Promise<unknown>][] = [
-            ['preparing', async (): Promise<void> => {
-                for (const directory of [this.spec.logDirectory, this.spec.runDirectory]) await mkdir(directory, {recursive: true})
-                await this.baseImages.checkDisks()
-            }],
-            ['getting the base image', (): Promise<void> => this.baseImages.ensure(signal)],
-            //Before any node is made: what goes wrong with a download is never the failure of a node
-            ['getting k3s', async (): Promise<void> => {
-                if (!this.spec.indices.some((index: number): boolean => this.nodes.isIncomplete(index))) return
-                await this.releases.current(signal).catch((error: Error): void => {
-                    //A cluster that exists starts nevertheless, without the nodes to add
-                    if (signal.aborted || this.nodes.isIncomplete(1)) throw error
-                    missing = error.message
-                })
-            }],
-            ['setting up the network', async (): Promise<void> => {
-                await this.secrets.ensure()
-                await this.network.setup()
-                await this.dnsmasq.start()
-                started = new Date()
-            }],
-            ...this.spec.indices.map((index: number): [string, () => Promise<void>] => [`starting ${this.spec.nodeName(index)}`, async (): Promise<void> => {
-                if (this.nodes.isUnfinished(index)) this.provisioner.fail(index, await this.nodes.failureOf(index))
-                else if (missing && this.nodes.isIncomplete(index)) this.provisioner.fail(index, missing)
-                else await this.startNode(index, signal)
-            }]),
-            ['installing k3s', (): Promise<unknown> => Promise.all([
-                ...this.spec.indices
-                    .filter((index: number): boolean => this.provisioner.state(index) !== 'failed' && !this.#rebuilding.has(index))
-                    .map((index: number): Promise<void> => this.provision(index, signal)),
-                this.provisioner.server(signal).then((): Promise<boolean> => this.kubeconfig.export(signal))
-            ])],
-            ['waiting for the nodes', (): Promise<boolean> => this.provisioner.waitUntilReady(started, signal)]
-        ]
-        for (const [phase, step] of steps) {
-            signal.throwIfAborted()
-            this.#phase = phase
-            await step()
+        for (const directory of [this.spec.logDirectory, this.spec.runDirectory]) await mkdir(directory, {recursive: true})
+        await this.baseImages.checkDisks()
+        await this.registry.load()
+        await this.operations.load()
+        const existed: boolean = this.registry.exists
+        await (existed ? this.prepare(signal) : this.create(signal))
+        signal.throwIfAborted()
+        this.lifecycle.open()
+        this.enter('starting')
+        const started: string[] = await this.startNodes(signal)
+        //From here on the operations of before may go on, and what they start runs beside what follows
+        await this.operations.resume()
+        const installations: Operation[] = []
+        for (const node of this.registry.nodes) {
+            if (node.installation === 'complete' || node.failure || this.machines.hasDisk(node.name) || this.operations.of(node.name)) continue
+            installations.push(await this.lifecycle.install(node.name))
         }
-        this.#phase = 'running'
+        this.enter('installing')
+        const server: Promise<boolean> = this.serverInstalled(signal).then((): Promise<boolean> => this.kubeconfig.export(signal))
+        const watching: Promise<void> = server.then((): Promise<void> => this.clusterNodes.watch(signal))
+        //Awaited at the end: until then, what makes it fail makes the rest fail too
+        watching.catch((): void => undefined)
+        await Promise.all([
+            server,
+            ...started.map((name: string): Promise<void> => this.lifecycle.inspect(name, signal)),
+            ...installations.map(({id}: Operation): Promise<Operation> => this.operations.settled(id))
+        ])
+        this.enter('waiting')
+        await this.waitUntilReady(signal)
+        this.enter('running')
+        await watching
+    }
+
+    /**
+     * Make a new cluster, up to the list of its nodes
+     */
+    protected async create(signal: AbortSignal): Promise<void> {
+        this.enter('files')
+        await this.operations.abandon()
+        const steps: StepCode[] = ['baseImage', 'k3sFiles', 'network']
+        const {id} = await this.operations.start({kind: 'cluster.create', by: {kind: 'supervisor'}, steps: steps})
+        const {state, error} = await this.operations.settled(id)
+        signal.throwIfAborted()
+        if (state !== 'succeeded') throw new Error(error?.raw ?? state)
+        const {nodes, created} = this.registry
+        for (const {code, level, params} of await this.capacity.assess(created, 0)) {
+            if (level === 'blocker') this.log.warn('This host is too small for %d node(s) of this size (%s): %s. A node may be ended when something runs out', nodes.length, code, JSON.stringify(params))
+        }
+    }
+
+    /**
+     * Make ready what the nodes of a cluster that exists need
+     */
+    protected async prepare(signal: AbortSignal): Promise<void> {
+        this.enter('files')
+        await this.baseImages.ensure(signal)
+        this.enter('network')
+        await this.secrets.ensure(true)
+        await this.network.setup()
+        await this.dnsmasq.start()
+    }
+
+    /**
+     * Start the nodes that are installed
+     * @returns their names
+     */
+    protected async startNodes(signal: AbortSignal): Promise<string[]> {
+        const started: string[] = []
+        const {server} = this.registry
+        if (server.installation === 'complete' && !this.machines.hasDisk(server.name)) throw new SetupException(
+            'The disk of {node}, the server, is gone, and the cluster with it. Restore it, or delete {nodes} and {cluster} to make a new cluster',
+            {node: server.name, nodes: `${this.spec.storage}/nodes`, cluster: this.spec.clusterDirectory}
+        )
+        for (const {name, installation, failure} of this.registry.nodes) {
+            signal.throwIfAborted()
+            const operation: Operation | undefined = this.operations.of(name)
+            const disk: boolean = this.machines.hasDisk(name)
+            if (installation === 'complete') {
+                //It was powered off by an operation that is not over, which starts it if it is taken back
+                if (operation && hasReached(operation, 'powerOff')) this.log.warn('%s is not started: its %s is not over (%s)', name, operation.kind, operation.id)
+                else if (!disk) await this.lifecycle.reportFailure(name, {code: 'E_DISK_GONE', raw: 'its disk is gone'})
+                else {
+                    await this.lifecycle.startMachine(name)
+                    started.push(name)
+                }
+            } else if (failure) this.log.error('%s is not installed: %s', name, failure.raw ?? failure.code)
+            else if (disk && !operation) await this.lifecycle.reportFailure(name, {code: 'E_INTERRUPTED', raw: 'its installation was interrupted'})
+        }
+        return started
+    }
+
+    /**
+     * Wait until the server is installed. One that has failed can be rebuilt
+     */
+    protected async serverInstalled(signal: AbortSignal): Promise<void> {
+        while (this.registry.server.installation !== 'complete') await once(this.registry.events, 'changed', {signal: signal})
+    }
+
+    /**
+     * Wait until the nodes that are installed and run are ready, 20 minutes at most
+     */
+    protected async waitUntilReady(signal: AbortSignal): Promise<void> {
+        let ready: string[] = []
+        for (const deadline: number = Date.now() + READY_TIMEOUT; Date.now() < deadline; await sleep(3000, undefined, {signal: signal})) {
+            await this.clusterNodes.refresh(signal)
+            const nodes: readonly NodeRecord[] = this.registry.nodes
+            const now: string[] = nodes.map(({name}: NodeRecord): string => name).filter((name: string): boolean => !!this.clusterNodes.of(name)?.ready)
+            if (now.join() !== ready.join()) this.log.info('Nodes ready: %s', now.join(', ') || 'none')
+            ready = now
+            if (this.operations.all.some((operation: Operation): boolean => isOpen(operation) && ['queued', 'running'].includes(operation.state))) continue
+            const expected: string[] = nodes.filter(({name, installation}: NodeRecord): boolean => installation === 'complete' && this.machines.isRunning(name)).map(({name}: NodeRecord): string => name)
+            if (!expected.every((name: string): boolean => ready.includes(name))) continue
+            const missing: string = nodes.filter(({name}: NodeRecord): boolean => !expected.includes(name)).map(({name}: NodeRecord): string => name).join(', ')
+            if (missing) this.log.warn('The cluster is ready with %d of %d nodes. Not in use: %s', expected.length, nodes.length, missing)
+            else this.log.info('The cluster is ready: %d of %d nodes', expected.length, nodes.length)
+            return
+        }
+        this.log.warn('The cluster is not ready after %d minutes. Nodes ready: %s', READY_TIMEOUT / 60000, ready.join(', ') || 'none')
     }
 
     /**
@@ -209,8 +277,23 @@ export class Reconciler extends Component {
      */
     protected async stop(): Promise<boolean> {
         this.#abort.abort()
-        //A node being started is in the list of the nodes to power off once its step has ended
-        await Promise.all([this.#work, ...this.#rebuilding.values()])
-        return this.nodes.powerOff()
+        this.events.emit('phase', this.phase)
+        //A node being started is among those to power off once its step has ended
+        const ended: boolean = await this.endWork()
+        return await this.machines.powerOffAll() && ended
+    }
+
+    /**
+     * Wait until nothing is done to the nodes any more, for a while at most
+     * @returns whether it has ended
+     */
+    protected async endWork(): Promise<boolean> {
+        const patience: AbortController = new AbortController()
+        const work: Promise<string> = Promise.all([this.#work, this.operations.stop()]).then((): string => '', (error: Error): string => error.message)
+        const late: Promise<string> = sleep(this.stopPatience, `not within ${this.stopPatience / 1000} s`, {signal: patience.signal}).catch((): string => '')
+        const trouble: string = await Promise.race([work, late])
+        patience.abort()
+        if (trouble) this.log.error('What was being done to the nodes did not end as it should: %s. They are powered off all the same', trouble)
+        return !trouble
     }
 }

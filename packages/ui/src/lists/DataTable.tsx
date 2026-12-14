@@ -1,0 +1,186 @@
+'use client'
+
+import {memo, useCallback, useDeferredValue, useMemo, useRef, useState, type ReactNode} from 'react'
+import {Link} from '../lib/Link'
+import {ArrowDown, ArrowUp, Search, X} from 'lucide-react'
+import {Input} from 'react-aria-components/Input'
+import {SearchField} from 'react-aria-components/SearchField'
+import type {Mark} from 'shared/health'
+import {useKey} from '../lib/keys'
+import {useScreen} from '../lib/size'
+import {useWords} from '../i18n'
+import {Age} from '../parts/Age'
+import {IconPush} from '../parts/Push'
+import {MiddleText} from '../parts/MiddleText'
+import {StatusMark} from '../parts/StatusMark'
+import s from './DataTable.module.css'
+
+export interface Row {
+    key: string
+    name: string
+    namespace?: string
+    href?: string
+    mark?: Mark
+    /**
+     * Why it is not well. It stands below the name
+     */
+    why?: string
+    cells: string[]
+    /**
+     * When it was made
+     */
+    at?: string
+}
+
+export interface Column {
+    name: string
+    code?: boolean
+    /**
+     * Not there where there is little room
+     */
+    wide?: boolean
+}
+
+interface Sort {
+    /**
+     * -2: the name, -1: the age, otherwise the cell
+     */
+    by: number
+    down: boolean
+}
+
+/**
+ * The least a column gets, in letters, and how wide a letter is at most
+ */
+const LEAST: number = 9
+const LEAST_NAME: number = 22
+const LETTER: number = 8.2
+
+const NAME: number = -2
+const AGE: number = -1
+
+const natural: Intl.Collator = new Intl.Collator('en', {numeric: true, sensitivity: 'base'})
+
+/**
+ * How wide a column wants to be, in characters, from what stands in it
+ */
+function widthOf(rows: Row[], text: (row: Row) => string, title: string): number {
+    const lengths: number[] = rows.slice(0, 200).map((row: Row) => lengthOf(text(row))).sort((one: number, other: number) => one - other)
+    const longest: number = lengths.at(-1) ?? 0
+    //One long name does not take the room of all others
+    return Math.min(34, Math.max(lengthOf(title) + 2, longest <= 16 ? longest + 1 : lengths[Math.floor(lengths.length * .9)], 4))
+}
+
+/**
+ * A Chinese character is as wide as two letters
+ */
+const lengthOf = (text: string): number => text.length + (text.match(/[\u2e80-\u9fff\uff00-\uff60]/g)?.length ?? 0)
+
+const Line = memo(function Line({row, columns, spaced, aged, marked}: { row: Row, columns: Column[], spaced: boolean, aged: boolean, marked: boolean }) {
+    const name: ReactNode = <span className={s.name}>{row.mark ? <StatusMark mark={row.mark} size={14}/> : marked ? <i aria-hidden/> : null}<span>{row.href ? <Link href={row.href}><MiddleText text={row.name}/></Link> : <MiddleText text={row.name}/>}{row.why ? <small data-mark={row.mark}>{row.why}</small> : null}</span></span>
+    return (
+        <div role="row" className={s.row}>
+            <span role="rowheader">{name}</span>
+            {spaced ? <span role="cell" className={s.space} data-name="">{row.namespace}</span> : null}
+            {columns.map(({name: title, code}: Column, i: number) => <span key={title} role="cell" data-name={title} data-code={code || undefined} title={row.cells[i]?.length > 24 ? row.cells[i] : undefined}>{row.cells[i]}</span>)}
+            {aged ? <span role="cell" className={s.age}>{row.at ? <Age at={row.at}/> : null}</span> : null}
+        </div>
+    )
+})
+
+/**
+ * Many things of one kind, one line each: to look through, to sort, to find one by any of its words
+ */
+export function DataTable({label, columns, rows, spaced = false, aged = true, latest = false, title, tools, empty}: {
+    label: string
+    columns: Column[]
+    rows: Row[]
+    /**
+     * Whether they are of several namespaces
+     */
+    spaced?: boolean
+    aged?: boolean
+    /**
+     * The youngest first, until somebody sorts them
+     */
+    latest?: boolean
+    /**
+     * Of the first column, when it is not the name
+     */
+    title?: string
+    tools?: ReactNode
+    empty: ReactNode
+}) {
+    const {t} = useWords()
+    const {size, short} = useScreen()
+    const narrow: boolean = size === 'compact' && !short
+    const field = useRef<HTMLInputElement>(null)
+    const [text, setText] = useState<string>('')
+    const [sort, setSort] = useState<Sort>({by: latest ? AGE : NAME, down: false})
+    const wanted: string = useDeferredValue(text).trim().toLowerCase()
+    useKey('/', () => field.current?.focus())
+    const [room, setRoom] = useState<number>(Infinity)
+    const measure = useCallback((element: HTMLElement | null) => {
+        if (!element) return
+        const observer: ResizeObserver = new ResizeObserver(() => setRoom(element.clientWidth))
+        observer.observe(element)
+        return () => observer.disconnect()
+    }, [])
+    const widths: number[] = useMemo(() => columns.map(({name}: Column, i: number) => widthOf(rows, (row: Row) => row.cells[i] ?? '', titleOf(name, t.lists.columns))), [columns, rows.length > 0, t]) // eslint-disable-line react-hooks/exhaustive-deps
+    const shown: number[] = columns.flatMap(({wide}: Column, i: number) => wide && (size === 'compact' || size === 'medium' || spaced && size === 'regular') ? [] : [i])
+    //The last columns say least: they go where there is no room for all
+    const needed = (): number => LETTER * ((aged ? 9 : 0) + (spaced ? 12 : 0) + LEAST_NAME + shown.reduce((sum: number, i: number) => sum + Math.min(widths[i], LEAST), 0)) + 14 * (shown.length + 2) + 32
+    while (!narrow && shown.length > 1 && needed() > room) shown.pop()
+    const used: Column[] = useMemo(() => shown.map((i: number) => ({...columns[i], name: titleOf(columns[i].name, t.lists.columns)})), [columns, shown.join(), t]) // eslint-disable-line react-hooks/exhaustive-deps
+    const found: Row[] = useMemo(() => {
+        const words: string[] = wanted.split(/\s+/).filter(Boolean)
+        const fitting: Row[] = words.length ? rows.filter((row: Row) => {
+            const all: string = [row.name, row.namespace, row.why, ...row.cells].join(' ').toLowerCase()
+            return words.every((word: string) => all.includes(word))
+        }) : rows
+        const of = (row: Row): string => sort.by === NAME ? `${row.name} ${row.namespace ?? ''}` : sort.by === AGE ? row.at ?? '' : row.cells[sort.by] ?? ''
+        //The youngest has the latest time
+        const sign: number = (sort.down ? -1 : 1) * (sort.by === AGE ? -1 : 1)
+        return fitting.toSorted((one: Row, other: Row) => sign * natural.compare(of(one), of(other)) || natural.compare(one.key, other.key))
+    }, [rows, wanted, sort])
+    const given: Row[] = useMemo(() => shown.length === columns.length ? found : found.map((row: Row) => ({...row, cells: shown.map((i: number) => row.cells[i])})), [found, columns, shown.join()]) // eslint-disable-line react-hooks/exhaustive-deps
+    const template: string = useMemo(() => {
+        const part = (chars: number, least: number): string => `minmax(${Math.min(chars, least)}ch, ${chars}fr)`
+        return [
+            part(Math.max(20, widthOf(rows, (row: Row) => row.name, '')) + 4, LEAST_NAME), ...spaced ? [part(widthOf(rows, (row: Row) => row.namespace ?? '', t.namespaces.title), 12)] : [],
+            ...shown.map((i: number) => part(widths[i], LEAST)), ...aged ? ['9ch'] : []
+        ].join(' ')
+        // Once for the first rows there are: the columns do not move while one reads
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [columns, spaced, rows.length > 0, shown.join(), t])
+    const marked: boolean = rows.some(({mark}: Row) => mark)
+    const head = (by: number, name: string): ReactNode => (
+        <span key={name} role="columnheader" aria-sort={sort.by === by ? sort.down ? 'descending' : 'ascending' : undefined}>
+            <button type="button" className="ctl" onClick={() => setSort({by, down: sort.by === by && !sort.down})}>{name}{sort.by === by ? sort.down ? <ArrowDown size={13} aria-hidden/> : <ArrowUp size={13} aria-hidden/> : null}</button>
+        </span>
+    )
+    return (
+        <div className={s.frame} ref={measure}>
+            <div className={s.tools}>
+                <SearchField className={s.filter} aria-label={t.overview.filter} value={text} onChange={setText}>
+                    <Search size={15} strokeWidth={1.75} aria-hidden/>
+                    <Input ref={field} placeholder={t.lists.filter}/>
+                    {text ? <IconPush icon={X} size={14} label={t.overview.clear} slot={null} onPress={() => setText('')}/> : null}
+                </SearchField>
+                <span className="num" role="status">{wanted ? `${found.length} / ${rows.length}` : t.lists.count(rows.length)}</span>
+                {tools}
+            </div>
+            {!rows.length ? empty : !found.length ? <p className={s.nothing}>{t.overview.nothingFits}</p> : (
+                <div role="table" aria-label={label} aria-rowcount={found.length + 1} className={s.table} data-narrow={narrow || undefined} style={{'--columns': template} as object}>
+                    {narrow ? null : <div role="row" className={s.head}>{head(NAME, title ?? t.lists.name)}{spaced ? <span role="columnheader">{t.namespaces.title}</span> : null}{used.map(({name}: Column, i: number) => head(shown[i], name))}{aged ? head(AGE, t.lists.age) : null}</div>}
+                    {given.map((row: Row) => <Line key={row.key} row={row} columns={used} spaced={spaced} aged={aged} marked={marked}/>)}
+                </div>
+            )}
+        </div>
+    )
+}
+
+/**
+ * The API names its columns in English. The common ones have a word of their own
+ */
+export const titleOf = (name: string, words: Record<string, string>): string => words[name] ?? name

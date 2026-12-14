@@ -1,12 +1,23 @@
 import {Component, DTO} from 'lakutata'
 import {Configurable} from 'lakutata/decorator/di'
-import {RUN_DIRECTORY} from '../lib/constants.js'
-import type {Architecture} from '../lib/machine.js'
+import type {Architecture} from 'shared'
+import {SetupException} from '../exceptions/SetupException.js'
+import {INGRESS_PORTS, RUN_DIRECTORY} from '../lib/constants.js'
+import type {FixedNetwork} from '../lib/nodes.js'
+import {isNetwork, overlap} from '../lib/ranges.js'
 
 /**
- * What the cluster is made of, from the options of the container, with the names, the addresses and the paths derived from
- * it. Several values end up in shell scripts and configuration files of the guests: their patterns leave no room for
- * anything else
+ * An IPv4 range, of a length between two
+ */
+function range(from: number, to: number): RegExp {
+    const lengths: string = Array.from({length: to - from + 1}, (_: unknown, position: number): number => from + position).join('|')
+    return new RegExp(`^(25[0-5]|2[0-4]\\d|1?\\d?\\d)(\\.(25[0-5]|2[0-4]\\d|1?\\d?\\d)){3}/(${lengths})$`)
+}
+
+/**
+ * The options of the container, with the names, the addresses and the paths derived from them. The nodes are not here: they
+ * are in the NodeRegistry. Several values end up in shell scripts and configuration files of the guests: their patterns
+ * leave no room for anything else
  */
 export class ClusterSpec extends Component {
     /**
@@ -18,8 +29,17 @@ export class ClusterSpec extends Component {
     @Configurable(DTO.String().pattern(/^\/[\w./-]+$/))
     public readonly runDirectory: string = RUN_DIRECTORY
 
+    /**
+     * The number of nodes of a new cluster, and the size of each. A cluster that exists has its nodes in nodes.json
+     */
     @Configurable(DTO.Number().integer().min(1).max(99))
     public readonly nodes: number = 2
+
+    /**
+     * The options that were set, rather than left as they are here
+     */
+    @Configurable(DTO.Array(DTO.String()))
+    public readonly given: string[] = []
 
     /**
      * The architecture of the guests, the one of the host by default
@@ -43,13 +63,26 @@ export class ClusterSpec extends Component {
     public readonly nodeDisk: string = '20G'
 
     /**
-     * The first three numbers of the internal network, a /24
+     * The first three numbers of the internal network, a /24. With the domain and the two ranges that follow, it cannot be
+     * changed once the cluster is made
      */
     @Configurable(DTO.String().pattern(/^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){2}$/))
     public readonly netPrefix: string = '10.89.0'
 
     @Configurable(DTO.String().pattern(/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/))
     public readonly netDomain: string = 'k3nest.internal'
+
+    /**
+     * The addresses of the pods. Each node takes a /24 of it
+     */
+    @Configurable(DTO.String().pattern(range(8, 22)))
+    public readonly podRange: string = '10.42.0.0/16'
+
+    /**
+     * The addresses of the services
+     */
+    @Configurable(DTO.String().pattern(range(12, 24)))
+    public readonly serviceRange: string = '10.43.0.0/16'
 
     /**
      * vhost-net for the network of the guests; auto: where the guests run on KVM and the container has /dev/vhost-net
@@ -65,6 +98,15 @@ export class ClusterSpec extends Component {
      */
     @Configurable(DTO.Number().port())
     public readonly apiPort: number = 6443
+
+    /**
+     * The ports of the container forwarded to the ports 80 and 443 of the cluster, where k3s has its ingress; 0 for none
+     */
+    @Configurable(DTO.Number().integer().min(0).max(65535))
+    public readonly httpPort: number = INGRESS_PORTS.http
+
+    @Configurable(DTO.Number().integer().min(0).max(65535))
+    public readonly httpsPort: number = INGRESS_PORTS.https
 
     /**
      * The k3s release of a new cluster. The nodes that have k3s keep their version, and the ones added get the version of
@@ -106,11 +148,32 @@ export class ClusterSpec extends Component {
     @Configurable(DTO.Number().integer().min(1))
     public readonly shutdownTimeout: number = 150
 
+    protected async init(): Promise<void> {
+        const ranges: [string, string][] = [
+            ['NET_PREFIX', `${this.netPrefix}.0/24`],
+            ['POD_CIDR', this.podRange],
+            ['SERVICE_CIDR', this.serviceRange],
+            //The addresses of Tailscale, which the machines of other places will join through
+            ['the addresses of Tailscale', '100.64.0.0/10']
+        ]
+        for (const [name, value] of ranges) {
+            if (!isNetwork(value)) throw new SetupException('{name} is {value}, which is not the first address of the range', {name: name, value: value})
+        }
+        for (const [position, [name, value]] of ranges.entries()) for (const [other, otherValue] of ranges.slice(position + 1)) {
+            if (overlap(value, otherValue)) throw new SetupException('{name} ({value}) and {other} ({otherValue}) have addresses in common', {
+                name: name,
+                value: value,
+                other: other,
+                otherValue: otherValue
+            })
+        }
+    }
+
     /**
-     * The numbers of the nodes, from 1. Node 1 is the k3s server, the others are agents
+     * What the options say of what cannot be changed once the cluster is made
      */
-    public get indices(): number[] {
-        return Array.from({length: this.nodes}, (_: unknown, position: number): number => position + 1)
+    public get network(): FixedNetwork {
+        return {prefix: this.netPrefix, domain: this.netDomain, pods: this.podRange, services: this.serviceRange}
     }
 
     public get gateway(): string {
@@ -129,27 +192,35 @@ export class ClusterSpec extends Component {
         return `${this.runDirectory}/seed`
     }
 
-    public nodeName(index: number): string {
-        return `node${index}`
+    /**
+     * The address of a node, from its slot: .11 to .199. Below are the bridge and a reserve, above is room for load balancers
+     * @param slot
+     */
+    public nodeAddress(slot: number): string {
+        return `${this.netPrefix}.${10 + slot}`
     }
 
-    public nodeAddress(index: number): string {
-        return `${this.netPrefix}.${10 + index}`
+    public nodeMac(slot: number): string {
+        return `52:54:00:6b:6e:${slot.toString(16).padStart(2, '0')}`
     }
 
-    public nodeMac(index: number): string {
-        return `52:54:00:6b:6e:${index.toString(16).padStart(2, '0')}`
+    public nodeTap(slot: number): string {
+        return `k3tap${slot}`
     }
 
-    public nodeTap(index: number): string {
-        return `k3tap${index}`
+    public nodeDirectory(name: string): string {
+        return `${this.storage}/nodes/${name}`
     }
 
-    public nodeDirectory(index: number): string {
-        return `${this.storage}/nodes/${this.nodeName(index)}`
+    public serialLog(name: string): string {
+        return `${this.logDirectory}/${name}.serial.log`
     }
 
-    public serialLog(index: number): string {
-        return `${this.logDirectory}/${this.nodeName(index)}.serial.log`
+    /**
+     * The FIFO that what is typed on the serial line of a node goes through
+     * @param name
+     */
+    public serialInput(name: string): string {
+        return `${this.runDirectory}/${name}.serial.in`
     }
 }

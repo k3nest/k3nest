@@ -1,0 +1,284 @@
+.rail {
+    display: grid;
+    align-content: start;
+    gap: 10px;
+    min-width: 0;
+}
+
+.section {
+    border-radius: var(--r-xl);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+    overflow: hidden;
+}
+
+.head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 36px;
+    padding: 0 10px 0 14px;
+    color: var(--text-2);
+}
+
+.head:focus-visible {
+    outline-offset: -2px;
+    border-radius: var(--r-xl);
+}
+
+.head h3 {
+    font: var(--t-name);
+    color: var(--text);
+}
+
+.count {
+    margin-left: auto;
+    font: var(--t-small);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-2);
+}
+
+.count[data-none] {
+    color: var(--disabled);
+}
+
+.arrow {
+    color: var(--disabled);
+    transition: transform var(--t-control) var(--ease-spring);
+}
+
+.head[aria-expanded="true"] .arrow {
+    transform: rotate(90deg);
+}
+
+.body {
+    padding: 0 14px 10px;
+    animation: appear var(--t-control) var(--ease-spring);
+}
+
+@keyframes appear {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+}
+
+.lines {
+    display: grid;
+}
+
+.line {
+    display: flex;
+    align-items: baseline;
+    gap: 9px;
+    min-width: 0;
+    padding: 5px 0;
+}
+
+.line > svg,
+.line > span:first-child:not(.at) {
+    align-self: flex-start;
+    margin-top: 3px;
+}
+
+.lead {
+    flex: none;
+    color: var(--text-3);
+}
+
+.main {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+}
+
+.host,
+.who,
+.what {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text);
+}
+
+.host:hover,
+.who:hover,
+.sub a:hover {
+    color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.who {
+    font: var(--t-name);
+    display: flex;
+}
+
+.what {
+    display: flex;
+    gap: 6px;
+}
+
+.what b {
+    font: var(--t-small);
+    line-height: inherit;
+    color: var(--warn-text);
+}
+
+.size {
+    margin-left: auto;
+    color: var(--text-2);
+}
+
+.sub {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-3);
+}
+
+.sub:not(:global(.mono)) {
+    font: var(--t-small);
+}
+
+.at {
+    flex: none;
+    min-width: 36px;
+    font: var(--t-small);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-3);
+}
+
+.empty {
+    padding: 4px 0 2px;
+    color: var(--text-3);
+    font: var(--t-small);
+}
+
+.more {
+    min-height: 28px;
+    color: var(--accent-text);
+    font: var(--t-small);
+    font-weight: 550;
+}
+
+.quota {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 10px;
+    padding: 6px 0;
+}
+
+.quota span:last-of-type {
+    color: var(--text-2);
+}
+
+.meter {
+    flex: 1 0 100%;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--line);
+    overflow: hidden;
+}
+
+.meter i {
+    display: block;
+    height: 100%;
+    border-radius: 3px;
+    background: var(--cell);
+}
+
+.meter[data-full] i {
+    background: var(--warn);
+}
+
+/* One surface for all, as a list in the settings of a phone */
+.folds {
+    gap: 0;
+    border-radius: var(--r-xl);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.folds .section {
+    background: none;
+    box-shadow: none;
+    border-radius: 0;
+}
+
+.folds .section + .section {
+    border-top: 1px solid var(--line);
+}
+
+.folds .head {
+    min-height: 46px;
+}
+
+.row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.fact {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: max(28px, calc(var(--hit) - 8px));
+    padding: 0 9px 0 10px;
+    border-radius: var(--r-md);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+    color: var(--text-2);
+    white-space: nowrap;
+}
+
+.fact:hover {
+    box-shadow: inset 0 0 0 1px var(--line-2);
+    color: var(--text);
+}
+
+.fact span {
+    font: var(--t-name);
+    color: var(--text);
+}
+
+.fact span[data-loud] {
+    color: var(--warn-text);
+}
+
+.fact svg:last-child {
+    color: var(--disabled);
+}
+
+.pop {
+    width: 320px;
+    padding: 12px 14px;
+}
+
+.popTitle {
+    font: var(--t-name);
+    padding-bottom: 4px;
+}
+
+.inside {
+    padding-bottom: 4px;
+}
+
+@media (pointer: coarse) {
+    .line {
+        padding: 8px 0;
+    }
+
+    .head {
+        min-height: 44px;
+    }
+
+    .more {
+        min-height: 44px;
+    }
+}

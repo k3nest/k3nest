@@ -1,0 +1,24 @@
+.cover {
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    overflow: auto;
+    background: var(--page);
+}
+
+.fill {
+    min-height: 100%;
+    outline: none;
+}
+
+.turns {
+    justify-self: center;
+    color: var(--text-3);
+    animation: turn 1.6s linear infinite;
+}
+
+@keyframes turn {
+    to {
+        rotate: 360deg;
+    }
+}

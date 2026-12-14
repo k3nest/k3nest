@@ -1,17 +1,26 @@
-import {Component, type ILogger} from 'lakutata'
-import {Inject} from 'lakutata/decorator/di'
-import {statSync} from 'node:fs'
+import {Component, DTO, type ILogger} from 'lakutata'
+import {Configurable, Inject} from 'lakutata/decorator/di'
+import {existsSync, statSync} from 'node:fs'
 import {readFile, writeFile} from 'node:fs/promises'
+import {isIPv4} from 'node:net'
 import {SetupException} from '../exceptions/SetupException.js'
 import {BRIDGE} from '../lib/constants.js'
+import {hostInterface} from '../lib/interfaces.js'
 import {run, succeeds} from '../lib/process.js'
 import type {ClusterSpec} from './ClusterSpec.js'
 
 const IP_FORWARD: string = '/proc/sys/net/ipv4/ip_forward'
 
 /**
+ * Where the DHCP server listens, and the DNS server on both protocols
+ */
+const DHCP_PORT: number = 67
+
+const DNS_PORT: number = 53
+
+/**
  * The internal network, in the network namespace of the container: a bridge, a tap for each node, the way out through the
- * interface of the container, and the port of the Kubernetes API forwarded to node 1. It goes away with the namespace
+ * interface of the container, and the ports forwarded to the server. It goes away with the namespace
  */
 export class Network extends Component {
     @Inject('log')
@@ -19,6 +28,50 @@ export class Network extends Component {
 
     @Inject('spec')
     protected readonly spec: ClusterSpec
+
+    /**
+     * The ports the supervisor listens on itself, by the option that sets each. A forwarded port comes before any program
+     * that listens: it cannot be one of them
+     */
+    @Configurable(DTO.Object())
+    protected readonly ownPorts: Readonly<Record<string, number>> = {}
+
+    /**
+     * Where the management UI can be reached from outside, as far as it is known: its port, and the names and addresses it is
+     * opened at
+     */
+    @Configurable(DTO.Number().port())
+    protected readonly uiPort: number = 80
+
+    @Configurable(DTO.Array(DTO.String()))
+    protected readonly uiHostnames: string[] = []
+
+    /**
+     * Before anything listens: with the network of the host, the rules would take over ports of the host itself, 6443 and
+     * those of the ingress, and the UI its port 80, such as the management page of a NAS
+     */
+    protected async init(): Promise<void> {
+        const found: string | undefined = await hostInterface()
+        if (found) throw new SetupException('The container uses the network of the host ({interface} is there): it needs its own. Remove --network host, and publish the ports with -p', {interface: found})
+        const ports: [string, number][] = [...this.forwardedPorts.map(([option, port]): [string, number] => [option, port]), ...Object.entries(this.ownPorts)]
+        for (const [position, [option, port]] of ports.entries()) {
+            const other: string | undefined = ports.slice(position + 1).find(([, otherPort]): boolean => otherPort === port)?.[0]
+            if (other) throw new SetupException('{option} is {port}, and so is {other}: set it to another port', {option: option, port: port, other: other})
+        }
+    }
+
+    /**
+     * The ports of the container that lead to the server, with the option that sets each: the Kubernetes API, and the ingress
+     * of k3s
+     */
+    public get forwardedPorts(): [option: string, port: number, target: number][] {
+        const ports: [string, number, number][] = [
+            ['API_PORT', this.spec.apiPort, 6443],
+            ['HTTP_PORT', this.spec.httpPort, 80],
+            ['HTTPS_PORT', this.spec.httpsPort, 443]
+        ]
+        return ports.filter(([, port]): boolean => port > 0)
+    }
 
     /**
      * Create the bridge and the firewall rules. What exists already is replaced or kept, so it can run again
@@ -30,25 +83,79 @@ export class Network extends Component {
         await run('ip', ['link', 'add', BRIDGE, 'type', 'bridge']).catch((error: Error): never => {
             throw new SetupException('The bridge cannot be created, add --cap-add NET_ADMIN: {reason}', {reason: error.message})
         })
+        await this.protect(iptables)
         await run('ip', ['addr', 'add', `${this.spec.gateway}/24`, 'dev', BRIDGE])
         await run('ip', ['link', 'set', BRIDGE, 'up'])
         await this.enableForwarding()
-        await this.addRule(iptables, ['POSTROUTING', '-s', `${this.spec.netPrefix}.0/24`, '!', '-o', BRIDGE, '-j', 'MASQUERADE'])
-        //The replies return through the connection tracking: no other rule is needed
-        const server: string = `${this.spec.nodeAddress(1)}:6443`
-        await this.addRule(iptables, ['PREROUTING', '-p', 'tcp', '!', '-i', BRIDGE, '--dport', String(this.spec.apiPort), '-j', 'DNAT', '--to-destination', server])
-        this.log.info('Network: %s %s/24, NAT with %s, port %d forwarded to %s', BRIDGE, this.spec.gateway, iptables, this.spec.apiPort, server)
+        await this.addRule(iptables, 'nat', ['POSTROUTING', '-s', `${this.spec.netPrefix}.0/24`, '!', '-o', BRIDGE, '-j', 'MASQUERADE'])
+        const server: string = this.spec.nodeAddress(1)
+        //The replies return through the connection tracking: no other rule is needed. LOCAL: only what is meant for the
+        //container itself, not what it passes on
+        for (const [, port, target] of this.forwardedPorts) await this.addRule(iptables, 'nat', [
+            'PREROUTING', '-p', 'tcp', '!', '-i', BRIDGE, '-m', 'addrtype', '--dst-type', 'LOCAL', '--dport', String(port), '-j', 'DNAT', '--to-destination', `${server}:${target}`
+        ])
+        this.log.info('Network: %s %s/24, NAT with %s, forwarded to %s: %s', BRIDGE, this.spec.gateway, iptables, server,
+            this.forwardedPorts.map(([, port, target]): string => port === target ? String(port) : `${port} to ${target}`).join(', '))
     }
 
     /**
      * Create the tap of a node, attached to the bridge
-     * @param index
+     * @param slot
      */
-    public async createTap(index: number): Promise<void> {
-        const tap: string = this.spec.nodeTap(index)
+    public async createTap(slot: number): Promise<void> {
+        const tap: string = this.spec.nodeTap(slot)
         await succeeds('ip', ['link', 'del', tap])
         await run('ip', ['tuntap', 'add', 'dev', tap, 'mode', 'tap'])
         await run('ip', ['link', 'set', tap, 'master', BRIDGE, 'up'])
+    }
+
+    /**
+     * Remove the tap of a node that is gone
+     * @param slot
+     */
+    public async removeTap(slot: number): Promise<void> {
+        await succeeds('ip', ['link', 'del', this.spec.nodeTap(slot)])
+    }
+
+    /**
+     * Keep the guests and their pods away from what listens in the container, the management UI above all: from the bridge,
+     * only the DHCP, the names, the seeds and ping are for them
+     */
+    protected async protect(iptables: string): Promise<void> {
+        const from: string[] = ['INPUT', '-i', BRIDGE]
+        const established: string[] = [...from, '-m', 'conntrack', '--ctstate', 'ESTABLISHED,RELATED', '-j', 'ACCEPT']
+        for (const rule of [
+            established,
+            [...from, '-p', 'icmp', '-j', 'ACCEPT'],
+            [...from, '-p', 'udp', '-m', 'multiport', '--dports', `${DNS_PORT},${DHCP_PORT}`, '-j', 'ACCEPT'],
+            [...from, '-p', 'tcp', '-m', 'multiport', '--dports', `${DNS_PORT},${this.spec.seedPort}`, '-j', 'ACCEPT'],
+            [...from, '-j', 'REJECT']
+        ]) await this.addRule(iptables, 'filter', rule)
+        await this.closePublishedPort(iptables)
+        if (!existsSync('/proc/net/if_inet6')) return
+        //The bridge gets no IPv6 address, but a guest can send packets to the other ones of the container
+        await run('ip', ['link', 'set', BRIDGE, 'addrgenmode', 'none'])
+        const ip6tables: string = iptables.replace('iptables', 'ip6tables')
+        try {
+            for (const rule of [established, [...from, '-p', 'ipv6-icmp', '-j', 'ACCEPT'], [...from, '-j', 'REJECT']]) await this.addRule(ip6tables, 'filter', rule)
+        } catch (error) {
+            this.log.warn('The nodes cannot be kept away from the container over IPv6, as %s does not work here: %s', ip6tables, (error as Error).message)
+        }
+    }
+
+    /**
+     * Keep the guests and their pods away from the port of the UI that Docker publishes on the host. This is a second line only,
+     * nothing to rely on: what comes in through a published port has the address of the gateway of Docker, as the browsers on
+     * the host do, so the door cannot tell them apart, and only what leaves here can be refused. It closes the ways that are
+     * known in here, the gateway and the addresses in UI_HOSTNAMES: not another address of the host, not a name, and not a port
+     * that is published under another number. What has to hold is the sign-in
+     */
+    protected async closePublishedPort(iptables: string): Promise<void> {
+        const gateway: string | undefined = (await run('ip', ['-4', 'route', 'show', 'default'])).match(/ via (\S+)/)?.[1]
+        for (const address of new Set([gateway, ...this.uiHostnames])) {
+            if (!address || !isIPv4(address)) continue
+            await this.addRule(iptables, 'filter', ['FORWARD', '-i', BRIDGE, '-p', 'tcp', '-d', address, '--dport', String(this.uiPort), '-j', 'REJECT'])
+        }
     }
 
     /**
@@ -59,8 +166,8 @@ export class Network extends Component {
         throw new SetupException('iptables does not work: add --cap-add NET_ADMIN')
     }
 
-    protected async addRule(iptables: string, rule: string[]): Promise<void> {
-        if (!await succeeds(iptables, ['-t', 'nat', '-C', ...rule])) await run(iptables, ['-t', 'nat', '-A', ...rule])
+    protected async addRule(iptables: string, table: 'nat' | 'filter', rule: string[]): Promise<void> {
+        if (!await succeeds(iptables, ['-t', table, '-C', ...rule])) await run(iptables, ['-t', table, '-A', ...rule])
     }
 
     protected async enableForwarding(): Promise<void> {

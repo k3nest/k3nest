@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Dev helper: SSH into a node VM as the default "ubuntu" user.
-#   k3nest-ssh <node-index> [command...]
-# For development only; how the supervisor reaches guests is still undecided.
+# Opens a shell in a node as the user "ubuntu", who can use sudo, or runs a command there.
+#   k3nest-ssh <node> [command...]     the node by its name, such as node2, or its number
 set -euo pipefail
-: "${STORAGE:=/storage}" "${NET_PREFIX:=10.89.0}"
-i=${1:?usage: k3nest-ssh <node-index> [command...]}; shift
+: "${STORAGE:=/storage}"
+name=${1:?usage: k3nest-ssh <node> [command...]}; node=node${name#node}; shift
+address=$(awk -F, -v name="$node" '$2 == name {print $3}' /run/k3nest/dnsmasq.hosts)
+[ -n "$address" ] || { echo "There is no $node" >&2; exit 1; }
 exec ssh -i "$STORAGE/cluster/ssh/id_ed25519" \
   -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
   -o LogLevel=ERROR -o ConnectTimeout=5 \
-  "ubuntu@$NET_PREFIX.$((10 + i))" "$@"
+  "ubuntu@$address" "$@"

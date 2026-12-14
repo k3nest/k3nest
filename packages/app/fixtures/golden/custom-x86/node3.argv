@@ -23,8 +23,10 @@ type=1,serial=ds=nocloud;s=http://10.99.7.1:8100/node3/
 none
 -monitor
 none
+-chardev
+file,id=serial0,path=/storage/logs/node3.serial.log,input-path=/run/k3nest/node3.serial.in
 -serial
-file:/storage/logs/node3.serial.log
+chardev:serial0
 -qmp
 unix:/run/k3nest/node3.qmp,server=on,wait=off
 -pidfile

@@ -1,0 +1,67 @@
+'use client'
+
+import {useRef, useState, type FormEvent, type ReactNode} from 'react'
+import {ChevronRight, LockOpen} from 'lucide-react'
+import type {Reason} from 'shared'
+import type {SetupView} from 'shared/access'
+import {reasonOf} from '../api/http'
+import {signIn} from '../api/session'
+import {useWords} from '../i18n'
+import {Field} from '../parts/Field'
+import {Push} from '../parts/Push'
+import {Card, Refused} from './Card'
+import {given} from './given'
+import s from './Card.module.css'
+
+function Help({title, children}: { title: string, children: ReactNode }) {
+    return <details><summary><ChevronRight size={15} strokeWidth={2} aria-hidden/>{title}</summary><div>{children}</div></details>
+}
+
+/**
+ * The way in. After a session has ended it stands over the page, with the name of who was there
+ */
+export function SignIn({setup, before}: { setup?: SetupView, before?: { name: string, displayName: string } }) {
+    const {t} = useWords()
+    const [name, setName] = useState<string>(before?.name ?? '')
+    const [password, setPassword] = useState<string>('')
+    const [busy, setBusy] = useState<boolean>(false)
+    const [reason, setReason] = useState<Reason>()
+    const form = useRef<HTMLFormElement>(null)
+    const submit = (event: FormEvent): void => {
+        event.preventDefault()
+        if (busy) return
+        if (!name || !password) {
+            form.current?.querySelector<HTMLInputElement>(name ? 'input[autocomplete="current-password"]' : 'input')?.focus()
+            return
+        }
+        setBusy(true)
+        setReason(undefined)
+        given.password = password
+        signIn(name, password).catch((error: unknown) => {
+            given.password = undefined
+            setReason(reasonOf(error))
+            setPassword('')
+            setBusy(false)
+            form.current?.querySelector<HTMLInputElement>('input[autocomplete="current-password"]')?.focus()
+        })
+    }
+    const none: boolean = setup?.state === 'noAdministrator'
+    return (
+        <Card title={before ? t.sign.ended : 'k3nest'} text={before ? t.sign.endedText(before.displayName || before.name) : none ? t.sign.none : setup?.state === 'accountsUnavailable' ? t.sign.broken : undefined} below={(
+            <>
+                {none ? null : <Help title={t.sign.forgotten}><p>{t.sign.forgottenText}</p><code>{t.sign.command}</code></Help>}
+                {location.protocol === 'https:' ? <Help title={t.sign.certificate}><p>{t.sign.certificateText}</p><a href="/ca.crt" download>{t.sign.certificateGet}</a></Help> : null}
+                {isSecureContext ? null : <p className={s.plain}><LockOpen size={14} strokeWidth={1.75} aria-hidden/>{t.sign.plain}</p>}
+            </>
+        )}>
+            {none ? <div className={s.form}><p>{t.sign.forgottenText}</p><code>{t.sign.command}</code></div> : (
+                <form ref={form} className={s.form} onSubmit={submit} noValidate>
+                    <Field label={t.sign.name} name="username" autoComplete="username" value={name} onChange={setName} code autoFocus={!before}/>
+                    <Field label={t.sign.password} name="password" type="password" autoComplete="current-password" value={password} onChange={setPassword} autoFocus={!!before}/>
+                    <Refused reason={reason}/>
+                    <Push type="submit" look="main" isPending={busy}>{busy ? t.sign.busy : t.sign.go}</Push>
+                </form>
+            )}
+        </Card>
+    )
+}

@@ -1,0 +1,118 @@
+.face {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    text-align: left;
+    border-radius: var(--r-md);
+    transition: background-color var(--t-fade) ease-out, transform var(--t-press) var(--ease-spring);
+}
+
+.face[data-form="side"] {
+    width: 100%;
+    padding: 6px 8px;
+}
+
+.face[data-form="side"]:is([data-hovered], [aria-expanded="true"]) {
+    background: var(--hover);
+}
+
+.face[data-form="rail"],
+.face[data-form="bar"] {
+    border-radius: var(--r-full);
+}
+
+.face[data-pressed] {
+    transform: scale(.97);
+}
+
+.avatar {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--r-full);
+    background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+    color: var(--accent-text);
+    font: 600 .75rem/1 var(--font-ui);
+}
+
+.face[data-form="bar"] .avatar {
+    width: 32px;
+    height: 32px;
+}
+
+.who {
+    display: grid;
+    min-width: 0;
+    font: var(--t-small);
+    color: var(--text-3);
+}
+
+.who b {
+    font: var(--t-name);
+    color: var(--text);
+}
+
+.pop {
+    width: 316px;
+}
+
+.menu {
+    padding: 12px;
+}
+
+.me {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 2px 4px 12px;
+}
+
+.rows {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 8px 14px;
+    padding: 12px 4px;
+    border-block: 1px solid var(--line);
+    color: var(--text-2);
+}
+
+.rows > :nth-child(even) {
+    justify-self: end;
+}
+
+.links {
+    padding-top: 6px;
+}
+
+.links button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: var(--row);
+    padding: 0 6px;
+    border-radius: 7px;
+}
+
+.links button:hover:not(:disabled) {
+    background: var(--hover);
+}
+
+.links button:disabled {
+    color: var(--disabled);
+}
+
+.links button span {
+    margin-left: auto;
+    font: var(--t-small);
+    color: var(--text-3);
+}
+
+@media (pointer: coarse) {
+    .links button {
+        min-height: 44px;
+    }
+}

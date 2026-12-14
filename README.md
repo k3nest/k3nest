@@ -4,7 +4,7 @@ Run a whole multi-node k3s cluster from one container: the nodes are QEMU/KVM vi
 on a network inside the container.
 
 **Status: early development.** The container brings up a k3s cluster, keeps it across restarts and shuts it down cleanly.
-There is no management UI, no way to add nodes to a running cluster and no release yet.
+Nodes can be added, removed and rebuilt while it runs. The management UI is being built. There is no release yet.
 
 ## Layout
 
@@ -21,7 +21,9 @@ Node.js 22.13 or later, Python 3 and a C++ compiler (a dependency compiles a nat
 ```bash
 npm install
 npm test               # build the packages and run their tests
-npm run dev            # the supervisor without a cluster: the UI on http://127.0.0.1:8080
+npm run dev            # the supervisor without a cluster: the UI on http://localhost:8080, its files in the temporary directory
+npm run dev -w ui      # the pages of the UI with hot reload on http://localhost:3000, in a second terminal
+npm run dev:all -w app # the UI with its sign-in, in front of a sample cluster that does not exist
 npm run docker:build   # build the image k3nest:<version>
 ```
 
@@ -32,31 +34,95 @@ On a Linux host with KVM (so far verified with nested virtualization on an Apple
 ```bash
 docker run -d --name k3nest -v k3nest:/storage \
   --device /dev/kvm --device /dev/vhost-net --device /dev/net/tun --cap-add NET_ADMIN \
-  -p 127.0.0.1:6443:6443 --stop-timeout 180 k3nest:0.0.1
-docker exec k3nest k3nest status                                          # what it is doing, and its nodes
+  -p 80:80 -p 127.0.0.1:6443:6443 --stop-timeout 180 k3nest:0.0.1
+docker exec k3nest k3nest admin link                                      # opens the management UI once, on http://localhost
+docker exec k3nest k3nest node list                                       # its nodes; "k3nest status" for a program
 kubectl --kubeconfig <(docker exec k3nest cat /storage/cluster/kubeconfig) get nodes
 docker stop k3nest                                                        # powers the nodes off, then exits with 0
 ```
 
 - The first start downloads an Ubuntu cloud image (about 620 MB) and a k3s release with its images (about 230 MB) into
-  `/storage`. The nodes get them from there: adding or resetting one needs no internet.
-- To add nodes, create the container again with a larger `NODES`.
+  `/storage`. The nodes get them from there: adding or rebuilding one needs no internet.
 - A node whose installation fails or is interrupted, be it by a `docker stop`, is reported and left alone, while the others
-  go on. `k3nest status`
-  says why. `k3nest rebuild <node>` destroys it and builds it again; with `--force`, also an agent that is installed.
+  go on. `k3nest node list` says why. Rebuild it, or remove it.
+- The container needs a network of its own: it refuses to start with `--network host`.
+- Add `-p 8080:8080 -p 8443:8443` to reach the applications of the cluster, through the ingress of k3s (Traefik): HTTP and HTTPS.
+  Both ports lead to the first node. 80 is the management UI.
 - `--stop-timeout 180` matters: with the 10 seconds Docker gives by default, the nodes are killed before they have
   powered off.
 - Without `/dev/kvm` the nodes run on software emulation, which is much slower.
 - The kubeconfig and everything else under `/storage/cluster` give full control of the cluster.
 
+### Nodes
+
+```bash
+docker exec k3nest k3nest node add --count 2 --memory 4096    # shows whether this host has room, and does nothing
+docker exec k3nest k3nest node add --count 2 --memory 4096 --yes
+docker exec k3nest k3nest node remove node2                   # shows what would move, wait or be lost
+docker exec k3nest k3nest node remove node2 --yes --lose localVolumes
+docker exec k3nest k3nest node rebuild node2 --yes            # a new disk under the same name
+docker exec k3nest k3nest node start node2                    # a node whose machine has ended
+docker exec k3nest k3nest operations                          # what is being done, and what was done
+docker exec k3nest k3nest operation <id> cancel               # or continue, force, retry, restore
+```
+
+- Without `--yes`, a command only shows its plan. What would be lost has to be named, one by one, with `--lose`.
+- Removing and rebuilding first move the pods away, with the rules of `kubectl drain`. A PodDisruptionBudget that does not
+  allow it is waited for; after five minutes the operation asks what to do.
+- Until the disk is deleted, an operation can be taken back. When the container ends in the middle, it waits for a decision
+  after the next start; only a deletion that had begun is finished.
+- The first node is the k3s server: it is never removed, nor rebuilt once the cluster is made.
+- The nodes are in `/storage/cluster/nodes.json`. `NODES` and the `NODE_` variables are for a new cluster only. The number of
+  a node that was removed is not used again.
+- To start all over, stop the container and delete `/storage/nodes` and `/storage/cluster`.
+
+### Options
+
 | Variable | Default | Meaning |
 |---|---|---|
-| `NODES` | `2` | The number of nodes. The first is the k3s server, the others are agents |
-| `NODE_CPUS`, `NODE_MEM`, `NODE_DISK` | `2`, `2048`, `20G` | The processors, the memory in MiB and the disk of each node |
+| `NODES` | `2` | The number of nodes of a new cluster. The first is the k3s server, the others are agents |
+| `NODE_CPUS`, `NODE_MEM`, `NODE_DISK` | `2`, `2048`, `20G` | The processors, the memory in MiB and the disk of each node of a new cluster |
 | `K3S_VERSION` | `v1.37.3+k3s1` | The k3s release of a new cluster. Nodes added later get the version of the server |
 | `K3S_DOWNLOAD_URL` | GitHub | Where the releases are downloaded from: `<url>/<version>/<file>` |
 | `K3S_INSTALLER_URL` | the k3s sources | The address of the `install.sh` of k3s, which `K3S_DOWNLOAD_URL` does not cover |
-| `NET_PREFIX`, `NET_DOMAIN` | `10.89.0`, `k3nest.internal` | The internal network, a /24, and its domain |
+| `NET_PREFIX`, `NET_DOMAIN` | `10.89.0`, `k3nest.internal` | The internal network, a /24, and its domain. Fixed once the cluster is made |
+| `POD_CIDR`, `SERVICE_CIDR` | `10.42.0.0/16`, `10.43.0.0/16` | The addresses of the pods and of the services. Fixed once the cluster is made |
 | `API_PORT` | `6443` | The port of the container forwarded to the Kubernetes API |
-| `SHUTDOWN_TIMEOUT` | `150` | How long the nodes have to power off, in seconds; keep it under the stop timeout |
+| `HTTP_PORT`, `HTTPS_PORT` | `8080`, `8443` | The ports of the container forwarded to the ingress of k3s; `0` for none |
+| `HTTP_PUBLIC_PORT`, `HTTPS_PUBLIC_PORT` | the same | The ports of the host you published them at, for the links to the applications: `80` with `-p 80:8080` |
+| `SHUTDOWN_TIMEOUT` | `150` | How long the nodes have to power off, in seconds; keep it 20 or more under the stop timeout |
+| `UI_PORT` | `80` | The port of the management UI in the container; `443` where `UI_TLS` turns HTTPS on |
+| `UI_PUBLIC_PORT` | the same | The port of the host you published it at: `8000` with `-p 8000:80` |
+| `UI_HOSTNAMES` | | The names and addresses you open the UI at, separated by commas: `nas.lan,192.168.1.20` |
+| `UI_TLS` | `off` | `off`: HTTP. `self`: HTTPS with a certificate signed by a CA of this k3nest. `files`: HTTPS with your own, in `UI_TLS_CERT_FILE` and `UI_TLS_KEY_FILE`, read again when they change |
+| `UI_TRUSTED_PROXIES` | | The addresses or networks of reverse proxies whose `X-Forwarded-*` headers are believed |
+| `UI_SESSION_IDLE`, `UI_SESSION_MAX` | `1h`, `12h` | When a session ends: without use (`0`: never), and in any case |
+| `UI_SIGNIN_FAILURES` | `5` | The wrong passwords for an account within 15 minutes that close its form for the rest of them |
 | `GUEST_ARCH` | the host's | `x86_64` or `aarch64`; KVM needs the architecture of the host |
+
+### The management UI
+
+- `k3nest admin link` prints a link that works once, within 15 minutes. It makes the first administrator, sets a new password
+  when one is forgotten, or opens an emergency session of an hour. There is no default password.
+- `-p 80:80` gives the UI to your network, `-p 127.0.0.1:80:80` to the machine itself only. Where port 80 of the host is taken,
+  publish another one and name it in `UI_PUBLIC_PORT`: `-p 8000:80 -e UI_PUBLIC_PORT=8000`. With `UI_HOSTNAMES` the links
+  are right from other machines too.
+- Over HTTP, passwords and everything on the pages cross the network as they are: fine on the machine itself and in a network
+  you trust. Use HTTPS elsewhere: a reverse proxy in front of k3nest (see `UI_TRUSTED_PROXIES`), or `UI_TLS` with
+  `-p 443:443`.
+- With `UI_TLS=self` the browser does not know the CA of k3nest and warns. Compare the fingerprint with the one `k3nest admin link`
+  prints, or install `https://<address>/ca.crt` on your devices: it is good for your `UI_HOSTNAMES` and for private addresses
+  only. A host name added later needs a new CA, which has to be installed again; a private address does not.
+- The accounts are in `/storage/ui/accounts.ldif`, and who did what in `/storage/audit`, for twelve months. When the accounts
+  are damaged or missing, `k3nest admin restore-accounts` takes their copy, which is as new as the last change.
+- Give the UI a host name of its own if you can: browsers send the cookies of a host to all its ports, also to the applications
+  of the cluster on 8080 and 8443. The cookie alone opens nothing.
+- `UI_TRUSTED_PROXIES` names the proxies whose word is taken for who asks and whether HTTPS is used. Never name the gateway of
+  the Docker network, nor a whole network with it, while the port of the UI is published: what comes in through a published
+  port can have the address of that gateway, and anybody could then claim any address. Give the proxy a fixed address in a
+  network of its own, name only that, and do not publish the port.
+- The nodes and their pods cannot reach the UI inside the container. On the host, k3nest closes the ways it knows to the port
+  you publish, the gateway of Docker and the addresses in `UI_HOSTNAMES`, but not the others: there they are like any machine
+  in your network, and the sign-in has to hold.
+- What is ordered and decided about nodes is in the audit log too, with who did it. Removing a node, or rebuilding one that
+  works, asks for the password again.

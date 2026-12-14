@@ -1,0 +1,184 @@
+/*
+ * The colours, sizes and times of the UI. Every pair of colours below was computed: text 4.5:1 or more on every surface it
+ * may stand on, marks and the edges of controls 3:1 or more. Change one only together with its measure
+ */
+:root {
+    /* Also keeps the browser from darkening the page by itself */
+    color-scheme: light dark;
+
+    /* Surfaces */
+    --page: light-dark(#F2F4F8, #0A0C11);
+    --surface: light-dark(#FFFFFF, #14171E);
+    --raised: light-dark(#FFFFFF, #1C2029);
+    --overlay: light-dark(#FFFFFF, #252A35);
+    --sunken: light-dark(#E8EBF1, #06080C);
+
+    /* Text. text-3 is the faintest that may carry information, disabled is never the only way to say something */
+    --text: light-dark(#181B22, #E8EAF0);
+    --text-2: light-dark(#474E5B, #B4BAC6);
+    --text-3: light-dark(#5C6371, #979EAC);
+    --disabled: light-dark(#8D94A2, #636A78);
+
+    /* Lines. edge is for what can be filled in or ticked */
+    --line: light-dark(#DCE0E8, rgb(255 255 255 / .09));
+    --line-2: light-dark(#C3C9D4, rgb(255 255 255 / .16));
+    --edge: light-dark(#7C8494, #757D8D);
+
+    /* What can be pressed */
+    --accent: light-dark(#3350B0, #4A68D2);
+    --accent-text: light-dark(#2F4CA8, #A3B7F7);
+    --on-accent: #FFFFFF;
+    --selected: color-mix(in srgb, var(--accent) var(--tint), var(--surface));
+    --hover: light-dark(rgb(24 27 34 / .05), rgb(255 255 255 / .06));
+    --pressed: light-dark(rgb(24 27 34 / .09), rgb(255 255 255 / .10));
+
+    /* The state of things: the mark, and the words beside it */
+    --ok: light-dark(#11936F, #46DDAE);
+    --ok-text: light-dark(#0A6049, #7BE6C2);
+    --progress: light-dark(#2E79B0, #4AA3E6);
+    --progress-text: light-dark(#1C5580, #93C9F2);
+    --warn: light-dark(#B27504, #E6AE1E);
+    --warn-text: light-dark(#764C00, #F0C75E);
+    --bad: light-dark(#AE1B30, #E94B62);
+    --bad-text: light-dark(#9C162A, #FF9DA8);
+    --off: light-dark(#717988, #848B9A);
+    --off-text: light-dark(#535A68, #A7AEBB);
+    --bad-fill: light-dark(#AE1B30, #C22F47);
+
+    /* A pod that is well is quiet: only what is wrong has a colour */
+    --cell: light-dark(#7D8798, #757E8F);
+
+    --glass: light-dark(#FAFBFD, #1A1E27);
+    --glass-over: light-dark(#FAFBFD, #252A35);
+    --glass-over-a: 92%;
+
+    /* The brand. Never on a control: it is nearly the colour of a warning */
+    --brand: #F39800;
+    --on-brand: #1A1A1A;
+
+    /* light-dark() takes colours only, so this is set for each theme */
+    --tint: 10%;
+
+    --font-ui: system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Noto Sans", "PingFang SC",
+        "Microsoft YaHei UI", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif;
+    --font-mono: var(--font-jetbrains), ui-monospace, "Cascadia Mono", Consolas, "PingFang SC", "Microsoft YaHei UI",
+        "Noto Sans CJK SC", monospace;
+
+    /* Type: size / line. With a mouse and room first; a narrow screen and a finger get the larger ones below */
+    --t-title-lg: 650 1.25rem/1.75rem var(--font-ui);
+    --t-title: 600 1rem/1.5rem var(--font-ui);
+    --t-body: 400 .875rem/1.3125rem var(--font-ui);
+    --t-ui: 400 .8125rem/1.25rem var(--font-ui);
+    --t-name: 550 .8125rem/1.25rem var(--font-ui);
+    --t-small: 400 .75rem/1.125rem var(--font-ui);
+    --t-micro: 500 .6875rem/.875rem var(--font-ui);
+    --t-code: 400 .78125rem/1.125rem var(--font-mono);
+    --t-tag: 400 .71875rem/1.125rem var(--font-mono);
+
+    --r-cell: 2px;
+    --r-sm: 6px;
+    --r-md: 8px;
+    --r-lg: 12px;
+    --r-xl: 16px;
+    --r-sheet: 24px;
+    --r-full: 999px;
+
+    --margin: 20px;
+    --ctl: 32px;
+    --hit: 28px;
+    --row: 32px;
+
+    /* Springs without a bounce all have the same shape. arrive has one, and is for a node that became ready and nothing else */
+    --ease-spring: linear(0, 0.005 1.1%, 0.02 2.3%, 0.044 3.6%, 0.082 5.1%, 0.16 7.7%, 0.364 13.8%, 0.462 16.9%,
+        0.556 20.2%, 0.637 23.4%, 0.706 26.8%, 0.766 30.1%, 0.818 33.8%, 0.861 37.5%, 0.899 42%, 0.93 46.9%,
+        0.954 52.3%, 0.971 58.6%, 0.991 73.8%, 1);
+    --ease-arrive: linear(0, 0.006 1.3%, 0.024 2.6%, 0.053 4.1%, 0.095 5.8%, 0.188 8.7%, 0.412 15%, 0.514 18.1%,
+        0.612 21.3%, 0.695 24.5%, 0.764 27.6%, 0.823 30.8%, 0.872 34.1%, 0.913 37.6%, 0.946 41.4%, 0.971 45.7%,
+        0.988 50.4%, 1 55.9%, 1.006 68%, 1);
+    --t-press: 235ms;
+    --t-control: 353ms;
+    --t-panel: 500ms;
+    --t-sheet: 617ms;
+    --t-arrive: 696ms;
+    --t-fade: 160ms;
+
+    --shadow-float: 0 0 0 .5px light-dark(rgb(20 26 40 / .18), rgb(0 0 0 / .7)),
+        inset 0 .5px 0 light-dark(rgb(255 255 255 / .9), rgb(255 255 255 / .14)),
+        0 8px 28px light-dark(rgb(20 26 40 / .14), rgb(0 0 0 / .5));
+    --shadow-sheet: 0 0 0 .5px light-dark(rgb(20 26 40 / .16), rgb(0 0 0 / .7)),
+        inset 0 .5px 0 light-dark(rgb(255 255 255 / .9), rgb(255 255 255 / .12)),
+        0 24px 64px light-dark(rgb(20 26 40 / .22), rgb(0 0 0 / .6));
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --dimmed: 55%;
+        --tint: 16%;
+        --glass-over-a: 96%;
+    }
+}
+
+/* only: the person has chosen, and no browser may change it */
+:root[data-theme="light"] {
+    color-scheme: only light;
+    --dimmed: 28%;
+    --tint: 10%;
+    --glass-over-a: 92%;
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+    --dimmed: 55%;
+    --tint: 16%;
+    --glass-over-a: 96%;
+}
+
+@media (max-width: 1023.98px) {
+    :root {
+        --margin: 16px;
+    }
+}
+
+@media (min-width: 1920px) {
+    :root {
+        --margin: 24px;
+    }
+}
+
+@media (pointer: coarse) {
+    :root {
+        --hit: 44px;
+        --row: 44px;
+        --ctl: 36px;
+    }
+}
+
+/* A phone upright: the larger type. rem, so that the text size of the browser works */
+@media (max-width: 639.98px) {
+    :root {
+        --t-title-lg: 700 1.75rem/2.125rem var(--font-ui);
+        --t-title: 600 1.25rem/1.625rem var(--font-ui);
+        --t-body: 400 1rem/1.5rem var(--font-ui);
+        --t-ui: 400 .9375rem/1.375rem var(--font-ui);
+        --t-name: 550 .9375rem/1.375rem var(--font-ui);
+        --t-small: 400 .8125rem/1.1875rem var(--font-ui);
+        --t-micro: 500 .75rem/1rem var(--font-ui);
+        --t-code: 400 .8125rem/1.1875rem var(--font-mono);
+        --t-tag: 400 .75rem/1.125rem var(--font-mono);
+        --ctl: 36px;
+    }
+}
+
+@media (prefers-contrast: more) {
+    :root {
+        --line: var(--edge);
+        --line-2: var(--edge);
+        --text-3: var(--text-2);
+        --ok: var(--ok-text);
+        --progress: var(--progress-text);
+        --warn: var(--warn-text);
+        --bad: var(--bad-text);
+        --off: var(--off-text);
+        --cell: var(--off-text);
+    }
+}

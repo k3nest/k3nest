@@ -4,7 +4,7 @@ import {existsSync} from 'node:fs'
 import {readdir} from 'node:fs/promises'
 import path from 'node:path'
 import {SetupException} from '../exceptions/SetupException.js'
-import {download, downloadText, findChecksum} from '../lib/download.js'
+import {download, downloadText, findChecksum, throttled} from '../lib/download.js'
 import {ARCHITECTURES} from '../lib/machine.js'
 import {run} from '../lib/process.js'
 import type {ClusterSpec} from './ClusterSpec.js'
@@ -68,18 +68,23 @@ export class BaseImages extends Component {
     /**
      * Download the image unless the storage has it
      * @param signal
+     * @param progress called with the number of bytes there, and how many there will be when it is known
      */
-    public async ensure(signal: AbortSignal): Promise<void> {
+    public async ensure(signal: AbortSignal, progress?: (done: number, total?: number) => void): Promise<void> {
         if (existsSync(this.file)) return
         const name: string = path.basename(this.file)
         const sumsUrl: string = this.spec.baseImageSumsUrl ?? `https://cloud-images.ubuntu.com/${this.spec.ubuntuRelease}/current/SHA256SUMS`
         const checksum: string | undefined = findChecksum(await downloadText(sumsUrl, signal), name)
         if (!checksum) throw new SetupException('{sums} has no checksum for {name}', {sums: sumsUrl, name: name})
         this.log.info('Downloading the base image %s', this.url)
+        const report = throttled(10000, (done: number): void => this.log.info('Downloading the base image: %d MiB', Math.round(done / 1048576)))
         await download(this.url, this.file, {
             signal: signal,
             checksum: checksum,
-            progress: (size: number): void => this.log.info('Downloading the base image: %d MiB', size)
+            progress: (done: number, total?: number): void => {
+                report(done)
+                progress?.(done, total)
+            }
         })
         this.log.info('Base image verified: %s', this.file)
     }

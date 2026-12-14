@@ -2,124 +2,110 @@ import {afterEach, beforeEach, describe, it} from 'node:test'
 import assert from 'node:assert'
 import {Component, Container} from 'lakutata'
 import {Logger} from 'lakutata/com/logger'
-import {Inject} from 'lakutata/decorator/di'
 import {mkdtempSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 import type {Readable} from 'node:stream'
 import {text} from 'node:stream/consumers'
 import {ClusterSpec} from '../components/ClusterSpec.js'
-import type {GuestCommandOptions} from '../components/GuestAccess.js'
 import type {K3sRelease} from '../components/K3sReleases.js'
+import type {NodeCommandOptions} from '../components/NodeAccess.js'
+import {NodeRegistry} from '../components/NodeRegistry.js'
 import {Provisioner} from '../components/Provisioner.js'
 
-const TOKEN: string = 'the-cluster-token'
+const TOKENS = {server: 'the-server-token', agent: 'the-agent-token'}
 
-type Step = 'inspect' | 'check' | 'send' | 'forget' | 'configure' | 'install' | 'ready' | 'sync'
+type Step = 'inspect' | 'send' | 'configure' | 'install' | 'ready' | 'sync' | 'log'
 
 /**
  * Nodes that remember what they were told
  */
-class FakeGuests extends Component {
+class FakeNodes extends Component {
     public readonly steps: string[] = []
 
     public readonly commands: string[] = []
 
-    public readonly configurations: Map<number, string> = new Map()
+    public readonly configurations: Map<string, string> = new Map()
 
     /**
-     * What "k3s --version" prints in the nodes that are installed
-     */
-    public readonly installed: Map<number, string> = new Map()
-
-    /**
-     * The steps that fail: "2:install"
+     * The steps that fail: "node2:install"
      */
     public readonly broken: Set<string> = new Set()
 
     public async waitUntilReachable(): Promise<void> {
     }
 
-    public async run(index: number, command: string, options: GuestCommandOptions): Promise<string> {
+    public async runAsRoot(name: string, lines: string[], options: NodeCommandOptions): Promise<string> {
+        return this.run(name, lines.join('; '), options)
+    }
+
+    public async run(name: string, command: string, options: NodeCommandOptions): Promise<string> {
         const step: Step = command.includes('k3s --version') ? 'inspect'
             : command.includes('INSTALL_K3S_EXEC') ? 'install'
-                    : command.includes('kubectl delete') ? 'forget'
-                        : command.includes('kubectl wait') ? 'ready'
-                            : command === 'sync' ? 'sync'
-                                : command.includes('config.yaml') ? 'configure'
-                                    : command.includes('cat >') ? 'send' : 'check'
+                : command.includes('kubectl wait') ? 'ready'
+                    : command === 'sync' ? 'sync'
+                        : command.includes('config.yaml') ? 'configure'
+                            : command.includes('journalctl') ? 'log' : 'send'
         this.commands.push(command)
         const input: string = typeof options.input === 'object' ? await text(options.input as Readable) : options.input ?? ''
+        options.progress?.(input.length)
         await new Promise((resolve: (value: unknown) => void): unknown => setTimeout(resolve, 5))
-        this.steps.push(`${index}:${step}`)
-        if (this.broken.has(`${index}:${step}`)) throw new Error(`${step} failed`)
-        if (step === 'configure') this.configurations.set(index, input)
-        if (step === 'inspect') return `${this.installed.get(index)}\n`
-        return step === 'check' ? 'no\n' : ''
-    }
-}
-
-/**
- * Knows which nodes are still to be installed: all of them but those the guests say have k3s
- */
-class FakeNodes extends Component {
-    @Inject('guestAccess')
-    protected readonly guests: FakeGuests
-
-    public isIncomplete(index: number): boolean {
-        return !this.guests.installed.has(index)
-    }
-
-    public readonly recorded: Map<number, string> = new Map()
-
-    public async recordFailure(index: number, reason: string): Promise<void> {
-        this.recorded.set(index, reason)
-    }
-
-    public async markComplete(index: number): Promise<void> {
-        this.guests.steps.push(`${index}:complete`)
-        this.guests.installed.set(index, 'k3s version v1.37.3+k3s1 (abc)')
+        this.steps.push(`${name}:${step}`)
+        if (this.broken.has(`${name}:${step}`)) throw new Error(`${step} failed with ${TOKENS.agent}`)
+        if (step === 'configure') this.configurations.set(name, input)
+        return step === 'inspect' ? 'k3s version v1.37.3+k3s1 (abc)\n' : ''
     }
 }
 
 describe('Provisioner', {timeout: 20000}, (): void => {
+    const signal: AbortSignal = new AbortController().signal
     let directory: string
     let container: Container
     let provisioner: Provisioner
-    let guests: FakeGuests
+    let registry: NodeRegistry
     let nodes: FakeNodes
+    let release: K3sRelease
 
     class FakeReleases extends Component {
         public async recordVersion(version: string): Promise<void> {
-            guests.steps.push(`record ${version}`)
-        }
-
-        public async current(): Promise<K3sRelease> {
-            const version: string = 'v1.37.3+k3s1'
-            const artifact = {file: `${directory}/artifact`, checksum: 'a'.repeat(64)}
-            return {version: version, binary: artifact, images: artifact, installer: artifact}
+            nodes.steps.push(`record ${version}`)
         }
     }
 
     class FakeSecrets extends Component {
-        public async token(): Promise<string> {
-            return TOKEN
+        public async tokens(): Promise<typeof TOKENS> {
+            return TOKENS
+        }
+
+        public redact(line: string): string {
+            return line.replaceAll(TOKENS.agent, '***')
+        }
+    }
+
+    class FakeKubernetes extends Component {
+        public async delete(path: string): Promise<boolean> {
+            nodes.steps.push(`delete ${path}`)
+            return true
         }
     }
 
     beforeEach(async (): Promise<void> => {
         directory = mkdtempSync(path.join(tmpdir(), 'k3n-'))
         writeFileSync(`${directory}/artifact`, 'content')
+        const artifact = {file: `${directory}/artifact`, checksum: 'a'.repeat(64)}
+        release = {version: 'v1.37.3+k3s1', binary: artifact, images: artifact, installer: artifact}
         container = new Container()
         await container.registerNamed('log', Logger, {level: 'silent'})
-        await container.registerNamed('spec', ClusterSpec, {nodes: 3})
+        await container.registerNamed('spec', ClusterSpec, {storage: directory})
         await container.registerNamed('secrets', FakeSecrets)
-        await container.registerNamed('guestAccess', FakeGuests)
+        await container.registerNamed('nodeAccess', FakeNodes)
+        await container.registerNamed('kubernetes', FakeKubernetes)
         await container.registerNamed('k3sReleases', FakeReleases)
-        await container.registerNamed('nodes', FakeNodes)
-        guests = await container.get<FakeGuests>('guestAccess')
-        nodes = await container.get<FakeNodes>('nodes')
-        provisioner = await container.set(Provisioner, {retryInterval: 10, installTimeout: 500})
+        await container.registerNamed('registry', NodeRegistry)
+        registry = await container.get<NodeRegistry>('registry')
+        await registry.create('aarch64', {kind: 'supervisor'})
+        nodes = await container.get<FakeNodes>('nodeAccess')
+        provisioner = await container.set(Provisioner, {retryInterval: 10, installTimeout: 300})
     })
 
     afterEach(async (): Promise<void> => {
@@ -127,103 +113,80 @@ describe('Provisioner', {timeout: 20000}, (): void => {
         rmSync(directory, {recursive: true})
     })
 
-    const provision = async (signal: AbortSignal = new AbortController().signal): Promise<void> => {
-        await Promise.all([1, 2, 3].map((index: number): Promise<void> => provisioner.provision(index, signal)))
-    }
-
-    const states = (): string[] => [1, 2, 3].map((index: number): string => provisioner.state(index))
-
-    it('installs the server, then the agents', async (): Promise<void> => {
-        await provision()
-        const installs: string[] = guests.steps.filter((step: string): boolean => step.endsWith(':install'))
-        assert.strictEqual(installs[0], '1:install')
-        assert.deepStrictEqual([...installs].sort(), ['1:install', '2:install', '3:install'])
-        assert.ok(guests.steps.indexOf('2:configure') > guests.steps.indexOf('1:install'))
-        assert.match(guests.configurations.get(2)!, /server: "https:\/\/10\.89\.0\.11:6443"/)
-        assert.deepStrictEqual([1, 2, 3].map((index: number): string => provisioner.state(index)), ['installed', 'installed', 'installed'])
+    it('copies a release, and tells how far it is', async (): Promise<void> => {
+        const seen: [number, number][] = []
+        await provisioner.copy('node2', release, signal, (done: number, total: number): void => void seen.push([done, total]))
+        assert.deepStrictEqual(nodes.steps, ['node2:send', 'node2:send', 'node2:send'])
+        assert.deepStrictEqual(seen, [[7, 21], [14, 21], [21, 21], [21, 21]])
     })
 
-    it('gives the token through the standard input only', async (): Promise<void> => {
-        await provision()
-        assert.match(guests.configurations.get(1)!, new RegExp(TOKEN))
-        assert.ok(guests.commands.every((command: string): boolean => !command.includes(TOKEN)))
+    it('gives a token through the standard input only, and an agent never the one of the server', async (): Promise<void> => {
+        await provisioner.install('node1', signal)
+        await provisioner.install('node2', signal)
+        assert.match(nodes.configurations.get('node1')!, new RegExp(`^token: "${TOKENS.server}"$`, 'm'))
+        assert.match(nodes.configurations.get('node2')!, new RegExp(`^token: "${TOKENS.agent}"$`, 'm'))
+        assert.ok(!nodes.configurations.get('node2')!.includes(TOKENS.server))
+        assert.match(nodes.configurations.get('node2')!, /server: "https:\/\/10\.89\.0\.11:6443"/)
+        assert.ok(nodes.commands.every((command: string): boolean => !command.includes(TOKENS.server) && !command.includes(TOKENS.agent)))
     })
 
-    it('touches nothing when every node has k3s', async (): Promise<void> => {
-        for (const index of [1, 2, 3]) guests.installed.set(index, 'k3s version v1.30.0+k3s1 (abc)')
-        await provision()
-        assert.deepStrictEqual([...guests.steps].sort(), ['1:inspect', '2:inspect', '3:inspect'])
+    it('makes the server forget the node that had the name before, never itself', async (): Promise<void> => {
+        await provisioner.install('node1', signal)
+        assert.deepStrictEqual(nodes.steps, ['node1:configure', 'node1:install'])
+        nodes.steps.length = 0
+        await provisioner.install('node2', signal)
+        assert.deepStrictEqual(nodes.steps, [
+            'delete /api/v1/nodes/node2', 'delete /api/v1/namespaces/kube-system/secrets/node2.node-password.k3s', 'node2:configure', 'node2:install'
+        ])
     })
 
-    it('counts a node as installed last, once it is ready and its disk is written, and the agents wait for the server', async (): Promise<void> => {
-        await provision()
-        const position = (step: string): number => guests.steps.indexOf(step)
-        assert.ok(position('1:install') < position('1:ready') && position('1:ready') < position('1:sync') && position('1:sync') < position('1:complete'))
-        assert.ok(position('record v1.37.3+k3s1') < position('1:complete'))
-        assert.strictEqual(guests.steps.filter((step: string): boolean => step.startsWith('record')).length, 1)
-        assert.ok(position('1:complete') < position('1:forget') && position('2:install') < position('2:complete'))
+    it('counts a node as installed last, once its disk is written', async (): Promise<void> => {
+        registry.events.on('changed', (): unknown => nodes.steps.push('changed'))
+        await provisioner.complete('node1', signal)
+        assert.deepStrictEqual(nodes.steps, ['node1:sync', 'node1:inspect', 'record v1.37.3+k3s1', 'changed'])
+        assert.strictEqual(registry.server.installation, 'complete')
+        nodes.broken.add('node2:sync')
+        await assert.rejects(provisioner.complete('node2', signal), {errno: 'E_DISK'})
+        assert.strictEqual(registry.get('node2').installation, 'pending')
     })
 
-    it('makes the server forget the node that had the name before', async (): Promise<void> => {
-        await provision()
-        const forgotten = (): string[] => guests.commands.filter((command: string): boolean => command.includes('kubectl delete'))
-        assert.strictEqual(forgotten().length, 2)
-        assert.ok(forgotten().some((command: string): boolean => /delete node node3 .*delete secret node3\.node-password\.k3s/.test(command)))
-        assert.ok(!forgotten().some((command: string): boolean => command.includes('delete node node1')))
-    })
-
-    it('reports at once a node that cannot be installed, and installs the others', async (): Promise<void> => {
-        guests.broken.add('2:install')
-        await provision()
-        assert.deepStrictEqual(states(), ['installed', 'failed', 'installed'])
-        assert.strictEqual(guests.steps.filter((step: string): boolean => step === '2:install').length, 1)
-        assert.match(provisioner.failure(2)!, /installing k3s failed: install failed/)
-        assert.match(nodes.recorded.get(2)!, /installing k3s failed/)
-        assert.ok(!guests.steps.includes('2:complete'))
+    it('says what went wrong with a code, once, and without the tokens', async (): Promise<void> => {
+        nodes.broken.add('node2:install').add('node2:send')
+        await assert.rejects(provisioner.install('node2', signal), {errno: 'E_INSTALL', message: 'installing k3s failed: install failed with ***'})
+        await assert.rejects(provisioner.copy('node2', release, signal, (): void => undefined), {errno: 'E_COPY'})
+        assert.strictEqual(nodes.steps.filter((step: string): boolean => step === 'node2:install').length, 1)
+        assert.strictEqual(nodes.steps.filter((step: string): boolean => step === 'node2:send').length, 1)
     })
 
     it('reports a node that does not become ready', async (): Promise<void> => {
-        guests.broken.add('1:ready')
-        const controller: AbortController = new AbortController()
-        const server: Promise<void> = provisioner.provision(1, controller.signal)
-        const agent: Promise<void> = provisioner.provision(2, controller.signal)
-        await server
-        assert.strictEqual(provisioner.state(1), 'failed')
-        assert.match(provisioner.failure(1)!, /the node was not ready/)
-        //Its agents wait for it: it can be rebuilt
-        assert.strictEqual(provisioner.state(2), 'waiting for the server')
-        guests.broken.clear()
-        await provisioner.provision(1, controller.signal)
-        await agent
-        assert.strictEqual(provisioner.failure(1), undefined)
-        assert.deepStrictEqual([provisioner.state(1), provisioner.state(2)], ['installed', 'installed'])
-    })
-
-    it('never removes anything from a node', async (): Promise<void> => {
-        guests.broken.add('2:install')
-        guests.broken.add('3:configure')
-        await provision()
-        assert.deepStrictEqual(states(), ['installed', 'failed', 'failed'])
-        assert.deepStrictEqual(guests.commands.filter((command: string): boolean => /\brm\b|-delete|killall|uninstall/.test(command)), [])
+        nodes.broken.add('node1:ready')
+        await assert.rejects(provisioner.waitUntilReady('node2', signal), {errno: 'E_NOT_READY'})
+        nodes.broken.clear()
+        await provisioner.waitUntilReady('node2', signal)
     })
 
     it('waits for an installed node that does not answer, and never installs it again', async (): Promise<void> => {
-        guests.installed.set(1, 'k3s version v1.37.3+k3s1 (abc)')
-        guests.broken.add('1:inspect')
-        const controller: AbortController = new AbortController()
-        const waiting: Promise<void> = provisioner.provision(1, controller.signal)
-        while (guests.steps.length < 3) await new Promise((resolve: (value: unknown) => void): unknown => setTimeout(resolve, 5))
-        assert.strictEqual(provisioner.failure(1), 'inspect failed')
-        assert.ok(guests.steps.every((step: string): boolean => step === '1:inspect'))
-        guests.broken.clear()
+        nodes.broken.add('node1:inspect')
+        const waiting: Promise<void> = provisioner.inspect('node1', signal)
+        while (nodes.steps.length < 3) await new Promise((resolve: (value: unknown) => void): unknown => setTimeout(resolve, 5))
+        assert.match(provisioner.silence('node1')!.raw!, /^inspect failed/)
+        assert.ok(nodes.steps.every((step: string): boolean => step === 'node1:inspect'))
+        nodes.broken.clear()
         await waiting
-        assert.deepStrictEqual([provisioner.state(1), provisioner.failure(1)], ['installed', undefined])
+        assert.strictEqual(provisioner.silence('node1'), undefined)
+    })
+
+    it('never removes anything from a node', async (): Promise<void> => {
+        await provisioner.copy('node2', release, signal, (): void => undefined)
+        await provisioner.install('node2', signal)
+        await provisioner.complete('node2', signal)
+        assert.deepStrictEqual(nodes.commands.filter((command: string): boolean => /\brm\b|-delete|killall|uninstall/.test(command)), [])
     })
 
     it('stops with the signal', async (): Promise<void> => {
         const controller: AbortController = new AbortController()
-        const provisioning: Promise<void> = provision(controller.signal)
+        nodes.broken.add('node1:ready')
         setTimeout((): void => controller.abort(), 12)
-        await assert.rejects(provisioning, {name: 'AbortError'})
+        await assert.rejects(provisioner.waitUntilReady('node2', controller.signal), {name: 'AbortError'})
     })
 })

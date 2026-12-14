@@ -1,0 +1,214 @@
+.groups {
+    display: grid;
+    gap: 14px;
+    align-items: start;
+}
+
+.groups[data-sides="2"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+/* Small groups stand beside each other as far as there is room, in their order. The width follows from how many are in one */
+.side {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    min-width: 0;
+}
+
+.zone {
+    flex: var(--many) 1 var(--basis, min(100%, calc(var(--many) * 204px + 10px)));
+    min-width: 0;
+    padding: 0 8px 8px;
+    border-radius: var(--r-xl);
+    background: color-mix(in srgb, var(--surface) 62%, var(--page));
+    box-shadow: inset 0 0 0 1px var(--line);
+    /* Outside the window a group is not drawn, but it is there for a search in the page and for a screen reader */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 180px;
+}
+
+.head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 34px;
+    padding: 0 6px;
+}
+
+.title {
+    font: var(--t-name);
+    color: var(--text-2);
+}
+
+.total {
+    font: var(--t-small);
+    color: var(--text-3);
+}
+
+.fold {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 34px;
+    margin-left: -4px;
+}
+
+.arrow {
+    color: var(--text-3);
+    transform: rotate(-90deg);
+    transition: transform var(--t-control) var(--ease-spring);
+}
+
+.fold[aria-expanded="true"] .arrow {
+    transform: none;
+}
+
+.tiny {
+    flex: 0 1 96px;
+    min-width: 0;
+    overflow: hidden;
+    margin-left: 4px;
+}
+
+.counts {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-left: auto;
+    font: var(--t-small);
+    color: var(--text-2);
+}
+
+.counts span {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+/* The edges of a tile stand in the gap between the columns */
+.tiles {
+    display: grid;
+    grid-template-columns: repeat(var(--columns, auto-fill), minmax(var(--least, min(190px, 100%)), 1fr));
+    gap: 8px 14px;
+    padding-right: 8px;
+}
+
+.zone[data-density="compact"] .tiles,
+.zone[data-density="folded"] .tiles {
+    gap: 6px 14px;
+}
+
+/* Few are shown here, and for their reasons: those get the room */
+.zone[data-density="folded"] .tiles {
+    grid-template-columns: repeat(var(--columns, auto-fill), minmax(var(--least, min(260px, 100%)), 1fr));
+}
+
+.rest {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: var(--row);
+    margin-top: 4px;
+    padding: 0 8px;
+    border-radius: var(--r-md);
+    font: var(--t-small);
+    color: var(--text-2);
+}
+
+.rest:hover {
+    background: var(--hover);
+}
+
+.zone[data-density="folded"] .head {
+    min-height: 36px;
+}
+
+.zone[data-density="folded"]:not(:has(.tiles)) {
+    padding-bottom: 0;
+}
+
+/* Narrow: the name of the group above a list in one surface, and it stays at the top while its rows go by */
+.zone[data-narrow],
+.zone[data-density="folded"] {
+    flex: 1 1 100%;
+}
+
+.zone[data-narrow] {
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    border-radius: 0;
+    content-visibility: visible;
+}
+
+.zone[data-narrow] .head {
+    position: sticky;
+    top: var(--bar, 44px);
+    z-index: 3;
+    min-height: 36px;
+    padding: 0 4px;
+    background: var(--page);
+}
+
+.zone[data-narrow] .title {
+    font: var(--t-name);
+}
+
+.zone[data-narrow] .total {
+    margin-right: auto;
+}
+
+/* The whole line can be hit: the area is that of the head, which is positioned, and never wider than the page */
+.zone[data-narrow] .fold {
+    min-height: 46px;
+}
+
+.zone[data-narrow] .fold::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+}
+
+.zone[data-narrow] .tiles {
+    display: block;
+    padding: 0;
+    border-radius: var(--r-xl);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+    overflow: clip;
+}
+
+.zone[data-narrow] .rest {
+    width: 100%;
+    min-height: 44px;
+    padding: 0 14px;
+}
+
+.zone[data-narrow] .tiles + .rest {
+    margin-top: 0;
+}
+
+/* Two columns of rows, as soon as each has 260 px */
+@container main (min-width: 520px) {
+    .zone[data-narrow] .tiles {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0;
+    }
+}
+
+/* Groups that are folded to a line stand close together, as rows of one list */
+.zone[data-narrow]:not(:has(.tiles)) + .zone[data-narrow]:not(:has(.tiles)) {
+    margin-top: -14px;
+}
+
+.zone[data-narrow][data-density="folded"] .tiles {
+    display: block;
+}
+
+@container main (min-width: 1600px) {
+    .side {
+        gap: 14px;
+    }
+}

@@ -1,0 +1,385 @@
+.header {
+    display: grid;
+    gap: 2px;
+}
+
+.first {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.sentence {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 14px;
+    font: var(--t-title-lg);
+    letter-spacing: -.01em;
+}
+
+:global(:lang(zh-CN)) .sentence {
+    letter-spacing: 0;
+}
+
+.total {
+    color: var(--text-2);
+    font-weight: 450;
+}
+
+.state {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 7px;
+    color: var(--text);
+}
+
+.usages {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 2px 18px;
+    white-space: nowrap;
+}
+
+.usage {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.label {
+    color: var(--text-3);
+}
+
+.meter {
+    display: inline-block;
+    width: 44px;
+    height: 4px;
+    border-radius: 2px;
+    overflow: hidden;
+    background: var(--line);
+}
+
+.meter i {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+    background: var(--cell);
+}
+
+.meter[data-full] i {
+    background: var(--warn);
+}
+
+.tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-top: 6px;
+}
+
+.chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 28px;
+    padding: 0 11px;
+    border-radius: var(--r-full);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+    font: var(--t-ui);
+    white-space: nowrap;
+    transition: background-color var(--t-fade) ease-out, box-shadow var(--t-fade) ease-out, transform var(--t-press) var(--ease-spring);
+}
+
+.chip span:last-child {
+    color: var(--text-3);
+    font: var(--t-small);
+    font-variant-numeric: tabular-nums;
+}
+
+.chip:hover {
+    box-shadow: inset 0 0 0 1px var(--line-2);
+}
+
+.chip:active {
+    transform: scale(.96);
+}
+
+.chip[aria-pressed="true"] {
+    background: var(--selected);
+    color: var(--accent-text);
+    font-weight: 550;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-text) 35%, transparent);
+}
+
+.chip[aria-pressed="true"] span:last-child {
+    color: inherit;
+}
+
+.find {
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: 0 1 220px;
+    min-width: 130px;
+    height: 28px;
+    border-radius: var(--r-full);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+    transition: box-shadow var(--t-fade) ease-out, flex-basis var(--t-control) var(--ease-spring);
+}
+
+.find:focus-within {
+    flex-basis: 280px;
+    box-shadow: inset 0 0 0 1.5px var(--accent-text);
+}
+
+.find > svg {
+    position: absolute;
+    left: 10px;
+    color: var(--text-3);
+    pointer-events: none;
+}
+
+.find input {
+    width: 100%;
+    height: 100%;
+    padding: 0 34px 0 31px;
+    border: 0;
+    border-radius: inherit;
+    background: none;
+    outline: none;
+    font: var(--t-ui);
+}
+
+.find input::-webkit-search-cancel-button {
+    display: none;
+}
+
+.find input::placeholder {
+    color: var(--text-3);
+    opacity: 1;
+}
+
+.find kbd {
+    position: absolute;
+    right: 8px;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: var(--hover);
+    font: var(--t-micro);
+    line-height: 1.0625rem;
+    color: var(--text-3);
+    pointer-events: none;
+}
+
+.find > span {
+    position: absolute;
+    right: 11px;
+    font: var(--t-small);
+    color: var(--text-3);
+    pointer-events: none;
+}
+
+.find:is(:focus-within, :not([data-empty])) kbd {
+    display: none;
+}
+
+.menus {
+    display: flex;
+    margin-left: auto;
+}
+
+.menus button {
+    color: var(--text-2);
+    font: var(--t-ui);
+    gap: 4px;
+}
+
+.view {
+    display: none;
+}
+
+.lens {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 40px;
+    padding: 4px 4px 4px 12px;
+    border-radius: var(--r-md);
+    background: var(--selected);
+    color: var(--text);
+    animation: appear var(--t-control) var(--ease-spring);
+}
+
+@keyframes appear {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+}
+
+.lens > svg {
+    flex: none;
+    color: var(--accent-text);
+}
+
+.lens span {
+    flex: 1;
+}
+
+.lens b {
+    font-weight: 600;
+}
+
+.lens button {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    color: var(--text-2);
+}
+
+.missing {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-2);
+}
+
+.elsewhere {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
+    color: var(--text-2);
+}
+
+.elsewhere a {
+    position: relative;
+    font: var(--t-name);
+    color: var(--accent-text);
+}
+
+.elsewhere a::after {
+    content: "";
+    position: absolute;
+    inset: -6px -4px;
+}
+
+.elsewhere a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.header[data-narrow] {
+    gap: 6px;
+}
+
+.header[data-narrow] .sentence {
+    font: 600 1.0625rem/1.5rem var(--font-ui);
+}
+
+.small {
+    flex: none;
+    font: var(--t-small);
+    color: var(--text-3);
+}
+
+.picked {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.picked .chip {
+    min-height: 36px;
+}
+
+.clear {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    color: var(--text-2);
+}
+
+@media (pointer: coarse) {
+    .elsewhere a::after {
+        inset: -12px -6px;
+    }
+
+    .chip,
+    .find {
+        min-height: 36px;
+    }
+
+    .find {
+        flex-basis: 262px;
+    }
+
+    .find input {
+        font-size: 1rem;
+    }
+
+    .find kbd {
+        display: none;
+    }
+}
+
+/* No room for two menus: one button opens both */
+@container main (max-width: 859.98px) {
+    .menus {
+        display: none;
+    }
+
+    .view {
+        display: inline-grid;
+        margin: 0 -6px 0 -8px;
+    }
+
+    .find {
+        flex: 1 1 160px;
+    }
+}
+
+.find input,
+.find input::placeholder {
+    text-overflow: ellipsis;
+}
+
+/* A finger: 44 px, and no keys to tell of */
+@media (pointer: coarse) {
+    .tools .chip {
+        min-height: 44px;
+        padding: 0 14px;
+    }
+
+    .tools .find {
+        height: 44px;
+        flex-basis: 260px;
+    }
+
+    .find input {
+        padding-right: 14px;
+        font-size: 1rem;
+    }
+
+    .find kbd {
+        display: none;
+    }
+
+    .menus button {
+        min-height: 44px;
+    }
+}

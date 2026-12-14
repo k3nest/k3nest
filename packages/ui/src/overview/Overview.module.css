@@ -1,0 +1,83 @@
+.page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px 16px;
+    align-items: start;
+    padding: 12px var(--margin) 40px;
+}
+
+.page[data-railed] {
+    grid-template-columns: minmax(0, 1fr) 272px;
+}
+
+.page[data-railed][data-inspecting] {
+    grid-template-columns: minmax(0, 1fr) clamp(340px, 30cqi, 400px);
+}
+
+.top {
+    grid-column: 1 / -1;
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+}
+
+.map {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+}
+
+.map:empty {
+    display: none;
+}
+
+.beside {
+    position: sticky;
+    top: calc(var(--bar, 52px) + 12px);
+    min-width: 0;
+    --pane: calc(100dvh - var(--bar, 52px) - 24px);
+    max-height: var(--pane);
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    border-radius: var(--r-xl);
+}
+
+/* Over the right side of the map, where there is no room beside it */
+.over {
+    position: fixed;
+    z-index: 20;
+    right: 12px;
+    top: calc(var(--bar, 52px) + 8px);
+    width: 380px;
+    --pane: calc(100dvh - var(--bar, 52px) - 20px);
+    overflow: visible;
+}
+
+.nothing {
+    display: grid;
+    justify-items: center;
+    gap: 14px;
+    padding: 56px 20px;
+    color: var(--text-2);
+    text-align: center;
+}
+
+.page[data-narrow] {
+    gap: 10px;
+    padding-top: 4px;
+}
+
+.page[data-narrow] .map {
+    gap: 16px;
+}
+
+@container main (min-width: 1120px) {
+    .page[data-pinned] {
+        grid-template-columns: minmax(0, 1fr) 304px;
+    }
+
+    .page[data-pinned][data-inspecting] {
+        grid-template-columns: minmax(0, 1fr) 304px 420px;
+    }
+}

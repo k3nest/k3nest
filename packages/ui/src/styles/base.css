@@ -1,0 +1,222 @@
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html {
+    background: var(--page);
+    color: var(--text);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    text-autospace: normal;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    scrollbar-color: var(--line-2) transparent;
+    scrollbar-gutter: stable;
+}
+
+/* While a window dims the page the gutter of the scroll bar is outside of it: it shows the root, which is as dark then */
+html[style*="overflow: hidden"] {
+    background: color-mix(in srgb, light-dark(rgb(20 26 40), #000000) var(--dimmed, 28%), var(--page));
+}
+
+/* What covers the whole page dims nothing */
+html:has([data-cover]) {
+    background: var(--page) !important;
+}
+
+/* A sheet or a dialog holds the page still; the gutter keeps it from jumping */
+body {
+    margin: 0;
+    background: var(--page);
+    /* Not on html: the size there is the one the person set in the browser, and every rem goes by it */
+    font: var(--t-ui);
+    font-variant-ligatures: no-contextual;
+    min-height: 100dvh;
+    overflow-wrap: anywhere;
+}
+
+h1, h2, h3, p, ul, ol, dl, dd, figure {
+    margin: 0;
+    padding: 0;
+}
+
+ul, ol {
+    list-style: none;
+}
+
+button, input, select, textarea {
+    font: inherit;
+    color: inherit;
+    letter-spacing: inherit;
+}
+
+button {
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: default;
+    touch-action: manipulation;
+}
+
+a {
+    color: inherit;
+    text-decoration: none;
+    touch-action: manipulation;
+}
+
+code, kbd {
+    font: var(--t-code);
+}
+
+/* The ring is drawn outside the control, so that it never changes a size */
+:focus {
+    outline: none;
+}
+
+:focus-visible,
+[data-focus-visible] {
+    outline: 2px solid var(--accent-text);
+    outline-offset: 2px;
+}
+
+::selection {
+    background: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.num {
+    font-variant-numeric: tabular-nums;
+}
+
+.mono {
+    font: var(--t-tag);
+}
+
+.only-read {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+/*
+ * What floats, and only that: the tab bar of a phone, the capsule of the running operation, menus, sheets. 82 % keeps text
+ * readable over anything; what opens above the page is denser. text-3 may not be used on it, and marks take their text colour
+ */
+.glass {
+    background: color-mix(in srgb, var(--glass) var(--glass-a, 82%), transparent);
+    -webkit-backdrop-filter: blur(20px) saturate(1.5);
+    backdrop-filter: blur(20px) saturate(1.5);
+    box-shadow: var(--shadow-float);
+    --ok: var(--ok-text);
+    --progress: var(--progress-text);
+    --warn: var(--warn-text);
+    --bad: var(--bad-text);
+    --off: var(--off-text);
+}
+
+.glass-over {
+    background: color-mix(in srgb, var(--glass-over) var(--glass-over-a), transparent);
+    -webkit-backdrop-filter: blur(20px) saturate(1.5);
+    backdrop-filter: blur(20px) saturate(1.5);
+    box-shadow: var(--shadow-float);
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    .glass, .glass-over {
+        --glass-a: 100%;
+        --glass-over-a: 100%;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+}
+
+[data-transparency="off"] :is(.glass, .glass-over) {
+    --glass-a: 100%;
+    --glass-over-a: 100%;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+/* A control looks the same with a mouse and with a finger, only what can be hit grows */
+@media (any-pointer: coarse) {
+    .ctl {
+        position: relative;
+    }
+
+    .ctl::after {
+        content: "";
+        position: absolute;
+        inset: min(0px, calc((100% - 44px) / 2));
+    }
+}
+
+/* Follows the finger that pulls a sheet, so its name has to be known to the script */
+@keyframes sheet-dim {
+    from {
+        opacity: 0;
+    }
+}
+
+/* The page is a still picture while a mark and a name move to the header of their page. Clicks must not be lost */
+::view-transition {
+    pointer-events: none;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation-duration: 160ms;
+}
+
+::view-transition-group(.morph) {
+    animation-duration: 280ms;
+    animation-timing-function: var(--ease-spring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 120ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 120ms !important;
+        transition-timing-function: ease-out !important;
+        scroll-behavior: auto !important;
+    }
+
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+        animation: none !important;
+    }
+}
+
+/*
+ * The system has taken the colours and the shadows away, and with them every edge. What can be pressed gets one again, and
+ * what is chosen a thicker one
+ */
+@media (forced-colors: active) {
+    button:not([data-plain]),
+    [role="button"],
+    [data-tile] {
+        outline: 1px solid ButtonBorder;
+        outline-offset: -1px;
+    }
+
+    :is(button, [role="button"], [role="tab"], [role="radio"], [role="option"]):is([aria-pressed="true"], [data-selected], [aria-selected="true"], [aria-checked="true"]) {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
+    }
+
+    :is(button, [role="button"]):is(:disabled, [data-disabled]) {
+        outline-color: GrayText;
+    }
+
+    :is(button, a, input, [role="button"], [tabindex]):is(:focus-visible, [data-focus-visible]) {
+        outline: 3px solid Highlight;
+        outline-offset: 1px;
+    }
+}

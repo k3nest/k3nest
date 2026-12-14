@@ -2,5 +2,21 @@
 -P INPUT ACCEPT
 -P OUTPUT ACCEPT
 -P POSTROUTING ACCEPT
--A PREROUTING ! -i k3br0 -p tcp -m tcp --dport 6443 -j DNAT --to-destination 10.89.0.11:6443
+-A PREROUTING ! -i k3br0 -p tcp -m addrtype --dst-type LOCAL -m tcp --dport 6443 -j DNAT --to-destination 10.89.0.11:6443
+-A PREROUTING ! -i k3br0 -p tcp -m addrtype --dst-type LOCAL -m tcp --dport 8080 -j DNAT --to-destination 10.89.0.11:80
+-A PREROUTING ! -i k3br0 -p tcp -m addrtype --dst-type LOCAL -m tcp --dport 8443 -j DNAT --to-destination 10.89.0.11:443
 -A POSTROUTING -s 10.89.0.0/24 ! -o k3br0 -j MASQUERADE
+# filter
+-P INPUT ACCEPT
+-A INPUT -i k3br0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A INPUT -i k3br0 -p icmp -j ACCEPT
+-A INPUT -i k3br0 -p udp -m multiport --dports 53,67 -j ACCEPT
+-A INPUT -i k3br0 -p tcp -m multiport --dports 53,8000 -j ACCEPT
+-A INPUT -i k3br0 -j REJECT --reject-with icmp-port-unreachable
+-P FORWARD ACCEPT
+-A FORWARD -d 172.17.0.1/32 -i k3br0 -p tcp -m tcp --dport 80 -j REJECT --reject-with icmp-port-unreachable
+# filter, IPv6
+-P INPUT ACCEPT
+-A INPUT -i k3br0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A INPUT -i k3br0 -p ipv6-icmp -j ACCEPT
+-A INPUT -i k3br0 -j REJECT --reject-with icmp6-port-unreachable

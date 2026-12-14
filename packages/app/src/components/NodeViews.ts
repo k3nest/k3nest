@@ -1,0 +1,124 @@
+import {Component, DTO} from 'lakutata'
+import {Configurable, Inject} from 'lakutata/decorator/di'
+import {EventEmitter} from 'node:events'
+import type {InstallState, NodeView, Operation, OperationStep, Permitted, Reason, StepCode} from 'shared'
+import type {NodeRecord} from '../lib/nodes.js'
+import type {ClusterNodes} from './ClusterNodes.js'
+import type {ClusterSpec} from './ClusterSpec.js'
+import type {Machines} from './Machines.js'
+import type {NodeRegistry} from './NodeRegistry.js'
+import type {Operations} from './Operations.js'
+import type {Provisioner} from './Provisioner.js'
+
+/**
+ * How far a node being installed is, by the step of its operation
+ */
+const PROGRESS: Partial<Record<StepCode, InstallState>> = {copy: 'copying', waitServer: 'waitingForServer', install: 'installing', waitReady: 'installing', sync: 'installing'}
+
+/**
+ * The nodes as they are shown: what the list, the machines, the operations and Kubernetes know of them, together
+ */
+export class NodeViews extends Component {
+    @Inject('spec')
+    protected readonly spec: ClusterSpec
+
+    @Inject('registry')
+    protected readonly registry: NodeRegistry
+
+    @Inject('machines')
+    protected readonly machines: Machines
+
+    @Inject('operations')
+    protected readonly operations: Operations
+
+    @Inject('provisioner')
+    protected readonly provisioner: Provisioner
+
+    @Inject('clusterNodes')
+    protected readonly clusterNodes: ClusterNodes
+
+    /**
+     * How long changes are gathered before they are told, in milliseconds
+     */
+    @Configurable(DTO.Number().integer().min(0))
+    protected readonly delay: number = 100
+
+    /**
+     * changed: the nodes are not what they were. All of them are given, so that nothing is lost with an event that is missed.
+     * This is what the live channel sends
+     */
+    public readonly events: EventEmitter<{ changed: [NodeView[]] }> = new EventEmitter()
+
+    #told: string = ''
+
+    #timer: NodeJS.Timeout | undefined
+
+    readonly #onChange = (): void => {
+        this.#timer ??= setTimeout((): void => {
+            this.#timer = undefined
+            const views: NodeView[] = this.all
+            const now: string = JSON.stringify(views)
+            if (now === this.#told) return
+            this.#told = now
+            this.events.emit('changed', views)
+        }, this.delay)
+    }
+
+    protected async init(): Promise<void> {
+        //Every open live channel listens
+        this.events.setMaxListeners(0)
+        for (const {events} of [this.registry, this.machines, this.operations, this.clusterNodes]) (events as EventEmitter).on('changed', this.#onChange)
+    }
+
+    protected async destroy(): Promise<void> {
+        clearTimeout(this.#timer)
+        for (const {events} of [this.registry, this.machines, this.operations, this.clusterNodes]) (events as EventEmitter).off('changed', this.#onChange)
+    }
+
+    public get all(): NodeView[] {
+        return this.registry.nodes.map((node: NodeRecord): NodeView => this.view(node))
+    }
+
+    public get(name: string): NodeView {
+        return this.view(this.registry.get(name))
+    }
+
+    protected view(node: NodeRecord): NodeView {
+        const {name, kind, role, architecture, installation, vm} = node
+        const operation: Operation | undefined = this.operations.of(name)
+        const running: boolean = this.machines.isRunning(name)
+        const state: InstallState = installation === 'complete' ? 'installed' : this.progressOf(node, operation)
+        const failure: Reason | undefined = state === 'installed' ? this.provisioner.silence(name) : state === 'failed' ? node.failure ?? operation?.error : undefined
+        const kubernetes: NodeView['kubernetes'] | undefined = this.clusterNodes.of(name)
+        const busy: Reason | undefined = operation && {code: 'E_BUSY', params: {operation: operation.id, kind: operation.kind}}
+        const permitted = (refused: Reason | undefined): Permitted => refused ? {allowed: false, reason: refused} : {allowed: true}
+        const onlyServer: Reason | undefined = role === 'server' ? {code: 'E_ONLY_SERVER'} : undefined
+        return {
+            name: name,
+            kind: kind,
+            role: role,
+            architecture: architecture,
+            address: this.spec.nodeAddress(vm.slot),
+            installation: state,
+            ...(failure ? {failure: failure} : {}),
+            machine: {state: running ? 'running' : 'stopped', cpus: vm.cpus, memory: vm.memory, disk: vm.disk},
+            //One that Kubernetes does not know is not ready, and takes no pods
+            kubernetes: kubernetes === undefined ? {ready: false, schedulable: false, version: ''} : kubernetes,
+            operation: operation?.id ?? null,
+            can: {
+                console: permitted({code: 'E_NOT_YET'}),
+                power: permitted(busy ?? (state !== 'installed' ? {code: 'E_NOT_INSTALLED'} : running ? {code: 'E_RUNNING'} : undefined)),
+                rebuild: permitted((state === 'installed' ? onlyServer : undefined) ?? busy),
+                remove: permitted(onlyServer ?? busy),
+                drain: permitted({code: 'E_NOT_YET'})
+            }
+        }
+    }
+
+    protected progressOf({failure}: NodeRecord, operation: Operation | undefined): InstallState {
+        //With a failure on record: it waits to be rebuilt, or is being removed
+        if (failure || !operation || operation.state === 'failed') return 'failed'
+        const current: OperationStep | undefined = operation.steps.find(({state}: OperationStep): boolean => ['running', 'pending'].includes(state))
+        return (current && PROGRESS[current.code]) ?? 'waiting'
+    }
+}

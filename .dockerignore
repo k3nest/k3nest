@@ -17,4 +17,5 @@ dist
 **/node_modules
 **/build
 **/.next
+packages/ui/out
 **/next-env.d.ts

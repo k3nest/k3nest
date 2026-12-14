@@ -1,0 +1,26 @@
+.keys > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 38px;
+}
+
+.keys > div + div {
+    border-top: 1px solid var(--line);
+}
+
+.keys dd {
+    display: flex;
+    gap: 4px;
+}
+
+.keys kbd {
+    min-width: 24px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--line-2), 0 1.5px 0 var(--line-2);
+    font: var(--t-small);
+    text-align: center;
+}

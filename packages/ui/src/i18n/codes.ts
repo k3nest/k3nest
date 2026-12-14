@@ -1,0 +1,172 @@
+import type {AccessCode} from 'shared/access'
+import type {ApiReasonCode, GatewayCode} from 'shared/live'
+import type {Format} from './format'
+
+type Params = Record<string, string | number | undefined>
+type Say = (params: Params, format: Format) => string
+
+/**
+ * What goes wrong in the browser itself
+ */
+type OwnCode =
+    /** No answer at all */
+    | 'E_UNREACHABLE_K3NEST'
+    /** An answer, but from something else {status} */
+    | 'E_FOREIGN_ANSWER'
+    /** {seconds} */
+    | 'E_SLOW'
+    /** A list has more objects than a browser should hold {limit} */
+    | 'E_TOO_MANY'
+    /** Somebody else changed the same thing meanwhile */
+    | 'E_CONFLICT'
+    /** A mistake in the page */
+    | 'E_PAGE'
+
+/**
+ * The codes of Kubernetes that a person meets. Any other one is told in its own words
+ */
+type KubeCode =
+    | 'K8S_Forbidden' | 'K8S_NotFound' | 'K8S_AlreadyExists' | 'K8S_Conflict' | 'K8S_Invalid' | 'K8S_BadRequest' | 'K8S_TooManyRequests' | 'K8S_Timeout' | 'K8S_ServerTimeout' | 'K8S_InternalError'
+    | 'K8S_ServiceUnavailable' | 'K8S_MethodNotAllowed' | 'K8S_Expired' | 'K8S_Gone'
+
+export type Code = AccessCode | GatewayCode | ApiReasonCode | OwnCode | KubeCode | 'E_STARTING' | 'E_STOPPING' | 'E_TARGET_UNKNOWN' | 'E_DEVELOPMENT'
+
+const of = (words: Record<string, string>, key: string | number | undefined, otherwise: string): string => words[String(key)] ?? otherwise
+
+const some = (value: string | number | undefined, text: (value: string | number) => string, otherwise: string = ''): string => value === undefined || value === '' ? otherwise : text(value)
+
+/**
+ * The words for the codes of k3nest: of the door, of the way to Kubernetes, and of this browser
+ */
+export const CODES_EN: Record<Code, Say> = {
+    E_SIGN_IN: () => 'Your session has ended',
+    E_CREDENTIALS: () => 'The name or the password is not right',
+    E_FORBIDDEN: () => 'Your role does not allow this',
+    E_CONFIRM: () => 'This needs your password once more',
+    E_PASSWORD_CHANGE: () => 'Choose a password of your own first',
+    E_ORIGIN: () => 'The request came from a page with another address, and was refused. Open k3nest at the address it is set up for',
+    E_PROXY: () => 'k3nest does not know the reverse proxy this page came through. Set UI_TRUSTED_PROXIES to its address, and have it send X-Forwarded-Proto',
+    E_JSON_ONLY: () => 'k3nest did not understand the request',
+    E_BODY: () => 'k3nest did not understand the request',
+    E_LINK: () => 'This link is wrong, used or too old. Make another one',
+    E_PASSWORD: ({reason}) => of({
+        tooShort: 'This password is too short', tooLong: 'This password is too long', containsName: 'The password must not contain your name', tooSimple: 'This password is too easy to guess',
+        sameAsBefore: 'This is the password you have now'
+    }, reason, 'This password cannot be used'),
+    E_USERNAME: () => 'This name cannot be used: lower case letters, digits, dots, dashes and underscores',
+    E_SET_UP: () => 'There is an administrator already. Sign in instead',
+    E_TOO_MANY_ATTEMPTS: ({seconds}, format) => `Too many attempts. Try again in ${format.exact(Number(seconds ?? 60) * 1000)}`,
+    E_LIMIT: ({what, limit}) => `Too much is open at the same time${some(limit, (most) => ` (${of({requests: 'requests', channels: 'pages', followed: 'lists', watches: 'lists', terminals: 'terminals', logs: 'logs', plans: 'plans'}, what, String(what ?? ''))}, at most ${most})`)}`,
+    E_BUSY_SIGN_IN: () => 'Many people are signing in right now. Try again in a moment',
+    E_ACCOUNTS: () => 'The accounts cannot be read or written. See the log of the container',
+    E_KUBE_PATH: () => 'k3nest does not pass this address on to Kubernetes',
+    E_KUBE_QUERY: ({name}) => `k3nest does not pass ${some(name, (which) => `the parameter ${which}`, 'a parameter')} on to Kubernetes`,
+    E_KUBE_METHOD: () => 'k3nest does not pass this on to Kubernetes',
+    E_KUBE_TYPE: () => 'k3nest does not pass this on to Kubernetes',
+    E_KUBE_TICKET: () => 'This has to be opened as a live connection',
+    E_KUBE_DENIED: ({verb, resource, namespace}) => `You may not do this${some(verb, (what) => `: ${what} ${resource ?? ''}`)}${some(namespace, (name) => ` in ${name}`)}`,
+    E_SECRETS_NAMESPACE: () => 'Secrets are listed one namespace at a time',
+    E_TOO_LARGE: ({limit}, format) => `This is too large${some(limit, (most) => `: at most ${format.bytes(Number(most))}`)}`,
+    E_TOPIC_UNKNOWN: () => 'This k3nest does not tell about it',
+    E_INTERNAL: ({number}) => `Something went wrong in k3nest${some(number, (name) => `. Look for ${name} in the log of the container`)}`,
+    E_AUDIT: ({done}) => done ? 'It was changed, but the answer could not be written into the audit log, and is not shown' : 'It was not done, as it could not be written into the audit log',
+    E_CLUSTER_CREDENTIAL: () => 'Kubernetes refuses the account of k3nest. k3nest gets another one by itself',
+    E_CLUSTER_ANSWER: () => 'Kubernetes answered with something unexpected',
+    E_CLUSTER_BEHIND: () => 'Something behind Kubernetes refuses it: the node of the pod, or an API that was added',
+    E_CLUSTER_DOWN: () => 'The API server does not answer',
+    E_CLUSTER_STARTING: () => 'The API server is not there yet',
+    E_API_NO_KUBECONFIG: () => 'The server node is not set up yet',
+    E_API_UNREACHABLE: () => 'Nothing answers at the address of the API server',
+    E_API_NOT_READY: () => 'The API server is there, but is not ready',
+    E_API_UNUSABLE: () => 'The kubeconfig of the cluster cannot be used',
+    E_STOPPING: () => 'k3nest is stopping',
+    E_STARTING: () => 'k3nest is starting',
+    E_TARGET_UNKNOWN: () => 'This k3nest cannot open this',
+    E_DEVELOPMENT: () => 'Not on a development server',
+    E_UNREACHABLE_K3NEST: () => 'k3nest does not answer',
+    E_FOREIGN_ANSWER: ({status}) => `Something between this browser and k3nest answered instead${some(status, (code) => ` (${code})`)}`,
+    E_SLOW: ({seconds}) => `No answer within ${seconds ?? 30} seconds`,
+    E_TOO_MANY: ({limit}) => `There are ${some(limit, (most) => `more than ${most}: `)}too many to show here`,
+    E_CONFLICT: () => 'Somebody else changed this in the meantime',
+    E_PAGE: () => 'Something went wrong in this page',
+    K8S_Forbidden: () => 'You may not do this',
+    K8S_NotFound: ({name}) => `${some(name, (which) => `${which} `, 'It ')}does not exist any more`,
+    K8S_AlreadyExists: ({name}) => `${some(name, (which) => `${which} `, 'It ')}exists already`,
+    K8S_Conflict: () => 'Somebody else changed this in the meantime',
+    K8S_Invalid: () => 'Kubernetes refuses this',
+    K8S_BadRequest: () => 'Kubernetes did not understand the request',
+    K8S_TooManyRequests: () => 'Kubernetes has too much to do right now',
+    K8S_Timeout: () => 'Kubernetes took too long',
+    K8S_ServerTimeout: () => 'Kubernetes took too long',
+    K8S_InternalError: () => 'Something went wrong in Kubernetes',
+    K8S_ServiceUnavailable: () => 'This part of Kubernetes does not answer',
+    K8S_MethodNotAllowed: () => 'Kubernetes does not offer this',
+    K8S_Expired: () => 'This took too long. Read it again',
+    K8S_Gone: () => 'This took too long. Read it again'
+}
+
+export const CODES_ZH: Record<Code, Say> = {
+    E_SIGN_IN: () => '会话已结束',
+    E_CREDENTIALS: () => '用户名或密码不对',
+    E_FORBIDDEN: () => '你的角色不能做这件事',
+    E_CONFIRM: () => '需要再输入一次密码',
+    E_PASSWORD_CHANGE: () => '请先换成自己的密码',
+    E_ORIGIN: () => '请求来自另一个地址的页面，已拒绝。请用 k3nest 设定的地址打开',
+    E_PROXY: () => 'k3nest 不认识打开这个页面所经过的反向代理。请在 UI_TRUSTED_PROXIES 里填上它的地址，并让它发送 X-Forwarded-Proto',
+    E_JSON_ONLY: () => 'k3nest 没有看懂这个请求',
+    E_BODY: () => 'k3nest 没有看懂这个请求',
+    E_LINK: () => '链接不对、已用过或已过期，请重新生成一个',
+    E_PASSWORD: ({reason}) => of({
+        tooShort: '密码太短', tooLong: '密码太长', containsName: '密码里不能有用户名', tooSimple: '密码太容易猜到', sameAsBefore: '和现在的密码一样'
+    }, reason, '这个密码不能用'),
+    E_USERNAME: () => '用户名不能用：只能是小写字母、数字、点、横线和下划线',
+    E_SET_UP: () => '已经有管理员了，请直接登录',
+    E_TOO_MANY_ATTEMPTS: ({seconds}, format) => `尝试次数太多，${format.exact(Number(seconds ?? 60) * 1000)}后再试`,
+    E_LIMIT: ({what, limit}) => `同时打开的太多了${some(limit, (most) => `（${of({requests: '请求', channels: '页面', followed: '列表', watches: '列表', terminals: '终端', logs: '日志', plans: '计划'}, what, String(what ?? ''))}最多 ${most} 个）`)}`,
+    E_BUSY_SIGN_IN: () => '正在登录的人太多，请稍后再试',
+    E_ACCOUNTS: () => '账号无法读取或写入，请看容器日志',
+    E_KUBE_PATH: () => 'k3nest 不转发这个地址',
+    E_KUBE_QUERY: ({name}) => `k3nest 不转发参数${some(name, (which) => ` ${which}`)}`,
+    E_KUBE_METHOD: () => 'k3nest 不转发这个操作',
+    E_KUBE_TYPE: () => 'k3nest 不转发这个操作',
+    E_KUBE_TICKET: () => '这个要用实时连接打开',
+    E_KUBE_DENIED: ({verb, resource, namespace}) => `没有权限${some(verb, (what) => `：${some(namespace, (name) => `${name} 里的 `)}${what} ${resource ?? ''}`)}`,
+    E_SECRETS_NAMESPACE: () => 'Secret 只能按命名空间列出',
+    E_TOO_LARGE: ({limit}, format) => `内容太大${some(limit, (most) => `，最多 ${format.bytes(Number(most))}`)}`,
+    E_TOPIC_UNKNOWN: () => '这个 k3nest 不提供这项信息',
+    E_INTERNAL: ({number}) => `k3nest 内部出错${some(number, (name) => `，在容器日志里查 ${name}`)}`,
+    E_AUDIT: ({done}) => done ? '已经改好了，但审计日志写不进去，所以不显示结果' : '审计日志写不进去，所以没有执行',
+    E_CLUSTER_CREDENTIAL: () => 'Kubernetes 拒绝了 k3nest 的账号，k3nest 会自己换一个',
+    E_CLUSTER_ANSWER: () => 'Kubernetes 的回答无法识别',
+    E_CLUSTER_BEHIND: () => 'Kubernetes 后面的部分拒绝了：容器组所在的节点，或后来加上的 API',
+    E_CLUSTER_DOWN: () => 'API server 没有响应',
+    E_CLUSTER_STARTING: () => 'API server 还没起来',
+    E_API_NO_KUBECONFIG: () => 'server 节点还没装好',
+    E_API_UNREACHABLE: () => 'API server 的地址没有响应',
+    E_API_NOT_READY: () => 'API server 在，但还没就绪',
+    E_API_UNUSABLE: () => '集群的 kubeconfig 不能用',
+    E_STOPPING: () => 'k3nest 正在停止',
+    E_STARTING: () => 'k3nest 正在启动',
+    E_TARGET_UNKNOWN: () => '这个 k3nest 打不开它',
+    E_DEVELOPMENT: () => '开发服务器上不可用',
+    E_UNREACHABLE_K3NEST: () => 'k3nest 没有响应',
+    E_FOREIGN_ANSWER: ({status}) => `浏览器和 k3nest 之间有别的东西代答了${some(status, (code) => `（${code}）`)}`,
+    E_SLOW: ({seconds}) => `${seconds ?? 30} 秒内没有回答`,
+    E_TOO_MANY: ({limit}) => `${some(limit, (most) => `超过 ${most} 个，`, '太多，')}这里显示不下`,
+    E_CONFLICT: () => '期间有别人改过了',
+    E_PAGE: () => '页面出错',
+    K8S_Forbidden: () => '没有权限',
+    K8S_NotFound: ({name}) => `${some(name, (which) => `${which} `)}已不存在`,
+    K8S_AlreadyExists: ({name}) => `${some(name, (which) => `${which} `)}已存在`,
+    K8S_Conflict: () => '期间有别人改过了',
+    K8S_Invalid: () => 'Kubernetes 不接受这个改动',
+    K8S_BadRequest: () => 'Kubernetes 没有看懂这个请求',
+    K8S_TooManyRequests: () => 'Kubernetes 现在太忙',
+    K8S_Timeout: () => 'Kubernetes 超时',
+    K8S_ServerTimeout: () => 'Kubernetes 超时',
+    K8S_InternalError: () => 'Kubernetes 内部出错',
+    K8S_ServiceUnavailable: () => 'Kubernetes 的这一部分没有响应',
+    K8S_MethodNotAllowed: () => 'Kubernetes 不提供这个操作',
+    K8S_Expired: () => '隔得太久，请重新读取',
+    K8S_Gone: () => '隔得太久，请重新读取'
+}

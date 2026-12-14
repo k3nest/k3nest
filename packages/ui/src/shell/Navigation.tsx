@@ -1,0 +1,151 @@
+'use client'
+
+import type {CSSProperties} from 'react'
+import {Link} from '../lib/Link'
+import {usePathname} from 'next/navigation'
+import {PanelLeftClose} from 'lucide-react'
+import type {NodeView, Operation} from 'shared'
+import {MARKS, type Mark, type NamespaceSummary} from 'shared/health'
+import {useNodes, useNodeStates, useOperations, useSnapshot} from '../data/store'
+import type {Snapshot} from '../data/model'
+import {useNamespaceName, useQuery} from '../lib/address'
+import {cx} from '../lib/cx'
+import {useWords} from '../i18n'
+import {currentStep, isOver, segmentOf, type NodeState} from '../nodes/state'
+import {IconPush} from '../parts/Push'
+import {StatusMark} from '../parts/StatusMark'
+import {Account} from './Account'
+import {BrandMark} from './Brand'
+import {NamespacePicker} from './NamespacePicker'
+import {BASE, CLUSTER, FIVE, hrefOf, placeOf, type Place, type PlaceName} from './nav'
+import {NestStrip} from './NestStrip'
+import s from './Shell.module.css'
+
+const namespacesOf = (snapshot: Snapshot): NamespaceSummary[] | undefined => snapshot.cluster?.namespaces
+
+function Entry({place, here, count, namespace}: { place: Place, here: boolean, count?: number, namespace: string | undefined }) {
+    const {t} = useWords()
+    return (
+        <li>
+            <Link href={hrefOf(place, namespace)} className={s.entry} aria-current={here ? 'page' : undefined}>
+                <place.icon size={17} strokeWidth={here ? 2.1 : 1.75} aria-hidden/>
+                <span>{t.place[place.name]}</span>
+                {count ? <span className={cx(s.count, 'num')}>{count}</span> : null}
+            </Link>
+        </li>
+    )
+}
+
+/**
+ * The navigation where there is room: flush with the window, two parts. What the container runs stands below the cluster,
+ * and goes on working when the cluster does not
+ */
+export function Sidebar({onHide}: { onHide: () => void }) {
+    const {t} = useWords()
+    const path: string = usePathname()
+    const namespace: string | undefined = useNamespaceName()
+    const here: PlaceName | undefined = placeOf(path, [...CLUSTER, ...BASE], useQuery('res'))
+    const summaries: NamespaceSummary[] | undefined = useSnapshot(namespacesOf)
+    const nodes: NodeView[] = useNodes()
+    const running: number = useOperations().filter((each: Operation) => !isOver(each)).length
+    const workloads: number | undefined = namespace ? summaries?.find((one: NamespaceSummary) => one.name === namespace)?.total : summaries?.reduce((sum: number, one: NamespaceSummary) => sum + one.total, 0)
+    const counts: Partial<Record<PlaceName, number>> = {workloads, nodes: nodes.length, activity: running}
+    return (
+        <div className={s.sidebar}>
+            <div className={s.brand}>
+                <Link href="/overview/" className={s.home}><BrandMark/><span>k3nest</span></Link>
+                <IconPush icon={PanelLeftClose} label={t.shell.hide} size={17} className={s.hide} onPress={onHide}/>
+            </div>
+            <NestStrip form="side"/>
+            <nav className={s.nav} aria-label={t.shell.navigation}>
+                <div className={s.part}><h2>{t.shell.cluster}</h2><NamespacePicker form="side"/></div>
+                <ul>{CLUSTER.map((place: Place) => <Entry key={place.name} place={place} here={here === place.name} count={counts[place.name]} namespace={namespace}/>)}</ul>
+                <div className={s.part}><h2>{t.shell.base}</h2></div>
+                <ul>{BASE.map((place: Place) => <Entry key={place.name} place={place} here={here === place.name} count={counts[place.name]} namespace={namespace}/>)}</ul>
+            </nav>
+            <Account form="side"/>
+        </div>
+    )
+}
+
+/**
+ * The worst state of any node, for the entry of the nodes where there is no strip
+ */
+export function useWorstNode(): Mark {
+    const marks: Mark[] = [...useNodeStates().values()].map((state: NodeState) => state.mark)
+    return MARKS.find((mark: Mark) => marks.includes(mark)) ?? 'ok'
+}
+
+/**
+ * The same navigation as a rail, for a tablet upright and a phone sideways: pictures with words under them
+ */
+export function SideRail({short}: { short: boolean }) {
+    const {t} = useWords()
+    const path: string = usePathname()
+    const namespace: string | undefined = useNamespaceName()
+    const here: PlaceName | undefined = placeOf(path, FIVE, useQuery('res'))
+    const running: Operation | undefined = useOperations().find((each: Operation) => !isOver(each))
+    return (
+        <div className={s.rail} data-short={short || undefined}>
+            <NestStrip form={short ? 'low' : 'rail'}/>
+            <nav className={s.five} aria-label={t.shell.navigation}>
+                <ul>
+                    {FIVE.map((place: Place) => (
+                        <li key={place.name}>
+                            <Link href={hrefOf(place, namespace)} aria-current={here === place.name ? 'page' : undefined}>
+                                <span className={s.plate}>
+                                    <place.icon size={20} strokeWidth={here === place.name ? 2.1 : 1.75} aria-hidden/>
+                                    {place.name === 'activity' && running ? <StatusMark mark="progress" size={12} className={s.badge}/> : null}
+                                </span>
+                                <span>{t.place[place.name]}</span>
+                            </Link>
+                        </li>
+                    ))}
+                </ul>
+            </nav>
+            <Account form="rail"/>
+        </div>
+    )
+}
+
+/**
+ * The same navigation at the thumb. It does not shrink while the page scrolls. The plate slides to the entry one goes to
+ */
+export function TabBar({solid}: { solid: boolean }) {
+    const {t} = useWords()
+    const path: string = usePathname()
+    const namespace: string | undefined = useNamespaceName()
+    const here: PlaceName | undefined = placeOf(path, FIVE, useQuery('res'))
+    const worst: Mark = useWorstNode()
+    const at: number = FIVE.findIndex((place: Place) => place.name === here)
+    return (
+        <nav className={cx('glass', s.tabs)} data-solid={solid || undefined} aria-label={t.shell.navigation} style={{'--at': Math.max(0, at)} as CSSProperties}>
+            <ul>
+                {at < 0 ? null : <i className={s.slide} aria-hidden/>}
+                {FIVE.map((place: Place) => (
+                    <li key={place.name}>
+                        <Link href={hrefOf(place, namespace)} aria-current={here === place.name ? 'page' : undefined}>
+                            <span className={s.plate}>
+                                <place.icon size={22} strokeWidth={here === place.name ? 2.1 : 1.75} aria-hidden/>
+                                {place.name === 'nodes' && worst !== 'ok' ? <StatusMark mark={worst} size={12} className={s.badge}/> : null}
+                            </span>
+                            <span>{t.place[place.name]}</span>
+                        </Link>
+                    </li>
+                ))}
+            </ul>
+        </nav>
+    )
+}
+
+/**
+ * What an operation is doing just now, in two words
+ */
+export function useDoing(): (operation: Operation) => string {
+    const {t} = useWords()
+    return (operation: Operation) => {
+        if (operation.state !== 'running') return t.operationState[operation.state]
+        const step = currentStep(operation)
+        return step ? (t.segment as Record<string, string>)[segmentOf(step.code)] ?? step.code : ''
+    }
+}

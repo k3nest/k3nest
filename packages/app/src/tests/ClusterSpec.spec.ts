@@ -2,7 +2,7 @@ import {after, describe, it} from 'node:test'
 import assert from 'node:assert'
 import {Container} from 'lakutata'
 import {ClusterSpec} from '../components/ClusterSpec.js'
-import {clusterOptions} from '../config/Config.js'
+import {clusterOptions} from '../config/cluster.js'
 import {findChecksum} from '../lib/download.js'
 import {planMachines} from '../lib/machine.js'
 
@@ -20,7 +20,10 @@ describe('ClusterSpec', (): void => {
             {NET_PREFIX: '10.89'}, {NET_PREFIX: '10.89.256'}, {NET_PREFIX: '10.89.0.0'},
             {NET_DOMAIN: 'a b'}, {NET_DOMAIN: '$(id)'}, {NET_DOMAIN: 'a..b'},
             {K3S_VERSION: 'latest'}, {K3S_VERSION: "v1.37.3'; id; '"}, {K3S_VERSION: 'v1.37.3\nid'},
-            {STORAGE: 'storage'}, {STORAGE: '/a,b'}
+            {STORAGE: 'storage'}, {STORAGE: '/a,b'},
+            {POD_CIDR: '10.42.0.0'}, {POD_CIDR: '10.42.0.0/24'}, {POD_CIDR: '10.42.3.0/16'}, {SERVICE_CIDR: '10.43.0.0/8'}, {HTTP_PORT: '-1'},
+            //Addresses in common
+            {POD_CIDR: '10.43.0.0/16'}, {NET_PREFIX: '10.42.7'}, {SERVICE_CIDR: '100.96.0.0/12'}
         ]
         for (const env of refused) await assert.rejects(build(env), JSON.stringify(env))
     })

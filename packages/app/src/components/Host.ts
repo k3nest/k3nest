@@ -1,8 +1,9 @@
 import {Component, type ILogger} from 'lakutata'
 import {Inject} from 'lakutata/decorator/di'
 import {existsSync} from 'node:fs'
+import type {Architecture} from 'shared'
 import {SetupException} from '../exceptions/SetupException.js'
-import {type Architecture, type MachinePlan, planMachines} from '../lib/machine.js'
+import {type MachinePlan, planMachines} from '../lib/machine.js'
 import type {ClusterSpec} from './ClusterSpec.js'
 
 const HOST_ARCHITECTURES: Partial<Record<NodeJS.Architecture, Architecture>> = {x64: 'x86_64', arm64: 'aarch64'}

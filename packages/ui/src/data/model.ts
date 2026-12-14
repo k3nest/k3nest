@@ -1,0 +1,208 @@
+import type {NodeView, Operation, Plan, Reason, Role} from 'shared'
+import type {Permission} from 'shared/access'
+import type {Choice} from 'shared/samples'
+import type {Order, Subject, Target} from '../change/orders'
+import type {Difference} from '../change/patch'
+import type {Kind} from './kinds'
+import type {Followed, ListSpec} from './list'
+import type {LogReader, LogSource} from '../logs/follow'
+import type {ClusterData, ClusterOverview, Grouping, KubeObject, LayerGuess, NamespaceOverview} from 'shared/health'
+
+/**
+ * Where the connection is broken: between the browser and k3nest, or between k3nest and the API of the cluster. The third
+ * one, between k3nest and a node, belongs to that node
+ */
+export interface Link {
+    state: 'up' | 'browser' | 'api'
+    /**
+     * Nothing is broken when k3nest is just starting the cluster, or stopping it
+     */
+    phase?: 'starting' | 'stopping'
+    /**
+     * What it is at while it starts: a code of the supervisor
+     */
+    doing?: string
+    /**
+     * The browser opens no live connection: everything is read again every few seconds
+     */
+    polling?: true
+    /**
+     * Until when the data was right, ISO 8601
+     */
+    since?: string
+    reason?: Reason
+}
+
+/**
+ * What a node carries, from the metrics and the pods of the cluster. Missing numbers are missing, never 0
+ */
+export interface NodeLoad {
+    cpu?: number
+    memory?: number
+    pods?: number
+    /**
+     * The last line of its serial console, while it is being installed
+     */
+    lastLine?: string
+}
+
+/**
+ * What every page may show without asking for more
+ */
+export interface Snapshot {
+    link: Link
+    /**
+     * Who is signed in
+     */
+    person?: { name: string, role: Role }
+    /**
+     * What this person may do with k3nest itself
+     */
+    may: readonly Permission[]
+    cluster: ClusterOverview | undefined
+    nodes: NodeView[]
+    load: Record<string, NodeLoad>
+    operations: Operation[]
+    /**
+     * The namespaces in which operators can still change things although an administrator has closed them; '*' when it is not
+     * known which
+     */
+    tooOpen: readonly string[]
+    /**
+     * Whether this person may change the workloads of a namespace, where somebody asked
+     */
+    rights: Record<string, boolean>
+}
+
+export interface NewNodes {
+    count: number
+    cpus: number
+    /**
+     * MiB
+     */
+    memory: number
+    /**
+     * GiB
+     */
+    disk: number
+}
+
+/**
+ * What new nodes are like unless the person says otherwise, and how far each size goes
+ */
+export interface Sizes {
+    defaults: NewNodes
+    most: NewNodes
+}
+
+/**
+ * The two ways to destroy a node
+ */
+export type Taking = 'node.remove' | 'node.rebuild'
+
+/**
+ * What is on the screen, and has to be loaded for it: one namespace, all of them with their pods, or the nodes with what they
+ * carry
+ */
+export type Wanted = { namespace: string } | 'all' | 'nodes'
+
+/**
+ * Why lists are not there, by list
+ */
+export type Trouble = Partial<Record<keyof ClusterData, Reason>>
+
+/**
+ * Where the pages get their data and leave their orders. The demonstration has one of its own
+ */
+export interface Source {
+    subscribe(listener: () => void): () => void
+    snapshot(): Snapshot
+    /**
+     * Another number after everything that may have changed
+     */
+    version(): number
+    /**
+     * Keep something loaded until what is returned is called. Nothing else is followed
+     */
+    open(wanted: Wanted): () => void
+    /**
+     * What could not be loaded, of the whole cluster and of a namespace. Empty when nothing is wrong
+     */
+    trouble(namespace?: string): Trouble
+    /**
+     * As far as it is loaded: undefined while it is loading, null when there is no such namespace
+     */
+    namespace(name: string, grouping?: Grouping): NamespaceOverview | undefined | null
+    /**
+     * What new nodes are like, and how far the host goes
+     */
+    sizes(): Promise<Sizes>
+    planAddition(order: NewNodes, signal?: AbortSignal): Promise<Plan>
+    /**
+     * @param plan the hash of the one that was shown
+     */
+    addNodes(order: NewNodes, plan: string): Promise<void>
+    planTaking(node: string, kind: Taking): Promise<Plan>
+    /**
+     * Remove a node, or destroy it and build it again
+     * @param plan the one that was shown
+     * @param allow the losses that were accepted
+     * @param confirm the name of the node, as it was typed
+     */
+    takeNode(node: string, plan: Plan, allow: string[], confirm: string): Promise<void>
+    startNode(node: string): Promise<void>
+    /**
+     * Answer an operation: it was interrupted, has failed, waits for something, or shall be cancelled
+     */
+    decide(operation: string, choice: Choice): Promise<void>
+    /**
+     * What was written down of an operation
+     * @param after how much of it is known already
+     */
+    operationLog(operation: string, after: number): Promise<{ text: string, size: number }>
+    /**
+     * A pod as far as it is kept, when its namespace is loaded
+     */
+    pod(namespace: string, name: string): KubeObject | undefined
+    logs: LogReader
+    /**
+     * A list of any kind. The same question gives the same one
+     */
+    list(spec: ListSpec): Followed
+    /**
+     * Read one object as it is. Reading a Secret is written down by k3nest, and only done when somebody asks for it
+     */
+    read(path: string): Promise<KubeObject>
+    /**
+     * The kinds the API of this cluster has
+     */
+    kinds(): Promise<Kind[]>
+    /**
+     * Save the log of a container as a file. Not there where nothing can be saved
+     */
+    download?(source: LogSource): Promise<void>
+    /**
+     * The layers that would suit the workloads that have none. Guesses, until a person accepts them
+     */
+    guessLayers(namespace: string): LayerGuess[]
+    /**
+     * Ask whether this person may change the workloads of a namespace: the answer is in the snapshot
+     */
+    askRight(namespace: string): void
+    /**
+     * Read what one has to know before changing a workload: with the versions it can go back to, or with who else sets the
+     * number of its replicas
+     */
+    look(target: Target, wanted?: 'revisions' | 'scale'): Promise<Subject>
+    /**
+     * Change a workload. Nothing is written when somebody else has changed the same place, or when more would change than was
+     * asked for, until that is accepted
+     * @returns what else would change; undefined when it is done
+     */
+    change(target: Target, order: Order, accepted?: boolean): Promise<Difference[] | undefined>
+    /**
+     * Change many, a few at a time
+     * @returns what went wrong
+     */
+    changeAll(orders: [Target, Order][], onDone: (count: number) => void): Promise<{ target: Target, error: unknown }[]>
+}

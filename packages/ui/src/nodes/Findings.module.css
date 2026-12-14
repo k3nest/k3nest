@@ -1,0 +1,36 @@
+.list {
+    display: grid;
+    gap: 5px;
+}
+
+.list li {
+    display: flex;
+    gap: 9px;
+    color: var(--text-2);
+}
+
+.list svg {
+    flex: none;
+    margin-top: .16em;
+    color: var(--text-3);
+}
+
+.list li[data-level="ok"] svg {
+    color: var(--ok);
+}
+
+.list li[data-level="warning"] svg {
+    color: var(--warn);
+}
+
+.list li[data-level="warning"] {
+    color: var(--warn-text);
+}
+
+.list li[data-level="blocker"] {
+    color: var(--bad-text);
+}
+
+.list li:is([data-level="blocker"], [data-level="loss"]) svg {
+    color: var(--bad);
+}

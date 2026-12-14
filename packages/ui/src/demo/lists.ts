@@ -1,0 +1,115 @@
+import type {ClusterData, KubeObject} from 'shared/health'
+import {ApiError} from '../api/http'
+import {KINDS, kindOfKey, type Kind, type TableColumn, type TableRow} from '../data/kinds'
+import type {Followed, ListSpec, ListState} from '../data/list'
+
+type Cell = (object: KubeObject) => string | number
+
+interface Shown {
+    kind: Kind
+    from: (data: ClusterData) => KubeObject[]
+    cells: Record<string, Cell>
+}
+
+const core = (resource: string, kind: string, namespaced: boolean): Kind => ({group: '', version: 'v1', resource, kind, namespaced})
+
+const ports: Cell = ({spec}: KubeObject) => (spec?.ports ?? []).map(({port, nodePort, protocol}: { port: number, nodePort?: number, protocol?: string }) => `${port}${nodePort ? `:${nodePort}` : ''}/${protocol ?? 'TCP'}`).join(',')
+
+const ready: Cell = ({spec, status}: KubeObject) => `${status?.readyReplicas ?? 0}/${spec?.replicas ?? 1}`
+
+const tag: Cell = ({spec}: KubeObject) => (spec?.template?.spec?.containers ?? []).map(({image}: { image: string }) => image).join(',')
+
+/**
+ * Made up beside the sample, which has only what the health of things is judged by
+ */
+const CONFIG: readonly [name: string, data: Record<string, string>][] = [
+    ['web-config', {'app.conf': 'workers = 4\nkeepalive = 65\nlog_level = "info"\n', 'features.json': '{\n  "newCheckout": true,\n  "recommendations": false\n}\n'}],
+    ['gateway-routes', {'routes.yaml': 'routes:\n  - host: api.shop.example\n    to: api-gateway\n  - host: shop.example\n    to: web\n'}],
+    ['kube-root-ca.crt', {'ca.crt': '-----BEGIN CERTIFICATE-----\nMIIB…\n-----END CERTIFICATE-----\n'}]
+]
+
+const SECRETS: readonly [name: string, type: string, data: Record<string, string>][] = [
+    ['postgres', 'Opaque', {username: 'shop', password: 'an example, not a password'}],
+    ['registry', 'kubernetes.io/dockerconfigjson', {'.dockerconfigjson': '{"auths": {"registry.shop.example": {}}}'}],
+    ['shop-example-tls', 'kubernetes.io/tls', {'tls.crt': '-----BEGIN CERTIFICATE-----…', 'tls.key': 'an example, not a key'}]
+]
+
+const made = (data: ClusterData, kind: string, all: object[]): KubeObject[] => {
+    const created: string = data.namespaces?.[0]?.metadata.creationTimestamp ?? ''
+    return all.map((object: object) => ({apiVersion: 'v1', kind, ...object, metadata: {...(object as KubeObject).metadata, namespace: 'shop', creationTimestamp: created}}))
+}
+
+const SHOWN: readonly Shown[] = [
+    {kind: KINDS.deployments, from: (data) => data.deployments ?? [], cells: {Ready: ready, 'Up-to-date': ({status}) => status?.updatedReplicas ?? 0, Available: ({status}) => status?.availableReplicas ?? 0, Images: tag}},
+    {kind: KINDS.statefulSets, from: (data) => data.statefulSets ?? [], cells: {Ready: ready, Images: tag}},
+    {kind: KINDS.daemonSets, from: (data) => data.daemonSets ?? [], cells: {Desired: ({status}) => status?.desiredNumberScheduled ?? 0, Ready: ({status}) => status?.numberReady ?? 0, Images: tag}},
+    {kind: KINDS.cronJobs, from: (data) => data.cronJobs ?? [], cells: {Schedule: ({spec}) => spec?.schedule ?? '', Suspend: ({spec}) => String(!!spec?.suspend)}},
+    {kind: KINDS.jobs, from: (data) => data.jobs ?? [], cells: {Completions: ({spec, status}) => `${status?.succeeded ?? 0}/${spec?.completions ?? 1}`}},
+    {kind: KINDS.pods, from: (data) => data.pods ?? [], cells: {Status: ({status}) => status?.phase ?? '', Node: ({spec}) => spec?.nodeName ?? ''}},
+    {kind: KINDS.services, from: (data) => data.services ?? [], cells: {Type: ({spec}) => spec?.type ?? 'ClusterIP', 'Cluster-IP': ({spec}) => spec?.clusterIP ?? '', 'Port(s)': ports}},
+    {kind: KINDS.ingresses, from: (data) => data.ingresses ?? [], cells: {Class: ({spec}) => spec?.ingressClassName ?? '', Hosts: ({spec}) => (spec?.rules ?? []).map(({host}: { host?: string }) => host ?? '*').join(',')}},
+    {kind: KINDS.claims, from: (data) => data.claims ?? [], cells: {Status: ({status}) => status?.phase ?? '', Capacity: ({status}) => status?.capacity?.storage ?? '', StorageClass: ({spec}) => spec?.storageClassName ?? ''}},
+    {kind: KINDS.configMaps, from: (data) => made(data, 'ConfigMap', CONFIG.map(([name, values]) => ({metadata: {name}, data: values}))), cells: {Data: ({data}) => Object.keys(data ?? {}).length}},
+    {kind: KINDS.secrets, from: (data) => made(data, 'Secret', SECRETS.map(([name, type, values]) => ({metadata: {name}, type, data: Object.fromEntries(Object.entries(values).map(([key, value]) => [key, btoa(value.replace('…', '...'))]))}))), cells: {Type: ({type}) => type, Data: ({data}) => Object.keys(data ?? {}).length}},
+    {kind: KINDS.storageClasses, from: (data) => [{apiVersion: 'storage.k8s.io/v1', kind: 'StorageClass', metadata: {name: 'local-path', creationTimestamp: data.namespaces?.[0]?.metadata.creationTimestamp}, provisioner: 'rancher.io/local-path', reclaimPolicy: 'Delete', volumeBindingMode: 'WaitForFirstConsumer'}],
+        cells: {Provisioner: ({provisioner}) => provisioner, ReclaimPolicy: ({reclaimPolicy}) => reclaimPolicy}},
+    {kind: KINDS.volumes, from: () => [], cells: {}},
+    {kind: core('events', 'Event', true), from: (data) => data.warnings ?? [], cells: {Type: ({type}) => type ?? 'Warning', Reason: ({reason}) => reason ?? '', Message: ({message}) => message ?? ''}},
+    {kind: core('resourcequotas', 'ResourceQuota', true), from: (data) => data.quotas ?? [], cells: {}},
+    {kind: core('namespaces', 'Namespace', false), from: (data) => data.namespaces ?? [], cells: {Status: ({status}) => status?.phase ?? 'Active'}},
+    {kind: core('nodes', 'Node', false), from: (data) => data.nodes ?? [], cells: {Version: ({status}) => status?.nodeInfo?.kubeletVersion ?? ''}}
+]
+
+export const DEMO_KINDS: Kind[] = SHOWN.map(({kind}: Shown) => kind)
+
+/**
+ * The parts of a path of the API: what of which kind, where
+ */
+function partsOf(path: string): { shown: Shown, namespace?: string, name?: string } {
+    const [, root, ...rest] = path.split('/').map(decodeURIComponent)
+    const group: string = root === 'apis' ? rest.shift()! : ''
+    const version: string = rest.shift()!
+    const namespace: string | undefined = rest[0] === 'namespaces' && rest.length > 2 ? rest.splice(0, 2)[1] : undefined
+    const [resource, name] = rest
+    const wanted = kindOfKey([group, version, resource].filter(Boolean).join('/'))
+    const shown: Shown | undefined = SHOWN.find(({kind}: Shown) => kind.group === wanted?.group && kind.resource === wanted.resource)
+    if (!shown) throw new ApiError({code: 'K8S_NotFound', params: {name: resource}}, 404)
+    return {shown, namespace, name}
+}
+
+const whole = ({kind}: Shown, object: KubeObject): KubeObject => ({apiVersion: kind.group ? `${kind.group}/${kind.version}` : kind.version, kind: kind.kind, ...object})
+
+/**
+ * Whether an object fits a question, as far as the pages ask: one name in a field, or labels that are equal
+ */
+function fits(object: KubeObject, {fieldSelector = '', labelSelector = ''}: ListSpec): boolean {
+    const at = (path: string): unknown => path.split('.').reduce((value: unknown, name: string) => (value as Record<string, unknown> | undefined)?.[name], object)
+    return fieldSelector.split(',').filter(Boolean).every((term: string) => {
+        const [path, value] = term.split(/!?=/)
+        return (String(at(path) ?? '') === value) !== term.includes('!=')
+    }) && labelSelector.split(',').filter(Boolean).every((term: string) => {
+        const [key, value] = term.split('=')
+        return value === undefined || object.metadata.labels?.[key] === value
+    })
+}
+
+export function listIn(data: (namespace: string | undefined) => ClusterData, spec: ListSpec, subscribe: Followed['subscribe']): Followed {
+    const {shown, namespace} = partsOf(spec.path)
+    return {
+        get state(): ListState {
+            const objects: KubeObject[] = shown.from(data(namespace)).filter((object: KubeObject) => (!namespace || object.metadata.namespace === namespace) && fits(object, spec))
+            if (!spec.table) return {items: objects.map((object: KubeObject) => whole(shown, object))}
+            const columns: TableColumn[] = ['Name', ...Object.keys(shown.cells), 'Age'].map((name: string) => ({name, type: 'string', format: name === 'Name' ? 'name' : ''}))
+            return {columns, items: objects.map((object: KubeObject): TableRow => ({metadata: object.metadata, cells: [object.metadata.name, ...Object.values(shown.cells).map((cell: Cell) => cell(object)), '']}))}
+        },
+        subscribe,
+        hold: () => () => undefined
+    }
+}
+
+export function objectIn(data: (namespace: string | undefined) => ClusterData, path: string): KubeObject {
+    const {shown, namespace, name} = partsOf(path)
+    const found: KubeObject | undefined = shown.from(data(namespace)).find(({metadata}: KubeObject) => metadata.name === name && (!namespace || metadata.namespace === namespace))
+    if (!found) throw new ApiError({code: 'K8S_NotFound', params: {name: name ?? ''}}, 404)
+    return whole(shown, found)
+}

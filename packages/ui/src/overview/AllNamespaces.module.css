@@ -1,0 +1,155 @@
+.page {
+    display: grid;
+    gap: 14px;
+    padding: 12px var(--margin) 40px;
+}
+
+.top {
+    display: grid;
+    gap: 10px;
+    padding-bottom: 4px;
+}
+
+.first {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.top[data-narrow] [role="status"] {
+    font: 600 1.0625rem/1.5rem var(--font-ui);
+}
+
+.list {
+    border-radius: var(--r-xl);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+    overflow: hidden;
+}
+
+.list li + li {
+    border-top: 1px solid var(--line);
+}
+
+.line {
+    display: grid;
+    grid-template-columns: 16px minmax(120px, 1.1fr) 40px minmax(80px, 1.2fr) minmax(96px, max-content) 72px 84px minmax(130px, max-content) 16px;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    min-height: 48px;
+    padding: 0 14px 0 16px;
+    text-align: left;
+    transition: background-color var(--t-fade) ease-out;
+}
+
+.line:hover {
+    background: var(--hover);
+}
+
+.line:focus-visible {
+    outline-offset: -2px;
+    border-radius: var(--r-xl);
+}
+
+.name {
+    font: var(--t-name);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.total {
+    text-align: right;
+    color: var(--text-2);
+}
+
+.state {
+    color: var(--text-2);
+}
+
+.state[data-needy] {
+    color: var(--bad-text);
+    font-weight: 550;
+}
+
+.usage {
+    text-align: right;
+    color: var(--text-2);
+}
+
+.changed {
+    color: var(--text-3);
+    font: var(--t-small);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.chevron {
+    color: var(--disabled);
+    transition: transform var(--t-control) var(--ease-spring);
+}
+
+.chevron[data-open] {
+    transform: rotate(180deg);
+}
+
+@container main (max-width: 959.98px) {
+    .line {
+        grid-template-columns: 16px minmax(110px, 1.1fr) 36px minmax(70px, 1fr) minmax(96px, max-content) 64px 76px 16px;
+    }
+
+    .changed {
+        display: none;
+    }
+}
+
+@container main (max-width: 699.98px) {
+    .line {
+        grid-template-columns: 17px minmax(0, 1fr) auto 16px;
+        grid-template-areas: "mark name total go" ". health health health" ". state usage usage";
+        gap: 4px 10px;
+        min-height: 60px;
+        padding: 11px 10px 11px 14px;
+    }
+
+    .mark {
+        grid-area: mark;
+    }
+
+    .name {
+        grid-area: name;
+    }
+
+    .total {
+        grid-area: total;
+    }
+
+    .health {
+        grid-area: health;
+        padding: 3px 4px 2px 0;
+    }
+
+    .state {
+        grid-area: state;
+        font: var(--t-small);
+    }
+
+    .usage {
+        display: none;
+    }
+
+    .usage + .usage {
+        display: block;
+        grid-area: usage;
+        font: var(--t-small);
+        font-variant-numeric: tabular-nums;
+        color: var(--text-3);
+        padding-right: 4px;
+    }
+
+    .chevron {
+        grid-area: go;
+    }
+}

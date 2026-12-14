@@ -1,27 +1,21 @@
 import type {ApplicationOptions} from 'lakutata'
 import {buildEntrypoints, httpServiceEntrypoint} from 'lakutata/com/entrypoint'
-import {expressHTTPEntrypoint, jsonEnvelope} from 'lakutata/adapter/express'
-import compression from 'compression'
-import renderUI, {type UIHandler} from 'ui'
-import {BaseImages} from '../components/BaseImages.js'
-import {ClusterSpec} from '../components/ClusterSpec.js'
-import {Dnsmasq} from '../components/Dnsmasq.js'
-import {GuestAccess} from '../components/GuestAccess.js'
-import {Host} from '../components/Host.js'
-import {K3sReleases} from '../components/K3sReleases.js'
-import {Kubeconfig} from '../components/Kubeconfig.js'
-import {Network} from '../components/Network.js'
-import {Nodes} from '../components/Nodes.js'
-import {Provisioner} from '../components/Provisioner.js'
-import {Reconciler} from '../components/Reconciler.js'
-import {Secrets} from '../components/Secrets.js'
-import {Seeds} from '../components/Seeds.js'
-import {SeedServer} from '../components/SeedServer.js'
+import {tmpdir} from 'node:os'
+import path from 'node:path'
+import {ControlToken} from '../components/ControlToken.js'
 import {Shutdown} from '../components/Shutdown.js'
 import {ClusterController} from '../controllers/ClusterController.js'
 import {HealthController} from '../controllers/HealthController.js'
+import {NodeController} from '../controllers/NodeController.js'
+import {OperationController} from '../controllers/OperationController.js'
 import {StatusController} from '../controllers/StatusController.js'
-import {BRIDGE, RUN_DIRECTORY} from '../lib/constants.js'
+import {RUN_DIRECTORY} from '../lib/constants.js'
+import {ControlGuard} from '../middlewares/ControlGuard.js'
+import {REQUIREMENTS} from '../web/access.js'
+import {uiEntrypoint} from '../web/entrypoint.js'
+import {clusterComponents} from './cluster.js'
+import {gatewayComponents, type KubeLocation} from './gateway.js'
+import {uiPort, webComponents, webControllers} from './web.js'
 
 export interface SupervisorOptions {
     /**
@@ -33,74 +27,31 @@ export interface SupervisorOptions {
      */
     controlPort?: number
     /**
+     * Where the token of the control channel is written
+     */
+    controlTokenFile?: string
+    /**
+     * Where the files of the UI are kept: its accounts, its certificates and the audit log
+     */
+    storage?: string
+    /**
+     * Where the sockets of the UI are
+     */
+    run?: string
+    /**
      * Whether the supervisor runs the cluster: only where K3NEST_CLUSTER is 1, which the image sets. Elsewhere (the tests,
      * npm run dev) only the UI and the control channel are served, and the network of the machine is left alone
      */
     cluster?: boolean
-}
-
-type Environment = Record<string, string | undefined>
-
-/**
- * The options of the cluster set in the environment of the container; the others keep their defaults, in ClusterSpec. An
- * empty variable counts as not set
- * @param env
- */
-export function clusterOptions(env: Environment): Record<string, string | number> {
-    const number = (value: string | undefined): number | undefined => value ? Number(value) : undefined
-    const options: Record<string, string | number | undefined> = {
-        storage: env.STORAGE,
-        nodes: number(env.NODES),
-        guestArch: env.GUEST_ARCH,
-        nodeCpus: number(env.NODE_CPUS),
-        nodeMemory: number(env.NODE_MEM),
-        nodeDisk: env.NODE_DISK,
-        netPrefix: env.NET_PREFIX,
-        netDomain: env.NET_DOMAIN,
-        vhost: env.VHOST,
-        seedPort: number(env.SEED_PORT),
-        apiPort: number(env.API_PORT),
-        k3sVersion: env.K3S_VERSION,
-        k3sDownloadUrl: env.K3S_DOWNLOAD_URL,
-        k3sInstallerUrl: env.K3S_INSTALLER_URL,
-        ubuntuRelease: env.UBUNTU_RELEASE,
-        shutdownTimeout: number(env.SHUTDOWN_TIMEOUT),
-        baseImageUrl: env.BASE_IMAGE_URL,
-        baseImageSumsUrl: env.BASE_IMAGE_SUMS_URL
-    }
-    return Object.fromEntries(Object.entries(options).filter((entry): entry is [string, string | number] => entry[1] !== undefined && entry[1] !== ''))
-}
-
-/**
- * The components of the cluster
- * @param env
- */
-function clusterComponents(env: Environment): NonNullable<ApplicationOptions['components']> {
-    const spec: Record<string, string | number> = clusterOptions(env)
-    return {
-        spec: {class: ClusterSpec, ...spec},
-        host: {class: Host},
-        baseImages: {class: BaseImages},
-        secrets: {class: Secrets},
-        network: {class: Network},
-        dnsmasq: {class: Dnsmasq},
-        seeds: {class: Seeds},
-        nodes: {class: Nodes},
-        guestAccess: {class: GuestAccess},
-        k3sReleases: {class: K3sReleases},
-        provisioner: {class: Provisioner},
-        kubeconfig: {class: Kubeconfig},
-        //Not an adapter of the entrypoint: every HTTP adapter serves all the HTTP actions, so the bridge would serve the
-        //API of the UI to the guests and their pods
-        seedServer: {
-            class: SeedServer,
-            interfaceName: BRIDGE,
-            port: spec.seedPort ?? 8000,
-            root: `${RUN_DIRECTORY}/seed`,
-            logFile: `${spec.storage ?? '/storage'}/logs/seed-http.log`
-        },
-        reconciler: {class: Reconciler}
-    }
+    /**
+     * The Kubernetes API to use where the supervisor does not run the cluster. Without it there is none
+     */
+    kube?: KubeLocation
+    /**
+     * Stand-ins for the components of the nodes where the supervisor does not run the cluster, for the tests: with them, the
+     * actions on nodes and operations are there
+     */
+    nodes?: NonNullable<ApplicationOptions['components']>
 }
 
 /**
@@ -109,12 +60,16 @@ function clusterComponents(env: Environment): NonNullable<ApplicationOptions['co
  */
 export function config(options: SupervisorOptions = {}): ApplicationOptions {
     const {
-        port = Number(process.env.PORT ?? 8080),
+        cluster = process.env.K3NEST_CLUSTER === '1',
+        port = Number(process.env.UI_PORT || uiPort(cluster, process.env)),
         controlPort = Number(process.env.CONTROL_PORT ?? 7070),
-        cluster = process.env.K3NEST_CLUSTER === '1'
+        controlTokenFile = process.env.CONTROL_TOKEN_FILE || (cluster ? `${RUN_DIRECTORY}/control.token` : path.join(tmpdir(), 'k3nest-control.token')),
+        storage = process.env.STORAGE || (cluster ? '/storage' : path.join(tmpdir(), 'k3nest')),
+        run = cluster ? RUN_DIRECTORY : storage,
+        kube,
+        nodes
     } = options
-    //The pages are compiled on demand in development, served from the build of next in production
-    const ui: UIHandler = renderUI({dev: process.env.NODE_ENV !== 'production'})
+    const withNodes: boolean = cluster || !!nodes
     return {
         id: 'k3nest',
         name: 'k3nest',
@@ -124,28 +79,30 @@ export function config(options: SupervisorOptions = {}): ApplicationOptions {
         components: {
             log: {level: 'info'},
             shutdown: {class: Shutdown},
-            ...(cluster ? clusterComponents(process.env) : {}),
+            controlToken: {class: ControlToken, file: controlTokenFile},
+            ...(cluster ? clusterComponents(process.env, {UI_PORT: port, CONTROL_PORT: controlPort}) : {...(kube ? gatewayComponents(kube) : {}), ...nodes}),
+            ...webComponents({port: port, storage: storage, run: run, cluster: cluster, netPrefix: process.env.NET_PREFIX || '10.89.0'}, process.env),
             entrypoint: buildEntrypoints({
-                controllers: [HealthController, cluster ? ClusterController : StatusController],
-                http: expressHTTPEntrypoint({
-                    port: port,
-                    //Loopback only until the UI has authentication: on all the interfaces, the guests and their pods
-                    //would reach it at the address of the bridge
-                    host: '127.0.0.1',
-                    respond: jsonEnvelope(),
-                    before: (app, {server}): void => {
-                        app.use(compression())
-                        ui.attach(server)
-                    },
-                    //The paths outside of the actions are the pages of the Next.js application
-                    fallback: ui
-                }),
+                controllers: [HealthController, withNodes ? ClusterController : StatusController, ...(withNodes ? [NodeController, OperationController] : []), ...webControllers],
+                httpActionGroups: REQUIREMENTS,
+                //The UI and its API. Nothing in it listens by itself: see Front
+                http: uiEntrypoint(),
                 //The control channel, for the k3nest command inside the container
-                service: httpServiceEntrypoint({host: '127.0.0.1', port: controlPort})
+                service: httpServiceEntrypoint({host: '127.0.0.1', port: controlPort, middlewares: [ControlGuard]})
             })
         },
         //Shutdown first: it handles the signals from then on, during the rest of the launch too. Long work does not
-        //belong here: the reconciler does it once the application has launched
-        bootstrap: ['shutdown', ...(cluster ? ['seedServer'] : []), 'entrypoint', ...(cluster ? ['reconciler'] : [])]
+        //belong here: the reconciler does it once the application has launched. The network before anything listens: it refuses
+        //to run on the network of the host. What the browsers can reach has to be there before the entrypoint
+        bootstrap: [
+            'shutdown',
+            ...(cluster ? ['network'] : []),
+            'controlToken',
+            ...(cluster ? ['seedServer'] : []),
+            ...(cluster || kube ? ['gateway'] : []),
+            ...(cluster ? ['nodeTopics'] : []),
+            'entrypoint',
+            ...(cluster ? ['reconciler'] : [])
+        ]
     }
 }

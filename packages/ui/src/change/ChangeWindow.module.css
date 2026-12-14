@@ -1,0 +1,212 @@
+.body {
+    display: grid;
+    gap: 14px;
+    align-content: start;
+}
+
+.text {
+    color: var(--text-2);
+}
+
+.text b {
+    display: block;
+    margin-top: 6px;
+    color: var(--text);
+}
+
+.warn {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 9px 12px;
+    border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--warn) var(--tint), transparent);
+    color: var(--text);
+}
+
+.warn > :first-child {
+    transform: translateY(2px);
+}
+
+.scale {
+    display: flex;
+    align-items: end;
+    gap: 14px;
+    color: var(--text-2);
+}
+
+.scale > span {
+    padding-bottom: 8px;
+}
+
+.choices {
+    display: grid;
+    gap: 2px;
+    max-height: 250px;
+    overflow: auto;
+    margin: 0 -8px;
+}
+
+.choices[data-even] {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    max-height: none;
+}
+
+.choice {
+    display: flex;
+    gap: 10px;
+    padding: 8px;
+    border-radius: var(--r-md);
+}
+
+.choice[data-hovered] {
+    background: var(--hover);
+}
+
+.choice[data-selected] {
+    background: var(--selected);
+}
+
+.choice > i {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin-top: 1px;
+    border: 1.5px solid var(--edge);
+    border-radius: 50%;
+}
+
+.choice[data-selected] > i {
+    border: 6px solid var(--accent);
+}
+
+.choice[data-disabled] > i {
+    visibility: hidden;
+}
+
+.choice > span {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1px 10px;
+    flex: 1;
+    min-width: 0;
+    color: var(--text-2);
+}
+
+.choice b {
+    font: var(--t-name);
+    color: var(--text);
+}
+
+.choice em {
+    font-style: normal;
+}
+
+.choice small {
+    flex-basis: 100%;
+    color: var(--text-2);
+}
+
+.changes {
+    display: grid;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: var(--r-md);
+    background: var(--sunken);
+}
+
+.changes li {
+    display: grid;
+    gap: 2px;
+}
+
+.changes code {
+    font: var(--t-tag);
+    color: var(--text-3);
+}
+
+.changes span {
+    font: var(--t-code);
+}
+
+.changes del {
+    color: var(--text-2);
+}
+
+.changes ins {
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.both {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 6px 14px;
+}
+
+.both dt {
+    color: var(--text-2);
+}
+
+.refused {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    color: var(--bad-text);
+}
+
+.refused > :first-child {
+    transform: translateY(2px);
+}
+
+.refused small {
+    display: block;
+    margin-top: 4px;
+    max-height: 130px;
+    overflow: auto;
+    font: var(--t-tag);
+    color: var(--text-2);
+}
+
+.foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.after {
+    display: grid;
+    gap: 12px;
+}
+
+.after > p:first-child {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font: var(--t-title);
+}
+
+.state {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+}
+
+.ways {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.ways a {
+    color: var(--accent-text);
+    font: var(--t-name);
+}
+
+@media (max-width: 640px) {
+    .foot > * {
+        flex: 1;
+        min-height: 46px;
+    }
+}

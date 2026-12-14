@@ -8,32 +8,53 @@ import {createServer, type Server} from 'node:http'
 import type {AddressInfo} from 'node:net'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
+import type {KubeObject} from 'shared/health'
 import {ClusterSpec} from '../components/ClusterSpec.js'
 import {type K3sRelease, K3sReleases} from '../components/K3sReleases.js'
-import {installedVersion, k3sConfiguration, readyNodes} from '../lib/k3s.js'
-import type {MachinePlan} from '../lib/machine.js'
+import {sizeFromHeaders} from '../lib/download.js'
+import {installedVersion, k3sConfiguration} from '../lib/k3s.js'
+import {isReadySince} from '../lib/kubernetes.js'
+import type {NodeRecord} from '../lib/nodes.js'
 
 const sha256 = (content: string): string => createHash('sha256').update(content).digest('hex')
 
-class FakeNodes extends Component {
-    public serverInstalled: boolean = false
+class FakeRegistry extends Component {
+    public readonly exists: boolean = true
 
-    public isIncomplete(): boolean {
-        return !this.serverInstalled
-    }
+    public readonly server: { installation: NodeRecord['installation'] } = {installation: 'pending'}
 }
 
-class FakeHost extends Component {
-    public readonly plan: MachinePlan = {architecture: 'aarch64', kvm: false, vhostNet: false}
-}
+const node = (name: string, slot: number): NodeRecord => ({
+    name: name,
+    kind: 'vm',
+    role: slot === 1 ? 'server' : 'agent',
+    architecture: 'aarch64',
+    installation: 'pending',
+    vm: {index: slot, slot: slot, cpus: 2, memory: 2048, disk: '20G'},
+    added: {at: '2026-12-14T00:00:00Z', by: {kind: 'supervisor'}}
+})
 
 describe('k3s', (): void => {
 
     it('configures a server and its agents', async (): Promise<void> => {
         const container: Container = new Container()
-        const spec: ClusterSpec = await container.build(ClusterSpec, {netPrefix: '10.99.7', netDomain: 'lab.example'})
-        assert.strictEqual(k3sConfiguration(spec, 1, 'secret'), 'token: "secret"\nnode-ip: "10.99.7.11"\ntls-san:\n  - "node1.lab.example"\nwrite-kubeconfig-mode: "0600"\n')
-        assert.strictEqual(k3sConfiguration(spec, 2, 'secret'), 'token: "secret"\nnode-ip: "10.99.7.12"\nserver: "https://10.99.7.11:6443"\n')
+        const spec: ClusterSpec = await container.build(ClusterSpec, {netPrefix: '10.99.7', netDomain: 'lab.example', podRange: '10.50.0.0/16'})
+        const tokens = {server: 'the server token', agent: 'the agent token'}
+        const label: string = 'node-label:\n  - "svccontroller.k3s.cattle.io/enablelb=true"\n'
+        assert.strictEqual(k3sConfiguration(spec, node('node1', 1), node('node1', 1), tokens), `node-ip: "10.99.7.11"
+${label}token: "the server token"
+agent-token: "the agent token"
+cluster-cidr: "10.50.0.0/16"
+service-cidr: "10.43.0.0/16"
+tls-san:
+  - "node1.lab.example"
+write-kubeconfig-mode: "0600"
+`)
+        //The token of the server opens everything: no agent gets it
+        assert.strictEqual(k3sConfiguration(spec, node('node7', 5), node('node1', 1), tokens), `node-ip: "10.99.7.15"
+${label}token: "the agent token"
+server: "https://10.99.7.11:6443"
+`)
         await container.destroy()
     })
 
@@ -43,16 +64,28 @@ describe('k3s', (): void => {
     })
 
     it('counts a node as ready only once it has renewed its lease since the start', (): void => {
-        const node = (name: string, ready: string): object => ({kind: 'Node', metadata: {name: name}, status: {conditions: [{type: 'DiskPressure', status: 'False'}, {type: 'Ready', status: ready}]}})
-        const lease = (name: string, time: string): object => ({kind: 'Lease', metadata: {name: name}, spec: {renewTime: time}})
-        const list: string = JSON.stringify({
-            items: [
-                node('node3', 'True'), node('node1', 'True'), node('node2', 'True'), node('node4', 'Unknown'), node('node5', 'True'),
-                lease('node1', '2026-12-13T10:00:05.000000Z'), lease('node2', '2026-12-13T09:59:00.000000Z'),
-                lease('node3', '2026-12-13T10:00:01.000000Z'), lease('node4', '2026-12-13T10:00:05.000000Z')
-            ]
-        })
-        assert.deepStrictEqual(readyNodes(list, new Date('2026-12-13T10:00:00Z')), ['node1', 'node3'])
+        const since: Date = new Date('2026-12-13T10:00:00Z')
+        const ready = (status: string): KubeObject => ({kind: 'Node', metadata: {name: 'node1'}, status: {conditions: [{type: 'DiskPressure', status: 'False'}, {type: 'Ready', status: status}]}})
+        const lease = (time: string): KubeObject[] => [{kind: 'Lease', metadata: {name: 'node1'}, spec: {renewTime: time}}]
+        assert.strictEqual(isReadySince(ready('True'), lease('2026-12-13T10:00:05.000000Z'), since), true)
+        //What the database says from before the start
+        assert.strictEqual(isReadySince(ready('True'), lease('2026-12-13T09:59:00.000000Z'), since), false)
+        assert.strictEqual(isReadySince(ready('True'), [], since), false)
+        assert.strictEqual(isReadySince(ready('Unknown'), lease('2026-12-13T10:00:05.000000Z'), since), false)
+        //One that has just registered has no lease yet
+        const registered = (time: string): KubeObject => ({...ready('True'), metadata: {name: 'node1', creationTimestamp: time}})
+        assert.strictEqual(isReadySince(registered('2026-12-13T10:01:00Z'), [], since), true)
+        assert.strictEqual(isReadySince(registered('2026-12-12T10:01:00Z'), lease('2026-12-13T09:59:00.000000Z'), since), false)
+        //A machine that is not ours
+        assert.strictEqual(isReadySince(ready('True'), [], undefined), true)
+    })
+
+    it('reads the size of a download from the last answer of the server', (): void => {
+        assert.strictEqual(sizeFromHeaders('HTTP/2 302\r\ncontent-length: 0\r\nlocation: https://x\r\n\r\nHTTP/2 200\r\nContent-Length: 1234\r\n\r\n'), 1234)
+        //A download that goes on: the size of the rest, and of the whole
+        assert.strictEqual(sizeFromHeaders('HTTP/1.1 206 Partial Content\r\nContent-Length: 34\r\nContent-Range: bytes 1200-1233/1234\r\n\r\n'), 1234)
+        assert.strictEqual(sizeFromHeaders('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n'), undefined)
+        assert.strictEqual(sizeFromHeaders(''), undefined)
     })
 })
 
@@ -100,8 +133,7 @@ describe('K3sReleases', (): void => {
         damaged = false
         container = new Container()
         await container.registerNamed('log', Logger, {level: 'silent'})
-        await container.registerNamed('host', FakeHost)
-        await container.registerNamed('nodes', FakeNodes)
+        await container.registerNamed('registry', FakeRegistry)
         await container.registerNamed('spec', ClusterSpec, {storage: storage, k3sDownloadUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/releases`, k3sInstallerUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/install.sh`})
         releases = await container.set(K3sReleases)
         ;(context as { after(fn: () => unknown): void }).after(async (): Promise<void> => {
@@ -111,27 +143,27 @@ describe('K3sReleases', (): void => {
     })
 
     it('downloads a release once, however many nodes ask for it, then does without the internet', async (): Promise<void> => {
-        const [release]: K3sRelease[] = await Promise.all([1, 2, 3].map((): Promise<K3sRelease> => releases.ensure(VERSION, signal)))
+        const [release]: K3sRelease[] = await Promise.all([1, 2, 3].map((): Promise<K3sRelease> => releases.ensure(VERSION, 'aarch64', signal)))
         assert.deepStrictEqual(requests, ['sha256sum-arm64.txt', 'k3s-arm64', 'k3s-airgap-images-arm64.tar.zst'].map((name: string): string => `/releases/v1.37.3%2Bk3s1/${name}`))
         assert.strictEqual(readFileSync(release.binary.file, 'utf8'), 'the binary')
         assert.strictEqual(release.images.checksum, sha256('the images'))
         assert.strictEqual(release.installer.checksum, sha256(INSTALLER))
         online = false
-        assert.deepStrictEqual(await releases.ensure(VERSION, signal), release)
+        assert.deepStrictEqual(await releases.ensure(VERSION, 'aarch64', signal), release)
     })
 
     it('refuses a file that does not have the checksum published, and gets it again the next time', async (): Promise<void> => {
         damaged = true
-        await assert.rejects(releases.ensure(VERSION, signal), /checksum/)
+        await assert.rejects(releases.ensure(VERSION, 'aarch64', signal), /checksum/)
         assert.ok(!existsSync(`${storage}/k3s/${VERSION}/k3s-arm64`))
         damaged = false
-        assert.strictEqual(readFileSync((await releases.ensure(VERSION, signal)).binary.file, 'utf8'), 'the binary')
+        assert.strictEqual(readFileSync((await releases.ensure(VERSION, 'aarch64', signal)).binary.file, 'utf8'), 'the binary')
     })
 
     it('goes on with a download that was interrupted', async (): Promise<void> => {
         const partial: string = `${storage}/k3s/${VERSION}/k3s-arm64.part`
         writeFileSync(partial, 'the bi')
-        assert.strictEqual(readFileSync((await releases.ensure(VERSION, signal)).binary.file, 'utf8'), 'the binary')
+        assert.strictEqual(readFileSync((await releases.ensure(VERSION, 'aarch64', signal)).binary.file, 'utf8'), 'the binary')
         assert.deepStrictEqual(ranges, [6])
         assert.ok(!existsSync(partial))
     })
@@ -141,38 +173,48 @@ describe('K3sReleases', (): void => {
         for (const content of ['wrong', 'wrong and much longer']) {
             rmSync(`${storage}/k3s/${VERSION}/k3s-arm64`, {force: true})
             writeFileSync(`${storage}/k3s/${VERSION}/k3s-arm64.part`, content)
-            assert.strictEqual(readFileSync((await releases.ensure(VERSION, signal)).binary.file, 'utf8'), 'the binary')
+            assert.strictEqual(readFileSync((await releases.ensure(VERSION, 'aarch64', signal)).binary.file, 'utf8'), 'the binary')
         }
     })
 
     it('downloads again the checksums and the installer that a power cut left empty', async (): Promise<void> => {
-        const release: K3sRelease = await releases.ensure(VERSION, signal)
+        const release: K3sRelease = await releases.ensure(VERSION, 'aarch64', signal)
         for (const name of ['install.sh', 'sha256sum-arm64.txt']) writeFileSync(`${storage}/k3s/${VERSION}/${name}`, '')
         requests.length = 0
-        assert.deepStrictEqual(await releases.ensure(VERSION, signal), release)
+        assert.deepStrictEqual(await releases.ensure(VERSION, 'aarch64', signal), release)
         assert.deepStrictEqual(requests.map((url: string): string => path.basename(url)), ['sha256sum-arm64.txt', 'install.sh'])
     })
 
     it('gives a node added to a cluster the version of the cluster, whatever is asked for', async (): Promise<void> => {
-        const nodes: FakeNodes = await container.get<FakeNodes>('nodes')
+        const {server: first} = await container.get<FakeRegistry>('registry')
         mkdirSync(`${storage}/cluster`)
         assert.strictEqual(await releases.version(), VERSION)
         await releases.recordVersion('v1.36.1+k3s1')
         //Until the server is installed, another version may still be asked for
         assert.strictEqual(await releases.version(), VERSION)
-        nodes.serverInstalled = true
+        first.installation = 'complete'
         assert.strictEqual(await releases.version(), 'v1.36.1+k3s1')
+    })
+
+    it('goes on for the others when one who waits for a release gives up', async (): Promise<void> => {
+        const abort: AbortController = new AbortController()
+        const given: Promise<K3sRelease> = releases.ensure(VERSION, 'aarch64', abort.signal)
+        const waited: Promise<K3sRelease> = releases.ensure(VERSION, 'aarch64', signal)
+        abort.abort()
+        await assert.rejects(given, {name: 'AbortError'})
+        assert.strictEqual((await waited).version, VERSION)
+        assert.deepStrictEqual([releases.has(VERSION, 'aarch64'), releases.has(VERSION, 'x86_64'), releases.has('v1.0.0+k3s1', 'aarch64')], [true, false, false])
     })
 
     it('says at once that a release does not exist', async (): Promise<void> => {
         online = false
-        await assert.rejects(releases.ensure(VERSION, signal), {errno: 'E_SETUP', message: /sha256sum-arm64\.txt cannot be downloaded: curl: \(22\) .*403$/})
+        await assert.rejects(releases.ensure(VERSION, 'aarch64', signal), {errno: 'E_SETUP', message: /sha256sum-arm64\.txt cannot be downloaded: curl: \(22\) .*403$/})
     })
 
     it('replaces a file that was damaged in the storage', async (): Promise<void> => {
-        const {binary} = await releases.ensure(VERSION, signal)
+        const {binary} = await releases.ensure(VERSION, 'aarch64', signal)
         writeFileSync(binary.file, 'damaged')
-        await releases.ensure(VERSION, signal)
+        await releases.ensure(VERSION, 'aarch64', signal)
         assert.strictEqual(readFileSync(binary.file, 'utf8'), 'the binary')
     })
 })
