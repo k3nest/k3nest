@@ -1,7 +1,7 @@
 import {describe, it} from 'node:test'
 import assert from 'node:assert'
 import {
-    judgeClaim, judgeNode, judgePod, namespaceOverview, surroundings, type ClaimView, type ClusterData, type EntryView, type Judgement, type KubeObject, type Mark, type NamespaceOverview, type WorkloadView
+    judgeClaim, judgeNode, judgePod, namespaceOverview, podView, surroundings, type ClaimView, type ClusterData, type EntryView, type Judgement, type KubeObject, type Mark, type NamespaceOverview, type WorkloadView
 } from '../health/index.js'
 import {ago, claim, container, cronJob, daemonSet, DAY, deployment, ended, HOUR, ingress, job, node, NOW, owner, pod, service, statefulSet, unscheduled, waiting, warning} from './objects.js'
 
@@ -161,6 +161,25 @@ describe('the mark of a pod', (): void => {
         const using = (memory: string): string => found(judgePod(pod(), surroundings({podMetrics: [{metadata: {name: 'app-abc-1', namespace: 'shop'}, containers: [{name: 'main', usage: {cpu: '12345678n', memory: memory}}]}]}, NOW)))
         assert.strictEqual(using('92159Ki'), 'ok')
         assert.strictEqual(using('92160Ki'), 'warning memoryNearLimit')
+    })
+})
+
+describe('the containers of a pod', (): void => {
+    const seen = (more: Parameters<typeof pod>[0]): object => podView(pod(more), surroundings({}, NOW)).containers
+    const two: object[] = [{name: 'main', image: 'app:1'}, {name: 'side', image: 'tool:1'}]
+
+    it('are counted as kubectl counts them', (): void => {
+        assert.deepStrictEqual(seen({}), {ready: 1, total: 1})
+        assert.deepStrictEqual(seen({spec: {containers: two}, status: {containerStatuses: [container(), waiting('CrashLoopBackOff', undefined, {name: 'side'})]}}), {ready: 1, total: 2})
+    })
+
+    it('count before any was created', (): void => assert.deepStrictEqual(seen({spec: {containers: two}, status: {phase: 'Pending', containerStatuses: undefined}}), {ready: 0, total: 2}))
+
+    it('count the sidecars, and not those that only prepare', (): void => {
+        const initContainers: object[] = [{name: 'prepare', image: 'tool:1'}, {name: 'proxy', image: 'tool:1', restartPolicy: 'Always'}]
+        const done: object = container({name: 'prepare', ready: true, state: ended(60, 0, 'Completed')})
+        assert.deepStrictEqual(seen({spec: {initContainers}, status: {initContainerStatuses: [done, container({name: 'proxy'})]}}), {ready: 2, total: 2})
+        assert.deepStrictEqual(seen({spec: {initContainers}, status: {initContainerStatuses: [done, waiting('ContainerCreating', undefined, {name: 'proxy'})]}}), {ready: 1, total: 2})
     })
 })
 

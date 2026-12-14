@@ -109,6 +109,11 @@ export interface WindowProps {
      * Something is destroyed here: it is announced as an alert, and a click beside it does not close it
      */
     alert?: boolean
+    /**
+     * onClose may not close it now, as something is being written or would be lost. Without this a sheet that is pulled down is
+     * out of sight and still there
+     */
+    firm?: boolean
     children: ReactNode
 }
 
@@ -121,7 +126,7 @@ export function Window(props: WindowProps) {
     //While it closes it shows what it showed: whoever opened it may have forgotten by then what it was about
     const [shown, setShown] = useState<WindowProps>(props)
     if (open && shown !== props) setShown(props)
-    const {title, label, foot, tall, alert, children}: WindowProps = open ? props : shown
+    const {title, label, foot, tall, alert, firm, children}: WindowProps = open ? props : shown
     const {size, short} = useScreen()
     const {t} = useWords()
     const role = alert ? 'alertdialog' : 'dialog'
@@ -141,7 +146,7 @@ export function Window(props: WindowProps) {
     )
     if (size === 'compact' || short) {
         return (
-            <SheetOverlay isOpen={open} onOpenChange={change} className={s.over}>
+            <SheetOverlay isOpen={open} onOpenChange={change} preventDismissal={firm} className={s.over}>
                 <SheetBackdrop data-dims className={s.dim} swipeAnimation="sheet-dim"/>
                 <Sheet className={cx('glass-over', s.sheet)} data-tall={tall || undefined} overscrollPadding>
                     <div className={s.grip} aria-hidden/>

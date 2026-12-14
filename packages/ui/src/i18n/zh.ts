@@ -92,19 +92,20 @@ export const zh: Messages = {
         wrong: {order: '最大副本数不能小于最小副本数', none: '请至少启用一项伸缩依据', share: '请输入大于 0 的整数'}, trouble: '自动伸缩未生效', text: '系统将根据使用率在设定范围内自动调整副本数。启用后，手动设置的副本数将被覆盖。', now: (now: string, target: number) => `${now} / ${target}%`
     },
     running: {
-        replicas: '副本', ready: (ready: number, wanted: number) => `就绪 ${ready}，期望 ${wanted}`, adjust: '调整', cpu: 'CPU 用量', memory: '内存用量', request: (value: string) => `请求 ${value}`, limit: (value: string) => `限制 ${value}`, unset: '未设置请求和限制', partly: '部分容器未设置', unknown: '暂无数据',
+        replicas: '副本', ready: (ready: number, wanted: number) => `期望 ${wanted}，就绪 ${ready}`, adjust: '调整', cpu: 'CPU 用量', memory: '内存用量', request: (value: string) => `请求 ${value}`, limit: (value: string) => `限制 ${value}`, unset: '未设置请求和限制', partly: '部分容器未设置', unknown: '暂无数据',
         versions: '版本', version: (number: number) => `版本 ${number}`, present: '当前', rollBack: '回滚', rollBackTo: (number: number) => `回滚至版本 ${number}`, all: (count: number) => `显示全部 ${count} 个版本`, few: '收起', pods: (ready: number, all: number) => `${ready}/${all}`, paused: '更新已暂停'
     },
     editor: {
         title: (name: string) => `编辑 ${name}`, parts: {basic: '基本信息', containers: '容器信息', storage: '存储挂载', advanced: '高级设置', network: '服务/应用路由'},
         save: '保存', cancel: '取消', unchanged: '尚未作出修改', changed: (count: number) => `已修改 ${count} 处`, wrong: (count: number) => `${count} 处填写有误，请修正后保存`, hidden: (names: string) => `以下设置未在此处显示，保存时保持不变：${names}。可通过 YAML 编辑。`, fixed: '创建后不可修改', add: '添加', drop: '删除', dropRow: (number: number) => `删除第 ${number} 行`, none: '未设置', on: '启用', byDefault: '默认',
+        sections: '配置分类', description: '描述', descriptionNote: '便于识别的名称或用途说明，不超过 50 个字符。', job: '任务设置', completions: '需要成功的次数', parallelism: '同时运行的容器组数', retries: '失败重试次数', restart: '容器失败时', restartOf: {OnFailure: '在原容器组中重启', Never: '创建新的容器组重试'} as Record<string, string>,
         name: '名称', value: '值', key: '键', kind: '类型', namespace: '命名空间', replicas: '副本数', scaled: '该工作负载已启用自动伸缩，此处设置的副本数将被覆盖。', layer: '分层', labels: '标签', annotations: '注解', keptBySystem: (count: number) => `另有 ${count} 项由系统维护，不在此处显示。`,
         schedule: '调度计划', scheduleNote: 'Cron 表达式，例如 0 3 * * * 表示每天 3:00。', zone: '时区', overlap: '并发策略', overlapOf: {Allow: '允许并发运行', Forbid: '上次未完成则跳过', Replace: '替换正在运行的任务'} as Record<string, string>, suspended: '暂停调度',
         work: '工作容器', init: '初始化容器', addWork: '添加工作容器', addInit: '添加初始化容器', up: '上移', down: '下移', dropContainer: (name: string) => `删除容器 ${name}`, lastContainer: '至少需要一个工作容器', initNote: '初始化容器按顺序依次运行，全部成功后工作容器才会启动。',
         directory: '工作目录', process: '命令与参数', source: '来源', sourceOf: {value: '直接填写', configMap: 'ConfigMap', secret: 'Secret', other: '其他（保持不变）'} as Record<string, string>, from: '资源名称', sources: '批量导入', sourcesNote: '将 ConfigMap 或 Secret 的全部键导入为环境变量。', prefix: '变量名前缀', addSource: '添加导入',
         security: '安全设置', user: '运行用户 ID', group: '运行用户组 ID', privileged: '特权模式', privilegedNote: '容器可访问节点的全部设备，等同于节点的 root 权限。', fixedRoot: '根文件系统只读', successes: '成功阈值',
-        volumes: '存储卷', volumesNote: '存储卷需要挂载到容器的某个路径后才能使用。', addVolume: '添加存储卷', noVolumes: '尚未添加存储卷', volumeOf: {claim: '已有的存储卷声明', newClaim: '新建存储卷声明', configMap: 'ConfigMap', secret: 'Secret', emptyDir: '临时目录', hostPath: '节点目录', template: '存储卷声明模板', other: '其他类型（保持不变）'} as Record<string, string>,
-        volumeNote: {claim: '使用命名空间中已有的存储卷声明。', newClaim: '保存时创建新的存储卷声明，使用集群的默认存储类。', configMap: '将配置以文件形式挂载到容器。', secret: '将密钥以文件形式挂载到容器。', emptyDir: '容器组删除后数据随之删除。', hostPath: '数据保存在节点上，容器组调度到其他节点后无法访问。', template: '每个容器组使用独立的存储卷声明，创建后不可修改。', other: ''} as Record<string, string>,
+        volumes: '存储卷', volumesNote: '存储卷需要挂载到容器的某个路径后才能使用。', addVolume: '添加存储卷', noVolumes: '尚未添加存储卷', volumeOf: {claim: '已有的存储卷声明', newClaim: '新建存储卷声明', configMap: 'ConfigMap', secret: 'Secret', emptyDir: '临时目录', hostPath: '节点目录', template: '存储卷声明模板', newTemplate: '存储卷声明模板', other: '其他类型（保持不变）'} as Record<string, string>,
+        volumeNote: {claim: '使用命名空间中已有的存储卷声明。', newClaim: '保存时创建新的存储卷声明，使用集群的默认存储类。', configMap: '将配置以文件形式挂载到容器。', secret: '将密钥以文件形式挂载到容器。', emptyDir: '容器组删除后数据随之删除。', hostPath: '数据保存在节点上，容器组调度到其他节点后无法访问。', template: '每个容器组使用独立的存储卷声明，创建后不可修改。', newTemplate: '为每个容器组分别创建存储卷声明，使用集群的默认存储类。创建后不可修改。', other: ''} as Record<string, string>,
         claim: '存储卷声明', size: '容量', path: '节点上的路径', mounts: '挂载点', addMount: '添加挂载点', container: '容器', mountPath: '挂载路径', subPath: '子路径', readOnly: '只读', noMount: '尚未挂载到任何容器', dropVolume: (name: string) => `删除存储卷 ${name}`, claimStays: '仅从工作负载中移除，存储卷声明及其数据予以保留。',
         update: '更新策略', strategy: '更新方式', strategyOf: {RollingUpdate: '滚动更新', Recreate: '重新创建', OnDelete: '手动删除时更新'} as Record<string, string>, strategyNote: {RollingUpdate: '逐个替换容器组，更新期间持续提供服务。', Recreate: '停止全部旧容器组后再创建新的容器组，更新期间服务中断。', OnDelete: '仅在手动删除容器组后，才以新配置重新创建。'} as Record<string, string>,
         surge: '最大超出数量', unavailable: '最大不可用数量', partition: '分区', partitionNote: '仅更新序号大于或等于该值的容器组。', ready: '最短就绪时间', deadline: '进度期限', history: '保留的历史版本数', seconds: '秒', amount: '数量或百分比，例如 1 或 25%',
@@ -258,26 +259,35 @@ export const zh: Messages = {
     },
     create: {
         menu: '新建',
-        title: {app: '部署应用', yaml: '通过 YAML 创建', namespace: '创建命名空间'},
-        about: {app: '填写镜像、端口和副本数', yaml: '支持同时创建多个资源', namespace: '用于隔离不同的应用或团队'},
-        name: '应用名称', image: '镜像', untagged: '未指定标签，将使用 latest', port: '容器端口', portNote: '应用在容器内监听的端口',
-        access: '访问方式', accessOf: {none: '不开放', cluster: '集群内部', host: '域名访问'},
-        accessNote: {none: '不创建 Service，仅应用自身运行。', cluster: '创建 Service，集群内的其他应用可通过应用名称访问。', host: '创建 Service 和 Ingress，可从集群外部通过域名访问。域名需解析到运行 k3nest 的主机。'},
-        host: '域名', path: '路径', address: '访问地址：',
-        more: '更多设置', variable: '变量名', value: '值', addVariable: '添加环境变量', drop: (name: string) => name ? `删除 ${name}` : '删除该变量',
+        title: {yaml: '通过 YAML 创建', namespace: '创建命名空间'},
+        about: {yaml: '支持同时创建多个资源', namespace: '用于隔离不同的应用或团队'},
+        variable: '变量名', value: '值', addVariable: '添加环境变量', drop: (name: string) => name ? `删除 ${name}` : '删除该变量',
         resources: '资源配置', cpuRequest: 'CPU 请求', cpuLimit: 'CPU 限制', memoryRequest: '内存请求', memoryLimit: '内存限制', resourcesNote: '请求用于调度，限制为可使用的上限。留空表示不设置。',
-        data: '数据持久化', mount: '挂载路径', size: '容量', dataNote: '为该路径创建存储卷，容器重新创建后数据仍会保留。使用存储卷时副本数最多为 1。留空表示不设置。',
-        newNamespace: '创建新的命名空间…', namespaceName: '命名空间名称', defaultNamespace: '默认命名空间', defaultNamespaceNote: '用于未在 YAML 中指定命名空间的资源',
+        namespaceName: '命名空间名称', defaultNamespace: '默认命名空间', defaultNamespaceNote: '用于未在 YAML 中指定命名空间的资源',
         yamlHint: '在此粘贴或输入 YAML，多个资源以 --- 分隔',
         next: '下一步', back: '上一步', checking: '正在校验', go: '创建', goAll: (count: number) => `创建 ${count} 个资源`, again: '重试', making: '正在创建',
         reviewed: 'Kubernetes 校验已通过，确认后将创建以下资源。', stuck: '以下资源存在问题，请返回修改。', nothingNew: '以下资源均已存在，无需创建。', partly: '部分资源未创建，已创建的资源予以保留。',
         state: {new: '将创建', later: '依赖同批创建的其他资源，将在创建时校验', made: '已创建', exists: '已存在，不作修改'}, notMade: '未创建', taken: '同名资源已存在，请更换名称', unknownKind: (kind: string) => `集群中不存在资源类型 ${kind}`,
-        starting: '应用正在启动', running: '应用已就绪', unhealthy: '应用启动异常',
         line: (line: number) => `第 ${line} 行：`, fault: {syntax: 'YAML 语法错误', noKind: '缺少 apiVersion 或 kind', noName: '缺少 metadata.name', empty: '请输入 YAML 内容'},
-        problem: {
-            required: '必填项', name: '仅支持小写字母、数字和连字符，以字母开头，不超过 63 个字符', image: '镜像名称无效', port: '端口范围为 1 至 65535', host: '域名无效', path: '路径须以 / 开头',
-            quantity: '数值无效，例如 500m、1、256Mi', order: '请求不得超过限制', variable: '变量名无效', twice: '变量名重复', mount: '须为以 / 开头的绝对路径'
+        problem: {required: '必填项', name: '仅支持小写字母、数字和连字符，不超过 63 个字符'}
+    },
+    creation: {
+        title: '创建工作负载', about: '部署、有状态副本集、守护进程集、定时任务和任务', text: '填写基本信息和容器信息后即可创建，其余部分按需设置。', review: '确认创建', open: '打开工作负载', made: (name: string) => `${name} 已创建`,
+        wrong: (count: number) => `${count} 处填写有误，请修正后创建`, leave: '填写的内容尚未提交，离开后将丢失。', discard: '放弃创建', nameOf: '<名称>', labelNote: (label: string) => `系统将自动添加标签 ${label}，并作为选择算符使用。`,
+        kindNote: {
+            Deployment: '适用于无状态应用，可随时增减副本并滚动更新。', StatefulSet: '适用于有状态应用，每个容器组具有固定的名称和独立的存储卷。', DaemonSet: '在每个节点上运行一个容器组，适用于日志采集、监控等组件。',
+            CronJob: '按照调度计划定期运行任务。', Job: '运行至成功结束的一次性任务，创建后立即开始运行。'
         }
+    },
+    keep: {
+        title: {ConfigMap: '创建 ConfigMap', Secret: '创建 Secret'}, about: {ConfigMap: '配置字典，保存配置文件和参数', Secret: '密文，保存密码、证书和镜像仓库凭据'}, newCredentials: '创建镜像拉取凭据',
+        form: {entries: 'Opaque', registry: '镜像仓库凭据', tls: 'TLS 证书'}, formNote: {entries: '自定义的键值，例如数据库密码。', registry: '用于登录私有镜像仓库并拉取镜像。', tls: '证书及其私钥，可用于应用路由的 HTTPS。'},
+        data: '数据', keyHint: '键，例如 app.properties', add: '添加一项', paste: '从 .properties / .ini 粘贴', pasteNote: '每行一项，格式为“键=值”。注释和分节名称将被忽略，同名的键将被覆盖。', take: (count: number) => `导入 ${count} 项`,
+        server: '仓库地址', serverNote: '与镜像名称中的仓库地址一致。', user: '用户名', password: '密码', certificate: '证书（tls.crt）', secretKey: '私钥（tls.key）',
+        fixed: '创建后不可修改', fix: '设为不可修改', fixedNote: '启用后无法修改内容，也无法取消此设置，只能删除后重新创建。', isFixed: '该资源已设置为不可修改，只能删除后重新创建。', seen: '以下显示该 Secret 的实际值，本次查看已记入审计日志。', same: '内容未发生变化',
+        leave: '填写的内容尚未提交，关闭后将丢失。', clash: '该资源在编辑期间已被修改，本次内容未保存。请关闭后重新打开。',
+        remove: (kind: string, name: string) => `删除 ${kind} ${name}`, removeText: (namespace: string) => `将从命名空间 ${namespace} 中删除，且无法恢复。引用该资源的容器组在重新创建时将无法启动。`, removed: (name: string) => `${name} 已删除`,
+        problem: {required: '必填项', name: '仅支持小写字母、数字、连字符和点，且以字母或数字开头和结尾', key: '键仅支持字母、数字、连字符、下划线和点', twice: '键重复', server: '仓库地址不能包含空格', pem: '内容须为 PEM 格式', large: '数据总量不能超过 1 MiB'}
     },
     logs: {
         which: '选择容器组', all: (count: number) => count === 1 ? '1 个容器组' : `全部 ${count} 个容器组`, container: '容器', previous: '上次运行的日志', find: '搜索日志', before: '上一处', next: '下一处', only: '仅显示匹配行',
@@ -297,7 +307,7 @@ export const zh: Messages = {
         detail: (name: string) => `容器组 ${name} 的详情`, choose: '选择容器组', page: '在独立页面中查看', events: '相关事件', allEvents: '查看全部事件', node: '所在节点', ip: '容器组 IP', phase: '状态', qos: '服务质量类', account: '服务账号', started: '启动时间', owner: '所属工作负载',
         phases: {Pending: '等待中', Running: '运行中', Succeeded: '已成功', Failed: '已失败', Unknown: '未知'} as Record<string, string>, leaving: '正在终止',
         running: '运行中', waiting: '等待中', ended: '已终止', notReady: '未就绪', code: (code: number) => `退出码 ${code}`, before: '上次终止',
-        usage: '当前用量', cpu: 'CPU', memory: '内存', settings: '容器配置', previous: '上次运行的日志',
+        containersReady: (ready: number, total: number) => `容器就绪 ${ready}/${total}`, usage: '当前用量', cpu: 'CPU', memory: '内存', settings: '容器配置', previous: '上次运行的日志',
         remove: '删除容器组', removeOf: (name: string) => `删除容器组 ${name}`, removeGo: '删除',
         removeText: {again: (owner: string) => `该容器组由 ${owner} 管理，删除后将自动创建新的容器组。`, job: (owner: string) => `该容器组由 ${owner} 管理。若任务尚未完成，将自动创建新的容器组。`, never: '该容器组不受任何工作负载管理，删除后不会重新创建。'},
         removeNote: '容器内未写入存储卷的数据将丢失，正在处理的请求可能中断。', removed: '已提交删除'
@@ -311,8 +321,8 @@ export const zh: Messages = {
             StorageClass: '存储类', Version: '版本', Node: '节点', Restarts: '重启次数', Available: '可用', 'Up-to-date': '已更新', Desired: '期望', Completions: '完成数', Volume: '存储卷', 'Access Modes': '访问模式', Provisioner: '制备器', ReclaimPolicy: '回收策略', Images: '镜像', Revision: '修订版本', Duration: '耗时'
         } as Record<string, string>,
         kinds: '资源类型', ofCluster: '集群级资源', ofNamespaces: '命名空间级资源', allKinds: (count: number) => `该集群共有 ${count} 种资源类型`,
-        owner: '所属资源', image: '镜像', node: '节点', ready: '就绪', restarts: '重启次数', layer: '分层', state: '状态',
-        events: {all: '全部', warnings: '告警', last: '最近发生', object: '对象', what: '内容', count: '次数', none: '最近 1 小时内没有事件', noneText: 'Kubernetes 默认仅保留 1 小时内的事件。'}
+        owner: '所属工作负载', image: '镜像', node: '节点', wanted: '期望副本', serving: '就绪副本', readyContainers: '就绪容器', address: 'IP 地址', description: '描述', restarts: '重启次数', layer: '分层', state: '状态',
+        acts: '操作', events: {all: '全部', warnings: '告警', last: '最近发生', object: '对象', what: '内容', count: '次数', none: '最近 1 小时内没有事件', noneText: 'Kubernetes 默认仅保留 1 小时内的事件。'}
     },
     object: {
         about: '基本信息', data: '数据', events: '事件', yaml: 'YAML', made: '创建时间', labels: '标签', annotations: '注解', namespace: '命名空间', kind: '类型', conditions: '状态条件', containers: '容器',

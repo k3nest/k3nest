@@ -84,3 +84,14 @@ export function node(object: KubeObject): KubeObject {
     void images
     return {...rest, status: said} as KubeObject
 }
+
+const SPANS: Record<string, number> = {y: 365 * 86_400, d: 86_400, h: 3600, m: 60, s: 1}
+
+/**
+ * When something was made that is so old: 3d4h, as Kubernetes writes it in a table. As exact as that is
+ */
+export function madeAt(age: unknown, now: number): string | undefined {
+    if (typeof age !== 'string' || !/^(\d+[ydhms])+$/.test(age)) return undefined
+    const seconds: number = [...age.matchAll(/(\d+)([ydhms])/g)].reduce((sum: number, [, count, unit]) => sum + Number(count) * SPANS[unit], 0)
+    return new Date(now - seconds * 1000).toISOString()
+}

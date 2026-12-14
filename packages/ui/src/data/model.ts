@@ -192,6 +192,27 @@ export interface Manager {
      * @throws Conflict when somebody else has changed the same place since
      */
     save(target: Target, step: SaveStep, trial: boolean): Promise<Difference[]>
+    /**
+     * Make one object. One of the same name is never touched
+     */
+    make(kind: Kind, object: KubeObject): Promise<void>
+    /**
+     * Change an object at the places where two versions of it differ
+     * @param from as it was read
+     * @throws Conflict when somebody else has changed the same place since
+     */
+    alter(kind: Kind, from: KubeObject, to: KubeObject): Promise<void>
+    /**
+     * Change some values of a Secret. Nobody else may have changed it since it was read
+     * @param set the new values, as text
+     * @param drop the keys that go
+     * @param fixed whether it cannot be changed any more afterwards
+     */
+    alterSecret(secret: KubeObject, set: Record<string, string>, drop: string[], fixed: boolean): Promise<void>
+    /**
+     * Delete one object. With its uid, one of the same name that came in the meantime is left alone
+     */
+    remove(kind: Kind, object: Pick<KubeObject, 'metadata'>): Promise<void>
 }
 
 export interface Creator {

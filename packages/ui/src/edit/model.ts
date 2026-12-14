@@ -1,5 +1,4 @@
-import {LAYER_LABEL, type KubeObject} from 'shared/health'
-import {QUANTITY, VARIABLE} from '../create/app.ts'
+import {DESCRIPTION, LAYER_LABEL, type KubeObject} from 'shared/health'
 import {templateOf, type Target} from '../change/orders.ts'
 import {same, valueAt} from '../change/patch.ts'
 import {containerOf, draftOf, having, PROBES, type ContainerDraft, type Port, type RawContainer, type RawMount, type Variable} from './container.ts'
@@ -29,6 +28,10 @@ export interface Pair {
 
 export interface BasicDraft {
     replicas: number
+    /**
+     * What people call it
+     */
+    description: string
     layer: string
     labels: Pair[]
     annotations: Pair[]
@@ -36,6 +39,14 @@ export interface BasicDraft {
     zone: string
     overlap: string
     suspended: boolean
+    /**
+     * Of jobs: what happens to a container that failed, how often a job is tried again, how many of its pods have to succeed,
+     * and how many run at a time
+     */
+    restart: string
+    retries: string
+    completions: string
+    parallelism: string
 }
 
 export interface ContainerEntry {
@@ -51,9 +62,10 @@ export interface ContainerEntry {
 
 /**
  * claim: one that is there. newClaim: one that is made with the rest. template: one for each pod of a StatefulSet, which
- * cannot be changed later. other: a way the editor does not know, which is kept
+ * cannot be changed later. newTemplate: the same while the StatefulSet is being made. other: a way the editor does not know,
+ * which is kept
  */
-export type VolumeKind = 'claim' | 'newClaim' | 'configMap' | 'secret' | 'emptyDir' | 'hostPath' | 'template' | 'other'
+export type VolumeKind = 'claim' | 'newClaim' | 'configMap' | 'secret' | 'emptyDir' | 'hostPath' | 'template' | 'newTemplate' | 'other'
 
 export interface VolumeEntry {
     key: string
@@ -190,7 +202,7 @@ const isOurs = (name: string): boolean => name === LAYER_LABEL || /^(kubectl|dep
  */
 const pairsOf = (map: Record<string, string> | undefined): Pair[] => Object.entries(map ?? {}).filter(([name]) => !isOurs(name)).map(([name, value]) => ({name, value}))
 
-export const kept = (map: Record<string, string> | undefined): number => Object.keys(map ?? {}).filter((name: string) => isOurs(name) && name !== LAYER_LABEL).length
+export const kept = (map: Record<string, string> | undefined): number => Object.keys(map ?? {}).filter((name: string) => isOurs(name) && name !== LAYER_LABEL && name !== DESCRIPTION).length
 
 const filled = (pairs: Pair[]): Pair[] => pairs.filter(({name, value}: Pair) => name.trim() || value)
 
@@ -217,6 +229,15 @@ function setAt<T>(object: T, path: readonly string[], value: unknown): T {
     }
     return {...before, [name]: next} as T
 }
+
+const isTimed = (kind: Kind): boolean => kind === 'CronJob' || kind === 'Job'
+
+/**
+ * Where the settings of the jobs are
+ */
+const jobAt = (kind: Kind): string[] => kind === 'CronJob' ? ['spec', 'jobTemplate', 'spec'] : ['spec']
+
+const JOB_FIELDS = {retries: 'backoffLimit', completions: 'completions', parallelism: 'parallelism'} as const
 
 const strategyAt = (kind: Kind): string => kind === 'Deployment' ? 'strategy' : 'updateStrategy'
 
@@ -268,12 +289,14 @@ export function draftFrom({workload, services, ingresses}: Bundle, kind: Kind): 
     const entries = (list: RawContainer[] | undefined, init: boolean): ContainerEntry[] => (list ?? []).map((origin: RawContainer) => ({key: origin.name, init, name: origin.name, origin, draft: draftOf(origin)}))
     const containers: ContainerEntry[] = [...entries(spec.initContainers, true), ...entries(spec.containers, false)]
     const rolling = whole[strategyAt(kind)]?.rollingUpdate
+    const job = (isTimed(kind) ? valueAt(workload, jobAt(kind)) ?? {} : {}) as Record<string, unknown>
     const mine: KubeObject[] = services.filter((service: KubeObject) => selects(service.spec?.selector, template.metadata?.labels))
     const names: ReadonlySet<string> = new Set(mine.map(({metadata}: KubeObject) => metadata.name))
     return {
         basic: {
-            replicas: whole.replicas ?? 1, layer: workload.metadata.labels?.[LAYER_LABEL] ?? '', labels: pairsOf(workload.metadata.labels), annotations: pairsOf(workload.metadata.annotations),
-            schedule: whole.schedule ?? '', zone: whole.timeZone ?? '', overlap: whole.concurrencyPolicy ?? 'Allow', suspended: !!whole.suspend
+            replicas: whole.replicas ?? 1, description: workload.metadata.annotations?.[DESCRIPTION] ?? '', layer: workload.metadata.labels?.[LAYER_LABEL] ?? '', labels: pairsOf(workload.metadata.labels), annotations: pairsOf(workload.metadata.annotations),
+            schedule: whole.schedule ?? '', zone: whole.timeZone ?? '', overlap: whole.concurrencyPolicy ?? 'Allow', suspended: !!whole.suspend,
+            restart: spec.restartPolicy ?? 'Always', retries: text(job.backoffLimit), completions: text(job.completions), parallelism: text(job.parallelism)
         },
         containers,
         pullSecrets: (spec.imagePullSecrets as { name?: string }[] ?? []).map(({name}) => name ?? ''),
@@ -303,7 +326,7 @@ const bare = <T extends { origin?: unknown }>(list: readonly T[]): Omit<T, 'orig
 /**
  * The fields of a volume that say where it comes from
  */
-const SOURCES: Record<Exclude<VolumeKind, 'template' | 'other'>, string> = {claim: 'persistentVolumeClaim', newClaim: 'persistentVolumeClaim', configMap: 'configMap', secret: 'secret', emptyDir: 'emptyDir', hostPath: 'hostPath'}
+const SOURCES: Record<Exclude<VolumeKind, 'template' | 'newTemplate' | 'other'>, string> = {claim: 'persistentVolumeClaim', newClaim: 'persistentVolumeClaim', configMap: 'configMap', secret: 'secret', emptyDir: 'emptyDir', hostPath: 'hostPath'}
 
 function volumeOf({name, kind, source, origin}: VolumeEntry): RawVolume {
     const was: VolumeEntry | undefined = origin && volumeDraft(origin)
@@ -328,11 +351,13 @@ export function workloadOf(workload: KubeObject, kind: Kind, draft: Draft, befor
     const was: { basic: BasicDraft, advanced: AdvancedDraft } = before
     if (basic.replicas !== was.basic.replicas) set(['spec', 'replicas'], basic.replicas)
     if (basic.layer !== was.basic.layer || !same(filled(basic.labels), filled(was.basic.labels))) set(['metadata', 'labels'], having(mapOf(workload.metadata.labels, basic.labels), {[LAYER_LABEL]: basic.layer}))
-    if (!same(filled(basic.annotations), filled(was.basic.annotations))) set(['metadata', 'annotations'], mapOf(workload.metadata.annotations, basic.annotations))
+    if (basic.description.trim() !== was.basic.description.trim() || !same(filled(basic.annotations), filled(was.basic.annotations))) set(['metadata', 'annotations'], having(mapOf(workload.metadata.annotations, basic.annotations), {[DESCRIPTION]: basic.description.trim()}))
     if (basic.schedule.trim() !== was.basic.schedule) set(['spec', 'schedule'], basic.schedule.trim())
     if (basic.zone.trim() !== was.basic.zone) set(['spec', 'timeZone'], basic.zone.trim() || undefined)
     if (basic.overlap !== was.basic.overlap) set(['spec', 'concurrencyPolicy'], basic.overlap)
     if (basic.suspended !== was.basic.suspended) set(['spec', 'suspend'], basic.suspended)
+    if (basic.restart !== was.basic.restart) set([...at, 'spec', 'restartPolicy'], basic.restart)
+    for (const [key, field] of Object.entries(JOB_FIELDS) as [keyof typeof JOB_FIELDS, string][]) if (basic[key].trim() !== was.basic[key]) set([...jobAt(kind), field], numeric(basic[key]))
 
     const nameOf: ReadonlyMap<string, string> = new Map(draft.volumes.map(({key, name}: VolumeEntry) => [key, name.trim()]))
     const build = (entry: ContainerEntry): RawContainer => {
@@ -352,7 +377,7 @@ export function workloadOf(workload: KubeObject, kind: Kind, draft: Draft, befor
         const all: RawContainer[] = draft.containers.filter((entry: ContainerEntry) => entry.init === init).map(build)
         if (!same(all, template.spec?.[field] ?? [])) set([...at, 'spec', field], all.length ? all : undefined)
     }
-    const volumes: RawVolume[] = draft.volumes.filter(({kind: each}: VolumeEntry) => each !== 'template').map(volumeOf)
+    const volumes: RawVolume[] = draft.volumes.filter(({kind: each}: VolumeEntry) => each !== 'template' && each !== 'newTemplate').map(volumeOf)
     if (!same(volumes, template.spec?.volumes ?? [])) set([...at, 'spec', 'volumes'], volumes.length ? volumes : undefined)
 
     const differs = (...keys: (keyof AdvancedDraft)[]): boolean => keys.some((key: keyof AdvancedDraft) => !same(advanced[key], was.advanced[key]))
@@ -438,8 +463,16 @@ export type SaveStep = { what: 'create', kind: string, name: string, object: Kub
  */
 export function stepsOf(bundle: Bundle, kind: Kind, draft: Draft, before: Draft): SaveStep[] {
     const {workload} = bundle
-    const namespace: string = workload.metadata.namespace ?? ''
-    const template: KubeObject = templateIn(workload, kind)
+    const next: KubeObject = workloadOf(workload, kind, draft, before)
+    //The labels of the pods may have been changed as well: a new Service goes by those that cannot
+    const selector: Record<string, string> = workload.spec?.selector?.matchLabels ?? templateIn(workload, kind).metadata?.labels ?? {}
+    return around(draft, before, workload.metadata.namespace ?? '', selector, same(workload, next) ? [] : [{what: 'change', kind, name: workload.metadata.name, from: workload, to: next}])
+}
+
+/**
+ * The steps for what a workload needs, for itself, and for what leads to it
+ */
+function around(draft: Draft, before: Draft, namespace: string, selector: Record<string, string>, itself: SaveStep[]): SaveStep[] {
     const steps: SaveStep[] = []
     const change = (from: KubeObject, to: KubeObject, of: string): void => {
         if (!same(from, to)) steps.push({what: 'change', kind: of, name: from.metadata.name, from, to})
@@ -448,9 +481,7 @@ export function stepsOf(bundle: Bundle, kind: Kind, draft: Draft, before: Draft)
         what: 'create', kind: 'PersistentVolumeClaim', name: source.trim(),
         object: {apiVersion: 'v1', kind: 'PersistentVolumeClaim', metadata: {name: source.trim(), namespace}, spec: {accessModes: ['ReadWriteOnce'], resources: {requests: {storage: `${size}Gi`}}}} as KubeObject
     })
-    change(workload, workloadOf(workload, kind, draft, before), kind)
-    //The labels of the pods may have been changed as well: a new Service goes by those that cannot
-    const selector: Record<string, string> = workload.spec?.selector?.matchLabels ?? template.metadata?.labels ?? {}
+    steps.push(...itself)
     for (const service of draft.services) {
         const object: KubeObject = serviceOf(service, namespace, selector)
         if (service.origin) change(service.origin, object, 'Service')
@@ -469,6 +500,106 @@ export function stepsOf(bundle: Bundle, kind: Kind, draft: Draft, before: Draft)
     return steps
 }
 
+/**
+ * The label that a new workload is found by, and its pods
+ */
+export const NAMED: string = 'app.kubernetes.io/name'
+
+export const CREATABLE: readonly Kind[] = ['Deployment', 'StatefulSet', 'DaemonSet', 'CronJob', 'Job']
+
+export const STRATEGIES: Record<Kind, readonly string[]> = {Deployment: ['RollingUpdate', 'Recreate'], StatefulSet: ['RollingUpdate', 'OnDelete'], DaemonSet: ['RollingUpdate', 'OnDelete'], CronJob: [], Job: []}
+
+/**
+ * A workload with nothing in it: what the form for a new one is made of
+ */
+export function skeletonOf(kind: Kind, namespace: string): KubeObject {
+    const template: object = {metadata: {}, spec: {containers: [], ...isTimed(kind) ? {restartPolicy: 'OnFailure'} : {}}}
+    return {
+        apiVersion: isTimed(kind) ? 'batch/v1' : 'apps/v1', kind, metadata: {name: '', namespace},
+        spec: kind === 'CronJob' ? {schedule: '', jobTemplate: {spec: {template}}} : kind === 'Job' ? {template} : {...kind === 'DaemonSet' ? {} : {replicas: 1}, selector: {matchLabels: {}}, template}
+    } as KubeObject
+}
+
+const emptyOf = (kind: Kind, namespace: string): Bundle => ({workload: skeletonOf(kind, namespace), services: [], ingresses: []})
+
+/**
+ * What the form for a new workload begins with: one container, to be filled in
+ */
+export function newDraft(): Draft {
+    const key: string = newKey()
+    return {...draftFrom(emptyOf('Deployment', ''), 'Deployment'), containers: [{key, init: false, name: '', draft: draftOf({name: ''})}]}
+}
+
+/**
+ * The draft as it counts for a kind. What was typed for another kind is kept until something is changed, but neither shown nor
+ * sent
+ */
+export function fitted(draft: Draft, kind: Kind): Draft {
+    const {basic, advanced} = draft
+    const timed: boolean = isTimed(kind)
+    const counted: boolean = kind === 'Deployment' || kind === 'StatefulSet'
+    const whole: boolean = kind === 'StatefulSet'
+    return {
+        ...draft,
+        basic: {
+            ...basic, ...counted ? {} : {replicas: 1}, ...kind === 'CronJob' ? {} : {schedule: '', zone: '', overlap: 'Allow', suspended: false},
+            ...timed ? {restart: basic.restart === 'Always' ? 'OnFailure' : basic.restart} : {restart: 'Always', retries: '', completions: '', parallelism: ''}
+        },
+        advanced: {
+            ...advanced, strategy: STRATEGIES[kind].includes(advanced.strategy) ? advanced.strategy : 'RollingUpdate',
+            ...timed || whole ? {surge: '', unavailable: ''} : {}, ...whole ? {} : {partition: ''}, ...kind === 'Deployment' ? {} : {deadline: ''}, ...timed ? {ready: '', history: ''} : {}
+        },
+        volumes: whole ? draft.volumes : draft.volumes.map((volume: VolumeEntry) => volume.kind === 'newTemplate' ? {...volume, kind: 'newClaim'} : volume),
+        //Nobody calls what runs by itself and ends
+        ...timed ? {services: [], ingresses: []} : {}
+    }
+}
+
+/**
+ * The name a new claim gets when nobody gives it one
+ */
+export const claimName = (workload: string, volume: string): string => workload.trim() && volume.trim() ? `${workload.trim()}-${volume.trim()}` : ''
+
+/**
+ * What was left empty and can be known from the name of the new workload: the names of its first container, of its claims, of
+ * its Service and of its entry
+ */
+function completed(draft: Draft, workload: string): Draft {
+    const name: string = workload.trim()
+    const first: string | undefined = draft.containers.find(({init}: ContainerEntry) => !init)?.key
+    const services: ServiceEntry[] = draft.services.map((service: ServiceEntry, i: number) => i || service.name.trim() ? service : {...service, name})
+    return {
+        ...draft, services,
+        containers: draft.containers.map((entry: ContainerEntry) => entry.key === first && !entry.name.trim() ? {...entry, name} : entry),
+        volumes: draft.volumes.map((volume: VolumeEntry) => volume.kind === 'newClaim' && !volume.source.trim() ? {...volume, source: claimName(name, volume.name)} : volume),
+        ingresses: draft.ingresses.map((ingress: IngressEntry, i: number) => ({
+            ...ingress, name: i || ingress.name.trim() ? ingress.name : name,
+            rules: ingress.rules.map((rule: RuleEntry) => ({...rule, paths: rule.paths.map((path: PathEntry) => path.service.trim() ? path : {...path, service: services[0]?.name ?? ''})}))
+        }))
+    }
+}
+
+/**
+ * Everything that has to be made for a new workload, in the order in which it is made
+ */
+export function creationOf(kind: Kind, namespace: string, name: string, typed: Draft): SaveStep[] {
+    const empty: Bundle = emptyOf(kind, namespace)
+    const before: Draft = draftFrom(empty, kind)
+    const draft: Draft = completed(fitted(typed, kind), name)
+    const own: Record<string, string> = {[NAMED]: name.trim()}
+    let workload: KubeObject = workloadOf(empty.workload, kind, draft, before)
+    for (const path of [['metadata', 'labels'], [...templateOf(kind), 'metadata', 'labels']]) workload = setAt(workload, path, {...own, ...valueAt(workload, path) as object | undefined})
+    workload = {...workload, metadata: {...workload.metadata, name: name.trim()}}
+    if (workload.spec?.selector) workload = setAt(workload, ['spec', 'selector', 'matchLabels'], own)
+    if (kind === 'StatefulSet') {
+        const claims: object[] = draft.volumes.filter((volume: VolumeEntry) => volume.kind === 'newTemplate').map((volume: VolumeEntry) => ({metadata: {name: volume.name.trim()}, spec: {accessModes: ['ReadWriteOnce'], resources: {requests: {storage: `${volume.size}Gi`}}}}))
+        //The pods get names of their own in the DNS by a Service without an address
+        const headless: ServiceEntry | undefined = draft.services.find((service: ServiceEntry) => service.headless)
+        workload = setAt(setAt(workload, ['spec', 'volumeClaimTemplates'], claims.length ? claims : undefined), ['spec', 'serviceName'], headless?.name.trim())
+    }
+    return around(draft, before, namespace, own, [{what: 'create', kind, name: name.trim(), object: workload}])
+}
+
 export type Part = 'basic' | 'containers' | 'storage' | 'advanced' | 'network'
 
 export type Problem = 'required' | 'name' | 'port' | 'quantity' | 'variable' | 'twice' | 'mount' | 'number' | 'share' | 'host' | 'path' | 'nodePort' | 'unknownService' | 'noMount' | 'selector' | 'unportable'
@@ -479,6 +610,17 @@ export type Problem = 'required' | 'name' | 'port' | 'quantity' | 'variable' | '
 export type Problems = Record<string, Problem>
 
 const NAME: RegExp = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/
+
+/**
+ * An amount as Kubernetes writes it
+ */
+const QUANTITY: RegExp = /^(\d+(?:\.\d+)?)(m|k|M|G|T|Ki|Mi|Gi|Ti)?$/
+
+/**
+ * The name of an environment variable
+ */
+const VARIABLE: RegExp = /^[A-Za-z_][\w.-]*$/
+
 const LABEL: RegExp = /^([a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?\/)?[A-Za-z0-9]([\w.-]{0,61}[A-Za-z0-9])?$/
 const LABEL_VALUE: RegExp = /^([A-Za-z0-9]([\w.-]{0,61}[A-Za-z0-9])?)?$/
 const HOST: RegExp = /^(\*\.)?[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/
@@ -496,6 +638,23 @@ export function problemsIn(draft: Draft, before: Draft, bundle: Bundle, kind: Ki
     return Object.fromEntries(Object.entries(judge(draft, bundle, kind)).filter(([field, problem]: [string, Problem]) => known[field] !== problem))
 }
 
+/**
+ * What is wrong with a new workload. Nothing was there before that could excuse it
+ * @param bundle the names that are taken in the namespace
+ */
+export function problemsInNew(typed: Draft, bundle: Bundle, kind: Kind, name: string): Problems {
+    const draft: Draft = completed(fitted(typed, kind), name)
+    const found: Problems = judge(draft, bundle, kind)
+    if (!bundle.workload.metadata.namespace) found['basic|namespace|'] = 'required'
+    if (!NAME.test(name.trim())) found['basic|name|'] = name.trim() ? 'name' : 'required'
+    const twice = (part: Part, field: string, pairs: Pair[]): void => pairs.forEach((pair: Pair, i: number) => {
+        if (pair.name.trim() === NAMED) found[`${part}|${field}|${i}`] = 'twice'
+    })
+    twice('basic', 'labels', draft.basic.labels)
+    twice('advanced', 'podLabels', draft.advanced.podLabels)
+    return found
+}
+
 function judge(draft: Draft, bundle: Bundle, kind: Kind): Problems {
     const found: Problems = {}
     const say = (part: Part, which: string | number, field: string, problem: Problem): void => void (found[`${part}|${which}|${field}`] ??= problem)
@@ -508,6 +667,7 @@ function judge(draft: Draft, bundle: Bundle, kind: Kind): Problems {
     pairs('basic', 'labels', draft.basic.labels, true)
     pairs('basic', 'annotations', draft.basic.annotations, false)
     if (kind === 'CronJob' && draft.basic.schedule.trim().split(/\s+/).length !== 5 && !draft.basic.schedule.trim().startsWith('@')) say('basic', 'schedule', '', 'required')
+    for (const field of ['retries', 'completions', 'parallelism'] as const) if (draft.basic[field].trim() && !/^\d+$/.test(draft.basic[field].trim())) say('basic', field, '', 'number')
 
     if (!draft.containers.some(({init}: ContainerEntry) => !init)) say('containers', 'all', '', 'required')
     draft.containers.forEach(({key, name, origin, draft: each}: ContainerEntry, i: number) => {
@@ -545,7 +705,7 @@ function judge(draft: Draft, bundle: Bundle, kind: Kind): Problems {
         if (way === 'template') return
         if (!NAME.test(name.trim())) say('storage', key, 'name', name.trim() ? 'name' : 'required')
         else if (draft.volumes.findIndex((other: VolumeEntry) => other.name.trim() === name.trim()) !== i) say('storage', key, 'name', 'twice')
-        if (way !== 'emptyDir' && way !== 'other' && !source.trim()) say('storage', key, 'source', 'required')
+        if (way !== 'emptyDir' && way !== 'newTemplate' && way !== 'other' && !source.trim()) say('storage', key, 'source', 'required')
         else if (way === 'newClaim' && !NAME.test(source.trim())) say('storage', key, 'source', 'name')
         else if (way === 'hostPath' && !source.trim().startsWith('/')) say('storage', key, 'source', 'mount')
     })

@@ -92,19 +92,20 @@ export const en = {
         wrong: {order: 'The maximum must not be less than the minimum', none: 'Select at least one metric', share: 'Enter a whole number greater than 0'}, trouble: 'Autoscaling has no effect', text: 'The number of replicas is adjusted by utilisation within this range. A number set by hand is overridden.', now: (now: string, target: number) => `${now} / ${target}%`
     },
     running: {
-        replicas: 'Replicas', ready: (ready: number, wanted: number) => `${ready} ready, ${wanted} wanted`, adjust: 'Change', cpu: 'CPU usage', memory: 'Memory usage', request: (value: string) => `request ${value}`, limit: (value: string) => `limit ${value}`, unset: 'No requests or limits', partly: 'not all containers', unknown: 'No data',
+        replicas: 'Replicas', ready: (ready: number, wanted: number) => `${wanted} wanted, ${ready} ready`, adjust: 'Change', cpu: 'CPU usage', memory: 'Memory usage', request: (value: string) => `request ${value}`, limit: (value: string) => `limit ${value}`, unset: 'No requests or limits', partly: 'not all containers', unknown: 'No data',
         versions: 'Revisions', version: (number: number) => `Revision ${number}`, present: 'current', rollBack: 'Roll back', rollBackTo: (number: number) => `Roll back to revision ${number}`, all: (count: number) => `Show all ${count} revisions`, few: 'Show fewer', pods: (ready: number, all: number) => `${ready}/${all}`, paused: 'Updates are paused'
     },
     editor: {
         title: (name: string) => `Edit ${name}`, parts: {basic: 'General', containers: 'Containers', storage: 'Storage', advanced: 'Advanced', network: 'Services and routes'},
         save: 'Save', cancel: 'Cancel', unchanged: 'Nothing has been changed', changed: (count: number) => count === 1 ? '1 change' : `${count} changes`, wrong: (count: number) => count === 1 ? '1 field has to be corrected first' : `${count} fields have to be corrected first`, hidden: (names: string) => `These settings are not shown here and stay as they are: ${names}. They can be edited as YAML.`, fixed: 'Cannot be changed later', add: 'Add', drop: 'Delete', dropRow: (number: number) => `Delete row ${number}`, none: 'Not set', on: 'On', byDefault: 'Default',
+        sections: 'Parts', description: 'Description', descriptionNote: 'What it is called or what it is for, 50 characters at most.', job: 'Job', completions: 'Completions', parallelism: 'Pods at a time', retries: 'Retries', restart: 'When a container fails', restartOf: {OnFailure: 'Restart it in its pod', Never: 'Try again in a new pod'} as Record<string, string>,
         name: 'Name', value: 'Value', key: 'Key', kind: 'Kind', namespace: 'Namespace', replicas: 'Replicas', scaled: 'Autoscaling is on for this workload and overrides the number set here.', layer: 'Layer', labels: 'Labels', annotations: 'Annotations', keptBySystem: (count: number) => `${count} more are written by the system and not shown here.`,
         schedule: 'Schedule', scheduleNote: 'A cron expression: 0 3 * * * is every day at 3:00.', zone: 'Time zone', overlap: 'Concurrency', overlapOf: {Allow: 'Run side by side', Forbid: 'Skip while one runs', Replace: 'Replace the running one'} as Record<string, string>, suspended: 'Suspend the schedule',
         work: 'Container', init: 'Init container', addWork: 'Add a container', addInit: 'Add an init container', up: 'Move up', down: 'Move down', dropContainer: (name: string) => `Delete container ${name}`, lastContainer: 'At least one container is needed', initNote: 'Init containers run one after the other. The others start once all of them have succeeded.',
         directory: 'Working directory', process: 'Command and arguments', source: 'Source', sourceOf: {value: 'Value', configMap: 'ConfigMap', secret: 'Secret', other: 'Other (kept as it is)'} as Record<string, string>, from: 'Name of the resource', sources: 'Import all keys', sourcesNote: 'Every key of a ConfigMap or a Secret becomes a variable.', prefix: 'Prefix of the names', addSource: 'Add an import',
         security: 'Security', user: 'User ID', group: 'Group ID', privileged: 'Privileged', privilegedNote: 'The container can use all devices of the node, as root of the node can.', fixedRoot: 'Read-only root file system', successes: 'Successes needed',
-        volumes: 'Volumes', volumesNote: 'A volume is used once it is mounted at a path of a container.', addVolume: 'Add a volume', noVolumes: 'No volumes', volumeOf: {claim: 'Existing claim', newClaim: 'New claim', configMap: 'ConfigMap', secret: 'Secret', emptyDir: 'Temporary directory', hostPath: 'Directory of the node', template: 'Claim template', other: 'Other kind (kept as it is)'} as Record<string, string>,
-        volumeNote: {claim: 'A persistent volume claim of this namespace.', newClaim: 'A new claim is made when saving, with the default storage class of the cluster.', configMap: 'The configuration appears as files in the container.', secret: 'The keys appear as files in the container.', emptyDir: 'The data goes away with the pod.', hostPath: 'The data is on the node, and not there for a pod on another one.', template: 'Each pod has a claim of its own. It cannot be changed later.', other: ''} as Record<string, string>,
+        volumes: 'Volumes', volumesNote: 'A volume is used once it is mounted at a path of a container.', addVolume: 'Add a volume', noVolumes: 'No volumes', volumeOf: {claim: 'Existing claim', newClaim: 'New claim', configMap: 'ConfigMap', secret: 'Secret', emptyDir: 'Temporary directory', hostPath: 'Directory of the node', template: 'Claim template', newTemplate: 'Claim template', other: 'Other kind (kept as it is)'} as Record<string, string>,
+        volumeNote: {claim: 'A persistent volume claim of this namespace.', newClaim: 'A new claim is made when saving, with the default storage class of the cluster.', configMap: 'The configuration appears as files in the container.', secret: 'The keys appear as files in the container.', emptyDir: 'The data goes away with the pod.', hostPath: 'The data is on the node, and not there for a pod on another one.', template: 'Each pod has a claim of its own. It cannot be changed later.', newTemplate: 'A claim for each pod, of the default storage class. Cannot be changed later.', other: ''} as Record<string, string>,
         claim: 'Claim', size: 'Size', path: 'Path on the node', mounts: 'Mounted at', addMount: 'Add a mount', container: 'Container', mountPath: 'Path in the container', subPath: 'Sub path', readOnly: 'Read-only', noMount: 'Not mounted anywhere yet', dropVolume: (name: string) => `Delete volume ${name}`, claimStays: 'It is only taken from the workload. The claim and its data stay.',
         update: 'Updates', strategy: 'Strategy', strategyOf: {RollingUpdate: 'Rolling update', Recreate: 'Recreate', OnDelete: 'When deleted by hand'} as Record<string, string>, strategyNote: {RollingUpdate: 'The pods are replaced one by one, and the service goes on.', Recreate: 'All old pods are stopped before new ones are made: the service is interrupted.', OnDelete: 'A pod gets the new configuration once it is deleted by hand.'} as Record<string, string>,
         surge: 'Pods above the number', unavailable: 'Pods that may be missing', partition: 'Partition', partitionNote: 'Only the pods with this number and higher ones are updated.', ready: 'Ready for at least', deadline: 'Progress deadline', history: 'Revisions kept', seconds: 's', amount: 'A number or a share: 1 or 25%',
@@ -258,26 +259,35 @@ export const en = {
     },
     create: {
         menu: 'New',
-        title: {app: 'Deploy an application', yaml: 'Create from YAML', namespace: 'Create a namespace'},
-        about: {app: 'Image, port and replicas', yaml: 'One or several resources at a time', namespace: 'Separates applications or teams'},
-        name: 'Application name', image: 'Image', untagged: 'Without a tag, latest is used', port: 'Container port', portNote: 'The port the application listens on',
-        access: 'Access', accessOf: {none: 'None', cluster: 'In the cluster', host: 'Host name'},
-        accessNote: {none: 'No Service is created.', cluster: 'Creates a Service. Other applications in the cluster reach it by its name.', host: 'Creates a Service and an Ingress. The host name has to resolve to the host of k3nest.'},
-        host: 'Host name', path: 'Path', address: 'Address:',
-        more: 'More settings', variable: 'Name', value: 'Value', addVariable: 'Add a variable', drop: (name: string) => name ? `Remove ${name}` : 'Remove this variable',
-        resources: 'Resources', cpuRequest: 'CPU request', cpuLimit: 'CPU limit', memoryRequest: 'Memory request', memoryLimit: 'Memory limit', resourcesNote: 'Requests are used for scheduling, limits are the most it can use. Leave empty for none.',
-        data: 'Persistent data', mount: 'Mount path', size: 'Size', dataNote: 'Creates a volume for this path, so that its data survives when the container is recreated. With a volume there can be 1 replica at most. Leave empty for none.',
-        newNamespace: 'Create a new namespace…', namespaceName: 'Namespace name', defaultNamespace: 'Default namespace', defaultNamespaceNote: 'For resources that name no namespace in the YAML',
-        yamlHint: 'Paste or type YAML here. Separate several resources with ---',
-        next: 'Next', back: 'Back', checking: 'Checking', go: 'Create', goAll: (count: number) => count === 1 ? 'Create 1 resource' : `Create ${count} resources`, again: 'Retry', making: 'Creating',
-        reviewed: 'Kubernetes accepts these resources. They are created once confirmed.', stuck: 'There are problems with these resources. Go back to correct them.', nothingNew: 'All of these resources exist already.', partly: 'Some resources were not created. Those that were created are kept.',
-        state: {new: 'will be created', later: 'depends on another resource created here, checked when it is created', made: 'created', exists: 'exists already, left unchanged'}, notMade: 'not created', taken: 'A resource with this name exists already. Choose another name', unknownKind: (kind: string) => `This cluster has no resource type ${kind}`,
-        starting: 'The application is starting', running: 'The application is ready', unhealthy: 'The application does not start properly',
-        line: (line: number) => `Line ${line}: `, fault: {syntax: 'invalid YAML', noKind: 'apiVersion or kind is missing', noName: 'metadata.name is missing', empty: 'Enter some YAML'},
-        problem: {
-            required: 'Required', name: 'Lowercase letters, digits and hyphens, beginning with a letter, 63 characters at most', image: 'Invalid image name', port: 'A port is between 1 and 65535', host: 'Invalid host name', path: 'A path begins with /',
-            quantity: 'Invalid value. Examples: 500m, 1, 256Mi', order: 'A request cannot exceed its limit', variable: 'Invalid name', twice: 'This name is used twice', mount: 'An absolute path, beginning with /'
+        title: {yaml: 'Create from YAML', namespace: 'Create a namespace'},
+        about: {yaml: 'Several resources at once', namespace: 'Keeps applications or teams apart'},
+        variable: 'Name', value: 'Value', addVariable: 'Add a variable', drop: (name: string) => name ? `Delete ${name}` : 'Delete this variable',
+        resources: 'Resources', cpuRequest: 'CPU request', cpuLimit: 'CPU limit', memoryRequest: 'Memory request', memoryLimit: 'Memory limit', resourcesNote: 'Requests are used for scheduling, limits are the most it may use. Empty means not set.',
+        namespaceName: 'Name of the namespace', defaultNamespace: 'Default namespace', defaultNamespaceNote: 'For resources that name none in the YAML',
+        yamlHint: 'Paste or type YAML. Separate resources with ---',
+        next: 'Next', back: 'Back', checking: 'Checking', go: 'Create', goAll: (count: number) => count === 1 ? 'Create 1 resource' : `Create ${count} resources`, again: 'Try again', making: 'Creating',
+        reviewed: 'Kubernetes accepts these resources. They are created once you confirm.', stuck: 'Some of these resources cannot be created as they are. Go back and correct them.', nothingNew: 'All of these exist already.', partly: 'Some resources were not created. Those that were stay.',
+        state: {new: 'will be created', later: 'needs another one of these, and is checked once that is there', made: 'created', exists: 'exists already and stays as it is'}, notMade: 'not created', taken: 'The name is taken', unknownKind: (kind: string) => `The cluster has no resource type ${kind}`,
+        line: (line: number) => `Line ${line}: `, fault: {syntax: 'not valid YAML', noKind: 'apiVersion or kind is missing', noName: 'metadata.name is missing', empty: 'Enter some YAML'},
+        problem: {required: 'Required', name: 'Lower case letters, digits and hyphens, 63 characters at most'}
+    },
+    creation: {
+        title: 'Create a workload', about: 'Deployment, StatefulSet, DaemonSet, CronJob or Job', text: 'The general part and the containers are needed, everything else is optional.', review: 'Review', open: 'Open the workload', made: (name: string) => `${name} was created`,
+        wrong: (count: number) => count === 1 ? '1 field has to be corrected first' : `${count} fields have to be corrected first`, leave: 'What was filled in is lost.', discard: 'Discard', nameOf: '<name>', labelNote: (label: string) => `The label ${label} is added, and used as the selector.`,
+        kindNote: {
+            Deployment: 'For applications without a state of their own. Replicas come and go, updates roll.', StatefulSet: 'For applications with a state. Each pod has a fixed name and a volume of its own.', DaemonSet: 'One pod on each node, for example to collect logs.',
+            CronJob: 'Runs a job by the clock.', Job: 'Runs once until it has succeeded. It starts as soon as it is created.'
         }
+    },
+    keep: {
+        title: {ConfigMap: 'Create a ConfigMap', Secret: 'Create a Secret'}, about: {ConfigMap: 'Configuration files and settings', Secret: 'Passwords, certificates and registry credentials'}, newCredentials: 'Create credentials',
+        form: {entries: 'Opaque', registry: 'Registry credentials', tls: 'TLS certificate'}, formNote: {entries: 'Any keys and values, such as the password of a database.', registry: 'To sign in at a private registry and pull images.', tls: 'A certificate with its key, for HTTPS in a route.'},
+        data: 'Data', keyHint: 'Key, such as app.properties', add: 'Add an entry', paste: 'Paste .properties or .ini', pasteNote: 'One entry per line, as key=value. Comments and section names are left out, and a key that is there already gets the new value.', take: (count: number) => count === 1 ? 'Take 1 entry' : `Take ${count} entries`,
+        server: 'Registry', serverNote: 'As it stands in the names of the images.', user: 'User name', password: 'Password', certificate: 'Certificate (tls.crt)', secretKey: 'Private key (tls.key)',
+        fixed: 'Cannot be changed later', fix: 'Make it unchangeable', fixedNote: 'Neither its content nor this setting can be changed then. It can only be deleted and created again.', isFixed: 'It was set to be unchangeable, and can only be deleted and created again.', seen: 'These are the values of the Secret. That they were shown is recorded in the audit log.', same: 'Nothing was changed',
+        leave: 'What was filled in is lost.', clash: 'Somebody has changed it in the meantime, so nothing was saved. Close this window and open it again.',
+        remove: (kind: string, name: string) => `Delete ${kind} ${name}`, removeText: (namespace: string) => `It is deleted from the namespace ${namespace} and cannot be restored. Pods that use it do not start again once they are created anew.`, removed: (name: string) => `${name} was deleted`,
+        problem: {required: 'Required', name: 'Lower case letters, digits, hyphens and dots, with a letter or digit at both ends', key: 'Letters, digits, hyphens, underscores and dots only', twice: 'The key is there twice', server: 'It cannot have spaces', pem: 'It has to be in PEM format', large: 'More than 1 MiB in all'}
     },
     logs: {
         which: 'Select pods', all: (count: number) => count === 1 ? '1 pod' : `All ${count} pods`, container: 'Container', previous: 'Previous run', find: 'Search the log', before: 'Previous match', next: 'Next match', only: 'Matching lines only',
@@ -297,7 +307,7 @@ export const en = {
         detail: (name: string) => `Details of pod ${name}`, choose: 'Select a pod', page: 'Open on its own page', events: 'Related events', allEvents: 'Show all events', node: 'Node', ip: 'Pod IP', phase: 'Status', qos: 'QoS class', account: 'Service account', started: 'Started', owner: 'Workload',
         phases: {Pending: 'Pending', Running: 'Running', Succeeded: 'Succeeded', Failed: 'Failed', Unknown: 'Unknown'} as Record<string, string>, leaving: 'Terminating',
         running: 'Running', waiting: 'Waiting', ended: 'Terminated', notReady: 'Not ready', code: (code: number) => `exit code ${code}`, before: 'Last termination',
-        usage: 'Current usage', cpu: 'CPU', memory: 'Memory', settings: 'Configuration', previous: 'Previous run',
+        containersReady: (ready: number, total: number) => `${ready}/${total} containers ready`, usage: 'Current usage', cpu: 'CPU', memory: 'Memory', settings: 'Configuration', previous: 'Previous run',
         remove: 'Delete pod', removeOf: (name: string) => `Delete pod ${name}`, removeGo: 'Delete',
         removeText: {again: (owner: string) => `This pod is managed by ${owner}. A new pod is created automatically once it is deleted.`, job: (owner: string) => `This pod is managed by ${owner}. A new pod is created if the job has not finished.`, never: 'This pod is not managed by any workload. It is not created again once it is deleted.'},
         removeNote: 'Data that is not stored in a volume is lost, and requests in progress may be interrupted.', removed: 'Deletion requested'
@@ -308,8 +318,8 @@ export const en = {
         secretsApart: 'Secrets are listed one namespace at a time', secretsApartText: 'Select a namespace at the top.',
         columns: {} as Record<string, string>,
         kinds: 'Resource types', ofCluster: 'Cluster-scoped', ofNamespaces: 'Namespaced', allKinds: (count: number) => `${count} resource types in this cluster`,
-        owner: 'Owner', image: 'Image', node: 'Node', ready: 'Ready', restarts: 'Restarts', layer: 'Layer', state: 'State',
-        events: {all: 'All', warnings: 'Warnings', last: 'Last seen', object: 'Object', what: 'Message', count: 'Count', none: 'No events in the last hour', noneText: 'Kubernetes keeps events for one hour by default.'}
+        owner: 'Workload', image: 'Image', node: 'Node', wanted: 'Desired', serving: 'Ready', readyContainers: 'Ready', address: 'IP', description: 'Description', restarts: 'Restarts', layer: 'Layer', state: 'State',
+        acts: 'Actions', events: {all: 'All', warnings: 'Warnings', last: 'Last seen', object: 'Object', what: 'Message', count: 'Count', none: 'No events in the last hour', noneText: 'Kubernetes keeps events for one hour by default.'}
     },
     object: {
         about: 'About', data: 'Data', events: 'Events', yaml: 'YAML', made: 'Created', labels: 'Labels', annotations: 'Annotations', namespace: 'Namespace', kind: 'Kind', conditions: 'Conditions', containers: 'Containers',

@@ -5,9 +5,10 @@ import {ApiError, kubeJson, pause, reasonOf} from '../api/http'
 import {signedIn} from '../api/session'
 import type {TableColumn, TableRow} from '../data/kinds'
 import type {Followed, ListSpec, ListState} from '../data/list'
+import {now} from '../lib/clock'
 import {blocked} from './channel'
 import {channel, isAway, isLive, learn, untilBetter} from './line'
-import {plain} from './project'
+import {madeAt, plain} from './project'
 import {reading} from './turns'
 
 interface Table {
@@ -38,9 +39,14 @@ const TABLE: string = 'application/json;as=Table;v=v1;g=meta.k8s.io,application/
 /**
  * The rows of a table in the form of objects. Those of Secrets have nothing but their cells
  */
-function rowsOf({rows = []}: Table, path: string): TableRow[] {
+function rowsOf({rows = []}: Table, path: string, columns: TableColumn[] = []): TableRow[] {
     const namespace: string | undefined = /\/namespaces\/([^/]+)\//.exec(path)?.[1]
-    return rows.map(({cells, object}): TableRow => ({metadata: object?.metadata ? plain(object).metadata : {name: String(cells[0]), ...namespace ? {namespace: decodeURIComponent(namespace)} : {}}, cells}))
+    const age: number = columns.findIndex(({name}: TableColumn) => name === 'Age')
+    return rows.map(({cells, object}): TableRow => {
+        if (object?.metadata) return {metadata: plain(object).metadata, cells}
+        const at: string | undefined = madeAt(cells[age], now())
+        return {metadata: {name: String(cells[0]), ...namespace ? {namespace: decodeURIComponent(namespace)} : {}, ...at ? {creationTimestamp: at} : {}}, cells}
+    })
 }
 
 const versionOf = (metadata: object | undefined): string | undefined => (metadata as { resourceVersion?: string } | undefined)?.resourceVersion || undefined
@@ -194,7 +200,7 @@ export class Kept implements Followed {
             const list: KubeList = await reading.take(rank, () => kubeJson<KubeList>(`${path}?${query}`, {polling: true, signal, ...table ? {accept: TABLE} : {}}))
             columns ??= list.columnDefinitions
             //An API that somebody added may know nothing of tables
-            for (const object of list.items ?? rowsOf(list, path)) objects.set(keyOf(object), list.items ? this.#project(object) : object)
+            for (const object of list.items ?? rowsOf(list, path, columns)) objects.set(keyOf(object), list.items ? this.#project(object) : object)
             this.#version = list.metadata.resourceVersion ?? ''
             next = list.metadata.continue || undefined
             if (!next) break
@@ -253,7 +259,7 @@ export class Kept implements Followed {
                     }
                     this.#version = versionOf(object.metadata) ?? versionOf((object as unknown as Table).rows?.[0]?.object?.metadata) ?? this.#version
                     if (type === 'BOOKMARK') return
-                    for (const one of this.#state.columns ? rowsOf(object as unknown as Table, path) : [this.#project(object)]) {
+                    for (const one of this.#state.columns ? rowsOf(object as unknown as Table, path, this.#state.columns) : [this.#project(object)]) {
                         if (type === 'DELETED') this.#objects.delete(keyOf(one))
                         else this.#objects.set(keyOf(one), one)
                     }

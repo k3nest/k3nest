@@ -98,6 +98,7 @@ describe('one change in the editor', () => {
         ['layer', (draft) => void (draft.basic.layer = 'service'), ['metadata.labels.k3nest.dev/layer']],
         ['no layer', (draft) => void (draft.basic.layer = ''), ['metadata.labels.k3nest.dev/layer']],
         ['a label', (draft) => void draft.basic.labels.push({name: 'a/b', value: 'c'}), ['metadata.labels.a/b']],
+        ['description', (draft) => void (draft.basic.description = 'The shop'), ['metadata.annotations.k3nest.dev/description']],
         ['no annotation', (draft) => void (draft.basic.annotations = []), ['metadata.annotations.note']],
         ['image', (draft) => void (main(draft).image = 'web:2'), [`${T}.spec.containers[web].image`]],
         ['a variable of a Secret', (draft) => void draft.containers[1].draft.env.push({name: 'N', kind: 'secret', value: '', from: 's', key: 'k'}), [`${T}.spec.containers[web].env[N]`]],
@@ -128,6 +129,16 @@ describe('one change in the editor', () => {
     for (const [name, edit, places] of CASES) it(`is one place: ${name}`, () => {
         const found: string[] = outcome(RICH, edit).places
         assert.deepEqual(found.map((place: string) => places.find((each: string) => place === each || place.startsWith(`${each}.`) || place.startsWith(`${each}[`)) ?? `not asked for: ${place}`).filter((place: string, i: number, all: string[]) => all.indexOf(place) === i).sort(), [...places].sort())
+    })
+
+    it('is none when only spaces stand around the description', () => {
+        const spaced: KubeObject = {...RICH, metadata: {...RICH.metadata, annotations: {...RICH.metadata.annotations, 'k3nest.dev/description': ' The shop '}}}
+        assert.deepEqual(outcome(spaced, () => undefined).places, [])
+    })
+
+    it('of the jobs of a schedule is in the template of the jobs', () => {
+        const cron: KubeObject = {apiVersion: 'batch/v1', kind: 'CronJob', metadata: {name: 'tidy', namespace: 'shop'}, spec: {schedule: '@daily', jobTemplate: {spec: {backoffLimit: 6, template: {spec: {containers: [web], restartPolicy: 'OnFailure'}}}}}} as KubeObject
+        assert.deepEqual(outcome(cron, ({basic}) => void Object.assign(basic, {retries: '2', completions: '3', restart: 'Never'})).places.sort(), ['spec.jobTemplate.spec.backoffLimit', 'spec.jobTemplate.spec.completions', 'spec.jobTemplate.spec.template.spec.restartPolicy'])
     })
 
     it('is nothing when it is taken back', () => {

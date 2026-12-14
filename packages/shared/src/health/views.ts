@@ -1,6 +1,6 @@
 import {byName, conditionOf, controllerOf, createdOf, keyOf, timeOf, type Owner} from './kube.js'
 import {judgeCronJob, judgeJob, scheduleOf, type Run} from './jobs.js'
-import {applicationOf, layerOf} from './layers.js'
+import {applicationOf, DESCRIPTION, layerOf} from './layers.js'
 import {podView} from './pods.js'
 import type {Surroundings} from './surroundings.js'
 import type {KubeObject, WorkloadKind, WorkloadView} from './types.js'
@@ -163,6 +163,8 @@ export function judgeWorkload(kind: WorkloadKind, object: KubeObject, belongs: B
         pods: pods.map(({pod, judgement: found}: JudgedPod): WorkloadView['pods'][number] => podView(pod, around, found))
             .sort((a: { name: string }, b: { name: string }): number => byName(a.name, b.name))
     }
+    const description: string | undefined = object.metadata.annotations?.[DESCRIPTION]?.trim()
+    if (description) view.description = description
     if (judgement.reason) view.reason = judgement.reason
     if (judgement.since) view.since = judgement.since
     if (changed) view.changedAt = changed

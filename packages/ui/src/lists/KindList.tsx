@@ -36,7 +36,7 @@ const isShown = ({name, format, priority}: TableColumn): boolean => !priority &&
 /**
  * All objects of a kind, with the columns the API has for it, whatever kind it is
  */
-export function KindList({kind, namespace, judged, tools}: { kind: Kind, namespace: string | undefined, judged?: Judged, tools?: ReactNode }) {
+export function KindList({kind, namespace, judged, tools, acts}: { kind: Kind, namespace: string | undefined, judged?: Judged, tools?: ReactNode, acts?: (row: Row) => ReactNode }) {
     const {t} = useWords()
     const apart: boolean = isSecrets(kind) && !namespace
     const state: ListState = useList(apart ? undefined : {path: pathOfKind(kind, namespace), table: true, ...isSecrets(kind) ? {fieldSelector: 'type!=helm.sh/release.v1'} : {}})
@@ -47,12 +47,12 @@ export function KindList({kind, namespace, judged, tools}: { kind: Kind, namespa
         const said = judged?.get(judgedKey(place, name))
         const cells: unknown[] = (item as TableRow).cells ?? []
         return {
-            key: judgedKey(place, name), name, namespace: place, href: objectHref(keyOfKind(kind), place, name), at: creationTimestamp, cells: chosen.map((i: number) => cells[i] === null || cells[i] === undefined ? '' : String(cells[i])),
+            key: judgedKey(place, name), uid: item.metadata.uid, name, namespace: place, href: objectHref(keyOfKind(kind), place, name), at: creationTimestamp, cells: chosen.map((i: number) => cells[i] === null || cells[i] === undefined ? '' : String(cells[i])),
             ...said ? {mark: said.mark, ...said.why ? {why: said.why} : {}} : {}
         }
     }), [state.items, chosen, judged, kind])
     if (apart) return <><div className={s.tools}>{tools}</div><EmptyState icon={Lock} title={t.lists.secretsApart}><p>{t.lists.secretsApartText}</p></EmptyState></>
     if (!state.items) return <><div className={s.tools}>{tools}</div><NotYet state={state}/></>
     const aged: boolean = rows.some((row: Row) => row.at)
-    return <DataTable label={kind.kind} columns={columns} rows={rows} spaced={kind.namespaced && !namespace} aged={aged} tools={tools} empty={<EmptyState icon={Inbox} title={t.lists.none(kind.kind)}><p>{kind.namespaced && namespace ? t.lists.noneText : t.lists.noneAll}</p></EmptyState>}/>
+    return <DataTable label={kind.kind} columns={columns} rows={rows} spaced={kind.namespaced && !namespace} aged={aged} tools={tools} acts={acts} empty={<EmptyState icon={Inbox} title={t.lists.none(kind.kind)}><p>{kind.namespaced && namespace ? t.lists.noneText : t.lists.noneAll}</p></EmptyState>}/>
 }

@@ -103,7 +103,7 @@ export function useChanges(overview: NamespaceOverview): Map<string, number> {
 
 function differs(old: WorkloadView, one: WorkloadView): boolean {
     const marks = (view: WorkloadView): string => view.pods.map((pod: PodView) => pod.mark).join()
-    return old.mark !== one.mark || old.ready !== one.ready || old.wanted !== one.wanted || old.tag !== one.tag || marks(old) !== marks(one)
+    return old.mark !== one.mark || old.ready !== one.ready || old.wanted !== one.wanted || old.tag !== one.tag || old.description !== one.description || marks(old) !== marks(one)
 }
 
 export interface Filter {
@@ -124,5 +124,5 @@ export function fits(one: WorkloadView, filter: Filter): boolean {
     if (filter.kind === 'jobs' ? one.kind !== 'Job' && one.kind !== 'CronJob' : filter.kind && one.kind !== filter.kind) return false
     if (!filter.text) return true
     const text: string = filter.text.toLowerCase()
-    return one.name.toLowerCase().includes(text) || one.images.some((image: string) => image.toLowerCase().includes(text)) || one.nodes.some((node: string) => node.toLowerCase() === text)
+    return one.name.toLowerCase().includes(text) || !!one.description?.toLowerCase().includes(text) || one.images.some((image: string) => image.toLowerCase().includes(text)) || one.nodes.some((node: string) => node.toLowerCase() === text)
 }

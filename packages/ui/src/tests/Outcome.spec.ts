@@ -4,7 +4,7 @@ import type {Mark, PodView, WorkloadView} from 'shared/health'
 import {outcomeOf, podsOf} from '../change/outcome.ts'
 
 const pod = (name: string, mark: Mark = 'ok', code?: string, created: string = '2026-12-14T08:00:00Z'): PodView =>
-    ({name, mark, ready: mark === 'ok', restarts: 0, created, ...(code ? {reason: {code}} : {})})
+    ({name, mark, ready: mark === 'ok', containers: {ready: mark === 'ok' ? 1 : 0, total: 1}, restarts: 0, created, ...(code ? {reason: {code}} : {})})
 
 const workload = (mark: Mark, pods: PodView[], more: Partial<WorkloadView> = {}): WorkloadView => ({
     kind: 'Deployment', namespace: 'shop', name: 'web', mark, wanted: 2, ready: pods.filter(({ready}: PodView) => ready).length, images: [], tag: '', service: false, entry: false, nodes: [], pods, ...more

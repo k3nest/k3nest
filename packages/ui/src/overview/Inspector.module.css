@@ -313,3 +313,9 @@
     flex: none;
     align-self: center;
 }
+
+.called {
+    padding-left: 24px;
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+}

@@ -56,6 +56,12 @@
     color: var(--text-3);
 }
 
+.kind b {
+    font-weight: 500;
+    color: var(--text);
+    overflow-wrap: anywhere;
+}
+
 .now {
     display: grid;
     gap: 14px;

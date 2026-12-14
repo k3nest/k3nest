@@ -303,6 +303,17 @@ function lastingOf(pod: KubeObject): Inside[] {
 }
 
 /**
+ * How many of the lasting containers are ready, as kubectl counts them. Those that were not created yet count as well
+ */
+function readyOf(pod: KubeObject): PodView['containers'] {
+    const {init, main} = specsOf(pod)
+    return {
+        ready: lastingOf(pod).filter(({status}: Inside): boolean => !!status.ready && !!status.state?.running).length,
+        total: main.length + init.filter(({restartPolicy}: Container): boolean => restartPolicy === 'Always').length
+    }
+}
+
+/**
  * How often the containers of a pod were started again, altogether
  * @param pod
  */
@@ -483,11 +494,13 @@ export function podView(pod: KubeObject, around: Surroundings, judgement: Judgem
         name: pod.metadata.name,
         mark: judgement.mark,
         ready: conditionOf(pod, 'Ready')?.status === 'True' && judgement.mark !== 'unknown' && !pod.metadata.deletionTimestamp,
+        containers: readyOf(pod),
         restarts: restartsOf(pod),
         created: createdOf(pod) ?? ''
     }
     const ended: string | undefined = lastEnd(pod)?.at
     if (pod.spec?.nodeName) view.node = pod.spec.nodeName
+    if (pod.status?.podIP) view.address = pod.status.podIP
     if (judgement.reason) view.reason = judgement.reason
     if (ended) view.lastRestart = ended
     if (judgement.since) view.since = judgement.since

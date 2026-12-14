@@ -18,7 +18,12 @@ const PLACES: Record<WorkloadKind, [group: string, resource: string]> = {
  */
 const writing: Turns = new Turns(4)
 
-const listPath = ({kind, namespace}: Target): string => `/apis/${PLACES[kind][0]}/v1/namespaces/${encodeURIComponent(namespace)}/${PLACES[kind][1]}`
+/**
+ * Where all workloads of a kind are, whatever their namespace
+ */
+export const everywhere = (kind: WorkloadKind): string => `/apis/${PLACES[kind][0]}/v1/${PLACES[kind][1]}`
+
+export const listPath = ({kind, namespace}: Pick<Target, 'kind' | 'namespace'>): string => `/apis/${PLACES[kind][0]}/v1/namespaces/${encodeURIComponent(namespace)}/${PLACES[kind][1]}`
 
 export const pathOf = (target: Target): string => `${listPath(target)}/${encodeURIComponent(target.name)}`
 

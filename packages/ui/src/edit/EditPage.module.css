@@ -107,6 +107,20 @@
     gap: 12px;
 }
 
+.kinds {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    justify-items: start;
+}
+
+/* Five of them are wider than a phone */
+.kinds > [role] {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
 .fixed {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);

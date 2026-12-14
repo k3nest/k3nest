@@ -16,6 +16,10 @@ export interface Plan {
     layer?: string
     application?: string
     /**
+     * What people call it
+     */
+    description?: string
+    /**
      * The port it listens on. One without has no Service
      */
     port?: number
@@ -95,9 +99,9 @@ function job(name: string, image: string, more: More = {}): Plan {
  * The shop, the most important first: a small sample takes the first ones
  */
 const SHOP: Plan[] = [
-    own('web', '2.14.1', {layer: 'web', replicas: 3, application: 'storefront', entries: [{host: HOST, tls: true}, {host: `www.${HOST}`, tls: true}], changed: 12, revision: 41}),
-    own('order-api', '2.14.1', {replicas: 3, entries: [{host: `api.${HOST}`, path: '/orders', tls: true}], memory: 512, revision: 38}),
-    own('pay-worker', '1.8.3', {replicas: 3, application: 'payments', port: undefined, memory: 384, revision: 19}),
+    own('web', '2.14.1', {description: '商城首页', layer: 'web', replicas: 3, application: 'storefront', entries: [{host: HOST, tls: true}, {host: `www.${HOST}`, tls: true}], changed: 12, revision: 41}),
+    own('order-api', '2.14.1', {description: '订单接口', replicas: 3, entries: [{host: `api.${HOST}`, path: '/orders', tls: true}], memory: 512, revision: 38}),
+    own('pay-worker', '1.8.3', {description: '支付结果处理', replicas: 3, application: 'payments', port: undefined, memory: 384, revision: 19}),
     ready('StatefulSet', 'search', 'docker.io/getmeili/meilisearch:v1.24.0', {layer: 'middleware', port: 7700, claim: '20Gi', memory: 1024, application: 'storefront', entries: [{host: `search.${HOST}`, tls: true}]}),
     cron('nightly-sales-report', '1.4.0', '0 3 * * *'),
     ready('StatefulSet', 'mysql', 'docker.io/library/mysql:8.4.7', {layer: 'persistence', port: 3306, claim: '50Gi', memory: 2048, application: 'orders'}),

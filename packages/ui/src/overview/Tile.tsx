@@ -38,7 +38,7 @@ export function serving(one: WorkloadView, {t}: Words): string {
  */
 export function describe(one: WorkloadView, words: Words): string {
     const {t, reasons} = words
-    return [one.name, t.kind[one.kind], t.mark[one.mark], one.reason && reasons.text(one.reason, words), one.mark === 'ok' ? '' : serving(one, words), one.entry ? t.overview.hasEntry : one.service ? t.overview.hasService : ''].filter(Boolean).join(', ')
+    return [one.name, one.description, t.kind[one.kind], t.mark[one.mark], one.reason && reasons.text(one.reason, words), one.mark === 'ok' ? '' : serving(one, words), one.entry ? t.overview.hasEntry : one.service ? t.overview.hasService : ''].filter(Boolean).join(', ')
 }
 
 /**
@@ -118,7 +118,7 @@ export const Tile = memo(function Tile({workload: one, form, tabIndex, faint, se
         event.preventDefault()
     }
 
-    const name = <span className={s.name}><StatusMark mark={one.mark} size={finger ? 16 : 14} silent className={s.mark}/><MiddleText text={one.name}/></span>
+    const name = <span className={s.name}><StatusMark mark={one.mark} size={finger ? 16 : 14} silent className={s.mark}/><MiddleText text={one.name}/>{one.description ? <small className={s.called} title={one.description}>{one.description}</small> : null}</span>
     const reason = one.reason ? <span className={s.reason}>{reasons.text(one.reason, words)}</span> : null
     const count = one.kind === 'CronJob' ? null : <span className={cx(s.count, 'num')}>{one.ready}/{one.wanted}</span>
     return (

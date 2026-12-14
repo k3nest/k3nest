@@ -54,7 +54,7 @@ export const FIVE: readonly Place[] = [
     place('search', '/search/', Search, true)
 ]
 
-const UNDER: Record<string, PlaceName> = {'/': 'overview', '/workload/': 'overview', '/node/': 'nodes', '/licences/': 'settings'}
+const UNDER: Record<string, PlaceName> = {'/': 'overview', '/workload/': 'overview', '/edit/': 'workloads', '/create/': 'workloads', '/node/': 'nodes', '/licences/': 'settings'}
 
 /**
  * The kinds that stand in a list of the navigation. All others are found under the resources of the cluster
@@ -101,6 +101,13 @@ export function terminalHref(namespace: string, pod: string, container: string):
  */
 export function editHref(one: { namespace: string, kind: WorkloadKind, name: string }, part?: string): string {
     return `/edit/?ns=${encodeURIComponent(one.namespace)}&kind=${one.kind}&name=${encodeURIComponent(one.name)}${part ? `&part=${part}` : ''}`
+}
+
+/**
+ * The page for a new workload
+ */
+export function createHref(namespace: string | undefined): string {
+    return namespace ? `/create/?ns=${encodeURIComponent(namespace)}` : '/create/'
 }
 
 export function nodeTerminalHref(node: string): string {

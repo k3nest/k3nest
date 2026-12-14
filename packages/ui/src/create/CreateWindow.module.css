@@ -11,61 +11,10 @@
     opacity: .6;
 }
 
-.pair,
-.four {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
-    align-items: start;
-}
-
-.four {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 12px;
-}
-
-.group {
-    display: grid;
-    gap: 10px;
-    min-width: 0;
-    margin: 0;
-    padding: 0;
-    border: 0;
-}
-
-.group legend {
-    margin-bottom: 8px;
-    padding: 0;
-    font: var(--t-name);
-}
-
-.note,
-.text {
-    font: var(--t-small);
-    color: var(--text-3);
-}
 
 .text {
     font: var(--t-ui);
     color: var(--text-2);
-}
-
-.note code {
-    margin-left: 6px;
-    color: var(--text);
-}
-
-.variable {
-    display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
-    gap: 8px;
-    align-items: center;
-}
-
-.wrong {
-    grid-column: 1 / -1;
-    font: var(--t-small);
-    color: var(--bad-text);
 }
 
 .editor {
@@ -153,8 +102,7 @@
     font: var(--t-name);
 }
 
-.what a:hover,
-.ways a:hover {
+.what a:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
 }
@@ -174,57 +122,6 @@
     overflow: auto;
     font: var(--t-tag);
     color: var(--text-2);
-}
-
-.show {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    min-height: 26px;
-    font: var(--t-small);
-    color: var(--accent-text);
-}
-
-.show svg {
-    transition: transform var(--t-control) var(--ease-spring);
-}
-
-.show[aria-expanded="true"] svg {
-    transform: rotate(90deg);
-}
-
-.show:hover {
-    text-decoration: underline;
-    text-underline-offset: 3px;
-}
-
-.became {
-    display: grid;
-    gap: 10px;
-}
-
-.became > p:first-child {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font: var(--t-title);
-}
-
-.pods {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 12px;
-}
-
-.ways {
-    display: flex;
-    gap: 16px;
-}
-
-.ways a {
-    color: var(--accent-text);
-    font: var(--t-name);
 }
 
 .refused {
@@ -254,27 +151,9 @@
 }
 
 @media (max-width: 640px) {
-    .pair {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-    .four {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
 
     .foot > * {
         flex: 1;
         min-height: 46px;
-    }
-}
-
-@media (any-pointer: coarse) {
-    .input {
-        min-height: 44px;
-        font-size: 1rem;
-    }
-
-    .show {
-        min-height: 44px;
     }
 }

@@ -12,6 +12,7 @@ import {orders, useList, useMay, useNamespace} from '../data/store'
 import {setQuery, useNamespaceName, useQuery} from '../lib/address'
 import {useClock} from '../lib/clock'
 import {cx} from '../lib/cx'
+import {KeepActions} from '../keep/KeepActions'
 import {useScreen} from '../lib/size'
 import {useWords, type Words} from '../i18n'
 import {EmptyState, Refused} from '../overview/Empty'
@@ -243,7 +244,7 @@ function One({res, name, given}: { res: string, name: string, given: string | un
         ...secret ? [] : [{id: 'yaml', text: t.object.yaml, body: yaml}]
     ]
     return (
-        <Page back={back} name={name} title={null} actions={title === 'Pod' ? <>{workload && may && workload.kind !== 'Job' ? <Push icon={Pencil} onPress={() => go(editHref(workload))}>{t.action.edit}</Push> : null}<RemovePod object={object} owner={owner}/></> : null}>
+        <Page back={back} name={name} title={null} actions={title === 'Pod' ? <>{workload && may && workload.kind !== 'Job' ? <Push icon={Pencil} onPress={() => go(editHref(workload))}>{t.action.edit}</Push> : null}<RemovePod object={object} owner={owner}/></> : title === 'ConfigMap' || title === 'Secret' && secret ? <KeepActions kind={title} object={object} fixed={!!object.immutable} onRemoved={() => go(query ? `${href}${href.includes('?') ? '&' : '?'}res=${encodeURIComponent(query)}` : href)}/> : null}>
             <div className={s.page}>
                 <header className={s.head}>
                     <span className={s.name}>{pod ? <StatusMark mark={pod.mark} size={22}/> : null}<h1><MiddleText text={name}/></h1></span>

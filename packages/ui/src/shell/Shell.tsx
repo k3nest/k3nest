@@ -5,6 +5,7 @@ import {usePathname} from 'next/navigation'
 import {I18nProvider} from 'react-aria-components/I18nProvider'
 import {asked} from '../change/asked'
 import {creating} from '../create/creating'
+import {keeping} from '../keep/keeping'
 import {useSnapshot} from '../data/store'
 import type {Snapshot} from '../data/model'
 import {useScreen} from '../lib/size'
@@ -22,6 +23,7 @@ import s from './Shell.module.css'
  */
 const ChangeWindow = lazy(() => import('../change/ChangeWindow'))
 const CreateWindow = lazy(() => import('../create/CreateWindow'))
+const KeepWindow = lazy(() => import('../keep/KeepWindow'))
 
 const stateOf = (snapshot: Snapshot): string => snapshot.link.state
 const HIDDEN: string = 'k3nest.sidebar'
@@ -39,6 +41,7 @@ export function Shell({children}: { children: ReactNode }) {
     const path: string = usePathname()
     const changing: boolean = !!asked.use()
     const making: boolean = !!creating.use()
+    const keeps: boolean = !!keeping.use()
     const link: string = useSnapshot(stateOf)
     const [hidden, setHidden] = useState<boolean>(() => localStorage.getItem(HIDDEN) === 'hidden')
     const form: 'side' | 'rail' | 'tabs' = short || size === 'medium' ? 'rail' : size === 'compact' ? 'tabs' : 'side'
@@ -71,6 +74,7 @@ export function Shell({children}: { children: ReactNode }) {
             <Keys/>
             {changing ? <Safe><Suspense><ChangeWindow/></Suspense></Safe> : null}
             {making ? <Safe><Suspense><CreateWindow/></Suspense></Safe> : null}
+            {keeps ? <Safe><Suspense><KeepWindow/></Suspense></Safe> : null}
         </I18nProvider>
     )
 }

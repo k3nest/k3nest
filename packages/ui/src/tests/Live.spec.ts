@@ -8,7 +8,7 @@ import {CODES_EN, CODES_ZH} from '../i18n/codes.ts'
 import {FORMATS} from '../i18n/format.ts'
 import {aboutWorkload} from '../lists/about.ts'
 import {merged} from '../live/merged.ts'
-import {node, plain, pod, workload} from '../live/project.ts'
+import {madeAt, node, plain, pod, workload} from '../live/project.ts'
 import {Turns} from '../live/turns.ts'
 
 const NOW: Date = new Date('2026-12-14T08:00:00Z')
@@ -17,6 +17,14 @@ const LISTS: [keyof ClusterData, (object: KubeObject) => KubeObject][] = [
     ['pods', pod], ['nodes', node], ['deployments', workload], ['statefulSets', workload], ['daemonSets', workload], ['jobs', workload], ['cronJobs', workload],
     ['services', plain], ['ingresses', plain], ['claims', plain], ['warnings', plain], ['quotas', plain], ['namespaces', plain]
 ]
+
+describe('the age in a table', () => {
+    it('says when something was made', () => {
+        const now: number = Date.parse('2026-12-14T10:00:00Z')
+        const CASES: [unknown, string | undefined][] = [['45s', '2026-12-14T09:59:15.000Z'], ['2m3s', '2026-12-14T09:57:57.000Z'], ['26h', '2026-12-13T08:00:00.000Z'], ['3d4h', '2026-12-11T06:00:00.000Z'], ['1y', '2025-12-14T10:00:00.000Z'], ['<unknown>', undefined], ['', undefined], [undefined, undefined]]
+        for (const [age, at] of CASES) assert.equal(madeAt(age, now), at, String(age))
+    })
+})
 
 describe('what is kept of the objects', () => {
     for (const scene of ['calm', 'usual', 'everything', 'lostNode'] as SampleOptions['scene'][]) {

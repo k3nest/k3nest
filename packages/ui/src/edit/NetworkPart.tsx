@@ -18,13 +18,16 @@ const CLASSES = {group: 'networking.k8s.io', version: 'v1', resource: 'ingresscl
 /**
  * How it is reached: the Services that lead to its pods, and the Ingresses that lead to those
  */
-export function NetworkPart({draft, change, wrong, namespace, name, bundle}: PartProps & { name: string, bundle: Bundle }) {
+export function NetworkPart({draft, change, wrong, namespace, name, bundle, fresh}: PartProps & { name: string, bundle: Bundle, fresh: boolean }) {
     const {t} = useWords()
     const {services, ingresses, containers} = draft
     const classes: string[] = useNames(CLASSES, undefined)
     const secrets: string[] = useNames(KINDS.secrets, namespace)
     const ports = containers.filter(({init}) => !init).flatMap(({draft: each}) => each.ports).filter(({port}) => port.trim())
+    //The first of each is called like a new workload, whose name may still change
+    const usual = (i: number): string => fresh && !i ? name : ''
     const taken = (all: readonly { metadata: { name: string } }[], now: readonly { name: string }[]): string => {
+        if (fresh && !now.length || !name) return ''
         const used: ReadonlySet<string> = new Set([...all.map(({metadata}) => metadata.name), ...now.map((each) => each.name)])
         for (let i: number = 1; ; i++) {
             const free: string = i === 1 ? name : `${name}-${i}`
@@ -44,13 +47,13 @@ export function NetworkPart({draft, change, wrong, namespace, name, bundle}: Par
             <div className={s.column}>
                 <div className={s.head}><div><h2>{t.editor.services}</h2><p className={s.note}>{t.editor.servicesNote}</p></div><Push onPress={addService}>{t.editor.addService}</Push></div>
                 {services.length ? null : <p className={s.empty}>{t.editor.noServices}</p>}
-                {services.map((service: ServiceEntry) => {
+                {services.map((service: ServiceEntry, n: number) => {
                     const {key, type, headless, sticky, origin} = service
                     const outside: boolean = type === 'NodePort' || type === 'LoadBalancer'
                     return (
-                        <Group key={key} title={service.name || '—'} aside={<IconPush icon={Trash2} size={16} label={t.editor.dropService(service.name)} onPress={() => change({services: services.filter((each: ServiceEntry) => each.key !== key)})}/>}>
+                        <Group key={key} title={service.name || usual(n) || '—'} aside={<IconPush icon={Trash2} size={16} label={t.editor.dropService(service.name)} onPress={() => change({services: services.filter((each: ServiceEntry) => each.key !== key)})}/>}>
                             <div className={s.two}>
-                                <Field label={t.editor.name} code value={service.name} isReadOnly={!!origin} onChange={(next: string) => putService(key, {name: next})} wrong={wrong(key, 'name')}/>
+                                <Field label={t.editor.name} code value={service.name} placeholder={usual(n)} isReadOnly={!!origin} onChange={(next: string) => putService(key, {name: next})} wrong={wrong(key, 'name')}/>
                                 <Select label={t.editor.serviceKind} value={type} onChange={(next: string) => putService(key, {type: next, ...next === 'ClusterIP' ? {} : {headless: false}})} options={[...TYPES, ...TYPES.includes(type) ? [] : [type]].map((id: string) => ({id, text: t.editor.serviceOf[id] ?? id}))}/>
                             </div>
                             <div className={s.inner}>
@@ -82,13 +85,13 @@ export function NetworkPart({draft, change, wrong, namespace, name, bundle}: Par
             <div className={s.column}>
                 <div className={s.head}><div><h2>{t.editor.ingresses}</h2><p className={s.note}>{services.length ? t.editor.ingressesNote : t.editor.needsService}</p></div><Push isDisabled={!services.length} onPress={() => change({ingresses: [...ingresses, {key: newKey(), name: taken(bundle.ingresses, ingresses), className: '', rules: [{host: '', paths: [firstPath()]}], tls: []}]})}>{t.editor.addIngress}</Push></div>
                 {ingresses.length ? null : <p className={s.empty}>{t.editor.noIngresses}</p>}
-                {ingresses.map((ingress: IngressEntry) => {
+                {ingresses.map((ingress: IngressEntry, n: number) => {
                     const {key, rules, tls, origin, className} = ingress
                     const putRule = (r: number, next: Partial<RuleEntry>): void => putIngress(key, {rules: rules.with(r, {...rules[r], ...next})})
                     return (
-                        <Group key={key} title={ingress.name || '—'} aside={<IconPush icon={Trash2} size={16} label={t.editor.dropIngress(ingress.name)} onPress={() => change({ingresses: ingresses.filter((each: IngressEntry) => each.key !== key)})}/>}>
+                        <Group key={key} title={ingress.name || usual(n) || '—'} aside={<IconPush icon={Trash2} size={16} label={t.editor.dropIngress(ingress.name)} onPress={() => change({ingresses: ingresses.filter((each: IngressEntry) => each.key !== key)})}/>}>
                             <div className={s.two}>
-                                <Field label={t.editor.name} code value={ingress.name} isReadOnly={!!origin} onChange={(next: string) => putIngress(key, {name: next})} wrong={wrong(key, 'name')}/>
+                                <Field label={t.editor.name} code value={ingress.name} placeholder={usual(n)} isReadOnly={!!origin} onChange={(next: string) => putIngress(key, {name: next})} wrong={wrong(key, 'name')}/>
                                 <Select label={t.editor.className} value={className} onChange={(next: string) => putIngress(key, {className: next})} options={[{id: '', text: t.editor.byDefault}, ...[...new Set([...classes, ...className ? [className] : []])].map((id: string) => ({id, text: id}))]}/>
                             </div>
                             {rules.map((rule: RuleEntry, r: number) => (
@@ -102,7 +105,7 @@ export function NetworkPart({draft, change, wrong, namespace, name, bundle}: Par
                                             <div key={p} className={s.path}>
                                                 <Cell label={t.editor.route} value={path.path} wrong={!!said} onChange={(next: string) => set({path: next})}/>
                                                 <Pick label={t.editor.match} value={path.type} options={Object.entries(t.editor.matchOf).map(([id, text]) => ({id, text}))} onChange={(type: string) => set({type})}/>
-                                                <Cell label={t.editor.services} value={path.service} options={[...new Set([...services.map((each: ServiceEntry) => each.name), ...bundle.services.map(({metadata}) => metadata.name)])]} onChange={(service: string) => set({service})}/>
+                                                <Cell label={t.editor.services} value={path.service} placeholder={services[0]?.name || usual(0) || t.editor.services} options={[...new Set([...services.map((each: ServiceEntry, i: number) => each.name || usual(i)), ...bundle.services.map(({metadata}) => metadata.name)])].filter(Boolean)} onChange={(service: string) => set({service})}/>
                                                 <Cell label={t.editor.port} value={path.port} onChange={(port: string) => set({port})}/>
                                                 <Drop label={t.editor.drop} onPress={() => putRule(r, {paths: rule.paths.toSpliced(p, 1)})}/>
                                                 <Wrong>{said}</Wrong>

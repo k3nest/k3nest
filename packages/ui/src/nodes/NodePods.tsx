@@ -20,13 +20,13 @@ export function NodePods({node}: { node: string }) {
     const words: Words = useWords()
     const {t, reasons} = words
     const state: ListState = useList({path: pathOfKind(KINDS.pods, undefined), fieldSelector: `spec.nodeName=${node},status.phase!=Succeeded,status.phase!=Failed`})
-    const columns: Column[] = useMemo(() => [{name: 'IP', code: true}, {name: 'Restarts'}], [])
+    const columns: Column[] = useMemo(() => [{name: t.lists.readyContainers}, {name: t.lists.restarts}, {name: t.lists.address, code: true}], [t])
     const rows: Row[] = useMemo(() => {
         const around = surroundings({}, new Date(now()))
         return (state.items ?? []).map((object: KubeObject): Row => {
             const pod: PodView = podView(object, around)
             const {name, namespace = '', creationTimestamp} = object.metadata
-            return {key: `${namespace}/${name}`, name, namespace, href: podHref(namespace, name), mark: pod.mark, ...pod.reason && pod.mark !== 'ok' ? {why: reasons.text(pod.reason, words)} : {}, at: creationTimestamp, cells: [object.status?.podIP ?? '', String(pod.restarts)]}
+            return {key: `${namespace}/${name}`, name, namespace, href: podHref(namespace, name), mark: pod.mark, ...pod.reason && pod.mark !== 'ok' ? {why: reasons.text(pod.reason, words)} : {}, at: creationTimestamp, cells: [`${pod.containers.ready}/${pod.containers.total}`, String(pod.restarts), pod.address ?? '']}
         })
     }, [state.items, reasons, words])
     if (!state.items) return <NotYet state={state}/>

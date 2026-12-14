@@ -109,6 +109,7 @@ export function Inspector({workload: one, entries, onClose, onActions, floating}
                     <h2><MiddleText text={one.name}/></h2>
                     <IconPush icon={X} label={t.action.close} keys="Esc" size={17} onPress={onClose}/>
                 </div>
+                {one.description ? <p className={s.called}>{one.description}</p> : null}
                 <div className={s.actions}>
                     <Link href={workloadHref(one)} className={s.open}>{t.action.open}</Link>
                     <Link href={`${workloadHref(one)}&tab=logs`} className={s.second}><ScrollText size={15} strokeWidth={1.75} aria-hidden/>{t.action.logs}</Link>
@@ -118,7 +119,7 @@ export function Inspector({workload: one, entries, onClose, onActions, floating}
             </header>
             <div className={s.scroll} ref={scroller}>
                 <StateBlock workload={one}/>
-                <h3 className={s.heading}>{t.workload.pods}{one.kind === 'CronJob' ? null : <span className="num">{one.ready}/{one.wanted}</span>}<PodCells workload={one}/></h3>
+                <h3 className={s.heading}>{t.workload.pods}{one.kind === 'CronJob' ? null : <span className="num">{t.running.ready(one.ready, one.wanted)}</span>}<PodCells workload={one}/></h3>
                 <PodList namespace={one.namespace} pods={one.pods}/>
                 <h3 className={s.heading}><Cable size={14} strokeWidth={1.75} aria-hidden/>{t.workload.about}</h3>
                 <WorkloadFacts workload={one} entries={entries}/>

@@ -25,6 +25,14 @@ export interface PodView {
     mark: Mark
     reason?: Reason
     ready: boolean
+    /**
+     * Of its containers that run as long as it does: how many are ready, and how many there are
+     */
+    containers: { ready: number, total: number }
+    /**
+     * Its address in the cluster, once it has one
+     */
+    address?: string
     restarts: number
     /**
      * When a container of it last ended, ISO 8601
@@ -41,6 +49,10 @@ export interface WorkloadView {
     kind: WorkloadKind
     namespace: string
     name: string
+    /**
+     * What people call it, from the annotation k3nest.dev/description
+     */
+    description?: string
     mark: Mark
     /**
      * Why it is not ok. It always lets one tell whether the workload still serves (params ready and wanted)

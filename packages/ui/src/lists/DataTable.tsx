@@ -30,6 +30,10 @@ export interface Row {
      * When it was made
      */
     at?: string
+    /**
+     * To delete this one, and not another one of the same name
+     */
+    uid?: string
 }
 
 export interface Column {
@@ -76,7 +80,7 @@ function widthOf(rows: Row[], text: (row: Row) => string, title: string): number
  */
 const lengthOf = (text: string): number => text.length + (text.match(/[\u2e80-\u9fff\uff00-\uff60]/g)?.length ?? 0)
 
-const Line = memo(function Line({row, columns, spaced, aged, marked}: { row: Row, columns: Column[], spaced: boolean, aged: boolean, marked: boolean }) {
+const Line = memo(function Line({row, columns, spaced, aged, marked, acts}: { row: Row, columns: Column[], spaced: boolean, aged: boolean, marked: boolean, acts?: (row: Row) => ReactNode }) {
     const name: ReactNode = <span className={s.name}>{row.mark ? <StatusMark mark={row.mark} size={14}/> : marked ? <i aria-hidden/> : null}<span>{row.href ? <Link href={row.href}><MiddleText text={row.name}/></Link> : <MiddleText text={row.name}/>}{row.why ? <small data-mark={row.mark}>{row.why}</small> : null}</span></span>
     return (
         <div role="row" className={s.row}>
@@ -84,6 +88,7 @@ const Line = memo(function Line({row, columns, spaced, aged, marked}: { row: Row
             {spaced ? <span role="cell" className={s.space} data-name="">{row.namespace}</span> : null}
             {columns.map(({name: title, code}: Column, i: number) => <span key={title} role="cell" data-name={title} data-code={code || undefined} title={row.cells[i]?.length > 24 ? row.cells[i] : undefined}>{row.cells[i]}</span>)}
             {aged ? <span role="cell" className={s.age}>{row.at ? <Age at={row.at}/> : null}</span> : null}
+            {acts ? <span role="cell" className={s.acts}>{acts(row)}</span> : null}
         </div>
     )
 })
@@ -91,7 +96,7 @@ const Line = memo(function Line({row, columns, spaced, aged, marked}: { row: Row
 /**
  * Many things of one kind, one line each: to look through, to sort, to find one by any of its words
  */
-export function DataTable({label, columns, rows, spaced = false, aged = true, latest = false, title, tools, empty}: {
+export function DataTable({label, columns, rows, spaced = false, aged = true, latest = false, title, tools, acts, empty}: {
     label: string
     columns: Column[]
     rows: Row[]
@@ -109,6 +114,10 @@ export function DataTable({label, columns, rows, spaced = false, aged = true, la
      */
     title?: string
     tools?: ReactNode
+    /**
+     * What can be done with one, at the end of its line. It has to stay the same function
+     */
+    acts?: (row: Row) => ReactNode
     empty: ReactNode
 }) {
     const {t} = useWords()
@@ -148,11 +157,11 @@ export function DataTable({label, columns, rows, spaced = false, aged = true, la
         const part = (chars: number, least: number): string => `minmax(${Math.min(chars, least)}ch, ${chars}fr)`
         return [
             part(Math.max(20, widthOf(rows, (row: Row) => row.name, '')) + 4, LEAST_NAME), ...spaced ? [part(widthOf(rows, (row: Row) => row.namespace ?? '', t.namespaces.title), 12)] : [],
-            ...shown.map((i: number) => part(widths[i], LEAST)), ...aged ? ['9ch'] : []
+            ...shown.map((i: number) => part(widths[i], LEAST)), ...aged ? ['9ch'] : [], ...acts ? ['72px'] : []
         ].join(' ')
         // Once for the first rows there are: the columns do not move while one reads
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [columns, spaced, rows.length > 0, shown.join(), t])
+    }, [columns, spaced, rows.length > 0, shown.join(), !acts, t])
     const marked: boolean = rows.some(({mark}: Row) => mark)
     const head = (by: number, name: string): ReactNode => (
         <span key={name} role="columnheader" aria-sort={sort.by === by ? sort.down ? 'descending' : 'ascending' : undefined}>
@@ -172,8 +181,8 @@ export function DataTable({label, columns, rows, spaced = false, aged = true, la
             </div>
             {!rows.length ? empty : !found.length ? <p className={s.nothing}>{t.overview.nothingFits}</p> : (
                 <div role="table" aria-label={label} aria-rowcount={found.length + 1} className={s.table} data-narrow={narrow || undefined} style={{'--columns': template} as object}>
-                    {narrow ? null : <div role="row" className={s.head}>{head(NAME, title ?? t.lists.name)}{spaced ? <span role="columnheader">{t.namespaces.title}</span> : null}{used.map(({name}: Column, i: number) => head(shown[i], name))}{aged ? head(AGE, t.lists.age) : null}</div>}
-                    {given.map((row: Row) => <Line key={row.key} row={row} columns={used} spaced={spaced} aged={aged} marked={marked}/>)}
+                    {narrow ? null : <div role="row" className={s.head}>{head(NAME, title ?? t.lists.name)}{spaced ? <span role="columnheader">{t.namespaces.title}</span> : null}{used.map(({name}: Column, i: number) => head(shown[i], name))}{aged ? head(AGE, t.lists.age) : null}{acts ? <span role="columnheader"><span className="only-read">{t.lists.acts}</span></span> : null}</div>}
+                    {given.map((row: Row) => <Line key={row.key} row={row} columns={used} spaced={spaced} aged={aged} marked={marked} acts={acts}/>)}
                 </div>
             )}
         </div>

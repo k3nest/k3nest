@@ -1,7 +1,8 @@
 import {describe, it} from 'node:test'
 import assert from 'node:assert/strict'
-import {newApp, objectsOf, problemsOf, type AppDraft} from '../create/app.ts'
+import type {KubeObject, WorkloadKind} from 'shared/health'
 import {inOrder, piecesOf, waitsFor, type Piece} from '../create/pieces.ts'
+import {CREATABLE, creationOf, fitted, newDraft, problemsInNew, skeletonOf, type Bundle, type Draft, type SaveStep} from '../edit/model.ts'
 
 const configMap = (name: string, rest: string = ''): string => `apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: ${name}\n${rest}`
 
@@ -52,45 +53,98 @@ describe('The objects in a text', () => {
     })
 })
 
-describe('An application', () => {
-    const app = (changes: Partial<AppDraft>): AppDraft => ({...newApp('shop'), name: 'web', image: 'nginx:1.29', ...changes})
+describe('A new workload', () => {
+    const EMPTY = (kind: WorkloadKind, taken: string[] = []): Bundle => ({workload: skeletonOf(kind, 'shop'), services: taken.map((name: string) => ({metadata: {name}}) as KubeObject), ingresses: []})
+    const draft = (edit: (draft: Draft) => void = () => undefined): Draft => {
+        const next: Draft = structuredClone(newDraft())
+        next.containers[0].draft.image = 'nginx:1.29'
+        edit(next)
+        return next
+    }
+    const made = (kind: WorkloadKind, edit?: (draft: Draft) => void): SaveStep[] => creationOf(kind, 'shop', ' web ', draft(edit))
+    const objects = (steps: SaveStep[]): KubeObject[] => steps.map((step: SaveStep) => step.what === 'create' ? step.object : assert.fail(`${step.what} ${step.kind}`))
+    const NAMED: object = {'app.kubernetes.io/name': 'web'}
+    const TEMPLATE = {metadata: {labels: NAMED}, spec: {containers: [{name: 'web', image: 'nginx:1.29'}]}}
+    const ONCE = {metadata: {labels: NAMED}, spec: {containers: [{name: 'web', image: 'nginx:1.29'}], restartPolicy: 'OnFailure'}}
+    const metadata = {name: 'web', namespace: 'shop', labels: NAMED}
 
-    it('needs a name and an image, and no more', () => {
-        assert.deepEqual(problemsOf(newApp('shop')), {name: 'required', image: 'required'})
-        assert.deepEqual(problemsOf(app({})), {})
-        const [deployment, ...others] = objectsOf(app({}))
-        assert.deepEqual(others, [])
-        assert.deepEqual(deployment, {
-            apiVersion: 'apps/v1', kind: 'Deployment', metadata: {name: 'web', namespace: 'shop', labels: {'app.kubernetes.io/name': 'web'}},
-            spec: {replicas: 1, selector: {matchLabels: {'app.kubernetes.io/name': 'web'}}, template: {metadata: {labels: {'app.kubernetes.io/name': 'web'}}, spec: {containers: [{name: 'web', image: 'nginx:1.29'}]}}}
-        })
+    it('is as small as it can be, of every kind', () => {
+        assert.deepEqual(objects(made('Deployment')), [{apiVersion: 'apps/v1', kind: 'Deployment', metadata, spec: {replicas: 1, selector: {matchLabels: NAMED}, template: TEMPLATE}}])
+        assert.deepEqual(objects(made('StatefulSet')), [{apiVersion: 'apps/v1', kind: 'StatefulSet', metadata, spec: {replicas: 1, selector: {matchLabels: NAMED}, template: TEMPLATE}}])
+        assert.deepEqual(objects(made('DaemonSet')), [{apiVersion: 'apps/v1', kind: 'DaemonSet', metadata, spec: {selector: {matchLabels: NAMED}, template: TEMPLATE}}])
+        assert.deepEqual(objects(made('Job')), [{apiVersion: 'batch/v1', kind: 'Job', metadata, spec: {template: ONCE}}])
+        assert.deepEqual(objects(made('CronJob', ({basic}) => void (basic.schedule = '0 3 * * *'))), [{apiVersion: 'batch/v1', kind: 'CronJob', metadata, spec: {schedule: '0 3 * * *', jobTemplate: {spec: {template: ONCE}}}}])
     })
 
-    it('says what cannot be', () => {
-        for (const name of ['Web', '1web', 'web_1', '-web', 'web-', 'w'.repeat(64)]) assert.equal(problemsOf(app({name})).name, 'name', name)
-        assert.deepEqual(problemsOf(app({access: 'cluster'})), {port: 'required'})
-        for (const port of ['0', '65536', '80a', '-1']) assert.equal(problemsOf(app({port})).port, 'port', port)
-        assert.deepEqual(problemsOf(app({access: 'host', port: '80', host: 'http://x', path: 'x'})), {host: 'host', path: 'path'})
-        assert.deepEqual(problemsOf(app({access: 'host', port: '80', host: '*.nas.lan'})), {})
-        assert.deepEqual(problemsOf(app({cpuLimit: '1 core', memoryRequest: '512MB'})), {cpuLimit: 'quantity', memoryRequest: 'quantity'})
-        assert.deepEqual(problemsOf(app({cpuRequest: '2', cpuLimit: '500m', memoryRequest: '256Mi', memoryLimit: '1Gi'})), {cpuRequest: 'order'})
-        assert.deepEqual(problemsOf(app({env: [{name: 'A', value: '1'}, {name: 'A', value: '2'}, {name: '', value: 'x'}, {name: '1B', value: ''}, {name: '', value: ''}]})), {'env.1': 'twice', 'env.2': 'required', 'env.3': 'variable'})
-        assert.deepEqual(problemsOf(app({mount: 'data'})), {mount: 'mount'})
+    it('needs a name, a place, a container and an image, also when nothing was ever there', () => {
+        const none: Draft = newDraft()
+        const key: string = none.containers[0].key
+        for (const kind of CREATABLE) assert.deepEqual(problemsInNew(none, EMPTY(kind), kind, ''), {'basic|name|': 'required', [`containers|${key}|name`]: 'required', [`containers|${key}|image`]: 'required', ...kind === 'CronJob' ? {'basic|schedule|': 'required'} : {}}, kind)
+        assert.deepEqual(problemsInNew(draft(), {...EMPTY('Deployment'), workload: skeletonOf('Deployment', '')}, 'Deployment', 'web'), {'basic|namespace|': 'required'})
+        assert.deepEqual(problemsInNew(draft((each) => void (each.containers = [])), EMPTY('Deployment'), 'Deployment', 'web'), {'containers|all|': 'required'})
+        assert.deepEqual(problemsInNew(draft(), EMPTY('Deployment'), 'Deployment', 'web'), {})
+        assert.equal(problemsInNew(draft(), EMPTY('Deployment'), 'Deployment', 'Web')['basic|name|'], 'name')
     })
 
-    it('gets everything that was asked for', () => {
-        const objects = objectsOf(app({replicas: 1, port: '8080', access: 'host', host: 'shop.nas.lan', env: [{name: 'A', value: ' 1 '}, {name: '', value: ''}], cpuRequest: '100m', memoryLimit: '256Mi', mount: '/data', size: 5, layer: 'web'}))
-        assert.deepEqual(objects.map(({kind, metadata}) => `${kind} ${metadata.name}`), ['PersistentVolumeClaim web-data', 'Deployment web', 'Service web', 'Ingress web'])
-        const [claim, deployment, service, ingress] = objects
-        assert.equal(claim.spec.resources.requests.storage, '5Gi')
-        assert.equal(deployment.metadata.labels?.['k3nest.dev/layer'], 'web')
-        assert.deepEqual(deployment.spec.strategy, {type: 'Recreate'})
-        assert.deepEqual(deployment.spec.template.spec, {
-            containers: [{name: 'web', image: 'nginx:1.29', ports: [{containerPort: 8080}], env: [{name: 'A', value: ' 1 '}], resources: {requests: {cpu: '100m'}, limits: {memory: '256Mi'}}, volumeMounts: [{name: 'data', mountPath: '/data'}]}],
-            volumes: [{name: 'data', persistentVolumeClaim: {claimName: 'web-data'}}]
-        })
-        assert.deepEqual(service.spec, {selector: {'app.kubernetes.io/name': 'web'}, ports: [{port: 8080, targetPort: 8080}]})
-        assert.deepEqual(ingress.spec.rules[0], {host: 'shop.nas.lan', http: {paths: [{path: '/', pathType: 'Prefix', backend: {service: {name: 'web', port: {number: 8080}}}}]}})
-        assert.deepEqual(objectsOf(app({port: '8080'})).map(({kind}) => kind), ['Deployment'])
+    it('keeps its own label, whatever else it is given', () => {
+        const edit = (each: Draft): void => {
+            each.basic.labels.push({name: 'team', value: 'a'})
+            each.basic.layer = 'service'
+            each.basic.description = ' The shop '
+            each.advanced.podLabels.push({name: 'tier', value: 'front'})
+        }
+        const [{metadata: {labels, annotations}, spec}] = objects(made('Deployment', edit))
+        assert.deepEqual([labels, annotations], [{...NAMED, team: 'a', 'k3nest.dev/layer': 'service'}, {'k3nest.dev/description': 'The shop'}])
+        assert.deepEqual([spec.selector.matchLabels, spec.template.metadata.labels], [NAMED, {...NAMED, tier: 'front'}])
+        assert.deepEqual(problemsInNew(draft((each) => void each.basic.labels.push({name: 'app.kubernetes.io/name', value: 'other'})), EMPTY('Deployment'), 'Deployment', 'web'), {'basic|labels|0': 'twice'})
+    })
+
+    const reached = (each: Draft): void => {
+        each.volumes.push({key: 'v', name: 'data', kind: 'newClaim', source: '', size: 5})
+        each.mounts.push({container: each.containers[0].key, volume: 'v', path: '/data', part: '', readOnly: false})
+        each.services.push({key: 's', name: '', type: 'ClusterIP', headless: false, sticky: false, ports: [{name: '', protocol: 'TCP', port: '80', target: '8080', nodePort: ''}]})
+        each.ingresses.push({key: 'i', name: '', className: '', tls: [], rules: [{host: 'web.example', paths: [{path: '/', type: 'Prefix', service: '', port: '80'}]}]})
+    }
+
+    it('is made with what it needs and what leads to it, in this order, and what has no name is called like it', () => {
+        assert.deepEqual(problemsInNew(draft(reached), EMPTY('Deployment'), 'Deployment', 'web'), {})
+        const steps: SaveStep[] = made('Deployment', reached)
+        assert.deepEqual(steps.map(({what, kind, name}: SaveStep) => `${what} ${kind} ${name}`), ['create PersistentVolumeClaim web-data', 'create Deployment web', 'create Service web', 'create Ingress web'])
+        const [, deployment, service, ingress] = objects(steps)
+        assert.deepEqual(deployment.spec.template.spec.volumes, [{name: 'data', persistentVolumeClaim: {claimName: 'web-data'}}])
+        assert.deepEqual([service.spec.selector, ingress.spec.rules[0].http.paths[0].backend], [NAMED, {service: {name: 'web', port: {number: 80}}}])
+        assert.equal(problemsInNew(draft(reached), EMPTY('Deployment', ['web']), 'Deployment', 'web')['network|s|name'], 'twice')
+    })
+
+    it('of a StatefulSet has a claim for each pod, and the Service that names them', () => {
+        const edit = (each: Draft): void => {
+            reached(each)
+            each.volumes[0].kind = 'newTemplate'
+            each.services[0].headless = true
+        }
+        const steps: SaveStep[] = made('StatefulSet', edit)
+        assert.deepEqual(steps.map(({kind}: SaveStep) => kind), ['StatefulSet', 'Service', 'Ingress'])
+        const [{spec}, service] = objects(steps)
+        assert.deepEqual(spec.volumeClaimTemplates, [{metadata: {name: 'data'}, spec: {accessModes: ['ReadWriteOnce'], resources: {requests: {storage: '5Gi'}}}}])
+        assert.deepEqual([spec.serviceName, service.spec.clusterIP, spec.template.spec.volumes, spec.template.spec.containers[0].volumeMounts], ['web', 'None', undefined, [{name: 'data', mountPath: '/data'}]])
+        //The same form for another kind: one claim, made before
+        assert.deepEqual(made('Deployment', edit).map(({kind, name}: SaveStep) => `${kind} ${name}`), ['PersistentVolumeClaim web-data', 'Deployment web', 'Service web', 'Ingress web'])
+    })
+
+    it('has nothing of what was typed for another kind', () => {
+        const edit = (each: Draft): void => {
+            Object.assign(each.basic, {replicas: 3, schedule: '@daily', zone: 'Asia/Shanghai', overlap: 'Forbid', suspended: true, restart: 'Never', retries: '2', completions: '4', parallelism: '2'})
+            Object.assign(each.advanced, {strategy: 'Recreate', partition: '1', deadline: '60', ready: '5', history: '3'})
+            each.services.push({key: 's', name: 'web', type: 'ClusterIP', headless: false, sticky: false, ports: [{name: '', protocol: 'TCP', port: '80', target: '', nodePort: ''}]})
+        }
+        const keys = (kind: WorkloadKind): string[] => Object.keys(objects(made(kind, edit)).find((object: KubeObject) => object.kind === kind)!.spec).sort()
+        assert.deepEqual(keys('Deployment'), ['minReadySeconds', 'progressDeadlineSeconds', 'replicas', 'revisionHistoryLimit', 'selector', 'strategy', 'template'])
+        assert.deepEqual(keys('StatefulSet'), ['minReadySeconds', 'replicas', 'revisionHistoryLimit', 'selector', 'template', 'updateStrategy'])
+        assert.deepEqual(keys('DaemonSet'), ['minReadySeconds', 'revisionHistoryLimit', 'selector', 'template'])
+        assert.deepEqual(keys('Job'), ['backoffLimit', 'completions', 'parallelism', 'template'])
+        assert.deepEqual(keys('CronJob'), ['concurrencyPolicy', 'jobTemplate', 'schedule', 'suspend', 'timeZone'])
+        assert.deepEqual(made('Job', edit).map(({kind}: SaveStep) => kind), ['Job'])
+        const once: Draft = fitted(draft(edit), 'Job')
+        assert.deepEqual(fitted(once, 'Job'), once)
     })
 })

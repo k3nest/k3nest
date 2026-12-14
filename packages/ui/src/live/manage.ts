@@ -4,8 +4,10 @@ import {ApiError, kubeJson, pause} from '../api/http'
 import {Conflict, type Target} from '../change/orders'
 import {changesBetween, differences, patchFor, type Change, type Difference, type PatchOperation} from '../change/patch'
 import {newScaler, scalerPatch, type ScalerDraft} from '../change/scaler'
+import {KINDS, pathOfKind, type Kind} from '../data/kinds'
 import type {Bundle, SaveStep} from '../edit/model'
-import {pathOf} from './change'
+import {everywhere, listPath, pathOf} from './change'
+import {takeEverywhere} from './kept'
 
 const TRIAL: string = '&dryRun=All'
 
@@ -63,24 +65,35 @@ export async function open(target: Target): Promise<Bundle> {
  */
 export async function save(target: Target, step: SaveStep, trial: boolean): Promise<Difference[]> {
     const list: string | undefined = listOf(target.namespace)[step.kind]
-    const path: string = list ? `${list}/${encodeURIComponent(step.name)}` : pathOf(target)
+    const path: string = `${list ?? listPath(target)}/${encodeURIComponent(step.name)}`
     const query: string = `?fieldManager=k3nest&fieldValidation=Strict${trial ? TRIAL : ''}`
     if (step.what === 'create') {
-        await kubeJson(`${list}${query}`, {method: 'POST', body: step.object})
+        const made: KubeObject = await kubeJson<KubeObject>(`${list ?? listPath(target)}${query}`, {method: 'POST', body: step.object})
+        //Its own page is the next one, and shall not say that there is no such workload
+        if (!trial && !list) takeEverywhere(everywhere(target.kind), made)
         return []
     }
     if (step.what === 'remove') {
         await kubeJson(`${path}${trial ? '?dryRun=All' : ''}`, {method: 'DELETE', body: {apiVersion: 'v1', kind: 'DeleteOptions', preconditions: {uid: step.object.metadata.uid}}})
         return []
     }
-    const changes: Change[] = changesBetween(step.from, step.to)
+    return carry(path, step.from, step.to, trial)
+}
+
+/**
+ * Change an object at the places where two versions of it differ, and only if these are still what they were
+ * @throws Conflict
+ */
+async function carry(path: string, from: KubeObject, to: KubeObject, trial: boolean): Promise<Difference[]> {
+    const query: string = `?fieldManager=k3nest&fieldValidation=Strict${trial ? TRIAL : ''}`
+    const changes: Change[] = changesBetween(from, to)
     const conflict = (seen: unknown, found: unknown): never => {
         throw new Conflict(seen, found)
     }
     for (let attempt: number = 1; ; attempt++) {
         const now: KubeObject = await kubeJson<KubeObject>(path)
         //Somebody has deleted it and made another one
-        if (now.metadata.uid !== step.from.metadata.uid) throw new Conflict(step.from.metadata.uid, now.metadata.uid)
+        if (now.metadata.uid !== from.metadata.uid) throw new Conflict(from.metadata.uid, now.metadata.uid)
         const body: PatchOperation[] = patchFor(now, changes, conflict)
         try {
             return differences(now, await kubeJson<KubeObject>(`${path}${query}`, {method: 'PATCH', type: 'application/json-patch+json', body: goJson(body)}), true)
@@ -92,6 +105,40 @@ export async function save(target: Target, step: SaveStep, trial: boolean): Prom
             if (JSON.stringify(patchFor(await kubeJson<KubeObject>(path), changes, conflict)) === JSON.stringify(body)) throw error
         }
     }
+}
+
+const STRICT: string = '?fieldManager=k3nest&fieldValidation=Strict'
+
+export async function make(kind: Kind, object: KubeObject): Promise<void> {
+    await kubeJson(`${pathOfKind(kind, object.metadata.namespace)}${STRICT}`, {method: 'POST', body: object})
+}
+
+export async function alter(kind: Kind, from: KubeObject, to: KubeObject): Promise<void> {
+    await carry(pathOfKind(kind, from.metadata.namespace, from.metadata.name), from, to, false)
+}
+
+/**
+ * With the version that was read, Kubernetes refuses it when somebody else was faster. Only what changes is sent
+ */
+export async function alterSecret({metadata}: KubeObject, set: Record<string, string>, drop: string[], fixed: boolean): Promise<void> {
+    const {resourceVersion, uid} = metadata
+    try {
+        await kubeJson(`${pathOfKind(KINDS.secrets, metadata.namespace, metadata.name)}${STRICT}`, {
+            method: 'PATCH', type: 'application/merge-patch+json',
+            body: {metadata: {resourceVersion, uid}, ...fixed ? {immutable: true} : {}, ...Object.keys(set).length ? {stringData: set} : {}, ...drop.length ? {data: Object.fromEntries(drop.map((key: string) => [key, null]))} : {}}
+        })
+    } catch (error) {
+        //What it was and what it is stays out of it: these are the values
+        if (error instanceof ApiError && error.status === 409) throw new Conflict(undefined, undefined)
+        throw error
+    }
+}
+
+/**
+ * Of a Secret only its name is known here, as its uid would have to be read together with its values
+ */
+export async function remove(kind: Kind, {metadata: {namespace, name, uid}}: Pick<KubeObject, 'metadata'>): Promise<void> {
+    await kubeJson(pathOfKind(kind, namespace, name), {method: 'DELETE', body: {apiVersion: 'v1', kind: 'DeleteOptions', propagationPolicy: 'Background', ...uid ? {preconditions: {uid}} : {}}})
 }
 
 /**

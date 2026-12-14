@@ -37,7 +37,6 @@ export function PodCards({namespace, workload, pods, objects, usage, versions, c
     if (!pods.length) return <p className={s.none}>{t.workload.noPods}</p>
     const inside = (pod: PodView): ReactNode => {
         const object: KubeObject | undefined = objects?.find(({metadata}: KubeObject) => metadata.name === pod.name) ?? orders().pod(namespace, pod.name)
-        const ip: string | undefined = object?.status?.podIP
         const used: PodUse | undefined = usage.get(pod.name)
         const kept: string | undefined = versions && object && versionIn(object, workload)
         const version: Revision | undefined = versions?.find(({keptIn}: Revision) => keptIn === kept)
@@ -46,8 +45,9 @@ export function PodCards({namespace, workload, pods, objects, usage, versions, c
                 <span className={s.top}><StatusMark mark={pod.mark} size={14}/><b className="mono"><MiddleText text={pod.name}/></b><Age at={pod.created} className={s.age}/></span>
                 {pod.reason && pod.mark !== 'ok' ? <span className={s.why}>{reasons.text(pod.reason, words)}</span> : null}
                 <span className={s.sub}>
-                    {ip ? <span className="mono">{ip}</span> : null}
+                    <span className="num">{t.pod.containersReady(pod.containers.ready, pod.containers.total)}</span>
                     <span>{pod.node ?? t.workload.noNode}</span>
+                    {pod.address ? <span className="mono">{pod.address}</span> : null}
                     {pod.restarts ? <span className="num">{t.workload.restarts(pod.restarts)}</span> : null}
                 </span>
                 {used || version ? <span className={s.sub}>{version ? <b>{t.running.version(version.number)}</b> : null}{used ? <><span className="num">{t.pod.cpu} {format.cpu(used.cpu)}</span><span className="num">{t.pod.memory} {format.bytes(used.memory)}</span></> : null}</span> : null}

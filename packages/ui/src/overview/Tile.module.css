@@ -82,6 +82,17 @@
     color: var(--text);
 }
 
+/* What people call it gives way before the name does */
+.called {
+    flex: 0 100 auto;
+    min-width: 0;
+    overflow: hidden;
+    font: var(--t-small);
+    color: var(--text-2);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .kind {
     flex: none;
     font: var(--t-micro);

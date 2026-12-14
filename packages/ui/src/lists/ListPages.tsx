@@ -12,6 +12,8 @@ import {orders, useNamespace, useOverviews, useSnapshot, useTrouble, useWanted} 
 import {setQuery, useNamespaceName, useQuery, useRemember} from '../lib/address'
 import {cx} from '../lib/cx'
 import {CreateMenu} from '../create/CreateMenu'
+import {KeepActions, NewKeep, useKeepActs} from '../keep/KeepActions'
+import type {Keeping} from '../keep/model'
 import {roomy, useScreen} from '../lib/size'
 import {useWords, type Words} from '../i18n'
 import {EmptyState, Refused, Waiting} from '../overview/Empty'
@@ -28,11 +30,11 @@ import {judgedKey, KindList, NotYet, type Judged} from './KindList'
 import back from '../views/NodePages.module.css'
 import s from './Lists.module.css'
 
-function Frame({name, children, makes}: { name: string, children: (namespace: string | undefined) => ReactNode, makes?: boolean }) {
+function Frame({name, children, makes}: { name: string, children: (namespace: string | undefined) => ReactNode, makes?: (namespace: string | undefined, small: boolean) => ReactNode }) {
     const namespace: string | undefined = useNamespaceName()
     useRemember(namespace)
     const screen = useScreen()
-    return <Page name={`${name}${namespace ? ` · ${namespace}` : ''}`} title={<><NamespacePicker form="title"/><ReadOnly namespace={namespace}/></>} actions={makes ? <CreateMenu namespace={namespace} small={!roomy(screen)}/> : null}><div className={s.page}><h2 className="only-read">{name}</h2>{children(namespace)}</div></Page>
+    return <Page name={`${name}${namespace ? ` · ${namespace}` : ''}`} title={<><NamespacePicker form="title"/><ReadOnly namespace={namespace}/></>} actions={makes?.(namespace, !roomy(screen))}><div className={s.page}><h2 className="only-read">{name}</h2>{children(namespace)}</div></Page>
 }
 
 /**
@@ -68,11 +70,12 @@ function Workloads({overviews, spaced}: { overviews: NamespaceOverview[], spaced
     const {t, reasons} = words
     const kind: KindFilter = (useQuery('kind') as WorkloadKind | undefined) ?? 'all'
     const all: WorkloadView[] = useMemo(() => workloadsIn(overviews), [overviews])
-    const columns: Column[] = useMemo(() => [{name: t.object.kind}, {name: t.lists.ready}, {name: t.lists.image, code: true}, {name: t.lists.node, wide: true}, {name: t.lists.layer, wide: true}], [t])
+    const described: boolean = all.some((one: WorkloadView) => one.description)
+    const columns: Column[] = useMemo(() => [{name: t.object.kind}, {name: t.lists.wanted}, {name: t.lists.serving}, {name: t.lists.image, code: true}, ...described ? [{name: t.lists.description}] : [], {name: t.lists.node, wide: true}, {name: t.lists.layer, wide: true}], [t, described])
     const rows: Row[] = useMemo(() => all.filter((one: WorkloadView) => kind === 'all' || one.kind === kind).map((one: WorkloadView): Row => ({
         key: `${one.namespace}/${one.kind}/${one.name}`, name: one.name, namespace: one.namespace, href: workloadHref(one), mark: one.mark, ...one.reason && one.mark !== 'ok' ? {why: reasons.text(one.reason, words)} : {}, at: one.changedAt,
-        cells: [t.kind[one.kind], one.kind === 'CronJob' ? '' : `${one.ready}/${one.wanted}`, one.tag, one.nodes.join(', '), one.layer ? (t.layer as Record<string, string>)[one.layer] ?? one.layer : '']
-    })), [all, kind, reasons, words, t])
+        cells: [t.kind[one.kind], ...one.kind === 'CronJob' ? ['', ''] : [String(one.wanted), String(one.ready)], one.tag, ...described ? [one.description ?? ''] : [], one.nodes.join(', '), one.layer ? (t.layer as Record<string, string>)[one.layer] ?? one.layer : '']
+    })), [all, kind, described, reasons, words, t])
     const kinds: WorkloadKind[] = (['Deployment', 'StatefulSet', 'DaemonSet', 'CronJob', 'Job'] as const).filter((each: WorkloadKind) => all.some((one: WorkloadView) => one.kind === each))
     return <DataTable label={t.place.workloads} columns={columns} rows={rows} spaced={spaced} empty={<EmptyState icon={Inbox} title={t.lists.none(t.place.workloads)}/>}
         tools={kinds.length > 1 ? <Choice<KindFilter> label={t.object.kind} value={kind} onChange={(next: KindFilter) => setQuery({kind: next === 'all' ? undefined : next})} options={[{id: 'all', text: t.overview.all}, ...kinds.map((each: WorkloadKind) => ({id: each, text: t.kindShort[each]}))]}/> : null}/>
@@ -80,18 +83,18 @@ function Workloads({overviews, spaced}: { overviews: NamespaceOverview[], spaced
 
 export function WorkloadsPage() {
     const {t} = useWords()
-    return <Frame name={t.place.workloads} makes>{(namespace) => <Judge namespace={namespace}>{(overviews) => <Workloads overviews={overviews} spaced={!namespace}/>}</Judge>}</Frame>
+    return <Frame name={t.place.workloads} makes={(namespace, small) => <CreateMenu namespace={namespace} small={small}/>}>{(namespace) => <Judge namespace={namespace}>{(overviews) => <Workloads overviews={overviews} spaced={!namespace}/>}</Judge>}</Frame>
 }
 
 function Pods({overviews, spaced}: { overviews: NamespaceOverview[], spaced: boolean }) {
     const trouble: Trouble = useTrouble(spaced ? undefined : overviews[0]?.namespace)
     const words: Words = useWords()
     const {t, reasons} = words
-    const columns: Column[] = useMemo(() => [{name: t.lists.owner}, {name: t.lists.node}, {name: t.lists.restarts}], [t])
+    const columns: Column[] = useMemo(() => [{name: t.lists.readyContainers}, {name: t.lists.restarts}, {name: t.lists.owner}, {name: t.lists.node}, {name: t.lists.address, code: true}], [t])
     const rows: Row[] = useMemo(() => {
         const row = (pod: PodView, namespace: string, owner: string): Row => ({
             key: `${namespace}/${pod.name}`, name: pod.name, namespace, href: objectHref(keyOfKind(KINDS.pods), namespace, pod.name), mark: pod.mark, ...pod.reason && pod.mark !== 'ok' ? {why: reasons.text(pod.reason, words)} : {},
-            at: pod.created, cells: [owner, pod.node ?? '', pod.restarts ? String(pod.restarts) : '']
+            at: pod.created, cells: [`${pod.containers.ready}/${pod.containers.total}`, String(pod.restarts), owner, pod.node ?? '', pod.address ?? '']
         })
         return overviews.flatMap((one: NamespaceOverview) => [...workloadsIn([one]).flatMap((workload: WorkloadView) => workload.pods.map((pod: PodView) => row(pod, one.namespace, workload.name))), ...(one.loosePods ?? []).map((pod: PodView) => row(pod, one.namespace, ''))])
     }, [overviews, reasons, words])
@@ -107,11 +110,11 @@ export function PodsPage() {
 /**
  * Pages of two or three kinds that belong together
  */
-function Kinds({kinds, namespace, judged}: { kinds: readonly Kind[], namespace: string | undefined, judged?: Partial<Record<string, Judged>> }) {
+function Kinds({kinds, namespace, judged, acts}: { kinds: readonly Kind[], namespace: string | undefined, judged?: Partial<Record<string, Judged>>, acts?: Partial<Record<string, (row: Row) => ReactNode>> }) {
     const {t} = useWords()
     const wanted: string | undefined = useQuery('res')
     const kind: Kind = kinds.find((each: Kind) => keyOfKind(each) === wanted) ?? kinds[0]
-    return <KindList key={keyOfKind(kind)} kind={kind} namespace={namespace} judged={judged?.[kind.kind]}
+    return <KindList key={keyOfKind(kind)} kind={kind} namespace={namespace} judged={judged?.[kind.kind]} acts={acts?.[kind.kind]}
         tools={<Choice label={t.object.kind} value={keyOfKind(kind)} onChange={(res: string) => setQuery({res: res === keyOfKind(kinds[0]) ? undefined : res})} options={kinds.map((each: Kind) => ({id: keyOfKind(each), text: each.kind}))}/>}/>
 }
 
@@ -143,9 +146,18 @@ export function ServicesPage() {
     return <Frame name={t.place.services}>{(namespace) => <JudgedKinds kinds={NETWORK} namespace={namespace}/>}</Frame>
 }
 
+const actsOn = (kind: Keeping) => (row: Row): ReactNode => <KeepActions kind={kind} line object={{metadata: {name: row.name, namespace: row.namespace, uid: row.uid}}}/>
+
+const KEEP_ACTS: Record<Keeping, (row: Row) => ReactNode> = {ConfigMap: actsOn('ConfigMap'), Secret: actsOn('Secret')}
+
+function Keeps({kind, namespace}: { kind: Keeping, namespace: string | undefined }) {
+    return <Kinds kinds={CONFIG} namespace={namespace} acts={useKeepActs(kind, namespace) ? KEEP_ACTS : undefined}/>
+}
+
 export function ConfigPage() {
     const {t} = useWords()
-    return <Frame name={t.place.config}>{(namespace) => <Kinds kinds={CONFIG} namespace={namespace}/>}</Frame>
+    const kind: Keeping = useQuery('res') === keyOfKind(KINDS.secrets) ? 'Secret' : 'ConfigMap'
+    return <Frame name={t.place.config} makes={(namespace, small) => <NewKeep kind={kind} namespace={namespace} small={small}/>}>{(namespace) => <Keeps kind={kind} namespace={namespace}/>}</Frame>
 }
 
 export function StoragePage() {

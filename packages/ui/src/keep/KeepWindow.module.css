@@ -1,0 +1,143 @@
+.body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    align-content: start;
+    min-width: 0;
+}
+
+.body[inert] {
+    opacity: .6;
+}
+
+.top {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+    gap: 16px;
+    align-items: start;
+}
+
+.kinds,
+.file,
+.paste,
+.entries {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+}
+
+.kinds {
+    justify-items: start;
+}
+
+.kinds > :first-child,
+.file > :first-child {
+    font: var(--t-name);
+}
+
+.server {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: start;
+}
+
+/* Beside the field, not beside its name */
+.server > button {
+    margin-top: 28px;
+}
+
+.entries > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.entries h3 {
+    margin: 0;
+    font: var(--t-name);
+}
+
+.entry {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr) auto;
+    gap: 8px;
+    align-items: start;
+}
+
+.binary {
+    padding: 8px 2px;
+    color: var(--text-2);
+}
+
+.paste {
+    padding: 12px;
+    border-radius: var(--r-md);
+    background: var(--hover);
+}
+
+.paste textarea {
+    min-height: 96px;
+}
+
+.file textarea {
+    min-height: 110px;
+}
+
+.ways,
+.foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.ask {
+    flex: 1;
+    min-width: 160px;
+    color: var(--text-2);
+}
+
+.note {
+    font: var(--t-small);
+    color: var(--text-2);
+}
+
+.wrong {
+    grid-column: 1 / -1;
+    font: var(--t-small);
+    color: var(--bad-text);
+}
+
+.refused {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    color: var(--bad-text);
+}
+
+.refused svg {
+    flex: none;
+    transform: translateY(2px);
+}
+
+.refused small {
+    display: block;
+    margin-top: 2px;
+    font: var(--t-tag);
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+    .entry {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .entry > :nth-child(2) {
+        grid-row: 2;
+        grid-column: 1 / -1;
+    }
+}

@@ -1,5 +1,5 @@
 import {runsAt} from '../health/cron.js'
-import {LAYER_LABEL, type KubeObject} from '../health/index.js'
+import {DESCRIPTION, LAYER_LABEL, type KubeObject} from '../health/index.js'
 import type {Plan} from './catalogue.js'
 import {chanceOf, codeOf, DAY, HOUR, iso, metricsOf, MINUTE, podOf, SECOND, settle, uidOf, type Rollout} from './objects.js'
 
@@ -97,14 +97,14 @@ function objectOf(plan: Plan, site: Site): KubeObject {
     const template: object = {metadata: {labels: labels}, spec: templateOf(plan)}
     const metadata: KubeObject['metadata'] = {
         name: name, namespace: namespace, uid: uidOf(`${kind}/${namespace}/${name}`), creationTimestamp: iso(created), generation: plan.revision,
-        labels: {...labels, ...(site.layers && plan.layer ? {[LAYER_LABEL]: plan.layer} : {})}
+        labels: {...labels, ...(site.layers && plan.layer ? {[LAYER_LABEL]: plan.layer} : {})}, ...(plan.description ? {annotations: {[DESCRIPTION]: plan.description}} : {})
     }
     const claims: object[] = plan.claim ? [{
         metadata: {name: 'data'}, spec: {accessModes: ['ReadWriteOnce'], resources: {requests: {storage: plan.claim}}, storageClassName: 'local-path', volumeMode: 'Filesystem'}
     }] : []
     switch (kind) {
         case 'Deployment':
-            metadata.annotations = {'deployment.kubernetes.io/revision': String(plan.revision)}
+            metadata.annotations = {...metadata.annotations, 'deployment.kubernetes.io/revision': String(plan.revision)}
             return {
                 metadata: metadata,
                 spec: {

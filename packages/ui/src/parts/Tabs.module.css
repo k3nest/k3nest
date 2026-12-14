@@ -3,6 +3,11 @@
     min-width: 0;
 }
 
+/* React Aria says it of the whole when a field in it has the focus, and the field has its own frame */
+.tabs[data-focus-visible] {
+    outline: none;
+}
+
 .list {
     display: flex;
     gap: 4px;

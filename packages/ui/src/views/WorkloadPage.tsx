@@ -83,7 +83,7 @@ function Now({workload: one, overview, terminals}: { workload: WorkloadView, ove
             <div className={s.now} data-beside={beside && !!chosen || undefined} data-three={three && !!chosen || undefined}>
             <div className={s.beside}>
                 <section className={s.box}>
-                    <h2>{t.workload.pods}{one.kind === 'CronJob' ? null : <span className="num">{one.ready}/{one.wanted}</span>}<PodCells workload={one} large/></h2>
+                    <h2>{t.workload.pods}{one.kind === 'CronJob' ? null : <span className="num">{t.running.ready(one.ready, one.wanted)}</span>}<PodCells workload={one} large/></h2>
                     <PodCards namespace={one.namespace} pods={pods} objects={objects} usage={usage} versions={several ? versions?.all : undefined} workload={one.name} chosen={beside ? chosen?.name : undefined} onChoose={beside ? (pod: string) => setQuery({pod}) : undefined}/>
                 </section>
                 {versions?.all.length ? <section className={s.box}><h2>{t.running.versions}<span className="num">{versions.all.length}</span></h2><Versions workload={one} versions={versions} may={may}/></section> : null}
@@ -177,7 +177,7 @@ function Workload({namespace, kind, name}: { namespace: string, kind: string, na
                         <ViewTransition name="workload" share="morph" default="none">
                             <span className={s.name}><StatusMark mark={one.mark} size={22}/><h1><MiddleText text={one.name}/></h1></span>
                         </ViewTransition>
-                        <span className={s.kind}>{t.kind[one.kind as WorkloadKind]}<span className="mono">{one.tag}</span></span>
+                        <span className={s.kind}>{one.description ? <b>{one.description}</b> : null}{t.kind[one.kind as WorkloadKind]}<span className="mono">{one.tag}</span></span>
                     </header>
                     <StateBlock workload={one}/>
                     {narrow ? null : <Changes workload={one} row/>}

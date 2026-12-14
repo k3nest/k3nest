@@ -10,6 +10,11 @@ import type {ClusterData, KubeObject, LayerSpec, Layout, WorkloadKind} from './t
 export const LAYER_LABEL: string = 'k3nest.dev/layer'
 
 /**
+ * The annotation with what people call a workload. A label could not hold Chinese, nor a space
+ */
+export const DESCRIPTION: string = 'k3nest.dev/description'
+
+/**
  * The layers there are unless somebody has chosen others, from the people down to the data as on a drawing of the application,
  * then what stands beside it. task is where Jobs and CronJobs go, and other is none: it is where the rest stands, and never
  * written. cloud is for what stands for something outside the cluster, such as a tunnel

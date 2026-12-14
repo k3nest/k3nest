@@ -6,6 +6,11 @@
     min-width: 0;
 }
 
+/* The button has the frame, not its name as well */
+.field[data-focus-visible] {
+    outline: none;
+}
+
 .label {
     font: var(--t-name);
 }

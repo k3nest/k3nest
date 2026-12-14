@@ -227,6 +227,15 @@
     font-variant-numeric: tabular-nums;
 }
 
+/* Above the link that the whole line is */
+.row > .acts {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    justify-content: flex-end;
+    overflow: visible;
+}
+
 .nothing {
     padding: 28px 4px;
     color: var(--text-2);
@@ -250,7 +259,7 @@
     order: 2;
 }
 
-.table[data-narrow] .row > [role="cell"]:not(.age) {
+.table[data-narrow] .row > [role="cell"]:not(.age, .acts) {
     order: 3;
     flex: 0 1 auto;
     max-width: 100%;
@@ -270,6 +279,12 @@
 .table[data-narrow] .row > [data-name]:not([data-name=""])::before {
     content: attr(data-name) " ";
     color: var(--text-3);
+}
+
+/* At the end of the second line, beside what stands there */
+.table[data-narrow] .row > .acts {
+    order: 4;
+    margin: -6px -8px -4px auto;
 }
 
 @media (any-pointer: coarse) {

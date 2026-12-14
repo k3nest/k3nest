@@ -186,6 +186,14 @@
     border-radius: var(--r-sm);
 }
 
+.home:hover {
+    color: var(--accent-text);
+}
+
+.home:active {
+    opacity: .7;
+}
+
 .hide {
     opacity: 0;
     transition: opacity var(--t-fade) ease-out;

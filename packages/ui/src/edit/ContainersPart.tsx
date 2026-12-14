@@ -4,6 +4,7 @@ import {useState, type ReactNode} from 'react'
 import {ArrowDown, ArrowUp, Plus, Trash2} from 'lucide-react'
 import {KINDS} from '../data/kinds'
 import {useWords} from '../i18n'
+import {NewKeep} from '../keep/KeepActions'
 import {cx} from '../lib/cx'
 import {Check} from '../parts/Check'
 import {Field} from '../parts/Field'
@@ -57,7 +58,8 @@ function PullSecrets({value, onChange, namespace}: { value: string[], onChange: 
                     ))}
                 </div>
             ) : null}
-            {known.length || value.length ? <Add disabled={!free.length} onPress={() => onChange([...value, free[0]])}>{t.editor.addSecret}</Add> : <p className={s.note}>{t.editor.noPullSecrets}</p>}
+            {known.length || value.length ? null : <p className={s.note}>{t.editor.noPullSecrets}</p>}
+            <div className={s.add}>{known.length ? <Add disabled={!free.length} onPress={() => onChange([...value, free[0]])}>{t.editor.addSecret}</Add> : null}<NewKeep kind="Secret" form="registry" namespace={namespace} quiet onMade={(name: string) => onChange([...value, name])}/></div>
         </div>
     )
 }
@@ -67,7 +69,7 @@ const SOURCES: readonly VariableKind[] = ['value', 'configMap', 'secret']
 /**
  * One container, all of it
  */
-function Container({entry, onChange, wrong, namespace, secrets}: { entry: ContainerEntry, onChange: (next: Partial<ContainerEntry>) => void, wrong: (field: string) => string | undefined, namespace: string, secrets: ReactNode }) {
+function Container({entry, onChange, wrong, namespace, secrets, usual}: { entry: ContainerEntry, usual?: string, onChange: (next: Partial<ContainerEntry>) => void, wrong: (field: string) => string | undefined, namespace: string, secrets: ReactNode }) {
     const {t} = useWords()
     const {draft, origin, init, name} = entry
     const names: Record<'configMap' | 'secret', string[]> = {configMap: useNames(KINDS.configMaps, namespace), secret: useNames(KINDS.secrets, namespace)}
@@ -78,7 +80,7 @@ function Container({entry, onChange, wrong, namespace, secrets}: { entry: Contai
         <div className={s.groups}>
             <Group title={init ? t.editor.init : t.editor.work} wide>
                 <div className={s.image}>
-                    <Field label={t.editor.name} code value={name} isReadOnly={!!origin} note={origin ? t.editor.fixed : undefined} onChange={(next: string) => onChange({name: next})} wrong={wrong('name')} autoComplete="off"/>
+                    <Field label={t.editor.name} code value={name} isReadOnly={!!origin} note={origin ? t.editor.fixed : undefined} placeholder={usual} onChange={(next: string) => onChange({name: next})} wrong={wrong('name')} autoComplete="off"/>
                     <Field label={t.edit.image} code value={draft.image} placeholder="nginx:1.29" onChange={(image: string) => set({image})} wrong={wrong('image')} autoComplete="off"/>
                     <Select label={t.edit.pull} value={draft.pull} onChange={(pull: string) => set({pull})} options={['', 'Always', 'IfNotPresent', 'Never'].filter((id: string) => id || !origin?.imagePullPolicy).map((id: string) => ({id, text: t.edit.pullOf[id]}))}/>
                 </div>
@@ -115,7 +117,7 @@ function Container({entry, onChange, wrong, namespace, secrets}: { entry: Contai
                         </div>
                     )
                 })}</Table>
-                <Add onPress={() => set({env: [...draft.env, {name: '', kind: 'value', value: '', from: '', key: ''}]})}>{t.create.addVariable}</Add>
+                <div className={s.add}><Add onPress={() => set({env: [...draft.env, {name: '', kind: 'value', value: '', from: '', key: ''}]})}>{t.create.addVariable}</Add><NewKeep kind="ConfigMap" namespace={namespace} quiet onMade={() => undefined}/><NewKeep kind="Secret" namespace={namespace} quiet onMade={() => undefined}/></div>
                 <div className={s.inner}>
                     <h4>{t.editor.sources}<small>{t.editor.sourcesNote}</small></h4>
                     <Table>{draft.sources.map((source: VariableSource, i: number) => {
@@ -151,7 +153,7 @@ function Container({entry, onChange, wrong, namespace, secrets}: { entry: Contai
 /**
  * The containers on the left, the chosen one beside them
  */
-export function ContainersPart({draft, change, wrong, namespace, problems}: PartProps & { problems: Problems }) {
+export function ContainersPart({draft, change, wrong, namespace, problems, workload}: PartProps & { problems: Problems, workload: string }) {
     const {t} = useWords()
     const {containers} = draft
     const [at, setAt] = useState<string | undefined>(() => (containers.find(({init}) => !init) ?? containers[0])?.key)
@@ -168,6 +170,8 @@ export function ContainersPart({draft, change, wrong, namespace, problems}: Part
         const next: ContainerEntry[] = inits.toSpliced(from, 1).toSpliced(from + by, 0, entry)
         change({containers: [...next, ...containers.filter(({init}) => !init)]})
     }
+    //The first one is called like the workload, unless somebody says otherwise
+    const usual = (entry: ContainerEntry): string | undefined => !entry.origin && entry === containers.find(({init}) => !init) ? workload || undefined : undefined
     const inits: number = containers.filter(({init}) => init).length
     const works: number = containers.length - inits
     return (
@@ -183,7 +187,7 @@ export function ContainersPart({draft, change, wrong, namespace, problems}: Part
                             <li key={key} data-chosen={key === chosen?.key || undefined}>
                                 <button type="button" className={cx('ctl', s.entry)} aria-pressed={key === chosen?.key} onClick={() => setAt(key)}>
                                     <small>{init ? t.editor.init : t.editor.work}</small>
-                                    <b>{bad ? <StatusMark mark="failed" size={13} silent/> : null}{name || '—'}</b>
+                                    <b>{bad ? <StatusMark mark="failed" size={13} silent/> : null}{name || usual(entry) || '—'}</b>
                                     <span className="mono">{each.image}</span>
                                 </button>
                                 <span className={s.tools}>
@@ -197,7 +201,7 @@ export function ContainersPart({draft, change, wrong, namespace, problems}: Part
                 {inits ? <p className={s.note}>{t.editor.initNote}</p> : null}
             </aside>
             {/* Another container is another form: nothing that was folded or chosen may stay */}
-            {chosen ? <Container key={chosen.key} entry={chosen} namespace={namespace} secrets={<PullSecrets value={draft.pullSecrets} onChange={(pullSecrets: string[]) => change({pullSecrets})} namespace={namespace}/>} wrong={(field: string) => wrong(chosen.key, field)} onChange={(next: Partial<ContainerEntry>) => change({containers: containers.map((entry: ContainerEntry) => entry.key === chosen.key ? {...entry, ...next} : entry)})}/> : null}
+            {chosen ? <Container key={chosen.key} entry={chosen} usual={usual(chosen)} namespace={namespace} secrets={<PullSecrets value={draft.pullSecrets} onChange={(pullSecrets: string[]) => change({pullSecrets})} namespace={namespace}/>} wrong={(field: string) => wrong(chosen.key, field)} onChange={(next: Partial<ContainerEntry>) => change({containers: containers.map((entry: ContainerEntry) => entry.key === chosen.key ? {...entry, ...next} : entry)})}/> : null}
         </div>
     )
 }

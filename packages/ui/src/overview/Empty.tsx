@@ -36,7 +36,7 @@ export function EmptyState({icon: Icon, title, children}: { icon: LucideIcon, ti
 export function EmptyNamespace({overview}: { overview: NamespaceOverview }) {
     const {t} = useWords()
     const sections = useSections(overview)
-    const ways: Item[] = useCreations(overview.namespace).slice(0, 2)
+    const ways: Item[] = useCreations(overview.namespace).filter(({id}: Item) => id === 'workload' || id === 'yaml')
     return (
         <div className={s.page}>
             <Band attention={overview.attention} namespace={overview.namespace} most={3}/>

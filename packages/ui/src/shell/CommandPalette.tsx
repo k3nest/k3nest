@@ -73,7 +73,7 @@ function useHits(text: string, onDone: () => void): HitGroup[] {
             }
             return hits.filter((hit: Hit) => rank(hit) < 4).toSorted((one: Hit, other: Hit) => rank(one) - rank(other)).slice(0, most)
         }
-        const workloads: Hit[] = (overview?.groups ?? []).flatMap((group: WorkloadGroup) => group.workloads.map((one: WorkloadView) => ({id: `w:${one.kind}/${one.name}`, text: one.name, note: t.kind[one.kind], mark: one.mark, act: go(workloadHref(one))})))
+        const workloads: Hit[] = (overview?.groups ?? []).flatMap((group: WorkloadGroup) => group.workloads.map((one: WorkloadView) => ({id: `w:${one.kind}/${one.name}`, text: one.name, note: [one.description, t.kind[one.kind]].filter(Boolean).join(' · '), mark: one.mark, act: go(workloadHref(one))})))
         const needy: Hit[] = (cluster?.attention ?? []).filter((each: Attention) => each.subject.kind !== 'Node').map((each: Attention) => ({id: `a:${each.id}`, text: each.subject.name, note: each.subject.namespace, mark: each.mark, act: go(workloadHref({namespace: each.subject.namespace ?? '', kind: each.subject.kind as WorkloadView['kind'], name: each.subject.name}))}))
         const groups: HitGroup[] = [
             ...wanted ? [] : [{title: t.attention.title, hits: needy.slice(0, 4)}],

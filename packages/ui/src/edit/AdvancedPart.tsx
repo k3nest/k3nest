@@ -6,7 +6,7 @@ import {useWords} from '../i18n'
 import {Check} from '../parts/Check'
 import {Field} from '../parts/Field'
 import {Select} from '../parts/Select'
-import {hiddenInPod, kept, type AdvancedDraft, type TolerationEntry} from './model'
+import {hiddenInPod, kept, STRATEGIES, type AdvancedDraft, type TolerationEntry} from './model'
 import {Add, Cell, Drop, Group, Pairs, Pick, Table, useNames, Wrong, type PartProps} from './parts'
 import s from './EditPage.module.css'
 
@@ -24,7 +24,6 @@ export function AdvancedPart({draft, change, wrong, namespace, kind, template}: 
         <Field label={more.unit ? `${label}（${more.unit}）`.replace('（s）', ' (s)') : label} code value={advanced[key]} inputMode={key === 'surge' || key === 'unavailable' ? undefined : 'numeric'} onChange={(next: string) => set({[key]: next})} wrong={wrong(key, '')} note={more.note} placeholder={t.editor.byDefault}/>
     )
     const timed: boolean = kind === 'CronJob' || kind === 'Job'
-    const strategies: string[] = kind === 'Deployment' ? ['RollingUpdate', 'Recreate'] : ['RollingUpdate', 'OnDelete']
     const rolling: boolean = advanced.strategy === 'RollingUpdate'
     const hidden: string[] = hiddenInPod(template)
     return (
@@ -32,7 +31,7 @@ export function AdvancedPart({draft, change, wrong, namespace, kind, template}: 
             {timed ? null : (
                 <Group title={t.editor.update} note={t.editor.strategyNote[advanced.strategy]}>
                     <div className={s.two}>
-                        <Select label={t.editor.strategy} value={advanced.strategy} onChange={(strategy: string) => set({strategy})} options={strategies.map((id: string) => ({id, text: t.editor.strategyOf[id]}))}/>
+                        <Select label={t.editor.strategy} value={advanced.strategy} onChange={(strategy: string) => set({strategy})} options={STRATEGIES[kind].map((id: string) => ({id, text: t.editor.strategyOf[id]}))}/>
                         {rolling && kind !== 'StatefulSet' ? <>{text('surge', t.editor.surge, {note: t.editor.amount})}{text('unavailable', t.editor.unavailable, {note: t.editor.amount})}</> : null}
                         {rolling && kind === 'StatefulSet' ? text('partition', t.editor.partition, {note: t.editor.partitionNote}) : null}
                         {text('ready', t.editor.ready, {unit: t.editor.seconds})}
