@@ -91,8 +91,14 @@ export class NodeAccess extends Component {
 
     readonly #sessions: Map<string, number> = new Map()
 
+    /**
+     * The connections of the terminals, each with one shell, by the name of the node
+     */
+    readonly #shells: Map<string, Set<Client>> = new Map()
+
     protected async destroy(): Promise<void> {
         for (const connection of this.#connections.values()) connection.then((client: Client): unknown => client.end(), (): void => undefined)
+        for (const clients of this.#shells.values()) for (const client of clients) client.end()
     }
 
     /**
@@ -138,10 +144,50 @@ export class NodeAccess extends Component {
     }
 
     /**
-     * Close the connection to a node
+     * Open a shell with a terminal in a node. It has a connection of its own: those of the commands are limited, and the
+     * installation of a node must never wait for somebody who left a terminal open
+     * @param name
+     * @param size
+     * @param signal ends it, also while it is opened
+     * @returns its input and output. What it prints is read only as fast as the caller reads
+     */
+    public async shell(name: string, size: () => { cols: number, rows: number }, signal: AbortSignal): Promise<ClientChannel> {
+        signal.throwIfAborted()
+        const clients: Set<Client> = this.#shells.get(name) ?? new Set()
+        this.#shells.set(name, clients)
+        const client: Client = await this.open(name, (): void => undefined)
+        const end = (): void => void client.end()
+        client.on('close', (): void => {
+            signal.removeEventListener('abort', end)
+            clients.delete(client)
+            if (!clients.size && this.#shells.get(name) === clients) this.#shells.delete(name)
+        })
+        clients.add(client)
+        signal.addEventListener('abort', end, {once: true})
+        try {
+            signal.throwIfAborted()
+            return await new Promise((resolve: (channel: ClientChannel) => void, reject: (error: Error) => void): void => {
+                client.once('close', (): void => reject(new Error('the connection was closed')))
+                client.shell({term: 'xterm-256color', width: 0, height: 0, ...size()}, (error: Error | undefined, channel: ClientChannel): void => {
+                    if (error) return reject(error)
+                    channel.on('error', (): void => undefined)
+                    //The connection is there for this shell alone
+                    channel.on('close', end)
+                    resolve(channel)
+                })
+            })
+        } catch (error) {
+            client.end()
+            throw error
+        }
+    }
+
+    /**
+     * Close the connections to a node
      * @param name
      */
     public disconnect(name: string): void {
+        for (const client of this.#shells.get(name) ?? []) client.end()
         this.#connections.get(name)?.then((client: Client): unknown => client.end(), (): void => undefined)
         this.#connections.delete(name)
     }

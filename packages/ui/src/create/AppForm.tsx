@@ -1,7 +1,7 @@
 'use client'
 
 import {useState, type ReactNode} from 'react'
-import {ChevronRight, Plus, X} from 'lucide-react'
+import {Plus, X} from 'lucide-react'
 import type {Layout} from 'shared/health'
 import {ingressPorts} from '../api/session'
 import {useLayout} from '../data/store'
@@ -10,9 +10,11 @@ import {hrefOf} from '../lib/entry'
 import {nameOfLayer} from '../overview/layers'
 import {Choice} from '../parts/Choice'
 import {Field} from '../parts/Field'
+import {Fold} from '../parts/Fold'
 import {IconPush, Push} from '../parts/Push'
 import {Select} from '../parts/Select'
 import {Stepper} from '../parts/Stepper'
+import {TextCell} from '../parts/TextCell'
 import type {AppDraft, Problem} from './app'
 import s from './CreateWindow.module.css'
 
@@ -53,16 +55,14 @@ export function AppForm({draft, onChange, problems, all, namespaces}: { draft: A
                     </>
                 ) : null}
             </fieldset>
-            <details className={s.more} open={open || hidden} onToggle={(event) => setOpen(event.currentTarget.open)}>
-                <summary><ChevronRight size={15} strokeWidth={2} aria-hidden/>{t.create.more}</summary>
+            <Fold title={t.create.more} open={open || hidden} onOpen={setOpen}>
                 <div className={s.form}>
                     <fieldset className={s.group}>
                         <legend>{t.object.environment}</legend>
                         {draft.env.map(({name, value}, i: number) => (
                             <div key={i} className={s.variable}>
-                                <input className={s.input} aria-label={t.create.variable} placeholder={t.create.variable} value={name} data-invalid={!!problems[`env.${i}`] && (all || left.has(`env.${i}`)) || undefined} autoComplete="off" autoCapitalize="none" spellCheck={false}
-                                    onChange={(event) => set('env', draft.env.with(i, {name: event.target.value, value}))} onBlur={() => setLeft(new Set([...left, `env.${i}`]))}/>
-                                <input className={s.input} aria-label={t.create.value} placeholder={t.create.value} value={value} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={(event) => set('env', draft.env.with(i, {name, value: event.target.value}))}/>
+                                <TextCell label={t.create.variable} placeholder={t.create.variable} value={name} wrong={!!problems[`env.${i}`] && (all || left.has(`env.${i}`))} onChange={(next: string) => set('env', draft.env.with(i, {name: next, value}))} onBlur={() => setLeft(new Set([...left, `env.${i}`]))}/>
+                                <TextCell label={t.create.value} placeholder={t.create.value} value={value} onChange={(next: string) => set('env', draft.env.with(i, {name, value: next}))}/>
                                 <IconPush icon={X} size={16} label={t.create.drop(name)} onPress={() => set('env', draft.env.toSpliced(i, 1))}/>
                                 {problems[`env.${i}`] && (all || left.has(`env.${i}`)) ? <p className={s.wrong}>{t.create.problem[problems[`env.${i}`]]}</p> : null}
                             </div>
@@ -81,7 +81,7 @@ export function AppForm({draft, onChange, problems, all, namespaces}: { draft: A
                     </fieldset>
                     <Select label={t.grouping.layer} value={draft.layer} onChange={(next: string) => set('layer', next)} options={[{id: '', text: t.change.noLayer}, ...layout.layers.map(({id}) => ({id, text: nameOfLayer(id, layout.layers, t)}))]}/>
                 </div>
-            </details>
+            </Fold>
         </div>
     )
 }

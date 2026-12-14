@@ -2,10 +2,9 @@
 
 import type {ReactNode} from 'react'
 import {Link} from '../lib/Link'
-import type {KubeObject, Mark} from 'shared/health'
+import type {KubeObject} from 'shared/health'
 import {KINDS, keyOfKind} from '../data/kinds'
 import {useWords} from '../i18n'
-import {StatusMark} from '../parts/StatusMark'
 import {objectHref} from '../shell/nav'
 import box from './ObjectPage.module.css'
 import s from './Containers.module.css'
@@ -22,7 +21,7 @@ interface Variable {
     valueFrom?: { configMapKeyRef?: Reference, secretKeyRef?: Reference, fieldRef?: { fieldPath: string }, resourceFieldRef?: { resource: string } }
 }
 
-interface Container {
+export interface Container {
     name: string
     image?: string
     imagePullPolicy?: string
@@ -35,7 +34,7 @@ interface Container {
     volumeMounts?: { name: string, mountPath: string, readOnly?: boolean, subPath?: string }[]
 }
 
-interface Volume {
+export interface Volume {
     name: string
     configMap?: { name: string }
     secret?: { secretName: string }
@@ -44,29 +43,11 @@ interface Volume {
     emptyDir?: object
 }
 
-interface Status {
-    name: string
-    ready?: boolean
-    restartCount?: number
-    state?: Record<string, { reason?: string, exitCode?: number } | undefined>
-}
-
 /**
- * How a container is, beside the judgement of its pod
+ * What a container is made of
  */
-function markOf({ready, state = {}}: Status): Mark {
-    if (state.running) return ready === false ? 'progress' : 'ok'
-    if (state.terminated) return state.terminated.exitCode ? 'failed' : 'ok'
-    return /BackOff|Err|Invalid/.test(state.waiting?.reason ?? '') ? 'failed' : 'progress'
-}
-
-/**
- * The containers of a template or a pod, with what they are made of: to read, as everything else in the first version
- */
-export function Containers({template, namespace, statuses}: { template: KubeObject, namespace: string, statuses?: { containerStatuses?: Status[], initContainerStatuses?: Status[] } }) {
+export function ContainerFacts({container, volumes, namespace, image: shown = true}: { container: Container, volumes: Volume[], namespace: string, image?: boolean }) {
     const {t} = useWords()
-    const {containers = [], initContainers = [], volumes = []} = (template.spec ?? {}) as { containers?: Container[], initContainers?: Container[], volumes?: Volume[] }
-    const states: Status[] = [...statuses?.containerStatuses ?? [], ...statuses?.initContainerStatuses ?? []]
     const to = (kind: 'configMaps' | 'secrets' | 'claims', name: string, key?: string): ReactNode => <Link href={objectHref(keyOfKind(KINDS[kind]), namespace, name)}>{KINDS[kind].kind} {name}{key ? ` · ${key}` : ''}</Link>
     const volumeOf = (name: string): ReactNode => {
         const volume: Volume | undefined = volumes.find((each: Volume) => each.name === name)
@@ -82,30 +63,38 @@ export function Containers({template, namespace, statuses}: { template: KubeObje
     }
     const row = (name: string, value: ReactNode): ReactNode => <><dt>{name}</dt><dd>{value}</dd></>
     const amounts = (all: Record<string, string> | undefined): string => Object.entries(all ?? {}).map(([name, value]) => `${name} ${value}`).join(', ')
-    const one = (container: Container, init: boolean): ReactNode => {
-        const {name, image, imagePullPolicy, command, args, ports, resources, env = [], envFrom = [], volumeMounts = []} = container
-        const state: Status | undefined = states.find((each: Status) => each.name === name)
-        return (
-            <section key={`${init}/${name}`} className={box.box}>
-                <h2>{state ? <StatusMark mark={markOf(state)} size={14}/> : null}{name}{init ? <span>{t.change.init}</span> : null}{state?.restartCount ? <span className="num">{t.workload.restarts(state.restartCount)}</span> : null}</h2>
-                <dl className={s.rows}>
-                    {row(t.workload.image, <code>{image}</code>)}
-                    {imagePullPolicy ? row(t.object.pull, imagePullPolicy) : null}
-                    {command?.length ? row(t.object.command, <code>{command.join(' ')}</code>) : null}
-                    {args?.length ? row(t.object.args, <code>{args.join(' ')}</code>) : null}
-                    {ports?.length ? row(t.object.ports, ports.map((port) => `${port.containerPort}/${port.protocol ?? 'TCP'}${port.name ? ` (${port.name})` : ''}`).join(', ')) : null}
-                    {resources?.requests ? row(t.object.requests, amounts(resources.requests)) : null}
-                    {resources?.limits ? row(t.object.limits, amounts(resources.limits)) : null}
-                    {env.length || envFrom.length ? row(t.object.environment, (
-                        <ul className={s.list}>
-                            {envFrom.map((each, i: number) => <li key={i}>{each.configMapRef ? to('configMaps', each.configMapRef.name) : each.secretRef ? to('secrets', each.secretRef.name) : null}{each.prefix ? <code>{each.prefix}*</code> : null}</li>)}
-                            {env.map((each: Variable) => <li key={each.name}><code>{each.name}</code><span>{valueOf(each)}</span></li>)}
-                        </ul>
-                    )) : null}
-                    {volumeMounts.length ? row(t.object.mounts, <ul className={s.list}>{volumeMounts.map((mount) => <li key={mount.mountPath}><code>{mount.mountPath}</code><span>{volumeOf(mount.name)}</span></li>)}</ul>) : null}
-                </dl>
-            </section>
-        )
-    }
+    const {image, imagePullPolicy, command, args, ports, resources, env = [], envFrom = [], volumeMounts = []} = container
+    return (
+        <dl className={s.rows}>
+            {shown ? row(t.workload.image, <code>{image}</code>) : null}
+            {imagePullPolicy ? row(t.object.pull, imagePullPolicy) : null}
+            {command?.length ? row(t.object.command, <code>{command.join(' ')}</code>) : null}
+            {args?.length ? row(t.object.args, <code>{args.join(' ')}</code>) : null}
+            {ports?.length ? row(t.object.ports, ports.map((port) => `${port.containerPort}/${port.protocol ?? 'TCP'}${port.name ? ` (${port.name})` : ''}`).join(', ')) : null}
+            {resources?.requests ? row(t.object.requests, amounts(resources.requests)) : null}
+            {resources?.limits ? row(t.object.limits, amounts(resources.limits)) : null}
+            {env.length || envFrom.length ? row(t.object.environment, (
+                <ul className={s.list}>
+                    {envFrom.map((each, i: number) => <li key={i}>{each.configMapRef ? to('configMaps', each.configMapRef.name) : each.secretRef ? to('secrets', each.secretRef.name) : null}{each.prefix ? <code>{each.prefix}*</code> : null}</li>)}
+                    {env.map((each: Variable) => <li key={each.name}><code>{each.name}</code><span>{valueOf(each)}</span></li>)}
+                </ul>
+            )) : null}
+            {volumeMounts.length ? row(t.object.mounts, <ul className={s.list}>{volumeMounts.map((mount) => <li key={mount.mountPath}><code>{mount.mountPath}</code><span>{volumeOf(mount.name)}</span></li>)}</ul>) : null}
+        </dl>
+    )
+}
+
+/**
+ * The containers of a template: to read
+ */
+export function Containers({template, namespace}: { template: KubeObject, namespace: string }) {
+    const {t} = useWords()
+    const {containers = [], initContainers = [], volumes = []} = (template.spec ?? {}) as { containers?: Container[], initContainers?: Container[], volumes?: Volume[] }
+    const one = (container: Container, init: boolean): ReactNode => (
+        <section key={`${init}/${container.name}`} className={box.box}>
+            <h2>{container.name}{init ? <span>{t.change.init}</span> : null}</h2>
+            <ContainerFacts container={container} volumes={volumes} namespace={namespace}/>
+        </section>
+    )
     return <>{containers.map((container: Container) => one(container, false))}{initContainers.map((container: Container) => one(container, true))}</>
 }

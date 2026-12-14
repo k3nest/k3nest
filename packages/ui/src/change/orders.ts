@@ -19,6 +19,10 @@ export interface Revision {
     cause?: string
     images: string[]
     /**
+     * The object it is kept in: the pods of a version know it by this name
+     */
+    keptIn: string
+    /**
      * The pod template of then
      */
     template: KubeObject
@@ -45,6 +49,7 @@ export type Order =
     | { what: 'image', images: ImageChange[] }
     | { what: 'rollBack', from: KubeObject, to: Revision }
     | { what: 'layer', to: string | undefined }
+    | { what: 'pause', to: boolean }
 
 /**
  * A change as it is sent: a JSON Patch with tests, or a merge patch of the one field of a map that may not be there yet
@@ -103,7 +108,9 @@ export function patchOf(order: Order, object: KubeObject, kind: WorkloadKind, no
         return (object.metadata.labels?.[LAYER_LABEL] ?? undefined) === order.to ? undefined : merge({metadata: {labels: {[LAYER_LABEL]: order.to ?? null}}})
     }
     const body: PatchOperation[] = []
-    if (order.what === 'scale') {
+    if (order.what === 'pause') {
+        if (!!object.spec?.paused !== order.to) body.push(...put(object, ['spec', 'paused'], order.to || undefined))
+    } else if (order.what === 'scale') {
         body.push(...change(object, ['spec', 'replicas'], order.from, order.to))
         //Without annotations there is no place for it, and one replica is a good guess
         if (body.length && !order.to && object.metadata.annotations) body.push(...put(object, ['metadata', 'annotations', BEFORE], String(order.from)))
@@ -125,6 +132,7 @@ function isMeant(order: Order, kind: WorkloadKind, path: string): boolean {
         case 'layer': return path.startsWith('metadata.labels')
         case 'scale': return path === 'spec.replicas' || path.startsWith('metadata.annotations')
         case 'image': return order.images.some((each: ImageChange) => path === `${template}.spec.${inList(each)}[${each.container}].image`)
+        case 'pause': return path === 'spec.paused'
         case 'rollBack': return path === template || path.startsWith(`${template}.`)
     }
 }
@@ -134,6 +142,17 @@ function isMeant(order: Order, kind: WorkloadKind, path: string): boolean {
  */
 export function surplusOf(order: Order, kind: WorkloadKind, before: KubeObject, after: KubeObject): Difference[] {
     return differences(before, after, true).filter(({path}: Difference) => !isMeant(order, kind, path))
+}
+
+/**
+ * A selector as the API takes it in a query
+ */
+export function selectorOf(object: KubeObject): string {
+    const {matchLabels, matchExpressions} = (object.spec?.selector ?? {}) as { matchLabels?: Record<string, string>, matchExpressions?: { key: string, operator: string, values?: string[] }[] }
+    return [
+        ...Object.entries(matchLabels ?? {}).map(([key, value]: [string, string]) => `${key}=${value}`),
+        ...(matchExpressions ?? []).map(({key, operator, values = []}) => operator === 'Exists' ? key : operator === 'DoesNotExist' ? `!${key}` : `${key} ${operator === 'In' ? 'in' : 'notin'} (${values.join(',')})`)
+    ].join(',')
 }
 
 const REVISION: string = 'deployment.kubernetes.io/revision'
@@ -165,7 +184,7 @@ export function revisionsOf(workload: KubeObject, kept: KubeObject[]): Revision[
             template = {...object.spec?.template, metadata: {...object.spec?.template?.metadata, labels}}
             number = Number(annotations?.[REVISION] ?? 0)
         }
-        return {number, at: creationTimestamp, ...annotations?.[CAUSE] ? {cause: annotations[CAUSE]} : {}, images: imagesOf(template), template}
+        return {number, at: creationTimestamp, ...annotations?.[CAUSE] ? {cause: annotations[CAUSE]} : {}, images: imagesOf(template), keptIn: object.metadata.name, template}
     }).filter(({template}: Revision) => template.spec).sort((one: Revision, other: Revision) => other.number - one.number)
 }
 
@@ -188,6 +207,17 @@ export interface Keeper {
     name: string
 }
 
+/**
+ * The version a pod was made of, by the name of the object that keeps it
+ */
+export function versionIn(pod: KubeObject, workload: string): string | undefined {
+    const hash: string | undefined = pod.metadata.labels?.['controller-revision-hash']
+    const owner = pod.metadata.ownerReferences?.find((each) => each.controller)
+    if (owner?.kind === 'ReplicaSet') return owner.name
+    //The label of a StatefulSet is the whole name, that of a DaemonSet only its end
+    return hash && (hash.startsWith(`${workload}-`) ? hash : `${workload}-${hash}`)
+}
+
 export function keeperOf(object: KubeObject): Keeper | undefined {
     const owner = object.metadata.ownerReferences?.find((each) => each.controller)
     if (owner) return {by: 'owner', name: `${owner.kind} ${owner.name}`}
@@ -199,6 +229,7 @@ export function keeperOf(object: KubeObject): Keeper | undefined {
  * What one has to know of a workload before changing it
  */
 export interface Subject {
+    uid: string
     containers: { name: string, image: string, init: boolean }[]
     replicas: number
     /**
@@ -213,6 +244,10 @@ export interface Subject {
      * Only where they were asked for
      */
     revisions?: Revision[]
+    /**
+     * Its autoscaler, only where it was asked for
+     */
+    scaler?: KubeObject
 }
 
 export function subjectOf(object: KubeObject, kind: WorkloadKind): Subject {
@@ -220,7 +255,7 @@ export function subjectOf(object: KubeObject, kind: WorkloadKind): Subject {
     const list = (init: boolean): Subject['containers'] => ((template.spec?.[init ? 'initContainers' : 'containers'] ?? []) as { name: string, image: string }[]).map(({name, image}) => ({name, image, init}))
     const keeper: Keeper | undefined = keeperOf(object)
     return {
-        containers: [...list(false), ...list(true)], replicas: object.spec?.replicas ?? 1, before: Number(object.metadata.annotations?.[BEFORE]) || 1, template, paused: !!object.spec?.paused,
+        uid: object.metadata.uid ?? '', containers: [...list(false), ...list(true)], replicas: object.spec?.replicas ?? 1, before: Number(object.metadata.annotations?.[BEFORE]) || 1, template, paused: !!object.spec?.paused,
         ...object.metadata.labels?.[LAYER_LABEL] ? {layer: object.metadata.labels[LAYER_LABEL]} : {},
         ...keeper ? {keeper} : {}
     }

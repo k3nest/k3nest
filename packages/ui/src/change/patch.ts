@@ -85,6 +85,50 @@ export function put(object: KubeObject, steps: Step[], next: unknown): PatchOper
 }
 
 /**
+ * One place that shall be changed, with what was there when the person looked at it. undefined: nothing
+ */
+export interface Change {
+    steps: Step[]
+    from: unknown
+    to: unknown
+}
+
+/**
+ * What belongs together is changed as one: the environment of a container, its resources, a probe
+ */
+const isWhole = (steps: Step[]): boolean => {
+    const [list, item] = steps.slice(-3)
+    return (list === 'containers' || list === 'initContainers') && typeof item === 'object'
+}
+
+/**
+ * The places to change so that one object becomes another. The items of a list are changed one by one as long as they are the
+ * same, by their names, and in the same order; otherwise the list is changed as a whole
+ */
+export function changesBetween(from: unknown, to: unknown, steps: Step[] = []): Change[] {
+    if (same(from, to)) return []
+    if (typeof from !== 'object' || typeof to !== 'object' || !from || !to || Array.isArray(from) !== Array.isArray(to) || isWhole(steps)) return [{steps, from, to}]
+    if (Array.isArray(from) && Array.isArray(to)) {
+        const namesOf = (list: unknown[]): string => JSON.stringify(list.map((item: unknown) => (item as { name: string }).name))
+        if (!named(from) || !named(to) || namesOf(from) !== namesOf(to)) return [{steps, from, to}]
+        return from.flatMap((item: { name: string }, i: number) => changesBetween(item, to[i], [...steps, {named: item.name}]))
+    }
+    const keys: string[] = [...new Set([...Object.keys(from), ...Object.keys(to)])]
+    return keys.flatMap((key: string) => changesBetween((from as Record<string, unknown>)[key], (to as Record<string, unknown>)[key], [...steps, key]))
+}
+
+/**
+ * The patch that makes the changes in an object as it is now
+ * @param conflict is called for a place where something else stands than the person has seen
+ */
+export function patchFor(object: KubeObject, changes: readonly Change[], conflict: (from: unknown, found: unknown) => never): PatchOperation[] {
+    return changes.flatMap(({steps, from, to}: Change) => {
+        const found: unknown = valueAt(object, steps)
+        return same(found, from) ? put(object, steps, to) : conflict(from, found)
+    })
+}
+
+/**
  * What every change raises, whoever made it
  */
 const ALWAYS: ReadonlySet<string> = new Set(['status', 'metadata.resourceVersion', 'metadata.generation', 'metadata.managedFields', 'metadata.annotations.deployment.kubernetes.io/revision'])

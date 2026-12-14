@@ -60,6 +60,14 @@ const SHOWN: readonly Shown[] = [
     {kind: core('nodes', 'Node', false), from: (data) => data.nodes ?? [], cells: {Version: ({status}) => status?.nodeInfo?.kubeletVersion ?? ''}}
 ]
 
+/**
+ * What the pages read beside the kinds one can look through
+ */
+const BESIDE: readonly Shown[] = [
+    {kind: {group: 'metrics.k8s.io', version: 'v1beta1', resource: 'pods', kind: 'PodMetrics', namespaced: true}, from: (data) => data.podMetrics ?? [], cells: {}},
+    {kind: {group: 'autoscaling', version: 'v2', resource: 'horizontalpodautoscalers', kind: 'HorizontalPodAutoscaler', namespaced: true}, from: () => [], cells: {}}
+]
+
 export const DEMO_KINDS: Kind[] = SHOWN.map(({kind}: Shown) => kind)
 
 /**
@@ -72,7 +80,7 @@ function partsOf(path: string): { shown: Shown, namespace?: string, name?: strin
     const namespace: string | undefined = rest[0] === 'namespaces' && rest.length > 2 ? rest.splice(0, 2)[1] : undefined
     const [resource, name] = rest
     const wanted = kindOfKey([group, version, resource].filter(Boolean).join('/'))
-    const shown: Shown | undefined = SHOWN.find(({kind}: Shown) => kind.group === wanted?.group && kind.resource === wanted.resource)
+    const shown: Shown | undefined = [...SHOWN, ...BESIDE].find(({kind}: Shown) => kind.group === wanted?.group && kind.resource === wanted.resource)
     if (!shown) throw new ApiError({code: 'K8S_NotFound', params: {name: resource}}, 404)
     return {shown, namespace, name}
 }

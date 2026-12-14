@@ -1,0 +1,55 @@
+.field {
+    display: grid;
+    min-width: 0;
+}
+
+.input {
+    width: 100%;
+    min-width: 0;
+    min-height: 34px;
+    padding: 0 10px;
+    border: 1px solid var(--edge);
+    border-radius: var(--r-md);
+    background: var(--surface);
+    color: var(--text);
+    font: var(--t-ui);
+    outline-offset: 0;
+}
+
+.input[data-code] {
+    font: var(--t-code);
+}
+
+.input[data-invalid] {
+    border-color: var(--bad);
+}
+
+.input[data-disabled] {
+    border-color: var(--line-2);
+    background: var(--sunken);
+    color: var(--text-3);
+}
+
+.input::placeholder {
+    font: var(--t-ui);
+    color: var(--text-3);
+    opacity: 1;
+}
+
+textarea.input {
+    max-height: 320px;
+    padding: 7px 10px;
+    resize: none;
+}
+
+/* Below 16 px an iPhone zooms into what is typed in */
+@media (any-pointer: coarse) {
+    .input {
+        min-height: 46px;
+        font-size: 1rem;
+    }
+
+    textarea.input {
+        padding: 11px 10px;
+    }
+}

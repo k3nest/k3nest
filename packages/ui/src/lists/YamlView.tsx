@@ -1,34 +1,29 @@
 'use client'
 
-import {useEffect, useMemo, useRef, useState, type ReactNode} from 'react'
+import {lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode} from 'react'
 import {openSearchPanel} from '@codemirror/search'
 import {EditorState} from '@codemirror/state'
 import {EditorView} from '@codemirror/view'
-import {Check, Copy, Eye, EyeOff, Search} from 'lucide-react'
+import {Check, Copy, Eye, EyeOff, Pencil, Search} from 'lucide-react'
 import type {KubeObject} from 'shared/health'
-import {stringify} from 'yaml'
+import {pathOfKind, type Kind} from '../data/kinds'
+import {orders, useReachable, useRight} from '../data/store'
 import {useWords, type Words} from '../i18n'
+import {EVERY} from '../lib/address'
 import {copyText} from '../lib/copy'
 import {Push} from '../parts/Push'
+import {textOf} from './text'
+import {saying} from '../shell/notice'
 import {yamlExtensions} from './editor'
 import s from './YamlView.module.css'
 
-/**
- * The order in which everybody writes and reads an object. The rest comes after it as it is
- */
-const FIRST: readonly string[] = ['apiVersion', 'kind', 'metadata', 'type', 'spec', 'data', 'stringData', 'rules', 'status']
-
-function textOf(object: KubeObject, managed: boolean): string {
-    const {managedFields, ...metadata} = object.metadata as KubeObject['metadata'] & { managedFields?: unknown }
-    const whole: Record<string, unknown> = {...object, metadata: managed && managedFields ? {...metadata, managedFields} : metadata}
-    const rank = (key: string): number => FIRST.includes(key) ? FIRST.indexOf(key) : FIRST.length - 1.5
-    return stringify(Object.fromEntries(Object.entries(whole).sort(([one], [other]) => rank(one) - rank(other))), {lineWidth: 0, aliasDuplicateObjects: false})
-}
+const YamlEdit = lazy(() => import('./YamlEdit'))
 
 /**
  * An object as YAML, to read. Loaded when it is opened
+ * @param kind when it may be edited by who has the right to
  */
-export function YamlView({object, name, above}: { object: KubeObject, name: string, above?: ReactNode }) {
+export function YamlView({object, name, above, kind, onSaved}: { object: KubeObject, name: string, above?: ReactNode, kind?: Kind, onSaved?: () => void }) {
     const words: Words = useWords()
     const {t, language} = words
     const place = useRef<HTMLDivElement>(null)
@@ -36,6 +31,17 @@ export function YamlView({object, name, above}: { object: KubeObject, name: stri
     const [managed, setManaged] = useState<boolean>(false)
     const [copied, setCopied] = useState<boolean>(false)
     const has: boolean = 'managedFields' in object.metadata
+    const namespace: string | undefined = object.metadata.namespace
+    const may: boolean = useRight(kind ? namespace ?? EVERY : '', `update:${kind?.group ?? ''}/${kind?.resource ?? ''}`) && !!orders().manager
+    const off: boolean = !useReachable('cluster')
+    const [editing, setEditing] = useState<KubeObject>()
+    const [reading, setReading] = useState<boolean>(false)
+    //What is shown may be from a list, which keeps only a part of some objects: what is saved has to be whole
+    const edit = (): void => {
+        setReading(true)
+        const read: Promise<void> = orders().read(pathOfKind(kind!, namespace, name)).then(setEditing).finally(() => setReading(false))
+        saying(read)
+    }
     const text: string = useMemo(() => textOf(object, managed), [object, managed])
     useEffect(() => {
         const made: EditorView = new EditorView({
@@ -59,6 +65,7 @@ export function YamlView({object, name, above}: { object: KubeObject, name: stri
             <div className={s.bar}>
                 {above}
                 <span className={s.right}>
+                    {kind && may ? <Push small icon={Pencil} isDisabled={off} isPending={reading} onPress={edit}>{t.edit.yamlOpen}</Push> : null}
                     {has ? <Push small look="quiet" icon={managed ? EyeOff : Eye} onPress={() => setManaged(!managed)}>{managed ? t.object.noManaged : t.object.managed}</Push> : null}
                     <Push small look="quiet" icon={Search} onPress={() => view.current && openSearchPanel(view.current)}>{t.object.find}</Push>
                     <Push small look="quiet" icon={copied ? Check : Copy} onPress={() => void copyText(text).then((done: boolean) => {
@@ -69,6 +76,7 @@ export function YamlView({object, name, above}: { object: KubeObject, name: stri
                 </span>
             </div>
             <div ref={place} className={s.code}/>
+            {kind && editing ? <Suspense fallback={null}><YamlEdit object={editing} path={pathOfKind(kind, namespace, name)} onClose={() => setEditing(undefined)} onSaved={() => onSaved?.()}/></Suspense> : null}
         </div>
     )
 }

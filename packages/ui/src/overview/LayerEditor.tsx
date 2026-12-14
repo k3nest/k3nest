@@ -5,6 +5,8 @@ import {ArrowDown, ArrowUp, ChevronDown, GripVertical, Plus, Trash2} from 'lucid
 import {Button} from 'react-aria-components/Button'
 import {GridList, GridListItem} from 'react-aria-components/GridList'
 import {isTextDropItem, useDragAndDrop} from 'react-aria-components/useDragAndDrop'
+import {Input} from 'react-aria-components/Input'
+import {TextField} from 'react-aria-components/TextField'
 import type {Reason} from 'shared'
 import {LAYOUT_HOME, type LayerSpec, type NamespaceOverview, type WorkloadGroup, type WorkloadView} from 'shared/health'
 import {reasonOf} from '../api/http'
@@ -164,7 +166,7 @@ function Editor({overview, onClose}: { overview: NamespaceOverview, onClose: () 
                             <li key={id} className={s.layer}>
                                 <div className={s.head}>
                                     <Icon size={18} strokeWidth={1.6} aria-hidden/>
-                                    <input className={s.name} aria-label={t.layers.name} placeholder={t.layers.name} value={name} maxLength={40} data-invalid={!!problem || undefined} onChange={(event) => setDrawn(drawn.with(i, {...drawn[i], name: event.target.value}))}/>
+                                    <TextField className={s.field} aria-label={t.layers.name} value={name} maxLength={40} isInvalid={!!problem} onChange={(next: string) => setDrawn(drawn.with(i, {...drawn[i], name: next}))}><Input className={s.name} placeholder={t.layers.name}/></TextField>
                                     <span className={s.tools}>
                                         <IconPush icon={ArrowUp} size={16} label={t.layers.up(text)} isDisabled={!i} onPress={() => shift(i, -1)}/>
                                         <IconPush icon={ArrowDown} size={16} label={t.layers.down(text)} isDisabled={i === drawn.length - 1} onPress={() => shift(i, 1)}/>

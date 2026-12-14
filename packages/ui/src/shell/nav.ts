@@ -88,6 +88,32 @@ export function workloadHref(one: { namespace: string, kind: WorkloadKind, name:
     return `/workload/?ns=${encodeURIComponent(one.namespace)}&kind=${one.kind}&name=${encodeURIComponent(one.name)}`
 }
 
+/**
+ * A terminal in a window of its own
+ */
+export function terminalHref(namespace: string, pod: string, container: string): string {
+    return `/terminal/?ns=${encodeURIComponent(namespace)}&pod=${encodeURIComponent(pod)}&container=${encodeURIComponent(container)}`
+}
+
+/**
+ * The editor of a workload
+ * @param part the one it opens with
+ */
+export function editHref(one: { namespace: string, kind: WorkloadKind, name: string }, part?: string): string {
+    return `/edit/?ns=${encodeURIComponent(one.namespace)}&kind=${one.kind}&name=${encodeURIComponent(one.name)}${part ? `&part=${part}` : ''}`
+}
+
+export function nodeTerminalHref(node: string): string {
+    return `/terminal/?node=${encodeURIComponent(node)}`
+}
+
+/**
+ * The page of a pod
+ */
+export function podHref(namespace: string, name: string): string {
+    return objectHref('v1/pods', namespace, name)
+}
+
 export function nodeHref(name: string): string {
     return `/node/?name=${encodeURIComponent(name)}`
 }

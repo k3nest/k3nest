@@ -19,7 +19,10 @@ import {nameOfLayer} from '../overview/layers'
 import {serving} from '../overview/Tile'
 import {workloadHref} from '../shell/nav'
 import {asked, askFor, type Asked} from './asked'
+import {Changes, said} from './Changes'
 import {outcomeOf, podsOf, type Outcome} from './outcome'
+import {RemoveWindow} from './RemoveWindow'
+import {ScalerWindow} from './ScalerWindow'
 import {changesOf, Conflict, type ImageChange, type Order, type Revision, type Subject} from './orders'
 import type {Difference} from './patch'
 import s from './ChangeWindow.module.css'
@@ -29,26 +32,17 @@ import s from './ChangeWindow.module.css'
  */
 const MOST: number = 500
 
-const LINES: number = 10
-
-const said = (value: unknown, words: Words): string => value === undefined || value === null ? words.t.change.nothing : typeof value === 'object' ? JSON.stringify(value) : String(value)
-
-function Changes({all}: { all: Difference[] }) {
-    const words: Words = useWords()
-    return (
-        <ul className={s.changes}>
-            {all.slice(0, LINES).map(({path, from, to}: Difference) => <li key={path}><code>{path}</code><span><del>{said(from, words)}</del> → <ins>{said(to, words)}</ins></span></li>)}
-            {all.length > LINES ? <li>{words.t.change.more(all.length - LINES)}</li> : null}
-        </ul>
-    )
-}
+/**
+ * The changes that have this window: the others have one of their own
+ */
+type Change = Exclude<Asked['what'], 'autoscale' | 'remove'>
 
 type Draft = { order: Order | undefined, go: string, look?: 'danger' }
 
 /**
  * What the person fills in, for each kind of change
  */
-function Form({what, subject, kind, namespace, onDraft}: { what: Asked['what'], subject: Subject, kind: string, namespace: string, onDraft: (draft: Draft) => void }) {
+function Form({what, version: wanted, subject, kind, namespace, onDraft}: { what: Change, version: number | undefined, subject: Subject, kind: string, namespace: string, onDraft: (draft: Draft) => void }) {
     const words: Words = useWords()
     const {t} = words
     const layout: Layout = useLayout(namespace)
@@ -58,7 +52,7 @@ function Form({what, subject, kind, namespace, onDraft}: { what: Asked['what'], 
     const [count, setCount] = useState<number>(what === 'start' ? subject.before : subject.replicas)
     const [images, setImages] = useState<Record<string, string>>({})
     const older: Revision[] = subject.revisions?.slice(1) ?? []
-    const [version, setVersion] = useState<string>(String(older[0]?.number ?? ''))
+    const [version, setVersion] = useState<string>(String((older.find(({number}: Revision) => number === wanted) ?? older[0])?.number ?? ''))
     const [layer, setLayer] = useState<string>(subject.layer ?? '')
     const changed: ImageChange[] = subject.containers.flatMap(({name, image, init}) => {
         const next: string = (images[`${init}/${name}`] ?? image).trim()
@@ -73,12 +67,17 @@ function Form({what, subject, kind, namespace, onDraft}: { what: Asked['what'], 
             case 'scale': return {order: count === subject.replicas ? undefined : {what, from: subject.replicas, to: count}, go: count ? t.change.goScale(count) : t.change.goStop, ...count || !subject.replicas ? {} : {look: 'danger'}}
             case 'image': return {order: changed.length ? {what, images: changed} : undefined, go: t.change.goImage}
             case 'rollBack': return {order: chosen && differ.length ? {what, from: subject.template, to: chosen} : undefined, go: chosen ? t.change.goRollBack(chosen.number) : t.action.rollback}
+            case 'pause': return {order: subject.paused ? undefined : {what: 'pause', to: true}, go: t.change.goPause}
+            case 'resume': return {order: subject.paused ? {what: 'pause', to: false} : undefined, go: t.change.goResume}
             case 'layer': return {order: layer === (subject.layer ?? '') ? undefined : {what, to: layer || undefined}, go: t.change.goLayer}
         }
     }
     const now: string = JSON.stringify([count, images, version, layer])
     useEffect(() => onDraft(draft()), [now, t]) // eslint-disable-line react-hooks/exhaustive-deps
     switch (what) {
+        case 'pause':
+        case 'resume':
+            return <p className={s.text}>{what === 'pause' ? t.change.pauseText : t.change.resumeText}</p>
         case 'restart':
             return <p className={s.text}>{kind === 'DaemonSet' ? t.change.restartNodes : t.change.restartText}{kind !== 'DaemonSet' && subject.replicas === 1 ? <b>{t.change.restartOne}</b> : null}</p>
         case 'scale':
@@ -170,10 +169,10 @@ type Step = { at: 'form' } | { at: 'busy' } | { at: 'surplus', all: Difference[]
 /**
  * One change of one workload: what it will do, then what became of it
  */
-function Asking({asked: one, onClose}: { asked: Asked, onClose: () => void }) {
+function Asking({asked: one, what, onClose}: { asked: Asked, what: Change, onClose: () => void }) {
     const words: Words = useWords()
     const {t} = words
-    const {target, what} = one
+    const {target} = one
     const overview: NamespaceOverview | undefined | null = useKnown(target.namespace)
     const [subject, setSubject] = useState<Subject>()
     const [reason, setReason] = useState<Reason>()
@@ -203,7 +202,7 @@ function Asking({asked: one, onClose}: { asked: Asked, onClose: () => void }) {
         orders().change(target, draft.order, accepted).then((surplus: Difference[] | undefined) => {
             if (!there.current) return
             if (surplus) setStep({at: 'surplus', all: surplus})
-            else if (what === 'layer') onClose()
+            else if (what === 'layer' || what === 'pause') onClose()
             else setStep({at: 'after', before: before})
         }, (error: unknown) => {
             if (!there.current) return
@@ -231,11 +230,11 @@ function Asking({asked: one, onClose}: { asked: Asked, onClose: () => void }) {
         )
     }
     const notes: string[] = subject && step.at !== 'after' ? [
-        ...subject.paused && what !== 'scale' && what !== 'start' && what !== 'layer' ? [t.change.paused] : [],
+        ...subject.paused && what !== 'scale' && what !== 'start' && what !== 'layer' && what !== 'resume' ? [t.change.paused] : [],
         ...subject.keeper && what !== 'restart' ? [t.change.keeper[subject.keeper.by](subject.keeper.name)] : []
     ] : []
     return (
-        <Window open onClose={onClose} title={t.change[what](target.name)} width={what === 'layer' || what === 'restart' ? 440 : 540} foot={foot()}>
+        <Window open onClose={onClose} title={t.change[what](target.name)} width={what === 'layer' || what === 'restart' || what === 'pause' || what === 'resume' ? 440 : 540} foot={foot()}>
             <div className={s.body}>
                 {step.at === 'after' ? <After asked={one} before={step.before}/> : step.at === 'conflict' ? (
                     <>
@@ -245,7 +244,7 @@ function Asking({asked: one, onClose}: { asked: Asked, onClose: () => void }) {
                     </>
                 ) : !subject ? reason ? null : <p className={s.text} role="status">{t.change.reading}</p> : (
                     <>
-                        {step.at === 'surplus' ? <><p className={s.warn}><StatusMark mark="warning" size={15} silent/>{t.change.surplus}</p><Changes all={step.all}/></> : <Form key={turn} what={what} subject={subject} kind={target.kind} namespace={target.namespace} onDraft={setDraft}/>}
+                        {step.at === 'surplus' ? <><p className={s.warn}><StatusMark mark="warning" size={15} silent/>{t.change.surplus}</p><Changes all={step.all}/></> : <Form key={turn} what={what} version={one.version} subject={subject} kind={target.kind} namespace={target.namespace} onDraft={setDraft}/>}
                         {notes.map((note: string) => <p key={note} className={s.warn}><StatusMark mark="warning" size={15} silent/>{note}</p>)}
                     </>
                 )}
@@ -257,5 +256,10 @@ function Asking({asked: one, onClose}: { asked: Asked, onClose: () => void }) {
 
 export default function ChangeWindow() {
     const one: Asked | undefined = asked.use()
-    return one ? <Asking key={`${one.what}/${one.target.namespace}/${one.target.kind}/${one.target.name}`} asked={one} onClose={() => asked.set(undefined)}/> : null
+    if (!one) return null
+    const {what, target} = one
+    const key: string = `${what}/${target.namespace}/${target.kind}/${target.name}`
+    const close = (): void => asked.set(undefined)
+    if (what === 'autoscale') return <ScalerWindow key={key} target={target} onClose={close}/>
+    return what === 'remove' ? <RemoveWindow key={key} target={target} onClose={close}/> : <Asking key={key} asked={one} what={what} onClose={close}/>
 }

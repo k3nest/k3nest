@@ -210,3 +210,45 @@
         min-height: 46px;
     }
 }
+
+.foot > .left {
+    margin-right: auto;
+}
+
+.halves {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.measure {
+    display: grid;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: var(--r-md);
+    box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.measure > span {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.measure b {
+    font: var(--t-name);
+}
+
+.wrong {
+    color: var(--bad-text);
+}
+
+.changes :is(del, ins) {
+    overflow-wrap: anywhere;
+}
+
+/* The text is what the window is for */
+.yaml > div {
+    max-height: calc(100dvh - 260px);
+}

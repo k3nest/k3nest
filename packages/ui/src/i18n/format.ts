@@ -30,7 +30,15 @@ export interface Format {
      */
     hour(time: string | number): string
     bytes(value: number): string
+    /**
+     * Between a name and what it is
+     */
+    colon: string
     cores(value: number): string
+    /**
+     * What a container uses: in thousandths of a core, as it is written in the requests, until it is a whole one
+     */
+    cpu(value: number): string
     list(names: string[]): string
 }
 
@@ -48,7 +56,7 @@ function bytes(value: number): string {
     return `${number(value)} ${units[unit]}`
 }
 
-function make(tag: string, words: { s: string, min: string, h: string, d: string, ago: (span: string) => string, now: string, core: (value: string) => string, join: string }): Format {
+function make(tag: string, words: { s: string, min: string, h: string, d: string, ago: (span: string) => string, now: string, core: (value: string) => string, join: string, colon: string }): Format {
     const clock: Intl.DateTimeFormat = new Intl.DateTimeFormat(tag, {hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'})
     const minute: Intl.DateTimeFormat = new Intl.DateTimeFormat(tag, {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'})
     const day: Intl.DateTimeFormat = new Intl.DateTimeFormat(tag, {month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'})
@@ -75,12 +83,14 @@ function make(tag: string, words: { s: string, min: string, h: string, d: string
         },
         hour: (time: string | number) => minute.format(new Date(time)),
         bytes,
+        colon: words.colon,
+        cpu: (value: number) => value < 1 ? `${Math.round(value * 1000)}m` : String(Math.round(value * 100) / 100),
         cores: (value: number) => words.core(value > 0 && value < .05 ? '<0.1' : value < 10 ? String(Math.round(value * 10) / 10) : String(Math.round(value))),
         list: (names: string[]) => names.join(words.join)
     }
 }
 
 export const FORMATS: Record<Language, Format> = {
-    zh: make('zh-CN', {s: '秒', min: '分钟', h: '小时', d: '天', ago: (span: string) => `${span}前`, now: '刚刚', core: (value: string) => `${value} 核`, join: '、'}),
-    en: make('en-GB', {s: 's', min: 'min', h: 'h', d: 'd', ago: (span: string) => `${span} ago`, now: 'just now', core: (value: string) => `${value} ${value === '1' ? 'core' : 'cores'}`, join: ', '})
+    zh: make('zh-CN', {s: '秒', min: '分钟', h: '小时', d: '天', ago: (span: string) => `${span}前`, now: '刚刚', core: (value: string) => `${value} 核`, join: '、', colon: '：'}),
+    en: make('en-GB', {s: 's', min: 'min', h: 'h', d: 'd', ago: (span: string) => `${span} ago`, now: 'just now', core: (value: string) => `${value} ${value === '1' ? 'core' : 'cores'}`, join: ', ', colon: ': '})
 }

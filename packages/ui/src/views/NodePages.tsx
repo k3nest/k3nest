@@ -1,17 +1,18 @@
 'use client'
 
-import {useState, type ReactNode} from 'react'
+import {lazy, Suspense, useState, type ReactNode} from 'react'
 import {Link, useGo} from '../lib/Link'
 import {ChevronLeft, Ellipsis, Plus, SearchX} from 'lucide-react'
 import type {NodeView, Operation} from 'shared'
 import type {NamespaceOverview, WorkloadGroup, WorkloadView} from 'shared/health'
-import {useCanAdd, useKnown, useNodes, useNodeStates, useOperations, useSnapshot, useWanted} from '../data/store'
+import {orders, useCanAdd, useKnown, useNodes, useNodeStates, useOperations, usePermission, useSnapshot, useWanted} from '../data/store'
 import type {NodeLoad, Snapshot} from '../data/model'
 import {setQuery, useNamespaceName, useQuery} from '../lib/address'
 import {cx} from '../lib/cx'
 import {useScreen} from '../lib/size'
 import {useWords, type Words} from '../i18n'
 import {Bar, Failure, Progress, useNodeItems} from '../nodes/NodeCard'
+import {NodePods} from '../nodes/NodePods'
 import {Nodes} from '../nodes/Nodes'
 import {Decide} from '../nodes/Decide'
 import {TakeNode} from '../nodes/TakeNode'
@@ -27,6 +28,9 @@ import {Page} from '../shell/Page'
 import {workloadHref} from '../shell/nav'
 import {OperationLine} from './ActivityPage'
 import s from './NodePages.module.css'
+
+const NodeShell = lazy(() => import('../terminal/NodeTerminal').then(({NodeShell: view}) => ({default: view})))
+const SerialLog = lazy(() => import('../terminal/NodeTerminal').then(({SerialLog: view}) => ({default: view})))
 
 export function NodesPage() {
     const {t} = useWords()
@@ -52,13 +56,17 @@ function Carries({node}: { node: string }) {
 }
 
 /**
- * A node on a page of its own
+ * A node on a page of its own. Another node is another page, though the address is the same: no terminal of the first may stay
  */
 export function NodePage() {
+    const name: string = useQuery('name') ?? ''
+    return <One key={name} name={name}/>
+}
+
+function One({name}: { name: string }) {
     const words: Words = useWords()
     const {t, format} = words
     const go = useGo()
-    const name: string = useQuery('name') ?? ''
     const node: NodeView | undefined = useNodes().find((each: NodeView) => each.name === name)
     const operations: Operation[] = useOperations().filter((each: Operation) => each.node === name)
     const states: Map<string, NodeState> = useNodeStates()
@@ -67,12 +75,18 @@ export function NodePage() {
     const [removing, setRemoving] = useState<NodeView>()
     const [rebuilding, setRebuilding] = useState<NodeView>()
     const [tab, setTab] = useState<string>('run')
+    const there: boolean = !!orders().terminals
+    const shells: boolean = usePermission('nodes.console') && there
+    const logs: boolean = usePermission('nodes.logs') && there
+    const {size, short} = useScreen()
+    const large: boolean = size === 'ultra' && !short
     const back: ReactNode = <Link href="/nodes/" className={cx('ctl', s.back)}><ChevronLeft size={18} aria-hidden/>{t.place.nodes}</Link>
     if (!node) return <Page back={back} name={name} title={null}><EmptyState icon={SearchX} title={t.nodes.gone}><p>{t.nodes.goneText}</p><Push onPress={() => go('/nodes/')}>{t.nodes.back}</Push></EmptyState></Page>
     const running: Operation | undefined = operations.find((each: Operation) => !isOver(each))
     const failed: Operation | undefined = node.installation === 'failed' && !running ? operations.find((each: Operation) => each.state === 'failed') : undefined
     const state: NodeState = states.get(node.name) ?? stateOf(node, running)
     const broken: boolean = node.installation === 'failed' && !running
+    const history: ReactNode = operations.length ? <ul className={s.history}>{operations.map((each: Operation) => <OperationLine key={each.id} operation={each}/>)}</ul> : <p className={s.none}>{t.activity.none}</p>
     return (
         <Page back={back} name={name} title={null} actions={<Menu node={node} onRemove={setRemoving} onRebuild={setRebuilding}/>}>
             <div className={s.page}>
@@ -95,26 +109,32 @@ export function NodePage() {
                 ) : null}
                 <Tabs label={node.name} open={tab} onOpen={setTab} tabs={[
                     {id: 'run', text: t.workload.tab.run, body: (
-                        <div className={s.now}>
-                            <section className={s.box}>
-                                <h2>{t.nodes.machine}</h2>
-                                {node.machine ? (
-                                    <div className={s.bars}>
-                                        <Bar name={t.overview.cpu} used={load?.cpu} of={node.machine.cpus} text={`${load?.cpu === undefined ? '—' : load.cpu.toFixed(1)} / ${format.cores(node.machine.cpus)}`}/>
-                                        <Bar name={t.overview.memory} used={load?.memory} of={node.machine.memory * 2 ** 20} text={`${load?.memory === undefined ? '—' : (load.memory / 2 ** 30).toFixed(1)} / ${format.bytes(node.machine.memory * 2 ** 20)}`}/>
-                                    </div>
-                                ) : null}
-                                <dl className={s.facts}>
-                                    <dt>{t.nodes.disk}</dt><dd className="num">{node.machine?.disk ?? '—'}</dd>
-                                    <dt>{t.nodes.address}</dt><dd><code>{node.address}</code></dd>
-                                    <dt>{t.nodes.version}</dt><dd><code>{node.kubernetes?.version || '—'}</code></dd>
-                                    <dt>{t.place.pods}</dt><dd className="num">{load?.pods ?? '—'}</dd>
-                                </dl>
-                            </section>
-                            <Carries node={node.name}/>
+                        <div className={s.now} data-three={large && operations.length > 0 || undefined}>
+                            <div className={s.beside}>
+                                <section className={s.box}>
+                                    <h2>{t.nodes.machine}</h2>
+                                    {node.machine ? (
+                                        <div className={s.bars}>
+                                            <Bar name={t.overview.cpu} used={load?.cpu} of={node.machine.cpus} text={`${load?.cpu === undefined ? '—' : load.cpu.toFixed(1)} / ${format.cores(node.machine.cpus)}`}/>
+                                            <Bar name={t.overview.memory} used={load?.memory} of={node.machine.memory * 2 ** 20} text={`${load?.memory === undefined ? '—' : (load.memory / 2 ** 30).toFixed(1)} / ${format.bytes(node.machine.memory * 2 ** 20)}`}/>
+                                        </div>
+                                    ) : null}
+                                    <dl className={s.facts}>
+                                        <dt>{t.nodes.disk}</dt><dd className="num">{node.machine?.disk ?? '—'}</dd>
+                                        <dt>{t.nodes.address}</dt><dd><code>{node.address}</code></dd>
+                                        <dt>{t.nodes.version}</dt><dd><code>{node.kubernetes?.version || '—'}</code></dd>
+                                        <dt>{t.place.pods}</dt><dd className="num">{load?.pods ?? '—'}</dd>
+                                    </dl>
+                                </section>
+                                <Carries node={node.name}/>
+                            </div>
+                            <section className={s.pods} aria-label={t.nodes.podsHere}><h2>{t.nodes.podsHere}</h2><NodePods node={node.name}/></section>
+                            {large && operations.length ? <section className={s.pods}><h2>{t.place.activity}</h2>{history}</section> : null}
                         </div>
                     )},
-                    {id: 'history', text: t.place.activity, body: operations.length ? <ul className={s.history}>{operations.map((each: Operation) => <OperationLine key={each.id} operation={each}/>)}</ul> : <p className={s.none}>{t.activity.none}</p>}
+                    ...shells ? [{id: 'terminal', text: t.workload.tab.terminal, stays: true as const, body: <Suspense fallback={null}><NodeShell node={node}/></Suspense>}] : [],
+                    ...logs ? [{id: 'serial', text: t.terminal.serial, stays: true as const, body: <Suspense fallback={null}><SerialLog node={node.name}/></Suspense>}] : [],
+                    {id: 'history', text: t.place.activity, body: history}
                 ]}/>
             </div>
             <TakeNode kind="node.remove" node={removing} onClose={() => setRemoving(undefined)}/>

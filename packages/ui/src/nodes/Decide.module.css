@@ -34,12 +34,6 @@
     flex-basis: 100%;
 }
 
-.decide details {
-    max-width: 100%;
-    font: var(--t-small);
-    color: var(--text-2);
-}
-
 .decide pre {
     max-height: 160px;
     margin: 6px 0 0;

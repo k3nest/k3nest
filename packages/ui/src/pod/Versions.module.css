@@ -1,0 +1,46 @@
+.versions li {
+    padding: 7px 0;
+}
+
+.versions li + li {
+    border-top: 1px solid var(--line);
+}
+
+.versions p {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 8px;
+    min-width: 0;
+}
+
+.versions p:first-child {
+    min-height: 26px;
+}
+
+.versions b {
+    font-weight: 550;
+}
+
+.versions p > button {
+    margin-left: auto;
+}
+
+.present {
+    padding: 0 7px;
+    border-radius: var(--r-full);
+    background: var(--selected);
+    color: var(--accent-text);
+    font: var(--t-small);
+}
+
+.sub {
+    justify-content: space-between;
+    font: var(--t-small);
+    color: var(--text-2);
+}
+
+.sub > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}

@@ -10,11 +10,12 @@ import {cx} from '../lib/cx'
 import {hrefOf, type IngressPorts} from '../lib/entry'
 import {useWords, type Words} from '../i18n'
 import {Age} from '../parts/Age'
+import {Fold} from '../parts/Fold'
 import {IconPush, Push} from '../parts/Push'
 import {MiddleText} from '../parts/MiddleText'
 import {PodCells} from '../parts/PodCells'
 import {StatusMark} from '../parts/StatusMark'
-import {nodeHref, workloadHref} from '../shell/nav'
+import {nodeHref, podHref, workloadHref} from '../shell/nav'
 import {nameOfLayer} from './layers'
 import {serving} from './Tile'
 import s from './Inspector.module.css'
@@ -36,7 +37,7 @@ export function StateBlock({workload: one}: { workload: WorkloadView }) {
                     {[serve, one.since && one.mark !== 'ok' ? <Age key="since" at={one.since} form="span"/> : null, expression ? <code key="cron">{expression}</code> : null, one.schedule?.last ? t.workload.lastRun(format.moment(one.schedule.last)) : null, one.schedule?.next ? t.workload.nextRun(format.moment(one.schedule.next)) : null, one.paused ? t.workload.paused : null]
                         .filter(Boolean).map((part: ReactNode, i: number) => <span key={i}>{part}</span>)}
                 </p>
-                {one.reason?.raw ? <details className={s.raw}><summary>{t.workload.raw}</summary><pre>{one.reason.raw}</pre></details> : null}
+                {one.reason?.raw ? <Fold className={s.raw} title={t.workload.raw} quiet><pre>{one.reason.raw}</pre></Fold> : null}
             </div>
         </div>
     )
@@ -45,7 +46,7 @@ export function StateBlock({workload: one}: { workload: WorkloadView }) {
 /**
  * The pods of a workload, one line each
  */
-export function PodList({pods}: { pods: PodView[] }) {
+export function PodList({namespace, pods}: { namespace: string, pods: PodView[] }) {
     const words: Words = useWords()
     const {t, reasons} = words
     if (!pods.length) return <p className={s.none}>{t.workload.noPods}</p>
@@ -55,7 +56,7 @@ export function PodList({pods}: { pods: PodView[] }) {
                 <li key={pod.name} data-node={pod.node}>
                     <StatusMark mark={pod.mark} size={13}/>
                     <span className={s.pod}>
-                        <span className="mono"><MiddleText text={pod.name}/></span>
+                        <Link className="mono" href={podHref(namespace, pod.name)}><MiddleText text={pod.name}/></Link>
                         <span className={s.sub}>
                             {pod.reason && pod.mark !== 'ok' ? <b>{reasons.text(pod.reason, words)}</b> : null}
                             {pod.node ? <Link href={nodeHref(pod.node)}>{pod.node}</Link> : <span>{t.workload.noNode}</span>}
@@ -80,7 +81,7 @@ export function WorkloadFacts({workload: one, entries}: { workload: WorkloadView
     const mine: EntryView[] = entries.filter((each: EntryView) => each.workload === one.name)
     return (
         <dl className={s.facts}>
-            {row(t.workload.image, one.images.map((image: string) => <code key={image}>{image}</code>))}
+            {row(t.workload.image, [...new Set(one.images)].map((image: string) => <code key={image}>{image}</code>))}
             {mine.length ? row(t.workload.entry, mine.map((each: EntryView) => each.port !== undefined ? <code key={`${each.host}${each.port}`}>{each.host === '*' ? t.facts.anyNode : each.host}:{each.port}</code> : <a key={each.host + each.path} className={s.link} href={hrefOf(each, ports)} target="_blank" rel="noreferrer"><code>{each.host}{each.path === '/' ? '' : each.path}</code><ArrowUpRight size={13} aria-hidden/></a>))
                 : row(t.workload.service, one.service ? t.workload.inside : t.workload.noService)}
             {one.changedAt ? row(t.workload.changed, <><Age at={one.changedAt} form="ago"/> <span className={s.faint}>{format.moment(one.changedAt)}</span></>) : null}
@@ -118,7 +119,7 @@ export function Inspector({workload: one, entries, onClose, onActions, floating}
             <div className={s.scroll} ref={scroller}>
                 <StateBlock workload={one}/>
                 <h3 className={s.heading}>{t.workload.pods}{one.kind === 'CronJob' ? null : <span className="num">{one.ready}/{one.wanted}</span>}<PodCells workload={one}/></h3>
-                <PodList pods={one.pods}/>
+                <PodList namespace={one.namespace} pods={one.pods}/>
                 <h3 className={s.heading}><Cable size={14} strokeWidth={1.75} aria-hidden/>{t.workload.about}</h3>
                 <WorkloadFacts workload={one} entries={entries}/>
             </div>

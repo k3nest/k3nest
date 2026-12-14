@@ -18,11 +18,17 @@ import {Push} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
 import {NestStrip} from '../shell/NestStrip'
 import {nodeHref} from '../shell/nav'
+import {OperationLine} from '../views/ActivityPage'
 import {AddNodes} from './AddNodes'
 import {NodeCard, type NodeProps} from './NodeCard'
 import {TakeNode} from './TakeNode'
 import {segmentsOf, stateOf, type NodeState, type Segment} from './state'
 import s from './Nodes.module.css'
+
+/**
+ * So many operations stand beside the nodes
+ */
+const RECORD: number = 8
 
 const loadOf = (snapshot: Snapshot): Record<string, NodeLoad> => snapshot.load
 
@@ -124,6 +130,7 @@ export function Nodes() {
     const [rebuilding, setRebuilding] = useState<NodeView>()
     const all = useLingering(nodes)
     const narrow: boolean = size === 'compact' && !short
+    const large: boolean = size === 'ultra' && !short
     const before = useRef<Set<string>>(undefined)
     if (nodes.length) before.current ??= new Set(nodes.map((node: NodeView) => node.name))
     const open = useCallback((next: boolean) => setQuery({add: next ? '1' : undefined}), [])
@@ -146,6 +153,12 @@ export function Nodes() {
             {narrow ? <ul className={s.rows}>{props.map((each: NodeProps) => <NodeRow key={each.node.name} {...each}/>)}</ul>
                 : form === 'cards' ? <ul className={s.cards}>{props.map((each: NodeProps) => <NodeCard key={each.node.name} {...each}/>)}</ul>
                     : <NodeTable all={props}/>}
+            {large && operations.length ? (
+                <section className={s.record}>
+                    <h2>{t.place.activity}<Link href="/activity/">{t.nodes.allHistory}</Link></h2>
+                    <ul>{operations.toSorted((one: Operation, other: Operation) => other.createdAt.localeCompare(one.createdAt)).slice(0, RECORD).map((each: Operation) => <OperationLine key={each.id} operation={each}/>)}</ul>
+                </section>
+            ) : null}
             <AddNodes open={adding && addable} onClose={(added: boolean) => {
                 open(false)
                 //The sheet closes into the new card

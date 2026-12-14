@@ -1,5 +1,5 @@
 .log {
-    max-height: 340px;
+    max-height: var(--log, 340px);
     margin: 0;
     padding: 10px 12px;
     overflow: auto;

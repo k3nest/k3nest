@@ -54,6 +54,8 @@ export function Shell({children}: { children: ReactNode }) {
     useEffect(() => {
         document.documentElement.dataset.nav = away ? 'none' : form
     }, [form, away])
+    //A window that is a terminal and nothing else
+    if (path === '/terminal/') return <I18nProvider locale={language === 'zh' ? 'zh-CN' : 'en-GB'}><Safe>{children}</Safe></I18nProvider>
     return (
         <I18nProvider locale={language === 'zh' ? 'zh-CN' : 'en-GB'}>
             <a href="#main" className={s.skip}>{t.shell.skip}</a>

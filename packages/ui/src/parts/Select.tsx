@@ -1,22 +1,49 @@
 'use client'
 
-import {useId, type ReactNode} from 'react'
+import type {ReactNode} from 'react'
 import {ChevronDown} from 'lucide-react'
+import {Button} from 'react-aria-components/Button'
+import {Label} from 'react-aria-components/Label'
+import {Popover} from 'react-aria-components/Popover'
+import {Select as Frame, SelectValue} from 'react-aria-components/Select'
+import {Text} from 'react-aria-components/Text'
+import {cx} from '../lib/cx'
+import {SearchedOptions, type Option} from './Options'
 import s from './Select.module.css'
 
+export interface SelectProps {
+    label: string
+    value: string
+    onChange: (value: string) => void
+    options: readonly Option[]
+    note?: ReactNode
+    /**
+     * What is wrong with it. It stands where the note does
+     */
+    wrong?: string
+    /**
+     * A cell of a table: the name is read out, not shown
+     */
+    cell?: boolean
+    disabled?: boolean
+}
+
 /**
- * One of many, as the system shows it: on a phone that is a wheel, with a keyboard one types the first letters
+ * React Aria takes no empty name for an option, and "nothing" is often one of them
  */
-export function Select({label, value, onChange, options, note}: { label: string, value: string, onChange: (value: string) => void, options: { id: string, text: string }[], note?: ReactNode }) {
-    const id: string = useId()
+const keyOf = (id: string): string => `=${id}`
+
+/**
+ * One of many. It looks and works the same in every browser and on every system
+ */
+export function Select({label, value, onChange, options, note, wrong, cell, disabled}: SelectProps) {
+    const below: ReactNode = wrong ?? note
     return (
-        <div className={s.field}>
-            <label htmlFor={id}>{label}</label>
-            <span className={s.box}>
-                <select id={id} value={value} onChange={(event) => onChange(event.target.value)}>{options.map(({id: each, text}) => <option key={each} value={each}>{text}</option>)}</select>
-                <ChevronDown size={16} strokeWidth={1.75} aria-hidden/>
-            </span>
-            {note ? <span className={s.note}>{note}</span> : null}
-        </div>
+        <Frame className={s.field} data-cell={cell || undefined} aria-label={cell ? label : undefined} value={keyOf(value)} onChange={(key) => key !== null && onChange(String(key).slice(1))} isInvalid={!!wrong} isDisabled={disabled}>
+            {cell ? null : <Label className={s.label}>{label}</Label>}
+            <Button className={cx('ctl', s.button)}><SelectValue className={s.value}>{() => options.find(({id}: Option) => id === value)?.text ?? value}</SelectValue><ChevronDown size={16} strokeWidth={1.75} aria-hidden/></Button>
+            {below ? <Text slot={wrong ? 'errorMessage' : 'description'} className={s.note} data-wrong={!!wrong || undefined}>{below}</Text> : null}
+            <Popover className={cx('glass-over', s.pop)} offset={5} containerPadding={10}><SearchedOptions options={options.map(({id, ...rest}: Option) => ({id: keyOf(id), ...rest}))}/></Popover>
+        </Frame>
     )
 }

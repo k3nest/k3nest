@@ -156,7 +156,7 @@ export function CommandPalette(): ReactNode {
     useKey('mod+k', () => openPalette(!opened))
     useEffect(() => () => openPalette(false), [])
     return (
-        <ModalOverlay isOpen={open} onOpenChange={openPalette} isDismissable className={s.backdrop}>
+        <ModalOverlay isOpen={open} onOpenChange={openPalette} isDismissable data-dims className={s.backdrop}>
             <Modal className={cx('glass-over', s.window)}>
                 <Dialog aria-label={t.palette.title} className={s.dialog}><Finder onDone={() => openPalette(false)} autoFocus/></Dialog>
             </Modal>

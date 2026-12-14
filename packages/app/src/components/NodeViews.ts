@@ -106,7 +106,7 @@ export class NodeViews extends Component {
             kubernetes: kubernetes === undefined ? {ready: false, schedulable: false, version: ''} : kubernetes,
             operation: operation?.id ?? null,
             can: {
-                console: permitted({code: 'E_NOT_YET'}),
+                console: permitted(running ? undefined : {code: 'E_STOPPED'}),
                 power: permitted(busy ?? (state !== 'installed' ? {code: 'E_NOT_INSTALLED'} : running ? {code: 'E_RUNNING'} : undefined)),
                 rebuild: permitted((state === 'installed' ? onlyServer : undefined) ?? busy),
                 remove: permitted(onlyServer ?? busy),

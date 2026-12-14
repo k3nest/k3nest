@@ -37,7 +37,7 @@ export interface Fault {
  * Kubernetes reads YAML as it was before 2009: 0644 is a number with the base 8, and yes is true. What it does not know of
  * those days is left out here as well: 12:30:45 is no number, and a date stays a text
  */
-const OPTIONS = {version: '1.1', customTags: (tags: unknown[]) => (tags as { tag?: string, format?: string }[]).filter(({tag, format}) => format !== 'TIME' && tag !== 'tag:yaml.org,2002:timestamp')} as object
+export const OPTIONS = {version: '1.1', customTags: (tags: unknown[]) => (tags as { tag?: string, format?: string }[]).filter(({tag, format}) => format !== 'TIME' && tag !== 'tag:yaml.org,2002:timestamp')} as object
 
 function pieceOf(object: unknown, line: number | undefined, text: string | undefined): Piece | Fault {
     const {apiVersion, kind, metadata} = (object ?? {}) as Partial<KubeObject> & { apiVersion?: unknown, kind?: unknown }

@@ -142,7 +142,7 @@ export function Window(props: WindowProps) {
     if (size === 'compact' || short) {
         return (
             <SheetOverlay isOpen={open} onOpenChange={change} className={s.over}>
-                <SheetBackdrop className={s.dim} swipeAnimation="sheet-dim"/>
+                <SheetBackdrop data-dims className={s.dim} swipeAnimation="sheet-dim"/>
                 <Sheet className={cx('glass-over', s.sheet)} data-tall={tall || undefined} overscrollPadding>
                     <div className={s.grip} aria-hidden/>
                     <SheetContent className={s.content} role={role} aria-label={name}>{body}</SheetContent>
@@ -151,7 +151,7 @@ export function Window(props: WindowProps) {
         )
     }
     return (
-        <ModalOverlay isOpen={open} onOpenChange={change} isDismissable={!alert} className={s.backdrop}>
+        <ModalOverlay isOpen={open} onOpenChange={change} isDismissable={!alert} data-dims className={s.backdrop}>
             <Modal className={cx('glass-over', s.window)} style={{maxWidth: width}}>
                 <Dialog className={s.dialog} role={role} aria-label={name}>{body}</Dialog>
             </Modal>

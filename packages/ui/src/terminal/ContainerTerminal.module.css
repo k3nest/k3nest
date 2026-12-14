@@ -1,0 +1,37 @@
+.pick {
+    max-width: min(420px, 60vw);
+}
+
+.pick > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.where {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 8px;
+    min-width: 0;
+    font: var(--t-name);
+}
+
+.where span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.where span + span::before {
+    content: "/";
+    margin-right: 8px;
+    color: var(--text-3);
+}
+
+.serial {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+}
+
+.serial > p {
+    color: var(--text-2);
+}

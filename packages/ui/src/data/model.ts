@@ -3,7 +3,10 @@ import type {Permission} from 'shared/access'
 import type {Choice} from 'shared/samples'
 import type {Order, Subject, Target} from '../change/orders'
 import type {Difference} from '../change/patch'
+import type {ScalerDraft} from '../change/scaler'
+import type {Bundle, SaveStep} from '../edit/model'
 import type {Piece} from '../create/pieces'
+import type {Ending} from '../terminal/protocol'
 import type {Kind} from './kinds'
 import type {Followed, ListSpec} from './list'
 import type {LogReader, LogSource} from '../logs/follow'
@@ -70,7 +73,8 @@ export interface Snapshot {
      */
     tooOpen: readonly string[]
     /**
-     * Whether this person may change the workloads of a namespace, where somebody asked
+     * What this person may do in a namespace, where somebody asked: by the name of the namespace whether the workloads can be
+     * changed, and by <namespace>/<doing> the rest
      */
     rights: Record<string, boolean>
 }
@@ -127,6 +131,67 @@ export interface Trial {
     namespace?: string
     state: 'new' | 'later' | 'made' | 'exists' | 'unknown' | 'refused'
     reason?: Reason
+}
+
+/**
+ * A container, or a virtual machine: a shell in it, or what comes over its serial line
+ */
+export type TerminalPlace = { namespace: string, pod: string, container: string } | { node: string, what: 'shell' | 'log' }
+
+/**
+ * A terminal that was opened
+ */
+export interface TerminalTalk {
+    /**
+     * false: it was refused on the way. ended says more
+     */
+    opened: boolean
+    ended: Promise<Ending>
+    send(text: string): void
+    resize(cols: number, rows: number): void
+    close(): void
+}
+
+export interface Terminals {
+    /**
+     * @param take gets what is written, in pieces
+     * @returns nothing when the person did not give the password
+     * @throws ApiError with the reason it is refused for
+     */
+    open(place: TerminalPlace, size: { cols: number, rows: number }, take: (data: Uint8Array) => void, signal: AbortSignal): Promise<TerminalTalk | undefined>
+}
+
+/**
+ * Something a person may do beside changing workloads: open a terminal, delete a pod, or change or delete the objects of a
+ * kind, such as update:apps/deployments
+ */
+export type Doing = 'exec' | 'delete' | `${'create' | 'update' | 'delete'}:${string}/${string}`
+
+export interface Manager {
+    /**
+     * @param before the autoscaler there is, when there is one
+     */
+    saveScaler(target: Target, before: KubeObject | undefined, draft: ScalerDraft): Promise<void>
+    removeScaler(scaler: KubeObject): Promise<void>
+    removeWorkload(target: Target, uid: string): Promise<void>
+    /**
+     * Put an edited object in the place of the one it was made of
+     * @param trial only find out what would become of it
+     * @returns what is different afterwards
+     * @throws Conflict when somebody else has changed it since
+     */
+    replace(path: string, base: KubeObject, next: KubeObject, trial: boolean): Promise<Difference[]>
+    /**
+     * Read a workload for the editor, with the Services and the Ingresses of its namespace
+     */
+    open(target: Target): Promise<Bundle>
+    /**
+     * Do one step of what the editor has to save
+     * @param trial only find out what would become of it
+     * @returns what is different afterwards
+     * @throws Conflict when somebody else has changed the same place since
+     */
+    save(target: Target, step: SaveStep, trial: boolean): Promise<Difference[]>
 }
 
 export interface Creator {
@@ -222,7 +287,7 @@ export interface Source {
     /**
      * Ask whether this person may change the workloads of a namespace: the answer is in the snapshot
      */
-    askRight(namespace: string): void
+    askRight(namespace: string, what?: Doing): void
     /**
      * Read what one has to know before changing a workload: with the versions it can go back to, or with who else sets the
      * number of its replicas
@@ -243,4 +308,16 @@ export interface Source {
      * Makes new objects. Not there where none can be made
      */
     creator?: Creator
+    /**
+     * Not there where nothing runs
+     */
+    terminals?: Terminals
+    /**
+     * Delete a pod. One of the same name that came in the meantime is left alone
+     */
+    removePod?(namespace: string, name: string, uid: string): Promise<void>
+    /**
+     * Not there where nothing is kept: to delete a workload, to set its autoscaler, and to put an edited object in its place
+     */
+    manager?: Manager
 }

@@ -3,6 +3,9 @@
 import {useEffect, useMemo, useState} from 'react'
 import {Check} from 'lucide-react'
 import {Checkbox} from 'react-aria-components/Checkbox'
+import {Input} from 'react-aria-components/Input'
+import {Label} from 'react-aria-components/Label'
+import {TextField} from 'react-aria-components/TextField'
 import type {Finding, NodeView, Operation, Plan, Reason, StepCode} from 'shared'
 import {reasonOf} from '../api/http'
 import type {Taking} from '../data/model'
@@ -78,9 +81,7 @@ function Deciding({node, kind, plan, changed, onAgain, onClose}: { node: NodeVie
                 if (ready && !busy) go()
             }}>
                 {typing && plan.startable ? (
-                    <label className={s.type}><span>{t.removing.type(node.name)}</span>
-                        <input value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false}/>
-                    </label>
+                    <TextField className={s.type} value={typed} onChange={setTyped} autoComplete="off"><Label>{t.removing.type(node.name)}</Label><Input autoCorrect="off" autoCapitalize="none" spellCheck={false}/></TextField>
                 ) : null}
                 {plan.startable ? again.field : null}
                 <Refused reason={reason}/>

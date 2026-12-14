@@ -8,6 +8,7 @@ import {lookAtLink, useLink as followLink} from '../api/session'
 import {useWords, type Words} from '../i18n'
 import {Field} from '../parts/Field'
 import {Push} from '../parts/Push'
+import {Select} from '../parts/Select'
 import {Card, Refused} from './Card'
 import {NewPassword} from './NewPassword'
 import s from './Card.module.css'
@@ -77,7 +78,7 @@ export function Enter() {
                     <NewPassword name={fresh ? name : whose ?? ''} ready={fresh ? !!name : !!whose} go={fresh ? t.enter.createGo : t.enter.passwordGo}
                         submit={(password: string) => go(() => followLink({secret: secret!, action: fresh ? 'create' : 'password', username: fresh ? name : whose!, password}))}>
                         {fresh ? <Field label={t.sign.name} autoComplete="off" value={name} onChange={setName} code/> : link.administrators.length > 1 ? (
-                            <label className={s.whose}>{t.enter.whose}<select value={whose} onChange={(event) => setWhose(event.target.value)}>{link.administrators.map((each: string) => <option key={each}>{each}</option>)}</select></label>
+                            <Select label={t.enter.whose} value={whose ?? ''} onChange={setWhose} options={link.administrators.map((each: string) => ({id: each, text: each}))}/>
                         ) : <p className={s.text}>{t.enter.whose} <b>{whose}</b></p>}
                     </NewPassword>
                     <p className={s.or}>{t.enter.or}</p>

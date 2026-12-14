@@ -137,7 +137,7 @@
 /* The edges of a tile stand in the gap between the columns */
 .tiles {
     display: grid;
-    grid-template-columns: repeat(var(--columns, auto-fill), minmax(var(--least, min(190px, 100%)), 1fr));
+    grid-template-columns: repeat(var(--columns, auto-fill), minmax(var(--least, min(var(--tile, 190px), 100%)), 1fr));
     gap: 8px 14px;
     padding: 10px 18px 10px 12px;
     align-content: center;
@@ -266,4 +266,21 @@
 
 .zone[data-narrow][data-density="folded"] .tiles {
     display: block;
+}
+
+/* The larger the screen, the more of a name and a reason fits into a tile */
+@container main (min-width: 1500px) {
+    .groups {
+        --tile: 236px;
+    }
+
+    .zone:not([data-narrow]):not([data-density="folded"]) {
+        --name: 176px;
+    }
+}
+
+@container main (min-width: 2000px) {
+    .groups {
+        --tile: 280px;
+    }
 }

@@ -67,20 +67,24 @@ export function SettingsPage() {
     const look = useLook()
     return (
         <Page name={t.place.settings}>
-            <div className={s.page}>
-                <h2>{t.settings.look}</h2>
-                <div className={s.list}>
-                    <div className={s.row}><b>{t.settings.theme}</b><Choice<Theme> label={t.settings.theme} value={look.theme} onChange={(theme: Theme) => setLook({theme})} options={[{id: 'system', text: t.settings.system}, {id: 'light', text: t.settings.light}, {id: 'dark', text: t.settings.dark}]}/></div>
-                    <div className={s.row}><b>{t.settings.language}</b><Choice<Language> label={t.settings.language} value={languageOf(look)} onChange={(language: Language) => setLook({language})} options={[{id: 'zh', text: '中文'}, {id: 'en', text: 'English'}]}/></div>
-                    <Toggle title={t.settings.transparency} note={t.settings.transparencyNote} on={look.transparency} onChange={(transparency: boolean) => setLook({transparency})}/>
-                    <Toggle title={t.settings.keys} note={t.settings.keysNote} on={look.keys} onChange={(keys: boolean) => setLook({keys})}/>
-                </div>
-                <h2 id="about">{t.settings.about}</h2>
-                <div className={s.list}>
-                    <div className={s.row}><span className={s.brand}><BrandMark size={34}/><span><b>k3nest</b><small>{t.settings.aboutText}</small></span></span></div>
-                </div>
-                <ul className={s.list}><li><Link href="/licences/"><Scale size={20} strokeWidth={1.6} aria-hidden/><span>{t.settings.licences}</span><ChevronRight size={16} aria-hidden/></Link></li></ul>
-            </div>
+            <div className={s.page}><div className={s.groups}>
+                <section>
+                    <h2>{t.settings.look}</h2>
+                    <div className={s.list}>
+                        <div className={s.row}><b>{t.settings.theme}</b><Choice<Theme> label={t.settings.theme} value={look.theme} onChange={(theme: Theme) => setLook({theme})} options={[{id: 'system', text: t.settings.system}, {id: 'light', text: t.settings.light}, {id: 'dark', text: t.settings.dark}]}/></div>
+                        <div className={s.row}><b>{t.settings.language}</b><Choice<Language> label={t.settings.language} value={languageOf(look)} onChange={(language: Language) => setLook({language})} options={[{id: 'zh', text: '中文'}, {id: 'en', text: 'English'}]}/></div>
+                        <Toggle title={t.settings.transparency} note={t.settings.transparencyNote} on={look.transparency} onChange={(transparency: boolean) => setLook({transparency})}/>
+                        <Toggle title={t.settings.keys} note={t.settings.keysNote} on={look.keys} onChange={(keys: boolean) => setLook({keys})}/>
+                    </div>
+                </section>
+                <section>
+                    <h2 id="about">{t.settings.about}</h2>
+                    <div className={s.list}>
+                        <div className={s.row}><span className={s.brand}><BrandMark size={34}/><span><b>k3nest</b><small>{t.settings.aboutText}</small></span></span></div>
+                    </div>
+                    <ul className={s.list}><li><Link href="/licences/"><Scale size={20} strokeWidth={1.6} aria-hidden/><span>{t.settings.licences}</span><ChevronRight size={16} aria-hidden/></Link></li></ul>
+                </section>
+            </div></div>
         </Page>
     )
 }
@@ -106,15 +110,19 @@ export function LicencesPage() {
         <Page name={t.settings.licences} back={<Link href="/settings/" className={cx('ctl', s.back)}><ChevronLeft size={18} aria-hidden/>{t.place.settings}</Link>}>
             <div className={s.page}>
                 {all === null ? <p>{t.settings.licencesLost}</p> : all ? (
-                    <>
-                        <h2>{t.settings.licencesMain}</h2>
-                        <ul className={s.list}>{main.map(row)}</ul>
-                        <h2>{t.settings.licencesSystem}</h2>
-                        <ul className={s.list}>{all.system.map(({name, licence, downloaded}) => <li key={name} className={s.row}><span><b>{name}</b>{downloaded ? <small>{t.settings.licencesDownloaded}</small> : null}</span><code>{licence || t.settings.licencesVarious}</code></li>)}</ul>
-                        <p className={s.under}>{t.settings.licencesSystemNote}</p>
-                        <h2>{t.settings.licencesAll} <small>{t.settings.licencesCount(all.packages.length)}</small></h2>
-                        <ul className={s.list}>{all.packages.map(row)}</ul>
-                    </>
+                    <div className={s.parts}>
+                        <section>
+                            <h2>{t.settings.licencesMain}</h2>
+                            <ul className={s.list}>{main.map(row)}</ul>
+                            <h2>{t.settings.licencesSystem}</h2>
+                            <ul className={s.list}>{all.system.map(({name, licence, downloaded}) => <li key={name} className={s.row}><span><b>{name}</b>{downloaded ? <small>{t.settings.licencesDownloaded}</small> : null}</span><code>{licence || t.settings.licencesVarious}</code></li>)}</ul>
+                            <p className={s.under}>{t.settings.licencesSystemNote}</p>
+                        </section>
+                        <section>
+                            <h2>{t.settings.licencesAll} <small>{t.settings.licencesCount(all.packages.length)}</small></h2>
+                            <ul className={cx(s.list, s.many)}>{all.packages.map(row)}</ul>
+                        </section>
+                    </div>
                 ) : null}
             </div>
         </Page>

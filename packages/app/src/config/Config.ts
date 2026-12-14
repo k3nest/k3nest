@@ -100,7 +100,7 @@ export function config(options: SupervisorOptions = {}): ApplicationOptions {
             'controlToken',
             ...(cluster ? ['seedServer'] : []),
             ...(cluster || kube ? ['gateway'] : []),
-            ...(cluster ? ['nodeTopics'] : []),
+            ...(cluster ? ['nodeTopics', 'nodeTerminals'] : []),
             'entrypoint',
             ...(cluster ? ['reconciler'] : [])
         ]

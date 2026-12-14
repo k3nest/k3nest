@@ -231,23 +231,6 @@
     margin-top: -6px;
 }
 
-@media (pointer: coarse) {
-    .failure summary {
-        padding-block: 11px;
-        margin-block: -11px;
-    }
-}
-
-.failure summary:hover {
-    color: var(--text);
-}
-
-.failure summary {
-    width: fit-content;
-    min-height: 24px;
-    color: var(--text-2);
-}
-
 .failure pre {
     margin: 8px 0 2px;
     padding: 12px 14px;

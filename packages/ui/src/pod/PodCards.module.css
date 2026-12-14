@@ -1,0 +1,70 @@
+.cards {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding-top: 4px;
+}
+
+.card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+    width: 100%;
+    padding: 9px 12px;
+    border-radius: var(--r-md);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line-2);
+    color: var(--text);
+    text-align: left;
+}
+
+.card:hover {
+    background: var(--hover);
+}
+
+.card:active {
+    background: var(--pressed);
+}
+
+.card[aria-pressed="true"] {
+    background: var(--selected);
+    box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.top b {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    font-weight: 500;
+}
+
+.age {
+    flex: none;
+    color: var(--text-3);
+    font: var(--t-small);
+}
+
+.why {
+    padding-left: 22px;
+    font: var(--t-name);
+}
+
+.sub {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 12px;
+    padding-left: 22px;
+    color: var(--text-2);
+    font: var(--t-small);
+}
+
+.none {
+    color: var(--text-3);
+}

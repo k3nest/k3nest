@@ -1,20 +1,21 @@
 'use client'
 
 import {useRef, useState, type FormEvent, type ReactNode} from 'react'
-import {ChevronRight, LockOpen} from 'lucide-react'
+import {LockOpen} from 'lucide-react'
 import type {Reason} from 'shared'
 import type {SetupView} from 'shared/access'
 import {reasonOf} from '../api/http'
 import {signIn} from '../api/session'
 import {useWords} from '../i18n'
 import {Field} from '../parts/Field'
+import {Fold} from '../parts/Fold'
 import {Push} from '../parts/Push'
 import {Card, Refused} from './Card'
 import {given} from './given'
 import s from './Card.module.css'
 
 function Help({title, children}: { title: string, children: ReactNode }) {
-    return <details><summary><ChevronRight size={15} strokeWidth={2} aria-hidden/>{title}</summary><div>{children}</div></details>
+    return <Fold title={title} quiet><div className={s.help}>{children}</div></Fold>
 }
 
 /**

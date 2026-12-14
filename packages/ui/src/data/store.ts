@@ -5,7 +5,7 @@ import type {Attention, Grouping, Layout, NamespaceOverview} from 'shared/health
 import {isOver, saidOf, stateOf, type NodeState} from '../nodes/state'
 import type {Followed, ListSpec, ListState} from './list'
 import {unreachable} from './unreachable'
-import type {Snapshot, Source, Trouble} from './model'
+import type {Doing, Snapshot, Source, Trouble} from './model'
 
 let source: Source = unreachable
 
@@ -138,6 +138,18 @@ export function useMay(...namespaces: (string | undefined)[]): (namespace: strin
         for (const namespace of all.split(' ')) if (namespace) source.askRight(namespace)
     }, [all])
     return (namespace: string | undefined) => namespace ? rights[namespace] : undefined
+}
+
+/**
+ * Whether this person may do something in a namespace. Until that is known: no
+ * @param namespace nothing is asked without one; * for what belongs to none
+ */
+export function useRight(namespace: string, what: Doing): boolean {
+    const rights: Record<string, boolean> = useSnapshot(rightsOf)
+    useEffect(() => {
+        if (namespace) source.askRight(namespace, what)
+    }, [namespace, what])
+    return rights[`${namespace}/${what}`] === true
 }
 
 /**

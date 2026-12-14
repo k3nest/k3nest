@@ -55,64 +55,11 @@
     color: var(--text);
 }
 
-.more > summary {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    width: fit-content;
-    min-height: 32px;
-    border-radius: var(--r-sm);
-    font: var(--t-name);
-    color: var(--accent-text);
-    list-style: none;
-}
-
-.more > summary::-webkit-details-marker {
-    display: none;
-}
-
-.more > summary:hover {
-    text-decoration: underline;
-    text-underline-offset: 3px;
-}
-
-.more > summary svg {
-    transition: transform var(--t-control) var(--ease-spring);
-}
-
-.more[open] > summary svg {
-    transform: rotate(90deg);
-}
-
-.more > div {
-    padding-top: 12px;
-}
-
 .variable {
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
     gap: 8px;
     align-items: center;
-}
-
-.input {
-    width: 100%;
-    min-height: 34px;
-    padding: 0 10px;
-    border: 1px solid var(--edge);
-    border-radius: var(--r-md);
-    background: var(--surface);
-    font: var(--t-code);
-    outline-offset: 0;
-}
-
-.input[data-invalid] {
-    border-color: var(--bad);
-}
-
-.input::placeholder {
-    color: var(--text-3);
-    opacity: 1;
 }
 
 .wrong {

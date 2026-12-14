@@ -1,11 +1,11 @@
 'use client'
 
 import {useMemo, type RefObject} from 'react'
-import {AppWindow, ArrowUpRight, Copy, Image, Layers, Play, RotateCcw, RotateCw, ScrollText, SlidersVertical} from 'lucide-react'
+import {AppWindow, ArrowUpRight, CirclePause, CirclePlay, Copy, Gauge, Image, Layers, Pencil, Play, RotateCcw, RotateCw, ScrollText, SlidersVertical, Trash2} from 'lucide-react'
 import type {EntryView, WorkloadView} from 'shared/health'
 import {ingressPorts} from '../api/session'
 import {askFor, type Asked} from '../change/asked'
-import {useMay, useReachable} from '../data/store'
+import {orders, useMay, useReachable, useRight} from '../data/store'
 import {copyText} from '../lib/copy'
 import {hrefOf, type IngressPorts} from '../lib/entry'
 import {useScreen} from '../lib/size'
@@ -13,7 +13,7 @@ import {useGo} from '../lib/Link'
 import {useWords, type Words} from '../i18n'
 import {Items, Pop, Window, type Item} from '../parts/Float'
 import {StatusMark} from '../parts/StatusMark'
-import {workloadHref} from '../shell/nav'
+import {editHref, workloadHref} from '../shell/nav'
 import {tell} from '../shell/notice'
 import {serving} from './Tile'
 import s from './Actions.module.css'
@@ -23,20 +23,27 @@ import s from './Actions.module.css'
  */
 export function useChanges(one: WorkloadView | undefined): Item[] {
     const {t} = useWords()
+    const go = useGo()
     const may: boolean = useMay(one?.namespace)(one?.namespace) === true
     const off: boolean = !useReachable('cluster')
+    const removes: boolean = useRight(one?.namespace ?? '', `delete:${one?.kind === 'CronJob' || one?.kind === 'Job' ? 'batch' : 'apps'}/${(one?.kind ?? 'Deployment').toLowerCase()}s`)
+    const scales: boolean = useRight(one?.namespace ?? '', 'create:autoscaling/horizontalpodautoscalers')
+    const managed: boolean = !!orders().manager
     if (!one || !may) return []
     const item = (what: Asked['what'], text: string, icon: Item['icon']): Item => ({id: what, text, icon, off, act: () => askFor(what, one)})
     const running: boolean = one.kind === 'Deployment' || one.kind === 'StatefulSet' || one.kind === 'DaemonSet'
     const counted: boolean = one.kind === 'Deployment' || one.kind === 'StatefulSet'
     const stopped: boolean = counted && one.wanted === 0
     return [
-        ...running && !stopped ? [item('restart', t.action.restart, RotateCw)] : [],
         //The pods of a Job cannot be changed once it is there
-        ...one.kind === 'Job' ? [] : [item('image', t.action.image, Image)],
+        ...one.kind === 'Job' ? [] : [...managed ? [{id: 'edit', text: t.action.edit, icon: Pencil, off, act: () => go(editHref(one))}] : [], item('image', t.action.image, Image)],
         ...stopped ? [item('start', t.action.start, Play)] : counted ? [item('scale', t.action.scale, SlidersVertical)] : [],
+        ...counted && scales && managed ? [item('autoscale', t.action.autoscale, Gauge)] : [],
+        ...running && !stopped ? [item('restart', t.action.restart, RotateCw)] : [],
         ...running ? [item('rollBack', t.action.rollback, RotateCcw)] : [],
-        item('layer', t.action.layer, Layers)
+        ...one.kind === 'Deployment' ? [one.paused ? item('resume', t.action.resume, CirclePlay) : item('pause', t.action.pause, CirclePause)] : [],
+        item('layer', t.action.layer, Layers),
+        ...removes && managed ? [{...item('remove', t.action.remove, Trash2), bad: true}] : []
     ]
 }
 

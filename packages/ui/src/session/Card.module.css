@@ -68,38 +68,10 @@
     font: var(--t-ui);
 }
 
-.below summary {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 32px;
-    border-radius: var(--r-sm);
-    color: var(--text-2);
-    list-style: none;
-}
-
-.below summary:hover {
-    color: var(--text);
-}
-
-.below summary::-webkit-details-marker {
-    display: none;
-}
-
-.below summary svg {
-    flex: none;
-    color: var(--text-3);
-    transition: transform var(--t-control) var(--ease-spring);
-}
-
-.below details[open] summary svg {
-    transform: rotate(90deg);
-}
-
-.below details > div {
+.help {
     display: grid;
     gap: 8px;
-    padding: 2px 0 10px 22px;
+    padding: 0 0 10px 20px;
     color: var(--text-2);
 }
 
@@ -164,10 +136,6 @@
 }
 
 @media (any-pointer: coarse) {
-    .below summary {
-        min-height: 44px;
-    }
-
     .form button[type="submit"] {
         min-height: 46px;
     }
@@ -178,20 +146,6 @@
     align-items: center;
     gap: 10px;
     padding: 6px 0 10px;
-}
-
-.whose {
-    display: grid;
-    gap: 5px;
-    font: var(--t-name);
-}
-
-.whose select {
-    min-height: 40px;
-    padding: 0 10px;
-    border: 1px solid var(--edge);
-    border-radius: var(--r-md);
-    background: var(--surface);
 }
 
 .form > code {

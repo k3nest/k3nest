@@ -41,9 +41,14 @@
     color: var(--text-2);
 }
 
-.name {
+.field {
+    display: grid;
     flex: 1;
     min-width: 80px;
+}
+
+.name {
+    min-width: 0;
     min-height: 32px;
     padding: 0 8px;
     border: 1px solid transparent;

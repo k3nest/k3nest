@@ -28,6 +28,13 @@
     font-family: var(--font-mono);
 }
 
+/* It is there to read */
+.input:read-only {
+    border-color: var(--line-2);
+    background: var(--sunken);
+    color: var(--text-2);
+}
+
 .input::placeholder {
     color: var(--text-3);
     opacity: 1;

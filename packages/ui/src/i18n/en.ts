@@ -19,7 +19,7 @@ export const en = {
     role: {viewer: 'Viewer', operator: 'Operator', administrator: 'Administrator'},
     action: {
         change: 'Change', logs: 'Logs', rollback: 'Roll back', restart: 'Restart', events: 'Events', node: 'Node', storage: 'Storage', open: 'Details', more: 'More', close: 'Close', cancel: 'Cancel', done: 'Done',
-        less: 'Show fewer', copyName: 'Copy name', copied: 'Name copied', image: 'Change image', scale: 'Scale', start: 'Start', layer: 'Move to layer',
+        less: 'Show fewer', edit: 'Edit', pause: 'Pause updates', resume: 'Resume updates', autoscale: 'Autoscaling', remove: 'Delete', copyName: 'Copy name', copied: 'Name copied', image: 'Change image', scale: 'Scale', start: 'Start', layer: 'Move to layer',
         logsOf: (name: string) => `Logs of ${name}`,
         moreOf: (name: string) => `More for ${name}`
     },
@@ -83,7 +83,49 @@ export const en = {
         lastRun: (time: string) => `last run ${time}`,
         nextRun: (time: string) => `next ${time}`,
         paused: 'Rollouts paused',
-        tab: {run: 'Status', config: 'Config', logs: 'Logs', events: 'Events', yaml: 'YAML'}
+        tab: {terminal: 'Terminal', run: 'Status', config: 'Config', logs: 'Logs', events: 'Events', yaml: 'YAML'}
+    },
+    scaler: {
+        title: 'Autoscaling', off: 'Off', set: 'Set up', range: (min: number, max: number) => `${min}–${max} replicas`, min: 'Minimum replicas', max: 'Maximum replicas', by: 'Scale by', cpu: 'CPU utilisation target', memory: 'Memory utilisation target', cpuShort: 'CPU', memoryShort: 'Memory',
+        share: '%', shareNote: 'Utilisation is the use in percent of the resource requests, on average over all pods.', none: 'Off', use: 'On', others: (count: number) => `${count} other ${count === 1 ? 'metric stays' : 'metrics stay'} as configured.`,
+        missing: (what: string, names: string) => `These containers have no ${what} request, so the utilisation cannot be calculated and autoscaling has no effect: ${names}`, goEdit: 'Set resource requests', save: 'Save', saved: 'Autoscaling has been saved', remove: 'Turn off autoscaling', removed: 'Autoscaling is off, the number of replicas stays',
+        wrong: {order: 'The maximum must not be less than the minimum', none: 'Select at least one metric', share: 'Enter a whole number greater than 0'}, trouble: 'Autoscaling has no effect', text: 'The number of replicas is adjusted by utilisation within this range. A number set by hand is overridden.', now: (now: string, target: number) => `${now} / ${target}%`
+    },
+    running: {
+        replicas: 'Replicas', ready: (ready: number, wanted: number) => `${ready} ready, ${wanted} wanted`, adjust: 'Change', cpu: 'CPU usage', memory: 'Memory usage', request: (value: string) => `request ${value}`, limit: (value: string) => `limit ${value}`, unset: 'No requests or limits', partly: 'not all containers', unknown: 'No data',
+        versions: 'Revisions', version: (number: number) => `Revision ${number}`, present: 'current', rollBack: 'Roll back', rollBackTo: (number: number) => `Roll back to revision ${number}`, all: (count: number) => `Show all ${count} revisions`, few: 'Show fewer', pods: (ready: number, all: number) => `${ready}/${all}`, paused: 'Updates are paused'
+    },
+    editor: {
+        title: (name: string) => `Edit ${name}`, parts: {basic: 'General', containers: 'Containers', storage: 'Storage', advanced: 'Advanced', network: 'Services and routes'},
+        save: 'Save', cancel: 'Cancel', unchanged: 'Nothing has been changed', changed: (count: number) => count === 1 ? '1 change' : `${count} changes`, wrong: (count: number) => count === 1 ? '1 field has to be corrected first' : `${count} fields have to be corrected first`, hidden: (names: string) => `These settings are not shown here and stay as they are: ${names}. They can be edited as YAML.`, fixed: 'Cannot be changed later', add: 'Add', drop: 'Delete', dropRow: (number: number) => `Delete row ${number}`, none: 'Not set', on: 'On', byDefault: 'Default',
+        name: 'Name', value: 'Value', key: 'Key', kind: 'Kind', namespace: 'Namespace', replicas: 'Replicas', scaled: 'Autoscaling is on for this workload and overrides the number set here.', layer: 'Layer', labels: 'Labels', annotations: 'Annotations', keptBySystem: (count: number) => `${count} more are written by the system and not shown here.`,
+        schedule: 'Schedule', scheduleNote: 'A cron expression: 0 3 * * * is every day at 3:00.', zone: 'Time zone', overlap: 'Concurrency', overlapOf: {Allow: 'Run side by side', Forbid: 'Skip while one runs', Replace: 'Replace the running one'} as Record<string, string>, suspended: 'Suspend the schedule',
+        work: 'Container', init: 'Init container', addWork: 'Add a container', addInit: 'Add an init container', up: 'Move up', down: 'Move down', dropContainer: (name: string) => `Delete container ${name}`, lastContainer: 'At least one container is needed', initNote: 'Init containers run one after the other. The others start once all of them have succeeded.',
+        directory: 'Working directory', process: 'Command and arguments', source: 'Source', sourceOf: {value: 'Value', configMap: 'ConfigMap', secret: 'Secret', other: 'Other (kept as it is)'} as Record<string, string>, from: 'Name of the resource', sources: 'Import all keys', sourcesNote: 'Every key of a ConfigMap or a Secret becomes a variable.', prefix: 'Prefix of the names', addSource: 'Add an import',
+        security: 'Security', user: 'User ID', group: 'Group ID', privileged: 'Privileged', privilegedNote: 'The container can use all devices of the node, as root of the node can.', fixedRoot: 'Read-only root file system', successes: 'Successes needed',
+        volumes: 'Volumes', volumesNote: 'A volume is used once it is mounted at a path of a container.', addVolume: 'Add a volume', noVolumes: 'No volumes', volumeOf: {claim: 'Existing claim', newClaim: 'New claim', configMap: 'ConfigMap', secret: 'Secret', emptyDir: 'Temporary directory', hostPath: 'Directory of the node', template: 'Claim template', other: 'Other kind (kept as it is)'} as Record<string, string>,
+        volumeNote: {claim: 'A persistent volume claim of this namespace.', newClaim: 'A new claim is made when saving, with the default storage class of the cluster.', configMap: 'The configuration appears as files in the container.', secret: 'The keys appear as files in the container.', emptyDir: 'The data goes away with the pod.', hostPath: 'The data is on the node, and not there for a pod on another one.', template: 'Each pod has a claim of its own. It cannot be changed later.', other: ''} as Record<string, string>,
+        claim: 'Claim', size: 'Size', path: 'Path on the node', mounts: 'Mounted at', addMount: 'Add a mount', container: 'Container', mountPath: 'Path in the container', subPath: 'Sub path', readOnly: 'Read-only', noMount: 'Not mounted anywhere yet', dropVolume: (name: string) => `Delete volume ${name}`, claimStays: 'It is only taken from the workload. The claim and its data stay.',
+        update: 'Updates', strategy: 'Strategy', strategyOf: {RollingUpdate: 'Rolling update', Recreate: 'Recreate', OnDelete: 'When deleted by hand'} as Record<string, string>, strategyNote: {RollingUpdate: 'The pods are replaced one by one, and the service goes on.', Recreate: 'All old pods are stopped before new ones are made: the service is interrupted.', OnDelete: 'A pod gets the new configuration once it is deleted by hand.'} as Record<string, string>,
+        surge: 'Pods above the number', unavailable: 'Pods that may be missing', partition: 'Partition', partitionNote: 'Only the pods with this number and higher ones are updated.', ready: 'Ready for at least', deadline: 'Progress deadline', history: 'Revisions kept', seconds: 's', amount: 'A number or a share: 1 or 25%',
+        scheduling: 'Scheduling', nodes: 'Node selector', nodesNote: 'Only nodes with all of these labels are used.', tolerations: 'Tolerations', operatorOf: {Equal: 'Equals', Exists: 'Exists'} as Record<string, string>, effect: 'Effect', effectAll: 'All', tolerated: 'Tolerated for', addToleration: 'Add a toleration',
+        pod: 'Pods', account: 'Service account', pullSecrets: 'Image pull secrets', pullSecretsNote: 'For images in private registries. They hold for all containers of this workload.', noPullSecrets: 'This namespace has no Secret for a registry (kubernetes.io/dockerconfigjson).', addSecret: 'Add a secret', grace: 'Termination grace period', dns: 'DNS policy', hostNetwork: 'Use the network of the node', hostNetworkNote: 'The pods use the network and the ports of the node directly.', files: 'File system group ID', nonRoot: 'Never run as root', podLabels: 'Labels of the pods', podAnnotations: 'Annotations of the pods', selectorNote: 'The labels of the selector cannot be changed or deleted.',
+        services: 'Services', servicesNote: 'A lasting address for this workload.', addService: 'Add a Service', noServices: 'No Service leads to this workload', serviceKind: 'Type', serviceOf: {ClusterIP: 'Inside the cluster', NodePort: 'Node port', LoadBalancer: 'Load balancer', ExternalName: 'External name'} as Record<string, string>, headless: 'Headless', headlessNote: 'No cluster IP: the name leads to the pods themselves.', sticky: 'Session affinity', stickyNote: 'Requests of one client go to the same pod.',
+        portName: 'Port name', protocol: 'Protocol', port: 'Service port', target: 'Container port', nodePort: 'Node port', automatic: 'Automatic', addPort: 'Add a port', dropService: (name: string) => `Delete Service ${name}`,
+        ingresses: 'Ingresses', ingressesNote: 'HTTP requests from outside go to a Service, by host and path.', addIngress: 'Add an Ingress', noIngresses: 'No Ingress leads to this workload', className: 'Ingress class', host: 'Host', anyHost: 'Empty: any host', addHost: 'Add a host', dropHost: 'Delete this host', route: 'Path', match: 'Match', matchOf: {Prefix: 'Prefix', Exact: 'Exact', ImplementationSpecific: 'As the controller decides'} as Record<string, string>, addPath: 'Add a path', otherBackend: 'Leads to another resource, kept as it is', tls: 'TLS certificates', tlsHosts: 'Hosts, separated by commas', tlsSecret: 'Secret of the certificate', addTls: 'Add a certificate', dropIngress: (name: string) => `Delete Ingress ${name}`, needsService: 'Add a Service first',
+        review: 'Review the changes', checking: 'Checking', reviewText: 'Accepted by Kubernetes. Saving changes the following:', restarts: 'The pods are recreated one by one.', recreates: 'The strategy is to recreate: the service is interrupted during the update.', back: 'Back to the editor', saving: 'Saving', saved: 'Saved', partly: 'Some changes were not saved. What was saved stays.', what: {create: 'Create', change: 'Change', remove: 'Delete'}, conflict: 'This place was changed while it was being edited, and nothing was saved there. The changes have to be made again after reading.', reload: 'Read again and edit', leave: 'There are unsaved changes. They are lost when you leave.', discard: 'Discard the changes', refused: 'Kubernetes has refused this change',
+        problem: {
+            required: 'Required', name: 'Lower case letters, digits and hyphens only, at most 63', port: 'A port from 1 to 65535, or its name', quantity: 'Not a quantity, such as 500m, 1 or 256Mi', variable: 'Not a valid name', twice: 'There twice', mount: 'An absolute path that begins with /', number: 'A whole number', share: 'A whole number or a percentage', host: 'Not a valid host name', path: 'A path begins with /', nodePort: 'Node ports are from 30000 to 32767', unknownService: 'There is no such Service', noMount: 'Not mounted', selector: 'The labels of the selector cannot be changed or deleted', unportable: 'Lower case letters, digits and hyphens only, at most 15'
+        }
+    },
+    edit: {
+        container: 'Container', image: 'Image', pull: 'Image pull policy', pullOf: {'': 'Default', Always: 'Always', IfNotPresent: 'If not present', Never: 'Never'} as Record<string, string>, command: 'Command', commandNote: 'Replaces the ENTRYPOINT of the image, one argument per row.', args: 'Arguments', argsNote: 'Replaces the CMD of the image, one argument per row.',
+        addWord: 'Add a row', dropWord: (number: number) => `Delete row ${number}`, word: (number: number) => `Row ${number}`, elsewhere: 'taken from another resource', ports: 'Container ports', addPort: 'Add a port', dropPort: 'Delete this port', port: 'Port', protocol: 'Protocol', portName: 'Name',
+        probes: 'Health checks', probe: {livenessProbe: 'Liveness probe', readinessProbe: 'Readiness probe', startupProbe: 'Startup probe'}, probeNote: {livenessProbe: 'Restarts the container when it fails', readinessProbe: 'Sends no traffic to the pod while it fails', startupProbe: 'Holds back the other probes until it succeeds'},
+        way: 'Check by', ways: {none: 'No check', http: 'HTTP request', tcp: 'TCP connection', exec: 'Command', other: 'Another way (kept as it is)'}, path: 'Path', portOrName: 'Port or its name', probeCommand: 'Command of the check', delay: 'Initial delay', period: 'Interval', timeout: 'Timeout', failures: 'Failures allowed', seconds: 's', times: '×',
+        unchanged: 'Nothing has been changed', changed: (count: number) => count === 1 ? '1 change' : `${count} changes`, restarts: 'The pods are recreated one by one after saving.', yaml: 'Volumes, scheduling and other settings can be edited as YAML.',
+        yamlTitle: (name: string) => `Edit the YAML of ${name}`, yamlOpen: 'Edit YAML', next: 'Check and review', back: 'Back to the editor', save: 'Save', saved: 'Saved', checking: 'Checking', none: 'Nothing has changed', review: 'Accepted by Kubernetes. Saving changes the following:',
+        fault: {syntax: (line: number | undefined, text: string) => `${line ? `Line ${line}: ` : ''}this is no valid YAML. ${text}`, other: 'The text must be one complete object', identity: 'apiVersion, kind, name and namespace cannot be changed'}, conflict: 'The object was changed while it was being edited, and nothing was saved. What has changed:', again: 'Edit the current object'
     },
     layers: {
         title: 'Customize layers', text: 'The overview shows the layers from top to bottom. Change their names and order, and drag workloads to other layers. A layer is stored as a label on the workload and triggers no restart.',
@@ -157,7 +199,7 @@ export const en = {
         started: (time: string) => `started ${time}`,
         machineOn: 'virtual machine running, disk unchanged', machineOff: 'virtual machine not started',
         lastLines: 'End of the k3s log', noRetry: 'k3nest does not retry automatically. Choose how to proceed:', lastLine: 'Latest console output',
-        carries: 'Workloads on this node', gone: 'Node not found', goneText: 'The node may have been removed. See Activity for its history.', back: 'Back to the nodes', history: 'History'
+        allHistory: 'Show all', podsHere: 'Pods on this node', noPods: 'No pods on this node', carries: 'Workloads on this node', gone: 'Node not found', goneText: 'The node may have been removed. See Activity for its history.', back: 'Back to the nodes', history: 'History'
     },
     adding: {
         title: 'Add node',
@@ -195,6 +237,7 @@ export const en = {
     },
     change: {
         restart: (name: string) => `Restart ${name}`, scale: (name: string) => `Scale ${name}`, start: (name: string) => `Start ${name}`, image: (name: string) => `Change the image of ${name}`,
+        pause: (name: string) => `Pause the updates of ${name}`, resume: (name: string) => `Resume the updates of ${name}`, autoscale: (name: string) => `Autoscaling of ${name}`, remove: (name: string) => `Delete ${name}`,
         rollBack: (name: string) => `Roll back ${name}`, layer: (name: string) => `Layer of ${name}`,
         restartText: 'The pods are recreated one by one with the same configuration.', restartOne: 'There is only 1 replica: the service may be briefly interrupted.',
         restartNodes: 'The pods are recreated node by node with the same configuration.',
@@ -202,8 +245,10 @@ export const en = {
         imageOf: (name: string) => `Image of ${name}`, imageText: 'The new image is pulled, and the pods are replaced one by one.', init: 'init container',
         versions: 'Revisions', version: (number: number) => `Version ${number}`, present: 'current', same: 'No change to the pods', noVersions: 'Kubernetes has no earlier version to roll back to',
         rollBackText: 'The pod configuration changes as follows, and the pods are replaced one by one.', nothing: 'none', more: (count: number) => `and ${count} more`,
+        pauseText: 'While the updates are paused, changes to the pod configuration have no effect and the running pods stay as they are. They all take effect once the updates are resumed.', resumeText: 'The changes made to the pod configuration in the meantime take effect, and the pods are replaced one by one.',
+        removeText: 'The workload and its pods are deleted. This cannot be undone.', removeStays: 'These related resources stay: Services, Ingresses, ConfigMaps, Secrets, persistent volume claims and the autoscaler.', removeType: (name: string) => `Type ${name} to confirm`, removed: 'Deletion requested',
         noLayer: 'None', layerText: 'A layer is stored as a label on the workload and triggers no restart.',
-        goRestart: 'Restart', goScale: (count: number) => `Scale to ${count}`, goStop: 'Stop', goStart: (count: number) => `Start ${count}`, goImage: 'Change', goRollBack: (number: number) => `Roll back to version ${number}`, goLayer: 'Save',
+        goRestart: 'Restart', goScale: (count: number) => `Scale to ${count}`, goStop: 'Stop', goStart: (count: number) => `Start ${count}`, goImage: 'Apply', goPause: 'Pause', goResume: 'Resume', goRemove: 'Delete', goRollBack: (number: number) => `Roll back to version ${number}`, goLayer: 'Save',
         paused: 'Rollouts of this workload are paused. The change takes effect once they are resumed.',
         keeper: {helm: (name: string) => `This workload is managed by the Helm release ${name}. The next upgrade overwrites this change.`, owner: (name: string) => `This workload is managed by ${name}, which may revert this change immediately.`, autoscaler: (name: string) => `The replica count is controlled by the autoscaler ${name}, which overwrites manual changes.`},
         conflict: 'The resource was modified in the meantime. Nothing was saved.', seen: 'Previous value', found: 'Current value', again: 'Edit from the current value',
@@ -241,6 +286,21 @@ export const en = {
         limit: (count: number) => `Only the last ${count} lines are kept here. Download the log for all of it`,
         some: (shown: number, of: number) => `Following ${shown} of ${of} pods, the maximum at one time`,
         save: 'Download displayed lines', saveNote: 'Saves the lines shown here as a file', download: 'Download full log', downloadOf: (name: string) => `Download the full log of ${name}`
+    },
+    terminal: {
+        title: 'Terminal', of: (name: string) => `Terminal of ${name}`, opening: 'Connecting', open: 'Connected', follows: 'Following', left: 'The password was not confirmed, so the terminal was not opened', exited: (code: number) => `The session has ended with exit code ${code}`,
+        noShell: 'The image contains no shell, so no terminal can be opened', gone: 'The container is no longer running', unreachable: 'The node cannot be reached', failed: 'The terminal could not be started', lost: 'The connection was lost', again: 'Reconnect', paste: 'Paste', alone: 'Open in a new window', keys: 'Extra keys',
+        serial: 'Serial log', serialText: 'The latest output of the serial line of this machine. It stays available when Kubernetes or the network is down, and is cleared at each start of the machine.', shellText: 'You are signed in to the node as ubuntu and can use sudo. Opening and closing a terminal is recorded in the audit log.', start: 'Open a terminal',
+        which: 'Select a container', none: 'No container is running', noneText: 'A terminal can only be opened in a running container.'
+    },
+    pod: {
+        detail: (name: string) => `Details of pod ${name}`, choose: 'Select a pod', page: 'Open on its own page', events: 'Related events', allEvents: 'Show all events', node: 'Node', ip: 'Pod IP', phase: 'Status', qos: 'QoS class', account: 'Service account', started: 'Started', owner: 'Workload',
+        phases: {Pending: 'Pending', Running: 'Running', Succeeded: 'Succeeded', Failed: 'Failed', Unknown: 'Unknown'} as Record<string, string>, leaving: 'Terminating',
+        running: 'Running', waiting: 'Waiting', ended: 'Terminated', notReady: 'Not ready', code: (code: number) => `exit code ${code}`, before: 'Last termination',
+        usage: 'Current usage', cpu: 'CPU', memory: 'Memory', settings: 'Configuration', previous: 'Previous run',
+        remove: 'Delete pod', removeOf: (name: string) => `Delete pod ${name}`, removeGo: 'Delete',
+        removeText: {again: (owner: string) => `This pod is managed by ${owner}. A new pod is created automatically once it is deleted.`, job: (owner: string) => `This pod is managed by ${owner}. A new pod is created if the job has not finished.`, never: 'This pod is not managed by any workload. It is not created again once it is deleted.'},
+        removeNote: 'Data that is not stored in a volume is lost, and requests in progress may be interrupted.', removed: 'Deletion requested'
     },
     lists: {
         reading: 'Loading', readingMany: (count: number) => `Loading, ${count} so far`, filter: 'Filter by any column', count: (count: number) => `${count}`, name: 'Name', age: 'Age',

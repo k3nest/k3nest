@@ -1,8 +1,9 @@
 import type {KubeObject, WorkloadKind} from 'shared/health'
 import {goJson} from 'shared/live'
 import {ApiError, kubeJson, pause} from '../api/http'
-import {patchOf, revisionsOf, subjectOf, surplusOf, type Order, type Patch, type Subject, type Target} from '../change/orders'
+import {patchOf, revisionsOf, selectorOf, subjectOf, surplusOf, type Order, type Patch, type Subject, type Target} from '../change/orders'
 import type {Difference} from '../change/patch'
+import {scalerOf} from '../change/scaler'
 import {now} from '../lib/clock'
 import {store, type Store} from '../lib/store'
 import {takeEverywhere} from './kept'
@@ -26,17 +27,6 @@ const read = (target: Target): Promise<KubeObject> => kubeJson<KubeObject>(pathO
 const items = async (path: string): Promise<KubeObject[]> => (await kubeJson<{ items?: KubeObject[] }>(path)).items ?? []
 
 /**
- * A selector as the API takes it in a query
- */
-export function selectorOf(object: KubeObject): string {
-    const {matchLabels, matchExpressions} = (object.spec?.selector ?? {}) as { matchLabels?: Record<string, string>, matchExpressions?: { key: string, operator: string, values?: string[] }[] }
-    return [
-        ...Object.entries(matchLabels ?? {}).map(([key, value]: [string, string]) => `${key}=${value}`),
-        ...(matchExpressions ?? []).map(({key, operator, values = []}) => operator === 'Exists' ? key : operator === 'DoesNotExist' ? `!${key}` : `${key} ${operator === 'In' ? 'in' : 'notin'} (${values.join(',')})`)
-    ].join(',')
-}
-
-/**
  * Read what one has to know before changing a workload
  * @param target
  * @param wanted also the versions it can go back to, or who sets the number of replicas
@@ -52,8 +42,8 @@ export async function look(target: Target, wanted?: 'revisions' | 'scale'): Prom
     if (wanted === 'scale') {
         //Who may not see it is told nothing of it
         const scalers: KubeObject[] = await items(`/apis/autoscaling/v2/namespaces/${encodeURIComponent(target.namespace)}/horizontalpodautoscalers`).catch(() => [])
-        const one: KubeObject | undefined = scalers.find(({spec}: KubeObject) => spec?.scaleTargetRef?.kind === target.kind && spec.scaleTargetRef.name === target.name)
-        if (one) subject.keeper = {by: 'autoscaler', name: one.metadata.name}
+        const one: KubeObject | undefined = scalerOf(scalers, target)
+        if (one) Object.assign(subject, {keeper: {by: 'autoscaler', name: one.metadata.name}, scaler: one})
     }
     return subject
 }
@@ -103,6 +93,13 @@ export async function carryOutAll(orders: [Target, Order][], onDone: (count: num
     let done: number = 0
     await Promise.all(orders.map(([target, order]: [Target, Order]) => writing.take(0, () => carryOut(target, order, true)).catch((error: unknown) => failed.push({target, error})).then(() => onDone(++done))))
     return failed
+}
+
+/**
+ * Delete a pod. Whoever owns it makes another one
+ */
+export async function removePod(namespace: string, name: string, uid: string): Promise<void> {
+    await kubeJson(`/api/v1/namespaces/${encodeURIComponent(namespace)}/pods/${encodeURIComponent(name)}`, {method: 'DELETE', body: {apiVersion: 'v1', kind: 'DeleteOptions', preconditions: {uid}}})
 }
 
 /**

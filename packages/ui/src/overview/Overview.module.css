@@ -81,3 +81,13 @@
         grid-template-columns: minmax(0, 1fr) 304px 420px;
     }
 }
+
+@container main (min-width: 1900px) {
+    .page[data-railed] {
+        grid-template-columns: minmax(0, 1fr) 360px;
+    }
+
+    .page[data-railed][data-inspecting] {
+        grid-template-columns: minmax(0, 1fr) 460px;
+    }
+}

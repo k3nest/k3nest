@@ -46,7 +46,12 @@ export const NAMESPACE: RegExp = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/
 
 const HOST: RegExp = /^(\*\.)?[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/
 
-const QUANTITY: RegExp = /^(\d+(?:\.\d+)?)(m|k|M|G|T|Ki|Mi|Gi|Ti)?$/
+export const QUANTITY: RegExp = /^(\d+(?:\.\d+)?)(m|k|M|G|T|Ki|Mi|Gi|Ti)?$/
+
+/**
+ * The name of an environment variable
+ */
+export const VARIABLE: RegExp = /^[A-Za-z_][\w.-]*$/
 
 const UNITS: Record<string, number> = {m: 1e-3, k: 1e3, M: 1e6, G: 1e9, T: 1e12, Ki: 2 ** 10, Mi: 2 ** 20, Gi: 2 ** 30, Ti: 2 ** 40}
 
@@ -82,7 +87,7 @@ export function problemsOf(draft: AppDraft): Record<string, Problem> {
     draft.env.forEach(({value}, i: number) => {
         if (!names[i]) {
             if (value) found[`env.${i}`] = 'required'
-        } else if (!/^[A-Za-z_][\w.-]*$/.test(names[i])) found[`env.${i}`] = 'variable'
+        } else if (!VARIABLE.test(names[i])) found[`env.${i}`] = 'variable'
         else if (names.indexOf(names[i]) !== i) found[`env.${i}`] = 'twice'
     })
     return found

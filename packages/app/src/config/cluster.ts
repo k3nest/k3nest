@@ -21,6 +21,7 @@ import {Secrets} from '../components/Secrets.js'
 import {Seeds} from '../components/Seeds.js'
 import {SeedServer} from '../components/SeedServer.js'
 import {BRIDGE, RUN_DIRECTORY} from '../lib/constants.js'
+import {NodeTerminals} from '../web/NodeTerminals.js'
 import {NodeTopics} from '../web/NodeTopics.js'
 import {gatewayComponents} from './gateway.js'
 import {list} from './web.js'
@@ -99,6 +100,7 @@ export function clusterComponents(env: Environment, ownPorts: { UI_PORT: number,
         },
         reconciler: {class: Reconciler},
         nodeTopics: {class: NodeTopics},
+        nodeTerminals: {class: NodeTerminals},
         //The address of node 1. The one in the kubeconfig is for programs outside of the container
         ...gatewayComponents({address: `${spec.netPrefix ?? '10.89.0'}.11`, kubeconfig: `${spec.storage ?? '/storage'}/cluster/kubeconfig`})
     }

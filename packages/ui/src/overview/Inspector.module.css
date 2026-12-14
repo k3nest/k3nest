@@ -162,10 +162,8 @@
     margin: 0 6px;
 }
 
-.raw summary {
-    margin-top: 4px;
-    color: var(--text-2);
-    font: var(--t-small);
+.raw {
+    margin-top: 2px;
 }
 
 .raw pre {
@@ -209,6 +207,15 @@
     min-width: 0;
 }
 
+.pod > a {
+    display: flex;
+    min-width: 0;
+}
+
+.pod > a:hover {
+    color: var(--accent-text);
+}
+
 .sub {
     display: flex;
     flex-wrap: wrap;
@@ -243,10 +250,6 @@
         inset: -13px -6px;
     }
 
-    .raw summary {
-        padding-block: 12px;
-        margin-block: -8px -12px;
-    }
 }
 
 .age {

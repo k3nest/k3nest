@@ -3,13 +3,14 @@ import {clusterOverview, LAYOUT_NAME, layoutOf, namespaceOverview, quantityOf, t
 import type {ApiState} from 'shared/live'
 import {kubeJson, reach} from '../api/http'
 import {session, type SessionState} from '../api/session'
-import type {Link, NodeLoad, Snapshot, Source, Trouble, Wanted} from '../data/model'
+import type {Doing, Link, NodeLoad, Snapshot, Source, Trouble, Wanted} from '../data/model'
 import type {Order, Target} from '../change/orders'
 import type {Difference} from '../change/patch'
+import {EVERY} from '../lib/address'
 import {now} from '../lib/clock'
 import {share} from '../lib/share'
 import type {Store} from '../lib/store'
-import {carryOut, carryOutAll, look, rightTo} from './change'
+import {carryOut, carryOutAll, look, removePod, rightTo, type Right} from './change'
 import {creator} from './create'
 import {apiState, channel, doing, followTopics, isAway, isLive, nodeViews, operations, tooOpen} from './line'
 import {kinds} from './discovery'
@@ -20,6 +21,8 @@ import type {ListSpec, ListState} from '../data/list'
 import {listOf, type Kept} from './kept'
 import {addNodes, decide, operationLog, planAddition, planTaking, sizes, startNode, takeNode} from './nodes'
 import {node, plain, pod, workload} from './project'
+import {open, removeScaler, removeWorkload, replace, save, saveScaler} from './manage'
+import {terminals} from './terminals'
 
 /**
  * Changes are gathered for so long before anything is drawn, in milliseconds: a rollout of many pods is one picture
@@ -92,6 +95,18 @@ interface Opened {
     count: number
     release: () => void
     at: number
+}
+
+/**
+ * What Kubernetes is asked about a right
+ */
+function rightOf(space: string, what: Doing | undefined): Right {
+    const namespace: string | undefined = space === EVERY ? undefined : space
+    if (!what) return {verb: 'patch', group: 'apps', resource: 'deployments', namespace}
+    if (what === 'exec') return {verb: 'create', group: '', resource: 'pods/exec', namespace}
+    if (what === 'delete') return {verb: 'delete', group: '', resource: 'pods', namespace}
+    const [, verb, group, resource] = /^(\w+):([^/]*)\/(.+)$/.exec(what)!
+    return {verb, group, resource, namespace}
 }
 
 /**
@@ -230,10 +245,11 @@ class Live implements Source {
 
     public operationLog = operationLog
 
-    public askRight = (namespace: string): void => {
-        if (this.#rights.has(namespace)) return
-        const right: Store<boolean | undefined> = rightTo({verb: 'patch', group: 'apps', resource: 'deployments', namespace})
-        this.#rights.set(namespace, right)
+    public askRight = (namespace: string, what?: Doing): void => {
+        const key: string = what ? `${namespace}/${what}` : namespace
+        if (this.#rights.has(key)) return
+        const right: Store<boolean | undefined> = rightTo(rightOf(namespace, what))
+        this.#rights.set(key, right)
         right.subscribe(this.#soon)
     }
 
@@ -244,6 +260,12 @@ class Live implements Source {
     public changeAll = carryOutAll
 
     public creator = creator
+
+    public terminals = terminals
+
+    public removePod = removePod
+
+    public manager = {saveScaler, removeScaler, removeWorkload, replace, open, save}
 
     #begin(name: string, specs: Record<string, ListSpec>): Opened {
         const lists: Lists = listsOf(specs)

@@ -19,7 +19,7 @@ export const zh: Messages = {
     role: {viewer: '只读用户', operator: '操作员', administrator: '管理员'},
     action: {
         change: '更改', logs: '日志', rollback: '回滚', restart: '重启', events: '事件', node: '节点', storage: '存储', open: '查看详情', more: '更多', close: '关闭', cancel: '取消', done: '完成',
-        less: '收起', copyName: '复制名称', copied: '名称已复制', image: '更换镜像', scale: '调整副本数', start: '启动', layer: '调整分层',
+        less: '收起', copyName: '复制名称', copied: '名称已复制', edit: '编辑', pause: '暂停更新', resume: '恢复更新', autoscale: '自动伸缩', remove: '删除', image: '调整镜像版本', scale: '调整副本数', start: '启动', layer: '调整分层',
         logsOf: (name: string) => `${name} 的日志`,
         moreOf: (name: string) => `${name} 的更多操作`
     },
@@ -83,7 +83,49 @@ export const zh: Messages = {
         lastRun: (time: string) => `上次运行：${time}`,
         nextRun: (time: string) => `下次运行：${time}`,
         paused: '更新已暂停',
-        tab: {run: '运行状态', config: '配置', logs: '日志', events: '事件', yaml: 'YAML'}
+        tab: {run: '运行状态', config: '配置', logs: '日志', terminal: '终端', events: '事件', yaml: 'YAML'}
+    },
+    scaler: {
+        title: '自动伸缩', off: '未启用', set: '设置', range: (min: number, max: number) => `${min}–${max} 个副本`, min: '最小副本数', max: '最大副本数', by: '伸缩依据', cpu: 'CPU 使用率目标', memory: '内存使用率目标', cpuShort: 'CPU', memoryShort: '内存',
+        share: '%', shareNote: '使用率为实际用量占资源请求的百分比，以所有容器组的平均值计算。', none: '不启用', use: '启用', others: (count: number) => `另有 ${count} 项其他指标，保持不变。`,
+        missing: (what: string, names: string) => `以下容器未设置 ${what} 请求，无法计算使用率，自动伸缩将不会生效：${names}`, goEdit: '设置资源请求', save: '保存', saved: '自动伸缩配置已保存', remove: '停用自动伸缩', removed: '自动伸缩已停用，副本数保持不变',
+        wrong: {order: '最大副本数不能小于最小副本数', none: '请至少启用一项伸缩依据', share: '请输入大于 0 的整数'}, trouble: '自动伸缩未生效', text: '系统将根据使用率在设定范围内自动调整副本数。启用后，手动设置的副本数将被覆盖。', now: (now: string, target: number) => `${now} / ${target}%`
+    },
+    running: {
+        replicas: '副本', ready: (ready: number, wanted: number) => `就绪 ${ready}，期望 ${wanted}`, adjust: '调整', cpu: 'CPU 用量', memory: '内存用量', request: (value: string) => `请求 ${value}`, limit: (value: string) => `限制 ${value}`, unset: '未设置请求和限制', partly: '部分容器未设置', unknown: '暂无数据',
+        versions: '版本', version: (number: number) => `版本 ${number}`, present: '当前', rollBack: '回滚', rollBackTo: (number: number) => `回滚至版本 ${number}`, all: (count: number) => `显示全部 ${count} 个版本`, few: '收起', pods: (ready: number, all: number) => `${ready}/${all}`, paused: '更新已暂停'
+    },
+    editor: {
+        title: (name: string) => `编辑 ${name}`, parts: {basic: '基本信息', containers: '容器信息', storage: '存储挂载', advanced: '高级设置', network: '服务/应用路由'},
+        save: '保存', cancel: '取消', unchanged: '尚未作出修改', changed: (count: number) => `已修改 ${count} 处`, wrong: (count: number) => `${count} 处填写有误，请修正后保存`, hidden: (names: string) => `以下设置未在此处显示，保存时保持不变：${names}。可通过 YAML 编辑。`, fixed: '创建后不可修改', add: '添加', drop: '删除', dropRow: (number: number) => `删除第 ${number} 行`, none: '未设置', on: '启用', byDefault: '默认',
+        name: '名称', value: '值', key: '键', kind: '类型', namespace: '命名空间', replicas: '副本数', scaled: '该工作负载已启用自动伸缩，此处设置的副本数将被覆盖。', layer: '分层', labels: '标签', annotations: '注解', keptBySystem: (count: number) => `另有 ${count} 项由系统维护，不在此处显示。`,
+        schedule: '调度计划', scheduleNote: 'Cron 表达式，例如 0 3 * * * 表示每天 3:00。', zone: '时区', overlap: '并发策略', overlapOf: {Allow: '允许并发运行', Forbid: '上次未完成则跳过', Replace: '替换正在运行的任务'} as Record<string, string>, suspended: '暂停调度',
+        work: '工作容器', init: '初始化容器', addWork: '添加工作容器', addInit: '添加初始化容器', up: '上移', down: '下移', dropContainer: (name: string) => `删除容器 ${name}`, lastContainer: '至少需要一个工作容器', initNote: '初始化容器按顺序依次运行，全部成功后工作容器才会启动。',
+        directory: '工作目录', process: '命令与参数', source: '来源', sourceOf: {value: '直接填写', configMap: 'ConfigMap', secret: 'Secret', other: '其他（保持不变）'} as Record<string, string>, from: '资源名称', sources: '批量导入', sourcesNote: '将 ConfigMap 或 Secret 的全部键导入为环境变量。', prefix: '变量名前缀', addSource: '添加导入',
+        security: '安全设置', user: '运行用户 ID', group: '运行用户组 ID', privileged: '特权模式', privilegedNote: '容器可访问节点的全部设备，等同于节点的 root 权限。', fixedRoot: '根文件系统只读', successes: '成功阈值',
+        volumes: '存储卷', volumesNote: '存储卷需要挂载到容器的某个路径后才能使用。', addVolume: '添加存储卷', noVolumes: '尚未添加存储卷', volumeOf: {claim: '已有的存储卷声明', newClaim: '新建存储卷声明', configMap: 'ConfigMap', secret: 'Secret', emptyDir: '临时目录', hostPath: '节点目录', template: '存储卷声明模板', other: '其他类型（保持不变）'} as Record<string, string>,
+        volumeNote: {claim: '使用命名空间中已有的存储卷声明。', newClaim: '保存时创建新的存储卷声明，使用集群的默认存储类。', configMap: '将配置以文件形式挂载到容器。', secret: '将密钥以文件形式挂载到容器。', emptyDir: '容器组删除后数据随之删除。', hostPath: '数据保存在节点上，容器组调度到其他节点后无法访问。', template: '每个容器组使用独立的存储卷声明，创建后不可修改。', other: ''} as Record<string, string>,
+        claim: '存储卷声明', size: '容量', path: '节点上的路径', mounts: '挂载点', addMount: '添加挂载点', container: '容器', mountPath: '挂载路径', subPath: '子路径', readOnly: '只读', noMount: '尚未挂载到任何容器', dropVolume: (name: string) => `删除存储卷 ${name}`, claimStays: '仅从工作负载中移除，存储卷声明及其数据予以保留。',
+        update: '更新策略', strategy: '更新方式', strategyOf: {RollingUpdate: '滚动更新', Recreate: '重新创建', OnDelete: '手动删除时更新'} as Record<string, string>, strategyNote: {RollingUpdate: '逐个替换容器组，更新期间持续提供服务。', Recreate: '停止全部旧容器组后再创建新的容器组，更新期间服务中断。', OnDelete: '仅在手动删除容器组后，才以新配置重新创建。'} as Record<string, string>,
+        surge: '最大超出数量', unavailable: '最大不可用数量', partition: '分区', partitionNote: '仅更新序号大于或等于该值的容器组。', ready: '最短就绪时间', deadline: '进度期限', history: '保留的历史版本数', seconds: '秒', amount: '数量或百分比，例如 1 或 25%',
+        scheduling: '调度', nodes: '节点选择', nodesNote: '仅调度到具有以下全部标签的节点。', tolerations: '污点容忍', operatorOf: {Equal: '等于', Exists: '存在'} as Record<string, string>, effect: '效果', effectAll: '全部', tolerated: '容忍时间', addToleration: '添加容忍',
+        pod: '容器组设置', account: '服务账号', pullSecrets: '镜像拉取凭据', pullSecretsNote: '用于拉取私有仓库中的镜像，对该工作负载的全部容器生效。', noPullSecrets: '该命名空间中没有镜像仓库类型的 Secret（kubernetes.io/dockerconfigjson）。', addSecret: '添加凭据', grace: '终止宽限期', dns: 'DNS 策略', hostNetwork: '使用节点网络', hostNetworkNote: '容器组直接使用节点的网络和端口。', files: '文件系统组 ID', nonRoot: '禁止以 root 用户运行', podLabels: '容器组标签', podAnnotations: '容器组注解', selectorNote: '选择算符使用的标签不可修改或删除。',
+        services: 'Service', servicesNote: '为该工作负载提供稳定的访问地址。', addService: '添加 Service', noServices: '没有指向该工作负载的 Service', serviceKind: '访问类型', serviceOf: {ClusterIP: '集群内部访问', NodePort: '节点端口', LoadBalancer: '负载均衡', ExternalName: '外部名称'} as Record<string, string>, headless: '无头服务', headlessNote: '不分配集群 IP，域名直接解析到各容器组。', sticky: '会话保持', stickyNote: '将同一客户端的请求转发到同一容器组。',
+        portName: '端口名称', protocol: '协议', port: '服务端口', target: '容器端口', nodePort: '节点端口', automatic: '自动分配', addPort: '添加端口', dropService: (name: string) => `删除 Service ${name}`,
+        ingresses: '应用路由', ingressesNote: '将集群外部的 HTTP 请求按域名和路径转发到 Service。', addIngress: '添加应用路由', noIngresses: '没有指向该工作负载的应用路由', className: '入口类', host: '域名', anyHost: '留空匹配所有域名', addHost: '添加域名', dropHost: '删除该域名', route: '路径', match: '匹配方式', matchOf: {Prefix: '前缀匹配', Exact: '精确匹配', ImplementationSpecific: '由入口控制器决定'} as Record<string, string>, addPath: '添加路径', otherBackend: '指向其他资源，保持不变', tls: 'TLS 证书', tlsHosts: '域名，以逗号分隔', tlsSecret: '证书 Secret', addTls: '添加证书', dropIngress: (name: string) => `删除应用路由 ${name}`, needsService: '请先添加 Service',
+        review: '确认变更', checking: '正在校验', reviewText: 'Kubernetes 校验已通过，保存后将发生以下变化。', restarts: '容器组将逐个重新创建。', recreates: '更新方式为重新创建，更新期间服务中断。', back: '返回编辑', saving: '正在保存', saved: '已保存', partly: '部分变更未保存，已保存的内容予以保留。', what: {create: '创建', change: '修改', remove: '删除'}, conflict: '该位置在编辑期间已被修改，变更未保存。重新读取后需再次填写。', reload: '重新读取并编辑', leave: '有尚未保存的修改，离开后将丢失。', discard: '放弃修改', refused: 'Kubernetes 拒绝了该变更',
+        problem: {
+            required: '必填项', name: '仅支持小写字母、数字和连字符，不超过 63 个字符', port: '端口范围为 1 至 65535，或填写端口名称', quantity: '数值无效，例如 500m、1、256Mi', variable: '名称无效', twice: '重复', mount: '须为以 / 开头的绝对路径', number: '请输入整数', share: '请输入整数或百分比', host: '域名无效', path: '路径须以 / 开头', nodePort: '节点端口范围为 30000 至 32767', unknownService: 'Service 不存在', noMount: '尚未挂载', selector: '选择算符使用的标签不可修改或删除', unportable: '端口名称仅支持小写字母、数字和连字符，不超过 15 个字符'
+        }
+    },
+    edit: {
+        container: '容器', image: '镜像', pull: '镜像拉取策略', pullOf: {'': '默认', Always: '总是拉取', IfNotPresent: '本地不存在时拉取', Never: '仅使用本地镜像'} as Record<string, string>, command: '启动命令', commandNote: '覆盖镜像的 ENTRYPOINT，每行输入一个参数。', args: '启动参数', argsNote: '覆盖镜像的 CMD，每行输入一个参数。',
+        addWord: '添加一项', dropWord: (number: number) => `删除第 ${number} 项`, word: (number: number) => `第 ${number} 项`, elsewhere: '引用自其他资源', ports: '容器端口', addPort: '添加端口', dropPort: '删除该端口', port: '端口', protocol: '协议', portName: '名称',
+        probes: '健康检查', probe: {livenessProbe: '存活探针', readinessProbe: '就绪探针', startupProbe: '启动探针'}, probeNote: {livenessProbe: '检查失败时重启容器', readinessProbe: '检查失败时停止向容器组转发流量', startupProbe: '启动完成前暂停其他探针'},
+        way: '检查方式', ways: {none: '不检查', http: 'HTTP 请求', tcp: 'TCP 连接', exec: '执行命令', other: '其他方式（保持不变）'}, path: '路径', portOrName: '端口或端口名称', probeCommand: '检查命令', delay: '初始延迟', period: '检查间隔', timeout: '超时时间', failures: '失败阈值', seconds: '秒', times: '次',
+        unchanged: '尚未作出修改', changed: (count: number) => `已修改 ${count} 项`, restarts: '保存后容器组将逐个重新创建。', yaml: '存储卷、调度等其他配置可通过 YAML 编辑。',
+        yamlTitle: (name: string) => `编辑 ${name} 的 YAML`, yamlOpen: '编辑 YAML', next: '校验并查看变更', back: '返回编辑', save: '保存', saved: '已保存', checking: '正在校验', none: '内容未发生变化', review: 'Kubernetes 校验已通过，保存后将发生以下变化。',
+        fault: {syntax: (line: number | undefined, text: string) => `${line ? `第 ${line} 行：` : ''}YAML 格式错误。${text}`, other: '内容必须是一个完整的资源对象', identity: '不能修改 apiVersion、kind、名称和命名空间'}, conflict: '该资源在编辑期间已被修改，本次内容未保存。期间的变化如下：', again: '基于当前内容重新编辑'
     },
     layers: {
         title: '自定义分层', text: '分层自上而下显示在概要页。可调整分层的名称和顺序，并将工作负载拖动到其他分层。分层仅以标签形式保存在工作负载上，不会触发重启。',
@@ -157,7 +199,7 @@ export const zh: Messages = {
         started: (time: string) => `开始时间：${time}`,
         machineOn: '虚拟机仍在运行，磁盘未改动', machineOff: '虚拟机未启动',
         lastLines: 'k3s 日志末尾', noRetry: '系统不会自动重试，请选择后续操作：', lastLine: '串口最新输出',
-        carries: '该节点上的工作负载', gone: '节点不存在', goneText: '该节点可能已被移除，相关信息见“操作记录”。', back: '返回节点列表', history: '操作历史'
+        allHistory: '查看全部', podsHere: '该节点上的容器组', noPods: '该节点上没有容器组', carries: '该节点上的工作负载', gone: '节点不存在', goneText: '该节点可能已被移除，相关信息见“操作记录”。', back: '返回节点列表', history: '操作历史'
     },
     adding: {
         title: '添加节点',
@@ -194,7 +236,8 @@ export const zh: Messages = {
         gone: '页面不存在', goneText: '请检查访问地址是否正确。'
     },
     change: {
-        restart: (name: string) => `重启 ${name}`, scale: (name: string) => `调整 ${name} 的副本数`, start: (name: string) => `启动 ${name}`, image: (name: string) => `更换 ${name} 的镜像`,
+        restart: (name: string) => `重启 ${name}`, scale: (name: string) => `调整 ${name} 的副本数`, start: (name: string) => `启动 ${name}`, image: (name: string) => `调整 ${name} 的镜像版本`,
+        pause: (name: string) => `暂停 ${name} 的更新`, resume: (name: string) => `恢复 ${name} 的更新`, autoscale: (name: string) => `${name} 的自动伸缩`, remove: (name: string) => `删除 ${name}`,
         rollBack: (name: string) => `回滚 ${name}`, layer: (name: string) => `设置 ${name} 的分层`,
         restartText: '容器组将逐个重新创建，配置保持不变。', restartOne: '当前仅有 1 个副本，重启期间服务可能短暂中断。',
         restartNodes: '容器组将按节点逐个重新创建，配置保持不变。',
@@ -202,8 +245,10 @@ export const zh: Messages = {
         imageOf: (name: string) => `${name} 的镜像`, imageText: '系统将拉取新镜像，并逐个替换容器组。', init: '初始化容器',
         versions: '历史版本', version: (number: number) => `版本 ${number}`, present: '当前版本', same: '容器组配置无变化', noVersions: 'Kubernetes 中没有可回滚的历史版本',
         rollBackText: '容器组配置将发生以下变化，并逐个替换。', nothing: '无', more: (count: number) => `另有 ${count} 处`,
+        pauseText: '暂停后，对容器组配置的修改不会立即生效，正在运行的容器组保持不变。恢复更新后，期间的全部修改将一次性生效。', resumeText: '暂停期间对容器组配置的修改将生效，容器组将逐个替换。',
+        removeText: '该工作负载及其容器组将被删除，且无法恢复。', removeStays: '以下关联资源将予以保留：Service、Ingress、ConfigMap、Secret、存储卷声明及自动伸缩配置。', removeType: (name: string) => `请输入 ${name} 以确认删除`, removed: '已提交删除',
         noLayer: '未分层', layerText: '分层仅以标签形式保存在工作负载上，不会触发重启。',
-        goRestart: '重启', goScale: (count: number) => `调整为 ${count}`, goStop: '停止', goStart: (count: number) => `启动 ${count} 个副本`, goImage: '更换', goRollBack: (number: number) => `回滚至版本 ${number}`, goLayer: '保存',
+        goRestart: '重启', goScale: (count: number) => `调整为 ${count}`, goStop: '停止', goStart: (count: number) => `启动 ${count} 个副本`, goImage: '应用', goPause: '暂停更新', goResume: '恢复更新', goRemove: '删除', goRollBack: (number: number) => `回滚至版本 ${number}`, goLayer: '保存',
         paused: '该工作负载的更新已暂停，恢复更新后本次变更方可生效。',
         keeper: {helm: (name: string) => `该工作负载由 Helm Release ${name} 管理，下次升级时本次变更将被覆盖。`, owner: (name: string) => `该工作负载由 ${name} 管理，本次变更可能被立即还原。`, autoscaler: (name: string) => `副本数由 ${name} 自动伸缩，手动调整的结果将被覆盖。`},
         conflict: '该资源在此期间已被修改，本次变更未提交。', seen: '此前的值', found: '当前的值', again: '基于当前值重新编辑',
@@ -241,6 +286,21 @@ export const zh: Messages = {
         limit: (count: number) => `此处仅保留最近 ${count} 行，如需完整日志请下载`,
         some: (shown: number, of: number) => `最多同时跟随 ${shown} 个容器组，当前共 ${of} 个`,
         save: '下载当前内容', saveNote: '将当前显示的日志保存为文件', download: '下载完整日志', downloadOf: (name: string) => `下载 ${name} 的完整日志`
+    },
+    terminal: {
+        title: '终端', of: (name: string) => `${name} 的终端`, opening: '正在连接', open: '已连接', follows: '实时跟随中', left: '未完成密码验证，终端未打开', exited: (code: number) => `会话已结束，退出码 ${code}`,
+        noShell: '镜像中不包含 Shell，无法打开终端', gone: '容器已停止运行', unreachable: '无法连接该节点', failed: '终端启动失败', lost: '连接已断开', again: '重新连接', paste: '粘贴', alone: '在新窗口中打开', keys: '辅助按键',
+        serial: '串口日志', serialText: '该节点虚拟机串口输出的最近内容，在 Kubernetes 或网络不可用时仍可查看。每次启动虚拟机时清空。', shellText: '以 ubuntu 用户登录节点，可使用 sudo 执行管理命令。打开和关闭终端均会记入审计日志。', start: '打开终端',
+        which: '选择容器', none: '没有正在运行的容器', noneText: '仅能在正在运行的容器中打开终端。'
+    },
+    pod: {
+        detail: (name: string) => `容器组 ${name} 的详情`, choose: '选择容器组', page: '在独立页面中查看', events: '相关事件', allEvents: '查看全部事件', node: '所在节点', ip: '容器组 IP', phase: '状态', qos: '服务质量类', account: '服务账号', started: '启动时间', owner: '所属工作负载',
+        phases: {Pending: '等待中', Running: '运行中', Succeeded: '已成功', Failed: '已失败', Unknown: '未知'} as Record<string, string>, leaving: '正在终止',
+        running: '运行中', waiting: '等待中', ended: '已终止', notReady: '未就绪', code: (code: number) => `退出码 ${code}`, before: '上次终止',
+        usage: '当前用量', cpu: 'CPU', memory: '内存', settings: '容器配置', previous: '上次运行的日志',
+        remove: '删除容器组', removeOf: (name: string) => `删除容器组 ${name}`, removeGo: '删除',
+        removeText: {again: (owner: string) => `该容器组由 ${owner} 管理，删除后将自动创建新的容器组。`, job: (owner: string) => `该容器组由 ${owner} 管理。若任务尚未完成，将自动创建新的容器组。`, never: '该容器组不受任何工作负载管理，删除后不会重新创建。'},
+        removeNote: '容器内未写入存储卷的数据将丢失，正在处理的请求可能中断。', removed: '已提交删除'
     },
     lists: {
         reading: '正在加载', readingMany: (count: number) => `正在加载，已读取 ${count} 个`, filter: '按任意列筛选', count: (count: number) => `共 ${count} 个`, name: '名称', age: '存在时长',

@@ -16,8 +16,8 @@ html {
     scrollbar-gutter: stable;
 }
 
-/* While a window dims the page the gutter of the scroll bar is outside of it: it shows the root, which is as dark then */
-html[style*="overflow: hidden"] {
+/* While a window dims the page (a menu or a list that opens does not) the gutter of the scroll bar is outside of it: it shows the root, which is as dark then */
+html[style*="overflow: hidden"]:has([data-dims]) {
     background: color-mix(in srgb, light-dark(rgb(20 26 40), #000000) var(--dimmed, 28%), var(--page));
 }
 

@@ -156,7 +156,7 @@ export class Fleet {
             machine: {state: 'running', cpus: 2, memory: index === 1 ? 4096 : 3072, disk: '20G'},
             kubernetes: {ready: true, schedulable: true, version: VERSION},
             operation: null,
-            can: {console: refused('E_NOT_YET'), power: refused('E_RUNNING'), rebuild: {allowed: true}, remove: {allowed: true}, drain: refused('E_NOT_YET')},
+            can: {console: {allowed: true}, power: refused('E_RUNNING'), rebuild: {allowed: true}, remove: {allowed: true}, drain: refused('E_NOT_YET')},
             ...changes
         }
     }
@@ -190,7 +190,7 @@ export class Fleet {
                 ...node,
                 operation: operation?.id ?? null,
                 can: {
-                    console: refused('E_NOT_YET'),
+                    console: node.machine?.state === 'running' ? {allowed: true} : refused('E_STOPPED'),
                     power: busy ?? (!installed ? refused('E_NOT_INSTALLED') : node.machine?.state === 'running' ? refused('E_RUNNING') : {allowed: true}),
                     rebuild: (installed ? server : undefined) ?? busy ?? {allowed: true},
                     remove: server ?? busy ?? {allowed: true},

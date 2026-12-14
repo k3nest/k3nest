@@ -2,16 +2,17 @@
 
 import {lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode} from 'react'
 import {Link, useGo} from '../lib/Link'
-import {ChevronLeft, Eye, EyeOff, RefreshCw, SearchX} from 'lucide-react'
+import {ChevronLeft, Eye, EyeOff, Pencil, RefreshCw, SearchX} from 'lucide-react'
 import type {Reason} from 'shared'
 import type {KubeObject, NamespaceOverview, PodView, WorkloadGroup, WorkloadView} from 'shared/health'
 import {reasonOf} from '../api/http'
 import {isSecrets, keyOfKind, kindOfKey, KINDS, pathOfKind, type Kind} from '../data/kinds'
 import type {ListState} from '../data/list'
-import {orders, useList, useNamespace} from '../data/store'
+import {orders, useList, useMay, useNamespace} from '../data/store'
 import {setQuery, useNamespaceName, useQuery} from '../lib/address'
 import {useClock} from '../lib/clock'
 import {cx} from '../lib/cx'
+import {useScreen} from '../lib/size'
 import {useWords, type Words} from '../i18n'
 import {EmptyState, Refused} from '../overview/Empty'
 import {Age} from '../parts/Age'
@@ -20,14 +21,18 @@ import {Push} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
 import {Tabs, type TabView} from '../parts/Tabs'
 import {confirmed} from '../session/Confirm'
-import {CLUSTER, hrefOf, listOfKind, nodeHref, workloadHref, type Place} from '../shell/nav'
+import {PodDetail, RemovePod} from '../pod/PodDetail'
+import {CLUSTER, editHref, hrefOf, listOfKind, nodeHref, workloadHref, type Place} from '../shell/nav'
+import {PodLog} from '../pod/PodLog'
+import {logOf, readLog} from '../pod/steps'
+import {shellOf, useTerminals, type Shell} from '../terminal/choice'
 import {Page} from '../shell/Page'
-import {Containers} from './Containers'
 import {Events} from './Events'
 import {NotYet} from './KindList'
 import s from './ObjectPage.module.css'
 
 const YamlView = lazy(() => import('./YamlView'))
+const ContainerTerminal = lazy(() => import('../terminal/ContainerTerminal'))
 const LogView = lazy(() => import('../logs/LogView').then(({LogView: view}) => ({default: view})))
 
 /**
@@ -58,28 +63,30 @@ export function About({object, kind, children}: { object: KubeObject, kind: stri
     const owner = metadata.ownerReferences?.find((each) => each.controller) ?? metadata.ownerReferences?.[0]
     const conditions: Condition[] = Array.isArray(status?.conditions) ? status.conditions : []
     return (
-        <div className={s.about}>
-            <div>
-                {children}
-                {conditions.length ? (
+        <div className={s.room}>
+            <div className={s.about}>
+                <div className={s.special}>
+                    {children}
+                    {conditions.length ? (
+                        <section className={s.box}>
+                            <h2>{t.object.conditions}</h2>
+                            <ul className={s.conditions}>{conditions.map(({type, status: value, reason, message, lastTransitionTime}: Condition) => <li key={type}><b>{type}</b><code>{value}</code><span>{[reason, message].filter(Boolean).join(': ')}</span>{lastTransitionTime ? <Age at={lastTransitionTime}/> : null}</li>)}</ul>
+                        </section>
+                    ) : null}
+                </div>
+                <div className={s.plain}>
                     <section className={s.box}>
-                        <h2>{t.object.conditions}</h2>
-                        <ul className={s.conditions}>{conditions.map(({type, status: value, reason, message, lastTransitionTime}: Condition) => <li key={type}><b>{type}</b><code>{value}</code><span>{[reason, message].filter(Boolean).join(': ')}</span>{lastTransitionTime ? <Age at={lastTransitionTime}/> : null}</li>)}</ul>
+                        <h2>{t.object.about}</h2>
+                        <dl className={s.facts}>
+                            <dt>{t.object.kind}</dt><dd>{kind} <code>{object.apiVersion}</code></dd>
+                            {metadata.namespace ? <><dt>{t.object.namespace}</dt><dd>{metadata.namespace}</dd></> : null}
+                            {metadata.creationTimestamp ? <><dt>{t.object.made}</dt><dd><Age at={metadata.creationTimestamp} form="ago"/> <span>{format.moment(metadata.creationTimestamp)}</span></dd></> : null}
+                            {owner ? <><dt>{t.lists.owner}</dt><dd>{owner.kind} <code>{owner.name}</code></dd></> : null}
+                        </dl>
                     </section>
-                ) : null}
-            </div>
-            <div>
-                <section className={s.box}>
-                    <h2>{t.object.about}</h2>
-                    <dl className={s.facts}>
-                        <dt>{t.object.kind}</dt><dd>{kind} <code>{object.apiVersion}</code></dd>
-                        {metadata.namespace ? <><dt>{t.object.namespace}</dt><dd>{metadata.namespace}</dd></> : null}
-                        {metadata.creationTimestamp ? <><dt>{t.object.made}</dt><dd><Age at={metadata.creationTimestamp} form="ago"/> <span>{format.moment(metadata.creationTimestamp)}</span></dd></> : null}
-                        {owner ? <><dt>{t.lists.owner}</dt><dd>{owner.kind} <code>{owner.name}</code></dd></> : null}
-                    </dl>
-                </section>
-                <Pairs title={t.object.labels} pairs={metadata.labels}/>
-                <Pairs title={t.object.annotations} pairs={metadata.annotations}/>
+                    <Pairs title={t.object.labels} pairs={metadata.labels}/>
+                    <Pairs title={t.object.annotations} pairs={metadata.annotations}/>
+                </div>
             </div>
         </div>
     )
@@ -169,27 +176,38 @@ function usePod(res: string, namespace: string | undefined, name: string): { pod
  * followed, so that nobody looks at what it was an hour ago
  */
 export function ObjectPage() {
-    const words: Words = useWords()
-    const {t} = words
-    const go = useGo()
     const res: string = useQuery('res') ?? ''
     const name: string = useQuery('name') ?? ''
     const given: string | undefined = useQuery('ns')
+    //Another object is another page, though the address is the same: no terminal of the first may stay in the second
+    return <One key={`${res}/${given}/${name}`} res={res} name={name} given={given}/>
+}
+
+function One({res, name, given}: { res: string, name: string, given: string | undefined }) {
+    const words: Words = useWords()
+    const {t} = words
+    const go = useGo()
     const scope: string | undefined = useNamespaceName()
     const tab: string = useQuery('tab') ?? 'about'
+    const {size, short} = useScreen()
+    const large: boolean = size === 'ultra' && !short
+    const log: string | undefined = useQuery('log')
+    const shell: string | undefined = useQuery('shell')
+    const may: boolean = useMay(res === keyOfKind(KINDS.pods) ? given : undefined)(given) === true && !!orders().manager
+    const terminals: boolean = useTerminals(res === keyOfKind(KINDS.pods) ? given ?? '' : '')
     const kind = useMemo(() => kindOfKey(res), [res])
     const secret: boolean = !!kind && isSecrets(kind)
     const path: string | undefined = kind && pathOfKind({...kind, namespaced: !!given}, given)
     const list: ListState = useList(path && name ? {path, fieldSelector: `metadata.name=${name}`, ...secret ? {table: true as const} : {}} : undefined)
     const found: KubeObject | undefined = list.items?.[0]
-    //A list does not say of its objects what they are
-    const object: KubeObject | undefined = useMemo(() => found && (found.kind ? found : {apiVersion: [kind?.group, kind?.version].filter(Boolean).join('/'), ...found}), [found, kind])
-    const {pod, workload} = usePod(res, given, name)
     const [kinds, setKinds] = useState<Kind[]>()
     useEffect(() => {
         orders().kinds().then(setKinds, () => undefined)
     }, [])
-    const title: string = object?.kind ?? kinds?.find((each: Kind) => keyOfKind(each) === res)?.kind ?? ({[keyOfKind(KINDS.secrets)]: 'Secret'}[res] ?? kind?.resource ?? '')
+    const title: string = found?.kind ?? kinds?.find((each: Kind) => keyOfKind(each) === res)?.kind ?? ({[keyOfKind(KINDS.secrets)]: 'Secret'}[res] ?? kind?.resource ?? '')
+    //A list does not say of its objects what they are
+    const object: KubeObject | undefined = useMemo(() => found && (found.kind ? found : {apiVersion: [kind?.group, kind?.version].filter(Boolean).join('/'), kind: title, ...found}), [found, kind, title])
+    const {pod, workload} = usePod(res, given, name)
     const place: Place = CLUSTER.find((each: Place) => each.name === listOfKind(res))!
     //The first kind of a list needs no name in its address, and is not disturbed by one
     const query: string | undefined = res === keyOfKind(KINDS.pods) ? undefined : res
@@ -206,16 +224,26 @@ export function ObjectPage() {
     }
     const special: ReactNode = secret ? <Secret key={name} namespace={given ?? ''} name={name}/>
         : title === 'ConfigMap' ? <section className={s.box}><h2>{t.object.data}</h2><Values data={object.data ?? {}} binary={object.binaryData}/></section>
-            : title === 'Pod' ? <Containers template={object} namespace={given ?? ''} statuses={object.status}/> : null
+            : title === 'Pod' ? <PodDetail object={object} view={pod} onLogs={(container: string, previous: boolean) => setQuery({...large ? {} : {tab: 'logs'}, log: logOf({pod: name, container, previous})})} onEvents={() => setQuery({tab: 'events'})}
+                onTerminal={terminals ? (container: string) => setQuery({tab: 'terminal', shell: `${name}/${container}`}) : undefined}/> : null
+    const yaml: ReactNode = <Suspense fallback={<p className={s.none}>{t.lists.reading}</p>}><YamlView object={object} name={name} kind={title === 'Pod' ? undefined : {...kind, kind: title, namespaced: !!given}}/></Suspense>
+    const owner: string | undefined = workload && `${t.kind[workload.kind]} ${workload.name}`
     const tabs: TabView[] = [
-        {id: 'about', text: title === 'Pod' ? t.workload.tab.run : t.object.about, body: <About object={object} kind={title}>{special}</About>},
-        ...pod ? [{id: 'logs', text: t.workload.tab.logs, body: <Suspense fallback={null}><LogView namespace={given ?? ''} pods={[pod]} name={name}/></Suspense>}] : [],
+        {id: 'about', text: title === 'Pod' ? t.workload.tab.run : t.object.about, body: (
+            <div className={s.halves} data-two={large && (!!pod || !secret) || undefined}>
+                <About object={object} kind={title}>{special}</About>
+                {/* A large screen has room for what one would open next: the log of a pod, the YAML of everything else */}
+                {large ? pod ? <PodLog namespace={given ?? ''} pod={pod} object={object}/> : secret ? null : yaml : null}
+            </div>
+        )},
+        ...pod ? [{id: 'logs', text: t.workload.tab.logs, body: <Suspense fallback={null}><LogView key={log} namespace={given ?? ''} pods={[pod]} name={name} first={readLog(log)}/></Suspense>}] : [],
+        ...pod && terminals ? [{id: 'terminal', text: t.workload.tab.terminal, stays: true as const, body: <Suspense fallback={null}><ContainerTerminal namespace={given ?? ''} pods={[pod]} objects={[object]} wanted={shellOf(shell)} onChoose={({pod, container}: Shell) => setQuery({shell: `${pod}/${container}`})}/></Suspense>}] : [],
         {id: 'events', text: t.object.events, body: <Events namespace={given} about={isAbout}/>},
         //The YAML of a Secret is its values
-        ...secret ? [] : [{id: 'yaml', text: t.object.yaml, body: <Suspense fallback={<p className={s.none}>{t.lists.reading}</p>}><YamlView object={object} name={name}/></Suspense>}]
+        ...secret ? [] : [{id: 'yaml', text: t.object.yaml, body: yaml}]
     ]
     return (
-        <Page back={back} name={name} title={null}>
+        <Page back={back} name={name} title={null} actions={title === 'Pod' ? <>{workload && may && workload.kind !== 'Job' ? <Push icon={Pencil} onPress={() => go(editHref(workload))}>{t.action.edit}</Push> : null}<RemovePod object={object} owner={owner}/></> : null}>
             <div className={s.page}>
                 <header className={s.head}>
                     <span className={s.name}>{pod ? <StatusMark mark={pod.mark} size={22}/> : null}<h1><MiddleText text={name}/></h1></span>
@@ -250,5 +278,5 @@ export function YamlOf({kind, namespace, name}: { kind: Kind, namespace: string,
         }
     }, [path, turn])
     if (reason) return <Refused reason={reason}/>
-    return object ? <Suspense fallback={<p className={s.none}>{t.lists.reading}</p>}><YamlView object={object} name={name} above={<Push small look="quiet" icon={RefreshCw} onPress={() => setTurn(turn + 1)}>{t.object.again}</Push>}/></Suspense> : <p className={s.none}>{t.lists.reading}</p>
+    return object ? <Suspense fallback={<p className={s.none}>{t.lists.reading}</p>}><YamlView object={object} name={name} kind={kind} onSaved={() => setTurn(turn + 1)} above={<Push small look="quiet" icon={RefreshCw} onPress={() => setTurn(turn + 1)}>{t.object.again}</Push>}/></Suspense> : <p className={s.none}>{t.lists.reading}</p>
 }

@@ -1,0 +1,59 @@
+.check {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    width: fit-content;
+    min-height: 26px;
+    padding: 3px 0;
+}
+
+.box {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin-top: 1px;
+    border-radius: 5px;
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1.5px var(--edge);
+    color: transparent;
+    transition: background-color var(--t-fade) ease-out, transform var(--t-press) var(--ease-spring);
+}
+
+.check[data-hovered] .box {
+    box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.check[data-pressed] .box {
+    transform: scale(.9);
+}
+
+.check[data-selected] .box {
+    background: var(--accent);
+    box-shadow: none;
+    color: var(--on-accent);
+}
+
+.check[data-disabled] {
+    color: var(--text-3);
+}
+
+.check[data-disabled] .box {
+    opacity: .6;
+}
+
+.check[data-focus-visible] {
+    outline: none;
+}
+
+.check[data-focus-visible] .box {
+    outline: 2px solid var(--accent-text);
+    outline-offset: 2px;
+}
+
+.check small {
+    display: block;
+    font: var(--t-small);
+    color: var(--text-2);
+}

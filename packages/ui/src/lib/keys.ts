@@ -22,6 +22,8 @@ export function useKey(combination: string, act: () => void): void {
         const listen = (event: KeyboardEvent): void => {
             if (event.defaultPrevented || event.isComposing || event.key.toLowerCase() !== key.toLowerCase()) return
             if (mod !== (event.metaKey || event.ctrlKey) || event.altKey) return
+            //In a terminal Ctrl K clears the line, and so on: only Command is left to the page
+            if (event.ctrlKey && event.target instanceof Element && event.target.closest('[data-terminal]')) return
             if (!mod && (typing(event.target) || !look().keys && key.length === 1)) return
             event.preventDefault()
             latest.current()

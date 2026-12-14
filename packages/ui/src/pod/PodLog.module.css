@@ -1,0 +1,5 @@
+.log {
+    position: sticky;
+    top: calc(var(--bar, 52px) + 12px);
+    min-width: 0;
+}

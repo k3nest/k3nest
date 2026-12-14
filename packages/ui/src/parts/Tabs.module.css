@@ -58,3 +58,13 @@
     padding-top: 16px;
     outline: none;
 }
+
+.panel[data-inert] {
+    display: none;
+}
+
+.tab > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}

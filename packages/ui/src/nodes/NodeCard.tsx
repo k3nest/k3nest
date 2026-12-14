@@ -11,6 +11,7 @@ import {useWords, type Words} from '../i18n'
 import {Age} from '../parts/Age'
 import {BuildTrack, Elapsed, segmentName} from '../parts/BuildTrack'
 import {MenuPush, type Item} from '../parts/Float'
+import {Fold} from '../parts/Fold'
 import {IconPush, Push} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
 import {nodeHref} from '../shell/nav'
@@ -78,7 +79,7 @@ export function Failure({node, operation, onRemove, onRebuild}: Pick<NodeProps, 
             {operation ? <BuildTrack operation={operation}/> : null}
             <p className={s.why}>{node.failure ? reasons.text(node.failure, words) : t.node.failed}</p>
             <p className={s.where}>{[operation && t.nodes.started(format.moment(operation.createdAt)), at && t.nodes.stopped(segmentName(at, t)), on ? t.nodes.machineOn : t.nodes.machineOff].filter(Boolean).join(' · ')}</p>
-            {node.failure?.raw ? <details><summary>{t.nodes.lastLines}</summary><pre>{node.failure.raw}</pre></details> : null}
+            {node.failure?.raw ? <Fold title={t.nodes.lastLines} quiet><pre>{node.failure.raw}</pre></Fold> : null}
             <p className={s.where}>{t.nodes.noRetry}</p>
             <div className={s.choices}>
                 <span className={s.destroy}>

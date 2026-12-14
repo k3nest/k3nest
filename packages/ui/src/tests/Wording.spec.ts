@@ -25,3 +25,12 @@ describe('The lists that one chooses from', () => {
         assert.deepEqual(wrong, [])
     })
 })
+
+describe('The controls', () => {
+    it('are those of parts, never those a browser draws itself: they would look different on every system', () => {
+        const native: RegExp = /<(select|option|datalist|textarea|details|summary|progress|meter|dialog|input)\b[^>]*/g
+        //A password manager looks for the name of the account in a field that nobody sees
+        const wrong: string[] = globSync('**/*.tsx', {cwd: SOURCES}).flatMap((file: string) => (read(file).match(native) ?? []).filter((tag: string) => !/^<input\b.*\bhidden\b/.test(tag)).map((tag: string) => `${file}: ${tag.slice(0, 60)}`))
+        assert.deepEqual(wrong, [])
+    })
+})

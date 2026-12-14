@@ -7,6 +7,7 @@ import type {Choice} from 'shared/samples'
 import {reasonOf} from '../api/http'
 import {orders, usePermission, useReachable} from '../data/store'
 import {useWords, type Words} from '../i18n'
+import {Fold} from '../parts/Fold'
 import {Push} from '../parts/Push'
 import {Refused} from '../session/Card'
 import {confirmed} from '../session/Confirm'
@@ -48,7 +49,7 @@ export function Decide({operation}: { operation: Operation }) {
     return (
         <div className={s.decide} data-asking={asking || undefined}>
             {waitingFor ? <p className={s.why}>{words.reasons.text(waitingFor, words)}</p> : state === 'failed' && error ? <p className={s.why} data-failed>{words.reasons.text(error, words)}</p> : null}
-            {error?.raw && state === 'failed' ? <details><summary>{t.workload.raw}</summary><pre>{error.raw}</pre></details> : null}
+            {error?.raw && state === 'failed' ? <Fold title={t.workload.raw} quiet><pre>{error.raw}</pre></Fold> : null}
             {asking && state !== 'waiting' ? <p className={s.note}>{t.activity.stopped}</p> : null}
             {sure ? (
                 <div className={s.sure} role="group">

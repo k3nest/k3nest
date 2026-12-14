@@ -81,7 +81,7 @@ function Toggle({icon: Icon, label, on, onChange}: { icon: LucideIcon, label: st
     return <ToggleButton className={cx('ctl', s.toggle)} isSelected={on} onChange={onChange} aria-label={label}><Icon size={17} strokeWidth={1.75} aria-hidden/></ToggleButton>
 }
 
-interface Choice {
+export interface LogChoice {
     /**
      * One pod, or all
      */
@@ -93,9 +93,9 @@ interface Choice {
 /**
  * The logs of the pods of a workload as one, each line with the colour of its pod, or of one of them
  */
-export function LogView({namespace, pods, name, objects}: { namespace: string, pods: PodView[], name: string, objects?: KubeObject[] }) {
+export function LogView({namespace, pods, name, objects, first}: { namespace: string, pods: PodView[], name: string, objects?: KubeObject[], first?: Partial<LogChoice> }) {
     const {t} = useWords()
-    const [choice, setChoice] = useState<Choice>({previous: false})
+    const [choice, setChoice] = useState<LogChoice>({previous: false, ...first})
     const chosen: PodView[] = useMemo(() => pods.filter((pod: PodView) => (!choice.pod || pod.name === choice.pod) && (!choice.previous || pod.restarts > 0)).toSorted((one: PodView, other: PodView) => RANK[one.mark] - RANK[other.mark]), [pods, choice])
     const containers: string[] = useMemo(() => {
         const wanted: string | undefined = (pods.find(({name}: PodView) => name === choice.pod) ?? pods[0])?.name
@@ -116,8 +116,8 @@ interface ReadingProps {
     chosen: PodView[]
     containers: string[]
     container: string
-    choice: Choice
-    setChoice: (choice: Choice) => void
+    choice: LogChoice
+    setChoice: (choice: LogChoice) => void
     /**
      * The pods that will write nothing more
      */

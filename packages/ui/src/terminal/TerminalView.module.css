@@ -1,0 +1,120 @@
+.terminal {
+    display: flex;
+    flex-direction: column;
+    height: max(360px, calc(100dvh - var(--from, 260px) - 20px));
+    min-width: 0;
+    border-radius: var(--r-lg);
+    background: #FFFFFF;
+    box-shadow: 0 0 0 1px var(--line);
+    overflow: hidden;
+}
+
+/* On a phone the navigation lies over the end of the page: the keys have to stand above it */
+.terminal[data-narrow] {
+    height: max(340px, calc(100dvh - var(--from, 260px) - 92px - env(safe-area-inset-bottom)));
+}
+
+.terminal[data-dark] {
+    background: #0D1015;
+}
+
+.terminal[data-large],
+.terminal[data-page] {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    height: auto;
+    border-radius: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+.bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    min-height: 46px;
+    padding: 6px 8px 6px 10px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
+}
+
+.state {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 0 4px;
+    color: var(--text-2);
+}
+
+.right {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin-left: auto;
+}
+
+.raw {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
+    font: var(--t-tag);
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+}
+
+.box {
+    flex: 1;
+    min-height: 0;
+    padding: 8px 4px 8px 12px;
+}
+
+.box > div {
+    height: 100%;
+    font-family: var(--font-mono);
+}
+
+.box :global(.xterm) {
+    height: 100%;
+}
+
+/* Its own style sheet makes it black, which shows below the last line */
+.box :global(.xterm-viewport) {
+    background: none !important;
+}
+
+.keys {
+    display: flex;
+    gap: 6px;
+    padding: 8px;
+    border-top: 1px solid var(--line);
+    background: var(--surface);
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.keys button {
+    flex: 1 0 44px;
+    height: 40px;
+    border-radius: var(--r-md);
+    background: var(--sunken);
+    color: var(--text);
+    font: var(--t-code);
+    touch-action: manipulation;
+}
+
+.keys button:active {
+    background: var(--line-2);
+}
+
+.keys button[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--on-accent);
+}
+
+/* Nothing scrolls below it, so no room is kept for the bar of the page */
+:global(html):has(.terminal:is([data-page], [data-large])) {
+    overflow: hidden;
+    scrollbar-gutter: auto;
+}

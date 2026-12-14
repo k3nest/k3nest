@@ -6,11 +6,11 @@ import {
 import {advanceSample, changeSample, Fleet, FLEET_HOST, sampleCluster, SAMPLE_NAMESPACE, versionOf, versionsOf, type Choice, type FleetVolume} from 'shared/samples'
 import {ApiError, pause} from '../api/http'
 import {applied} from '../change/apply'
-import {patchOf, revisionsOf, subjectOf, type Order, type Patch, type Subject, type Target} from '../change/orders'
+import {patchOf, revisionsOf, selectorOf, subjectOf, type Order, type Patch, type Subject, type Target} from '../change/orders'
 import type {Link, NewNodes, NodeLoad, Sizes, Snapshot, Source, Taking, Trouble} from '../data/model'
 import {share} from '../lib/share'
 import type {Kind} from '../data/kinds'
-import type {Followed, ListSpec} from '../data/list'
+import type {Followed, ListSpec, ListState} from '../data/list'
 import {DEMO_KINDS, listIn, objectIn} from './lists'
 import {demoLogs} from './logs'
 import {onSetting, setting, type Setting} from './setting'
@@ -151,7 +151,7 @@ class Demonstration implements Source {
 
     public logs = demoLogs
 
-    public list = (spec: ListSpec): Followed => listIn((namespace: string | undefined) => this.#everything(namespace), spec, this.subscribe)
+    public list = (spec: ListSpec): Followed => /\/(replicasets|controllerrevisions)$/.test(spec.path) ? this.#versionList(spec) : listIn((namespace: string | undefined) => this.#everything(namespace), spec, this.subscribe)
 
     public read = async (path: string): Promise<KubeObject> => {
         await pause(200)
@@ -198,6 +198,26 @@ class Demonstration implements Source {
         }
         this.#publish()
         return []
+    }
+
+    /**
+     * The versions of the workload that the labels are of
+     */
+    #versionList({path, labelSelector}: ListSpec): Followed {
+        const namespace: string = /\/namespaces\/([^/]+)\//.exec(path)?.[1] ?? ''
+        const kinds: readonly ('Deployment' | 'StatefulSet' | 'DaemonSet')[] = path.endsWith('replicasets') ? ['Deployment'] : ['StatefulSet', 'DaemonSet']
+        let known: KubeObject[] | undefined
+        let state: ListState = {}
+        const self: Demonstration = this // eslint-disable-line @typescript-eslint/no-this-alias
+        return {
+            get state(): ListState {
+                const found: KubeObject[] = kinds.flatMap((kind) => (self.#of(namespace)[LISTS[kind]] ?? []).filter((object: KubeObject) => selectorOf(object) === labelSelector).flatMap((object: KubeObject) => self.#versions({namespace, kind, name: object.metadata.name}, object)))
+                if (!known || known.length !== found.length || known[0] !== found[0]) [known, state] = [found, {items: found}]
+                return state
+            },
+            subscribe: this.subscribe,
+            hold: () => () => undefined
+        }
     }
 
     #find({namespace, kind, name}: Target): KubeObject {

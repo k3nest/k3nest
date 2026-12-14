@@ -1,8 +1,52 @@
 .page {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
-    max-width: 720px;
     padding: 6px var(--margin) 40px;
+}
+
+/* A setting and its switch belong together: they are not pulled apart over a whole screen, the groups stand side by side */
+.groups,
+.parts {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px 24px;
+    align-items: start;
+}
+
+.groups > section,
+.parts > section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    min-width: 0;
+}
+
+@container main (min-width: 980px) {
+    .groups {
+        grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+    }
+}
+
+@container main (min-width: 1100px) {
+    .parts {
+        grid-template-columns: minmax(360px, 1fr) minmax(0, 2.4fr);
+    }
+
+    .many {
+        columns: 2;
+        column-gap: 0;
+    }
+
+    .many li {
+        break-inside: avoid;
+    }
+}
+
+@container main (min-width: 1700px) {
+    .many {
+        columns: 3;
+    }
 }
 
 .page h2 {
@@ -182,7 +226,6 @@ label.row:active {
 }
 
 .search {
-    max-width: 720px;
     margin: 0 calc(var(--margin) - 4px);
 }
 
