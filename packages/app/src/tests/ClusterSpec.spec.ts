@@ -23,9 +23,19 @@ describe('ClusterSpec', (): void => {
             {STORAGE: 'storage'}, {STORAGE: '/a,b'},
             {POD_CIDR: '10.42.0.0'}, {POD_CIDR: '10.42.0.0/24'}, {POD_CIDR: '10.42.3.0/16'}, {SERVICE_CIDR: '10.43.0.0/8'}, {HTTP_PORT: '-1'},
             //Addresses in common
-            {POD_CIDR: '10.43.0.0/16'}, {NET_PREFIX: '10.42.7'}, {SERVICE_CIDR: '100.96.0.0/12'}
+            {POD_CIDR: '10.43.0.0/16'}, {NET_PREFIX: '10.42.7'}, {SERVICE_CIDR: '100.96.0.0/12'},
+            //What reaches the nodes in registries.yaml
+            {IMAGE_CACHE_SIZE: '-1'}, {IMAGE_CACHE_SIZE: '1.5'}, {IMAGE_CACHE_PORT: '8000'}, {IMAGE_CACHE_PORT: '53'},
+            {IMAGE_CACHE_REGISTRIES: 'docker.io,"x"'}, {IMAGE_CACHE_REGISTRIES: 'localhost'}, {IMAGE_CACHE_REGISTRIES: 'docker.io,,quay.io'}, {IMAGE_CACHE_REGISTRIES: 'docker.io\nid'}
         ]
         for (const env of refused) await assert.rejects(build(env), JSON.stringify(env))
+    })
+
+    it('has an image cache for the usual registries, or none', async (): Promise<void> => {
+        const usual: ClusterSpec = await build({})
+        assert.deepStrictEqual([usual.cacheSize, usual.cachePort, usual.cacheEndpoint, usual.cachedRegistries], [20, 5000, 'http://10.89.0.1:5000', ['docker.io', 'registry.k8s.io', 'ghcr.io', 'quay.io']])
+        assert.deepStrictEqual((await build({IMAGE_CACHE_REGISTRIES: 'docker.io, registry.example.com:5000'})).cachedRegistries, ['docker.io', 'registry.example.com:5000'])
+        assert.deepStrictEqual((await build({IMAGE_CACHE_SIZE: '0'})).cachedRegistries, [])
     })
 
     it('uses KVM only for guests of the architecture of the host', async (): Promise<void> => {

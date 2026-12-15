@@ -119,7 +119,7 @@ export class Network extends Component {
 
     /**
      * Keep the guests and their pods away from what listens in the container, the management UI above all: from the bridge,
-     * only the DHCP, the names, the seeds and ping are for them
+     * only the DHCP, the names, the seeds, the image cache and ping are for them
      */
     protected async protect(iptables: string): Promise<void> {
         const from: string[] = ['INPUT', '-i', BRIDGE]
@@ -128,7 +128,7 @@ export class Network extends Component {
             established,
             [...from, '-p', 'icmp', '-j', 'ACCEPT'],
             [...from, '-p', 'udp', '-m', 'multiport', '--dports', `${DNS_PORT},${DHCP_PORT}`, '-j', 'ACCEPT'],
-            [...from, '-p', 'tcp', '-m', 'multiport', '--dports', `${DNS_PORT},${this.spec.seedPort}`, '-j', 'ACCEPT'],
+            [...from, '-p', 'tcp', '-m', 'multiport', '--dports', [DNS_PORT, this.spec.seedPort, ...this.spec.cacheSize ? [this.spec.cachePort] : []].join(','), '-j', 'ACCEPT'],
             [...from, '-j', 'REJECT']
         ]) await this.addRule(iptables, 'filter', rule)
         await this.closePublishedPort(iptables)

@@ -110,7 +110,7 @@ export function config(options: SupervisorOptions = {}): ApplicationOptions {
             'shutdown',
             ...(cluster ? ['network'] : []),
             'controlToken',
-            ...(cluster ? ['seedServer'] : []),
+            ...(cluster ? ['seedServer', 'imageCache'] : []),
             //helm offers its repositories once it is there: before anybody opens a page of it
             ...(cluster || kube ? ['gateway', 'helm'] : []),
             ...(cluster ? ['nodeTopics', 'nodeTerminals'] : []),

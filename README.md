@@ -96,6 +96,8 @@ docker exec k3nest k3nest operation <id> cancel               # or continue, for
 | `API_PORT` | `6443` | The port of the container forwarded to the Kubernetes API |
 | `HTTP_PORT`, `HTTPS_PORT` | `8080`, `8443` | The ports of the container forwarded to the ports 80 and 443 of the cluster, where its ingress controller listens; `0` for none |
 | `HTTP_PUBLIC_PORT`, `HTTPS_PUBLIC_PORT` | the same | The ports of the host you published them at, for the links to the applications: `80` with `-p 80:8080` |
+| `IMAGE_CACHE_SIZE` | `20` | The most the image cache keeps under `/storage/cache/images`, in GiB; `0` for no cache. The nodes pull through it, and from the registry itself where it is not there or cannot be reached; a supervisor that hangs makes pulls wait. It keeps only what is read without a password. It does not look at the free space of the volume, which the disks of the nodes share |
+| `IMAGE_CACHE_REGISTRIES` | `docker.io,registry.k8s.io,ghcr.io,quay.io` | The registries it stands in for. Nodes made before a change keep the list they were made with |
 | `SHUTDOWN_TIMEOUT` | `150` | How long the nodes have to power off, in seconds; keep it 20 or more under the stop timeout |
 | `UI_PORT` | `80` | The port of the management UI in the container; `443` where `UI_TLS` turns HTTPS on |
 | `UI_PUBLIC_PORT` | the same | The port of the host you published it at: `8000` with `-p 8000:80` |

@@ -1,5 +1,6 @@
 import type {ApplicationOptions} from 'lakutata'
 import {OFFERED} from '../lib/helm.js'
+import {CACHE_PORT, CACHE_SIZE, CACHED_REGISTRIES, REGISTRY_NAME, upstreamOf} from '../lib/imageCache.js'
 import {ApiAccess} from '../components/ApiAccess.js'
 import {BaseImages} from '../components/BaseImages.js'
 import {ClusterNodes} from '../components/ClusterNodes.js'
@@ -20,6 +21,7 @@ import {Provisioner} from '../components/Provisioner.js'
 import {Reconciler} from '../components/Reconciler.js'
 import {Secrets} from '../components/Secrets.js'
 import {Seeds} from '../components/Seeds.js'
+import {ImageCache} from '../components/ImageCache.js'
 import {SeedServer} from '../components/SeedServer.js'
 import {BRIDGE, RUN_DIRECTORY} from '../lib/constants.js'
 import {NodeTerminals} from '../web/NodeTerminals.js'
@@ -49,6 +51,9 @@ export function clusterOptions(env: Environment): Record<string, string | number
         serviceRange: env.SERVICE_CIDR,
         vhost: env.VHOST,
         seedPort: number(env.SEED_PORT),
+        cachePort: number(env.IMAGE_CACHE_PORT),
+        cacheSize: number(env.IMAGE_CACHE_SIZE),
+        cacheRegistries: env.IMAGE_CACHE_REGISTRIES?.split(',').map((name: string): string => name.trim()).join(','),
         apiPort: number(env.API_PORT),
         httpPort: number(env.HTTP_PORT),
         httpsPort: number(env.HTTPS_PORT),
@@ -98,6 +103,16 @@ export function clusterComponents(env: Environment, ownPorts: { UI_PORT: number,
             port: spec.seedPort ?? 8000,
             root: `${RUN_DIRECTORY}/seed`,
             logFile: `${spec.storage ?? '/storage'}/logs/seed-http.log`
+        },
+        //Its own listener on the bridge, as the seeds have: the nodes and their pods reach it
+        imageCache: {
+            class: ImageCache,
+            interfaceName: BRIDGE,
+            port: Number(spec.cachePort ?? CACHE_PORT),
+            root: `${spec.storage ?? '/storage'}/cache/images`,
+            logFile: `${spec.storage ?? '/storage'}/logs/image-cache.log`,
+            limit: Number(spec.cacheSize ?? CACHE_SIZE) * 1024 ** 3,
+            registries: String(spec.cacheRegistries ?? CACHED_REGISTRIES.join(',')).split(',').filter((name: string): boolean => REGISTRY_NAME.test(name)).map((name: string) => ({name: name, url: upstreamOf(name)}))
         },
         reconciler: {class: Reconciler},
         nodeTopics: {class: NodeTopics},

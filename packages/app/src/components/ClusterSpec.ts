@@ -4,6 +4,7 @@ import type {Architecture} from 'shared'
 import {SetupException} from '../exceptions/SetupException.js'
 import {INGRESS_PORTS, RUN_DIRECTORY} from '../lib/constants.js'
 import type {FixedNetwork} from '../lib/nodes.js'
+import {CACHE_PORT, CACHE_SIZE, CACHED_REGISTRIES, REGISTRY_LIST, REGISTRY_NAME} from '../lib/imageCache.js'
 import {isNetwork, overlap} from '../lib/ranges.js'
 
 /**
@@ -94,6 +95,24 @@ export class ClusterSpec extends Component {
     public readonly seedPort: number = 8000
 
     /**
+     * The port of the image cache on the bridge
+     */
+    @Configurable(DTO.Number().port())
+    public readonly cachePort: number = CACHE_PORT
+
+    /**
+     * The most the image cache keeps, in GiB; 0 for no cache. The nodes then pull from the registries themselves
+     */
+    @Configurable(DTO.Number().integer().min(0).max(1000000))
+    public readonly cacheSize: number = CACHE_SIZE
+
+    /**
+     * The registries the image cache stands in for, separated by commas: what reaches the nodes, so each is a host name
+     */
+    @Configurable(DTO.String().pattern(REGISTRY_LIST))
+    public readonly cacheRegistries: string = CACHED_REGISTRIES.join(',')
+
+    /**
      * The port of the container forwarded to the Kubernetes API
      */
     @Configurable(DTO.Number().port())
@@ -167,6 +186,10 @@ export class ClusterSpec extends Component {
                 otherValue: otherValue
             })
         }
+        //They reach the nodes, in registries.yaml
+        const wrong: string | undefined = this.cacheRegistries.split(',').find((name: string): boolean => !REGISTRY_NAME.test(name))
+        if (wrong !== undefined) throw new SetupException('IMAGE_CACHE_REGISTRIES names {value}, which is not the name of a registry', {value: wrong})
+        if ([this.seedPort, 53].includes(this.cachePort)) throw new SetupException('IMAGE_CACHE_PORT is {value}, which is taken', {value: this.cachePort})
     }
 
     /**
@@ -178,6 +201,20 @@ export class ClusterSpec extends Component {
 
     public get gateway(): string {
         return `${this.netPrefix}.1`
+    }
+
+    /**
+     * The registries of the image cache, none where there is none
+     */
+    public get cachedRegistries(): string[] {
+        return this.cacheSize ? [...new Set(this.cacheRegistries.split(','))] : []
+    }
+
+    /**
+     * Where the nodes ask the image cache
+     */
+    public get cacheEndpoint(): string {
+        return `http://${this.gateway}:${this.cachePort}`
     }
 
     public get clusterDirectory(): string {

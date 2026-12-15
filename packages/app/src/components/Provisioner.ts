@@ -7,6 +7,7 @@ import {setTimeout as sleep} from 'node:timers/promises'
 import type {Reason} from 'shared'
 import {CommandFailedException} from '../exceptions/CommandFailedException.js'
 import {StepException} from '../exceptions/StepException.js'
+import {registriesConfiguration} from '../lib/imageCache.js'
 import {installedVersion, k3sConfiguration} from '../lib/k3s.js'
 import {type KubernetesAccess, NODES, passwordOf} from '../lib/kubernetes.js'
 import type {NodeRecord} from '../lib/nodes.js'
@@ -18,6 +19,11 @@ import type {NodeRegistry} from './NodeRegistry.js'
 import type {Secrets} from './Secrets.js'
 
 const CONFIGURATION: string = '/etc/rancher/k3s/config.yaml'
+
+/**
+ * Where k3s finds the registries, for the image cache
+ */
+const REGISTRIES: string = '/etc/rancher/k3s/registries.yaml'
 
 const IMAGES: string = '/var/lib/rancher/k3s/agent/images'
 
@@ -176,6 +182,11 @@ export class Provisioner extends Component {
                 `cat > ${CONFIGURATION}.part`,
                 `mv ${CONFIGURATION}.part ${CONFIGURATION}`
             ], {input: k3sConfiguration(this.spec, node, this.registry.server, await this.secrets.tokens()), signal: signal, timeout: 60000})
+            //The image cache before the registries. Read by k3s when it starts: a node made without it does not use it
+            if (this.spec.cachedRegistries.length) await this.nodeAccess.runAsRoot(name, [
+                `cat > ${REGISTRIES}.part`,
+                `mv ${REGISTRIES}.part ${REGISTRIES}`
+            ], {input: registriesConfiguration(this.spec.cachedRegistries, this.spec.cacheEndpoint), signal: signal, timeout: 60000})
             await this.nodeAccess.runAsRoot(name, [
                 //k3s imports the images again at each start without this file
                 `touch ${IMAGES}/.cache.json`,
