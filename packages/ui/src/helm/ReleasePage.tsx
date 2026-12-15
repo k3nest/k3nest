@@ -23,7 +23,7 @@ import {Tabs, type TabView} from '../parts/Tabs'
 import {tell} from '../shell/notice'
 import {objectHref, overviewHref} from '../shell/nav'
 import {Page} from '../shell/Page'
-import {helmOf, markOf, runOf, useAsked, useKeptByK3s, useRuns, type Asked} from './asking'
+import {afterRuns, helmOf, markOf, runOf, useAsked, useKeptByK3s, useRuns, type Asked} from './asking'
 import {resourcesIn, type Resource} from './manifest'
 import {upgradeHref, type HelmTarget} from './model'
 import {RunWindow} from './RunWindow'
@@ -45,7 +45,7 @@ function Shown({target, what, revision}: { target: HelmTarget, what: 'values' | 
     const words: Words = useWords()
     const {t} = words
     const [wanted, setWanted] = useState<boolean>(false)
-    const text: Asked<string> = useAsked(wanted ? `${what} ${target.namespace}/${target.release} ${revision}` : undefined, () => helmOf().about(what, target, revision))
+    const text: Asked<string> = useAsked(wanted ? `${what} ${target.namespace}/${target.release} ${revision}` : undefined, (signal: AbortSignal) => helmOf().about(what, target, revision, signal))
     const resources: Resource[] = useMemo(() => what === 'manifest' && text.value ? resourcesIn(text.value) : [], [what, text.value])
     const kinds: Asked<Kind[]> = useAsked(resources.length ? 'kinds' : undefined, () => orders().kinds())
     const hrefOf = ({apiVersion, kind, name, namespace}: Resource): string | undefined => {
@@ -188,8 +188,8 @@ export function ReleasePage() {
     const target: HelmTarget = {release: useQuery('name') ?? '', namespace: useQuery('ns') ?? ''}
     const runs: Asked<HelmRun[]> = useRuns()
     const run: HelmRun | undefined = runOf(runs.value, {name: target.release, namespace: target.namespace})
-    const under: string = (runs.value ?? []).map(({id, state}: HelmRun) => `${id}${state}`).join()
-    const asked: Asked<HelmReleaseDetail> = useAsked(may && target.release ? `${target.namespace}/${target.release} ${under}` : undefined, () => helmOf().release(target), 20_000)
+    const after: string | undefined = afterRuns(runs)
+    const asked: Asked<HelmReleaseDetail> = useAsked(may && target.release && after !== undefined ? `${target.namespace}/${target.release} ${after}` : undefined, (signal: AbortSignal) => helmOf().release(target, signal), 20_000)
     //The one from before stays until the next one is here
     const [known, setKnown] = useState<{ of: string, detail: HelmReleaseDetail }>()
     const of: string = `${target.namespace}/${target.release}`

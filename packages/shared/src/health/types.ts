@@ -127,6 +127,44 @@ export interface WorkloadView {
 }
 
 /**
+ * What runs in a namespace and is no workload of Kubernetes: the resource of an operator that looks after pods itself, such as a
+ * database, or a pod that somebody made by hand. It is judged by its pods only, as nobody here knows what it means
+ */
+export interface InstanceView {
+    /**
+     * Tells it from a workload, which has none
+     */
+    apiVersion: string
+    kind: string
+    namespace: string
+    name: string
+    uid?: string
+    /**
+     * Of the resource itself, as are the description, the layer and the application: they are known once it is loaded
+     */
+    labels?: Record<string, string>
+    description?: string
+    layer?: string
+    application?: string
+    mark: Mark
+    reason?: Reason
+    since?: string
+    ready: number
+    /**
+     * How many pods there are. How many there should be only its operator knows
+     */
+    wanted: number
+    images: string[]
+    tag: string
+    /**
+     * When the newest of its pods was made
+     */
+    changedAt?: string
+    nodes: string[]
+    pods: PodView[]
+}
+
+/**
  * One cause that needs a person. A lost node is one, whatever number of workloads it takes along
  */
 export interface Attention {
@@ -135,7 +173,8 @@ export interface Attention {
     /**
      * What it is about
      */
-    subject: { kind: WorkloadKind | 'Node' | 'PersistentVolumeClaim' | 'Ingress' | 'Service', namespace?: string, name: string }
+    subject: { kind: WorkloadKind | 'Node' | 'PersistentVolumeClaim' | 'Ingress' | 'Service', namespace?: string, name: string, apiVersion?: undefined }
+        | { kind: string, namespace: string, name: string, apiVersion: string }
     reason: Reason
     since?: string
     /**
@@ -199,6 +238,10 @@ export interface WorkloadGroup {
      * By name. The order never depends on the state
      */
     workloads: WorkloadView[]
+    /**
+     * What else runs there. Absent when there is nothing
+     */
+    instances?: InstanceView[]
 }
 
 export interface EntryView {
@@ -248,6 +291,9 @@ export interface Usage {
  */
 export interface NamespaceOverview {
     namespace: string
+    /**
+     * Workloads and instances
+     */
     total: number
     counts: Record<Mark, number>
     /**
@@ -266,9 +312,9 @@ export interface NamespaceOverview {
      */
     elsewhere: string[]
     /**
-     * Pods that belong to none of the workloads: made by hand, or by an operator. Absent when there are none
+     * What runs beside the workloads, by name. Absent when there is nothing
      */
-    loosePods?: PodView[]
+    instances?: InstanceView[]
     /**
      * What was not loaded when the page was made: what is empty or false because of it is not known. Absent when all was
      */
@@ -281,11 +327,21 @@ export interface NamespaceSummary {
      * Made by k3s or Kubernetes, not by a person
      */
     system: boolean
+    /**
+     * The workloads
+     */
     total: number
+    /**
+     * What runs beside them. Absent when there is nothing, or when its pods are not loaded
+     */
+    instances?: number
+    /**
+     * Of both
+     */
     counts: Record<Mark, number>
     mark: Mark
     /**
-     * The workloads whose mark is failed, warning or unknown
+     * Those whose mark is failed, warning or unknown
      */
     needy: number
     usage?: Usage
@@ -322,7 +378,7 @@ export interface KubeObject {
         deletionTimestamp?: string
         generation?: number
         resourceVersion?: string
-        ownerReferences?: { kind: string, name: string, controller?: boolean }[]
+        ownerReferences?: { apiVersion?: string, kind: string, name: string, uid?: string, controller?: boolean }[]
     }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     [key: string]: any
@@ -360,4 +416,8 @@ export interface ClusterData {
     warnings?: KubeObject[]
     podMetrics?: KubeObject[]
     quotas?: KubeObject[]
+    /**
+     * The resources that look after pods themselves, whatever kind they are. Without them an instance has no layer
+     */
+    owners?: KubeObject[]
 }

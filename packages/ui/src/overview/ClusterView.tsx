@@ -34,17 +34,22 @@ function Changed({at}: { at: string }) {
     return <>{text}</>
 }
 
+/**
+ * The workloads, and what runs beside them
+ */
+const runsIn = ({total, instances = 0}: NamespaceSummary): number => total + instances
+
 function Line({one, name, onFold, open}: { one: NamespaceSummary, name?: ReactNode, onFold?: () => void, open?: boolean }) {
     const {t, format} = useWords()
     const body: ReactNode = (
         <>
             <StatusMark mark={one.mark} size={16} className={s.mark}/>
             <span className={s.name}>{name ?? one.name}</span>
-            <span className={cx(s.total, 'num')}>{one.total}</span>
-            <span className={s.health}>{one.total ? <HealthLine counts={one.counts} small/> : null}</span>
-            <span className={s.state} data-needy={one.needy > 0 || undefined}>{one.needy ? t.overview.needyShort(one.needy) : !one.total ? t.namespaces.empty : one.counts.progress ? t.overview.moving(one.counts.progress) : t.mark.ok}</span>
-            <span className={cx(s.usage, 'num')}>{one.usage ? format.cores(one.usage.cpu) : one.total ? '—' : ''}</span>
-            <span className={cx(s.usage, 'num')}>{one.usage ? format.bytes(one.usage.memory) : one.total ? '—' : ''}</span>
+            <span className={cx(s.total, 'num')}>{runsIn(one)}</span>
+            <span className={s.health}>{runsIn(one) ? <HealthLine counts={one.counts} small/> : null}</span>
+            <span className={s.state} data-needy={one.needy > 0 || undefined}>{one.needy ? t.overview.needyShort(one.needy) : !runsIn(one) ? t.namespaces.empty : one.counts.progress ? t.overview.moving(one.counts.progress) : t.mark.ok}</span>
+            <span className={cx(s.usage, 'num')}>{one.usage ? format.cores(one.usage.cpu) : runsIn(one) ? '—' : ''}</span>
+            <span className={cx(s.usage, 'num')}>{one.usage ? format.bytes(one.usage.memory) : runsIn(one) ? '—' : ''}</span>
             <span className={cx(s.changed, 'num')}>{one.changedAt ? <Changed at={one.changedAt}/> : null}</span>
             {onFold ? <ChevronDown className={s.chevron} data-open={open || undefined} size={16} aria-hidden/> : <ChevronRight className={s.chevron} size={16} aria-hidden/>}
         </>
@@ -61,7 +66,7 @@ function together(all: NamespaceSummary[]): NamespaceSummary {
         cpu: all.reduce((sum: number, one: NamespaceSummary) => sum + (one.usage?.cpu ?? 0), 0), memory: all.reduce((sum: number, one: NamespaceSummary) => sum + (one.usage?.memory ?? 0), 0)
     } : undefined
     return {
-        name: '', system: true, total: all.reduce((sum: number, one: NamespaceSummary) => sum + one.total, 0), counts, usage,
+        name: '', system: true, total: all.reduce((sum: number, one: NamespaceSummary) => sum + runsIn(one), 0), counts, usage,
         mark: MARKS.find((mark: Mark) => all.some((one: NamespaceSummary) => one.mark === mark)) ?? 'ok', needy: all.reduce((sum: number, one: NamespaceSummary) => sum + one.needy, 0)
     }
 }
@@ -147,7 +152,7 @@ export function ClusterView({newNamespace}: { newNamespace?: ReactNode }) {
     //Without the API there are still the machines
     if (!cluster) return <div className={s.page}>{ways}<div className={s.columns}><Waiting/><div className={s.side}><Machines/></div></div></div>
     //A sum of some of them would be no sum
-    const usage: Usage | undefined = cluster.namespaces.every((one: NamespaceSummary) => one.usage || !one.total) ? together(cluster.namespaces).usage : undefined
+    const usage: Usage | undefined = cluster.namespaces.every((one: NamespaceSummary) => one.usage || !runsIn(one)) ? together(cluster.namespaces).usage : undefined
     return (
         <div className={s.page}>
             <header className={s.top} data-narrow={narrow || undefined}>

@@ -1,16 +1,17 @@
 import {attentionOf, brokenIngresses, isNeedy, type Suspect} from './attention.js'
 import {claimUseOf, claimView, judgeClaim, usesClaim, type ClaimUse, type ClaimUser} from './claims.js'
 import {entriesOf, judgeBackend, judgeBalancer, selects, type Backend, type JudgedEntry} from './entries.js'
-import {countMarks, groupsOf, worstOf} from './grouping.js'
+import {countMarks, groupsOf, worstOf, type Running} from './grouping.js'
+import {instancesOf, type JudgedInstance} from './instances.js'
 import {layoutOf} from './layers.js'
 import {byName, controllerOf, later, quantityOf, type Owner} from './kube.js'
 import {workloadsIn, type Workload} from './lists.js'
 import {judgeNode} from './nodes.js'
-import {hasEnded, podView} from './pods.js'
+import {hasEnded} from './pods.js'
 import type {Judgement} from './reasons.js'
 import {surroundings, type Surroundings} from './surroundings.js'
 import type {
-    Attention, ClaimView, ClusterData, ClusterOverview, Grouping, KubeObject, Layout, Mark, NamespaceOverview, NamespaceSummary, PodView, Usage, WorkloadView
+    Attention, ClaimView, ClusterData, ClusterOverview, Grouping, InstanceView, KubeObject, Layout, Mark, NamespaceOverview, NamespaceSummary, PodView, Usage, WorkloadView
 } from './types.js'
 import {belongings, judgeWorkload, type Belongings, type JudgedWorkload} from './views.js'
 import {warningViews} from './warnings.js'
@@ -44,7 +45,7 @@ const SYSTEM_NAMESPACES: ReadonlySet<string> = new Set(['kube-system', 'kube-pub
  */
 interface Found {
     workloads: JudgedWorkload[]
-    loose: PodView[]
+    instances: JudgedInstance[]
     entries: JudgedEntry[]
     claims: { view: ClaimView, suspect: Suspect }[]
     services: Suspect[]
@@ -142,7 +143,9 @@ function backendsOf(
 function find(namespace: string, workloads: readonly Workload[], certain: boolean, {data, around, belongs}: Common): Found {
     const judged: JudgedWorkload[] = workloads.map(({kind, object}: Workload): JudgedWorkload => judgeWorkload(kind, object, belongs, certain, around))
     const pods: KubeObject[] = certain ? within(data.pods, namespace) : []
-    const loose: Map<string, PodView> = new Map(pods.filter(isLoose).map((pod: KubeObject): [string, PodView] => [pod.metadata.name, podView(pod, around)]))
+    const alone: KubeObject[] = pods.filter(isLoose)
+    const instances: JudgedInstance[] = instancesOf(alone, within(data.owners, namespace), around)
+    const loose: Map<string, PodView> = new Map(instances.flatMap(({view}: JudgedInstance): PodView[] => view.pods).map((pod: PodView): [string, PodView] => [pod.name, pod]))
 
     const services: KubeObject[] = within(data.services, namespace)
     const backends: Map<string, Backend> | undefined = data.services && backendsOf(services, judged, pods, loose)
@@ -152,7 +155,9 @@ function find(namespace: string, workloads: readonly Workload[], certain: boolea
         const balancer: Judgement | undefined = judgeBalancer(backend.service, data.daemonSets ?? [], around.lost.size + around.joining.size)
         if (balancer) balancers.set(name, balancer)
         const behind: Judgement = judgeBackend(backend, certain)
-        for (const judgement of [balancer, behind.reason?.code === 'serviceMatchesNothing' ? behind : undefined]) {
+        //One that an operator has made is its matter: the Service for the replicas of a database has nobody while there are none
+        const nobody: boolean = behind.reason?.code === 'serviceMatchesNothing' && !controllerOf(backend.service)
+        for (const judgement of [balancer, nobody ? behind : undefined]) {
             if (judgement) suspects.push({kind: 'Service', namespace: namespace, name: name, judgement: judgement, detail: judgement.reason?.code})
         }
         for (const view of backend.workloads) view.service = true
@@ -173,8 +178,7 @@ function find(namespace: string, workloads: readonly Workload[], certain: boolea
             }
         }
     }).sort((a: Found['claims'][number], b: Found['claims'][number]): number => byName(a.view.name, b.view.name))
-    const lone: PodView[] = [...loose.values()].sort((a: PodView, b: PodView): number => byName(a.name, b.name))
-    return {workloads: judged, loose: lone, entries: entries, claims: claims, services: suspects, certain: certain}
+    return {workloads: judged, instances: instances, entries: entries, claims: claims, services: suspects, certain: certain}
 }
 
 /**
@@ -183,6 +187,7 @@ function find(namespace: string, workloads: readonly Workload[], certain: boolea
 function attentionIn(found: readonly [string, Found][], common: Common, wholeCluster: boolean): Attention[] {
     return attentionOf({
         workloads: found.flatMap(([, {workloads}]: [string, Found]): JudgedWorkload[] => workloads),
+        instances: found.flatMap(([, {instances}]: [string, Found]): JudgedInstance[] => instances),
         nodes: common.nodes,
         claims: found.flatMap(([, {claims}]: [string, Found]): Suspect[] => claims.map(({suspect}: { suspect: Suspect }): Suspect => suspect)),
         others: found.flatMap(([namespace, {services, entries}]: [string, Found]): Suspect[] => [...brokenIngresses(namespace, entries), ...services]),
@@ -253,6 +258,7 @@ export function namespaceOverview(data: ClusterData, namespace: string, options:
     const found: Found = find(namespace, namespaces.get(namespace) ?? [], data.pods !== undefined, common)
     const layout: Layout = layoutOf(data.layouts, namespace)
     const views: WorkloadView[] = found.workloads.map(({view}: JudgedWorkload): WorkloadView => view)
+    const instances: InstanceView[] = found.instances.map(({view}: JudgedInstance): InstanceView => view)
     const attention: Attention[] = attentionIn([[namespace, found]], common, false)
     const told: Set<string> = new Set(attention.map(({id}: Attention): string => id))
     const loaded: Set<string | undefined> = new Set((data.pods ?? []).map((pod: KubeObject): string | undefined => pod.metadata.namespace))
@@ -267,11 +273,11 @@ export function namespaceOverview(data: ClusterData, namespace: string, options:
     const grouping: Grouping = options.grouping ?? 'layer'
     const overview: NamespaceOverview = {
         namespace: namespace,
-        total: views.length,
-        counts: countMarks(views),
+        total: views.length + instances.length,
+        counts: countMarks([...views, ...instances]),
         attention: attention,
         grouping: grouping,
-        groups: groupsOf(views, grouping, layout.layers),
+        groups: groupsOf(views, grouping, layout.layers, instances),
         layout: layout,
         entries: found.entries.map(({view}: JudgedEntry): NamespaceOverview['entries'][number] => view),
         warnings: warningViews(within(data.warnings, namespace), workloadFinder(data, namespace)),
@@ -281,7 +287,7 @@ export function namespaceOverview(data: ClusterData, namespace: string, options:
     const usage: Usage | undefined = usageOf(data, namespace)
     const missing: (keyof ClusterData)[] = missingOf(data, [...CLUSTER_LISTS, ...NAMESPACE_LISTS])
     if (usage) overview.usage = usage
-    if (found.loose.length) overview.loosePods = found.loose
+    if (instances.length) overview.instances = instances
     if (missing.length) overview.missing = missing
     return overview
 }
@@ -318,25 +324,27 @@ export function clusterOverview(data: ClusterData, options: Pick<OverviewOptions
     const loaded: Set<string | undefined> = new Set((data.pods ?? []).map((pod: KubeObject): string | undefined => pod.metadata.namespace))
     const found: [string, Found][] = [...byNamespace(data)]
         .map(([name, workloads]: [string, Workload[]]): [string, Found] => [name, find(name, workloads, loaded.has(name), common)])
-    const namespaces: NamespaceSummary[] = found.map(([name, {workloads}]: [string, Found]): NamespaceSummary => {
+    const namespaces: NamespaceSummary[] = found.map(([name, {workloads, instances}]: [string, Found]): NamespaceSummary => {
         const views: WorkloadView[] = workloads.map(({view}: JudgedWorkload): WorkloadView => view)
-        const counts: Record<Mark, number> = countMarks(views)
+        const all: Running[] = [...views, ...instances.map(({view}: JudgedInstance): InstanceView => view)]
+        const counts: Record<Mark, number> = countMarks(all)
         const summary: NamespaceSummary = {
             name: name,
             system: SYSTEM_NAMESPACES.has(name),
             total: views.length,
             counts: counts,
             mark: worstOf(counts),
-            needy: views.filter(({mark}: WorkloadView): boolean => isNeedy(mark)).length
+            needy: all.filter(({mark}: Running): boolean => isNeedy(mark)).length
         }
         const usage: Usage | undefined = usageOf(data, name)
         const changed: string | undefined = views.map(({changedAt}: WorkloadView): string | undefined => changedAt).reduce(later, undefined)
+        if (instances.length) summary.instances = instances.length
         if (usage) summary.usage = usage
         if (changed) summary.changedAt = changed
         return summary
     })
-    const all: WorkloadView[] = found.flatMap(([, {workloads}]: [string, Found]): JudgedWorkload[] => workloads)
-        .map(({view}: JudgedWorkload): WorkloadView => view)
+    const all: Running[] = found.flatMap(([, {workloads, instances}]: [string, Found]): (JudgedWorkload | JudgedInstance)[] => [...workloads, ...instances])
+        .map(({view}: JudgedWorkload | JudgedInstance): Running => view)
     const overview: ClusterOverview = {
         total: all.length,
         counts: countMarks(all),

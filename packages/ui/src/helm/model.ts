@@ -27,15 +27,15 @@ export interface HelmTarget {
 }
 
 /**
- * Helm, as the supervisor runs it for this person
+ * Helm, as the supervisor runs it for this person. A question is dropped when its signal says so: only a few are answered at a time
  */
 export interface HelmApi {
-    releases(): Promise<HelmRelease[]>
-    release(target: HelmTarget): Promise<HelmReleaseDetail>
+    releases(signal?: AbortSignal): Promise<HelmRelease[]>
+    release(target: HelmTarget, signal?: AbortSignal): Promise<HelmReleaseDetail>
     /**
      * Written down by k3nest: they may hold passwords
      */
-    about(what: 'values' | 'manifest', target: HelmTarget, revision?: number): Promise<string>
+    about(what: 'values' | 'manifest', target: HelmTarget, revision?: number, signal?: AbortSignal): Promise<string>
     /**
      * What would become of it. Nothing is changed
      */
@@ -52,9 +52,9 @@ export interface HelmApi {
     addRepository(repository: HelmRepository & { user?: string, password?: string }): Promise<void>
     removeRepository(name: string): Promise<void>
     updateRepositories(): Promise<void>
-    charts(): Promise<HelmChart[]>
-    versions(chart: string): Promise<HelmChart[]>
-    details(chart: string, version?: string): Promise<HelmChartDetail>
+    charts(signal?: AbortSignal): Promise<HelmChart[]>
+    versions(chart: string, signal?: AbortSignal): Promise<HelmChart[]>
+    details(chart: string, version?: string, signal?: AbortSignal): Promise<HelmChartDetail>
 }
 
 export const releaseHref = ({release, namespace}: HelmTarget): string => `/helm/release/?ns=${encodeURIComponent(namespace)}&name=${encodeURIComponent(release)}`

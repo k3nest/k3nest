@@ -9,6 +9,7 @@ import type {ListState} from '../data/list'
 import {orders, useList, useReachable, useRight} from '../data/store'
 import {useUsage, type PodUse, type Used} from '../data/usage'
 import {Link} from '../lib/Link'
+import {useScreen} from '../lib/size'
 import {useWords, type Words} from '../i18n'
 import {ContainerFacts, type Container, type Volume} from '../lists/Containers'
 import {Age} from '../parts/Age'
@@ -175,10 +176,11 @@ export function RemovePod({object, owner, small}: { object: KubeObject, owner?: 
     const may: boolean = useRight(object.metadata.namespace ?? '', 'delete') && !!orders().removePod
     const away: boolean = !useReachable('cluster')
     const [open, setOpen] = useState<boolean>(false)
+    const {size} = useScreen()
     if (!may) return null
     return (
         <>
-            <Push small={small} icon={Trash2} look={small ? 'quiet' : 'bad'} isDisabled={away || !!object.metadata.deletionTimestamp} onPress={() => setOpen(true)}>{small ? t.pod.removeGo : t.pod.remove}</Push>
+            <Push small={small} icon={Trash2} look={small ? 'quiet' : 'bad'} isDisabled={away || !!object.metadata.deletionTimestamp} onPress={() => setOpen(true)}>{small || size === 'compact' ? t.pod.removeGo : t.pod.remove}</Push>
             <Removal object={object} owner={owner} open={open} onClose={() => setOpen(false)}/>
         </>
     )

@@ -85,6 +85,14 @@ export function node(object: KubeObject): KubeObject {
     return {...rest, status: said} as KubeObject
 }
 
+/**
+ * The resource of an operator: only who it is and what people have written on it, as nobody here knows the rest
+ */
+export function owner(object: KubeObject): KubeObject {
+    const {name, namespace, uid, labels, annotations, resourceVersion} = plain(object).metadata
+    return {metadata: {name, namespace, uid, labels, annotations, resourceVersion}}
+}
+
 const SPANS: Record<string, number> = {y: 365 * 86_400, d: 86_400, h: 3600, m: 60, s: 1}
 
 /**

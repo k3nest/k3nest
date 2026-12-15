@@ -62,6 +62,18 @@ export function kindOfKey(key: string): Omit<Kind, 'kind' | 'namespaced'> | unde
     return parts.length === 3 ? {group: parts[0], version: parts[1], resource: parts[2]} : undefined
 }
 
+/**
+ * The groups Kubernetes itself has. All others come from somebody who added them to the cluster, and what is in those may look
+ * after pods
+ */
+const OWN: ReadonlySet<string> = new Set([
+    '', 'admissionregistration.k8s.io', 'apiextensions.k8s.io', 'apiregistration.k8s.io', 'apps', 'authentication.k8s.io', 'authorization.k8s.io', 'autoscaling', 'batch', 'certificates.k8s.io', 'coordination.k8s.io',
+    'discovery.k8s.io', 'events.k8s.io', 'flowcontrol.apiserver.k8s.io', 'metrics.k8s.io', 'networking.k8s.io', 'node.k8s.io', 'policy', 'rbac.authorization.k8s.io', 'resource.k8s.io', 'scheduling.k8s.io', 'storage.k8s.io',
+    'storagemigration.k8s.io'
+])
+
+export const isCustom = (kind: Pick<Kind, 'group'> | undefined): boolean => !!kind && !OWN.has(kind.group)
+
 export const isSecrets = ({group, resource}: Pick<Kind, 'group' | 'resource'>): boolean => !group && resource === 'secrets'
 
 interface Discovered {

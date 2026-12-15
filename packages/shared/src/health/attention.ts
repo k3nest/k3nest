@@ -1,8 +1,9 @@
 import type {JudgedEntry} from './entries.js'
+import type {JudgedInstance} from './instances.js'
 import {byName, MINUTE, timeOf} from './kube.js'
 import {isNode, reasonRank, type Judgement} from './reasons.js'
 import type {Surroundings} from './surroundings.js'
-import type {Attention, Mark} from './types.js'
+import type {Attention, Mark, PodView} from './types.js'
 import {isDown, isGivenUp, type JudgedWorkload} from './views.js'
 import {actionsFor, canRollBack, isRolling, type ServingKind} from './workloads.js'
 
@@ -46,6 +47,7 @@ export interface Suspect {
  */
 export interface Scene {
     workloads: readonly JudgedWorkload[]
+    instances: readonly JudgedInstance[]
     nodes: readonly Suspect[]
     claims: readonly Suspect[]
     /**
@@ -101,7 +103,31 @@ function isServing(kind: string): kind is ServingKind {
     return kind === 'Deployment' || kind === 'StatefulSet' || kind === 'DaemonSet'
 }
 
-function rowOfSuspect(suspect: Suspect, touched: readonly JudgedWorkload[], certain: boolean): Row {
+/**
+ * An instance is no workload that could be started again or rolled back from here
+ */
+function rowOfInstance({view}: JudgedInstance): Row {
+    const {apiVersion, kind, namespace, name, mark, ready, wanted} = view
+    const reason: NonNullable<Judgement['reason']> = view.reason!
+    const attention: Attention = {
+        id: `${kind}/${namespace}/${name}`,
+        mark: mark,
+        subject: {kind: kind, namespace: namespace, name: name, apiVersion: apiVersion},
+        reason: {...reason, params: {...reason.params, ready: ready, wanted: wanted}},
+        actions: actionsFor(reason.code, false).filter((action: Attention['actions'][number]): boolean => action !== 'restart')
+    }
+    if (view.since) attention.since = view.since
+    return {attention: attention, rank: rankOf(mark, !ready)}
+}
+
+const isAilingInstance = ({view}: JudgedInstance): boolean => isNeedy(view.mark) && !!view.reason
+
+const lacksVolume = (reason: Judgement['reason']): boolean => {
+    const {code, params} = reason ?? {code: ''}
+    return FOR_LACK_OF_VOLUME.has(code) || (code === 'unschedulable' && (params?.cause === 'volume' || params?.cause === 'other'))
+}
+
+function rowOfSuspect(suspect: Suspect, touched: readonly JudgedWorkload[], certain: boolean, instances: readonly JudgedInstance[] = []): Row {
     const {kind, namespace, name, judgement, detail} = suspect
     const attention: Attention = {
         id: [kind, namespace ?? '', name, ...(detail ? [detail] : [])].join('/'),
@@ -111,8 +137,8 @@ function rowOfSuspect(suspect: Suspect, touched: readonly JudgedWorkload[], cert
         actions: [...actionsFor(judgement.reason!.code, false)]
     }
     if (judgement.since) attention.since = judgement.since
-    if (certain && (kind === 'Node' || kind === 'PersistentVolumeClaim')) attention.affected = touched.length
-    return {attention: attention, rank: rankOf(judgement.mark, touched.some(isDown))}
+    if (certain && (kind === 'Node' || kind === 'PersistentVolumeClaim')) attention.affected = touched.length + instances.length
+    return {attention: attention, rank: rankOf(judgement.mark, touched.some(isDown) || instances.some(({view}: JudgedInstance): boolean => !view.ready))}
 }
 
 /**
@@ -135,31 +161,34 @@ function wentWith(workload: JudgedWorkload, node: Suspect): boolean {
  */
 export function attentionOf(scene: Scene, around: Surroundings, everyNode: boolean): Attention[] {
     const rows: Row[] = []
-    const explained: Set<JudgedWorkload> = new Set()
+    const explained: Set<JudgedWorkload | JudgedInstance> = new Set()
 
     for (const node of scene.nodes) {
         if (!isNeedy(node.judgement.mark)) continue
         const touched: JudgedWorkload[] = []
+        //Of the marks of its pods the one of a lost node comes last: with another one it has another trouble
+        const taken: JudgedInstance[] = !around.lost.has(node.name) ? [] : scene.instances.filter((instance: JudgedInstance): boolean => isAilingInstance(instance) && isNode(instance.view)
+            && instance.view.pods.some(({node: place, mark}: PodView): boolean => place === node.name && mark === 'unknown'))
+        for (const instance of taken) explained.add(instance)
         if (around.lost.has(node.name)) for (const workload of scene.workloads) {
             if (!isNeedy(workload.judgement.mark)) continue
             if (!workload.judgement.lostNodes.includes(node.name) && !wentWith(workload, node)) continue
             touched.push(workload)
             if (!workload.judgement.other) explained.add(workload)
         }
-        if (everyNode || touched.length) rows.push(rowOfSuspect(node, touched, scene.certain))
+        if (everyNode || touched.length || taken.length) rows.push(rowOfSuspect(node, touched, scene.certain, taken))
     }
 
     for (const claim of scene.claims) {
         if (!isNeedy(claim.judgement.mark)) continue
         const troubled: JudgedWorkload[] = (claim.users ?? []).filter(({judgement}: JudgedWorkload): boolean => judgement.mark !== 'ok' && judgement.mark !== 'idle')
-        const suffering: JudgedWorkload[] = troubled.filter(({judgement}: JudgedWorkload): boolean => {
-            const {code, params} = judgement.reason ?? {code: ''}
-            return FOR_LACK_OF_VOLUME.has(code) || (code === 'unschedulable' && (params?.cause === 'volume' || params?.cause === 'other'))
-        })
+        const suffering: JudgedWorkload[] = troubled.filter(({judgement}: JudgedWorkload): boolean => lacksVolume(judgement.reason))
+        const others: JudgedInstance[] = scene.instances.filter(({view, claims}: JudgedInstance): boolean => view.namespace === claim.namespace && claims.has(claim.name) && view.mark !== 'ok' && view.mark !== 'idle')
+        const lacking: JudgedInstance[] = others.filter(({view}: JudgedInstance): boolean => lacksVolume(view.reason))
         //A claim is also without a volume because its pod finds no node for another reason. Then that is the cause
-        if (claim.judgement.mark !== 'failed' && troubled.length > suffering.length) continue
-        for (const workload of suffering) explained.add(workload)
-        rows.push(rowOfSuspect(claim, troubled, true))
+        if (claim.judgement.mark !== 'failed' && troubled.length + others.length > suffering.length + lacking.length) continue
+        for (const one of [...suffering, ...lacking]) explained.add(one)
+        rows.push(rowOfSuspect(claim, troubled, true, others))
     }
 
     for (const other of scene.others) if (isNeedy(other.judgement.mark)) rows.push(rowOfSuspect(other, [], true))
@@ -169,6 +198,8 @@ export function attentionOf(scene: Scene, around: Surroundings, everyNode: boole
         const {other} = workload.judgement
         rows.push(rowOfWorkload(workload, isNode(workload.judgement) && other ? other : workload.judgement))
     }
+
+    for (const instance of scene.instances) if (isAilingInstance(instance) && !explained.has(instance)) rows.push(rowOfInstance(instance))
 
     return rows.sort((a: Row, b: Row): number => a.rank - b.rank
         || (timeOf(b.attention.since) || 0) - (timeOf(a.attention.since) || 0)

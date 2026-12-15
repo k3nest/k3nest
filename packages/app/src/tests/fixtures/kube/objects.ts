@@ -63,7 +63,8 @@ export const TYPES: ResourceType[] = [
     type('rbac.authorization.k8s.io', 'v1', 'clusterrolebindings', 'ClusterRoleBinding', false),
     type('rbac.authorization.k8s.io', 'v1', 'roles', 'Role', true),
     type('rbac.authorization.k8s.io', 'v1', 'rolebindings', 'RoleBinding', true),
-    type('helm.cattle.io', 'v1', 'helmcharts', 'HelmChart', true)
+    type('helm.cattle.io', 'v1', 'helmcharts', 'HelmChart', true),
+    type('postgresql.cnpg.io', 'v1', 'clusters', 'Cluster', true, {Status: (object): string => object.status?.phase ?? ''})
 ]
 
 /**

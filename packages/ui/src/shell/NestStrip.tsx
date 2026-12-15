@@ -6,7 +6,7 @@ import {Plus} from 'lucide-react'
 import {Button} from 'react-aria-components/Button'
 import {TooltipTrigger} from 'react-aria-components/Tooltip'
 import type {NodeView} from 'shared'
-import type {NamespaceOverview, WorkloadGroup, WorkloadView} from 'shared/health'
+import {membersOf, type NamespaceOverview, type WorkloadGroup} from 'shared/health'
 import {useCanAdd, useKnown, useNodes, useNodeStates} from '../data/store'
 import {useQuery} from '../lib/address'
 import {cx} from '../lib/cx'
@@ -26,7 +26,7 @@ export function useCarried(node: string): { here: number, only: number } {
     let here: number = 0
     let only: number = 0
     for (const group of overview?.groups ?? [] as WorkloadGroup[]) {
-        for (const one of group.workloads as WorkloadView[]) {
+        for (const one of membersOf(group)) {
             if (!one.nodes.includes(node)) continue
             here++
             if (one.nodes.length === 1 && one.kind !== 'DaemonSet') only++

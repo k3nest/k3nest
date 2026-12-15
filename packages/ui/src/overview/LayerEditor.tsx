@@ -8,7 +8,7 @@ import {isTextDropItem, useDragAndDrop} from 'react-aria-components/useDragAndDr
 import {Input} from 'react-aria-components/Input'
 import {TextField} from 'react-aria-components/TextField'
 import type {Reason} from 'shared'
-import {columnOf, DEFAULT_LAYER, LAYOUT_HOME, type LayerColumn, type LayerSpec, type NamespaceOverview, type WorkloadGroup, type WorkloadView} from 'shared/health'
+import {columnOf, DEFAULT_LAYER, LAYOUT_HOME, type LayerColumn, type LayerSpec, isInstance, membersOf, type InstanceView, type NamespaceOverview, type Running} from 'shared/health'
 import {reasonOf} from '../api/http'
 import type {Order, Target} from '../change/orders'
 import type {Snapshot} from '../data/model'
@@ -21,6 +21,7 @@ import {IconPush, Push} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
 import {IconPicker} from '../icons/IconPicker'
 import {finished, nameOfLayer, type Drawn} from './layers'
+import {layerInstance} from './layering'
 import {keyOf} from './layout'
 import s from './LayerEditor.module.css'
 
@@ -45,7 +46,7 @@ export function useMayLayer(namespace: string): boolean {
  * One layer: what stands in it can be dragged to another, by mouse, by finger and with the keyboard, or be sent there from
  * its menu
  */
-function Shelf({id, name, all, choices, onMove}: { id: string, name: string, all: { key: string, one: WorkloadView }[], choices: { id: string, text: string }[], onMove: (key: string, to: string) => void }) {
+function Shelf({id, name, all, choices, onMove}: { id: string, name: string, all: { key: string, one: Running }[], choices: { id: string, text: string }[], onMove: (key: string, to: string) => void }) {
     const {t} = useWords()
     const {dragAndDropHooks} = useDragAndDrop({
         getItems: (keys) => [...keys].map((key) => ({[DRAGGED]: String(key), 'text/plain': String(key).split('/')[1]})),
@@ -78,7 +79,7 @@ function Editor({overview, onClose}: { overview: NamespaceOverview, onClose: () 
     const {t, reasons} = words
     const {namespace, layout} = overview
     const administrator: boolean = useSnapshot(isAdministrator)
-    const workloads: { key: string, one: WorkloadView }[] = useMemo(() => overview.groups.flatMap((group: WorkloadGroup) => group.workloads).map((one: WorkloadView) => ({key: keyOf(one), one})), [overview.groups])
+    const workloads: { key: string, one: Running }[] = useMemo(() => overview.groups.flatMap(membersOf).map((one: Running) => ({key: keyOf(one), one})), [overview.groups])
     //What was there when it was opened is what is compared with, and what is written over
     const [seen] = useState(layout)
     const [drawn, setDrawn] = useState<Drawn[]>(() => layout.layers.map((spec: LayerSpec) => ({id: spec.id, name: nameOfLayer(spec.id, layout.layers, t), column: columnOf(spec), icon: spec.icon})))
@@ -87,10 +88,10 @@ function Editor({overview, onClose}: { overview: NamespaceOverview, onClose: () 
     const [pressed, setPressed] = useState<boolean>(false)
     const [busy, setBusy] = useState<string>()
     const [reason, setReason] = useState<Reason>()
-    const [failed, setFailed] = useState<{ target: Target, error: unknown }[]>([])
+    const [failed, setFailed] = useState<{ target: Pick<Target, 'name'> & { kind: string }, error: unknown }[]>([])
     const list = useRef<HTMLOListElement>(null)
     const there: ReadonlySet<string> = new Set(drawn.map(({id}: Drawn) => id))
-    const placeOf = (key: string, one: WorkloadView): string => {
+    const placeOf = (key: string, one: Running): string => {
         const place: string = moved[key] ?? one.layer ?? DEFAULT_LAYER
         return there.has(place) ? place : DEFAULT_LAYER
     }
@@ -100,11 +101,11 @@ function Editor({overview, onClose}: { overview: NamespaceOverview, onClose: () 
     const {layers, ids} = finished(drawn, t)
     const own: boolean = scope === 'namespace'
     const same: boolean = JSON.stringify(layers) === JSON.stringify(seen.layers) && (seen.from === 'default' || seen.from === scope)
-    const written: [Target, Order][] = workloads.flatMap(({key, one}): [Target, Order][] => {
+    const written: { one: Running, to: string | undefined }[] = workloads.flatMap(({key, one}) => {
         const place: string = placeOf(key, one)
         //Who stands in the default layer has no label
         const to: string | undefined = place === DEFAULT_LAYER ? undefined : ids.get(place)
-        return to === one.layer ? [] : [[{namespace, kind: one.kind, name: one.name}, {what: 'layer', to}]]
+        return to === one.layer ? [] : [{one, to}]
     })
     const move = (key: string, to: string): void => setMoved((before: Record<string, string>) => ({...before, [key]: to}))
     const shift = (i: number, by: number): void => setDrawn(drawn.toSpliced(i, 1).toSpliced(i + by, 0, drawn[i]))
@@ -139,7 +140,12 @@ function Editor({overview, onClose}: { overview: NamespaceOverview, onClose: () 
             }
             if (reset || !same) await arrived()
             if (reset) return onClose()
-            const left = await orders().changeAll(written, (count: number) => setBusy(t.change.layered(count, written.length)))
+            const some: [Target, Order][] = written.flatMap(({one, to}): [Target, Order][] => isInstance(one) ? [] : [[{namespace, kind: one.kind, name: one.name}, {what: 'layer', to}]])
+            const left: { target: Pick<Target, 'name'> & { kind: string }, error: unknown }[] = await orders().changeAll(some, (count: number) => setBusy(t.change.layered(count, written.length)))
+            for (const [i, {one, to}] of written.filter(({one}) => isInstance(one)).entries()) {
+                await layerInstance(one as InstanceView, to).catch((error: unknown) => left.push({target: one, error}))
+                setBusy(t.change.layered(some.length + i + 1, written.length))
+            }
             if (!left.length) return onClose()
             setFailed(left)
         } catch (error) {

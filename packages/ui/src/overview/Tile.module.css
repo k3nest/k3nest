@@ -84,6 +84,14 @@
     color: var(--text-3);
 }
 
+.kind[data-named] {
+    flex: 0 2 auto;
+    max-width: 45%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .foot {
     gap: 6px;
     height: 18px;

@@ -1,5 +1,5 @@
 import type {WorkloadKind} from 'shared/health'
-import {KINDS, type Kind} from '../data/kinds.ts'
+import {isCustom, KINDS, type Kind} from '../data/kinds.ts'
 
 /**
  * One object that shall be deleted
@@ -21,9 +21,10 @@ const WORKLOADS: ReadonlySet<string> = new Set(Object.keys(KIND_OF))
 export const isWorkload = ({kind}: Pick<Kind, 'kind'>): boolean => WORKLOADS.has(kind)
 
 /**
- * Whether more is lost than the object itself, so that a click is not enough. What belongs to no namespace is used by all of them
+ * Whether more is lost than the object itself, so that a click is not enough. What belongs to no namespace is used by all of them, and
+ * with the resource of an operator may go a whole database
  */
-export const isGrave = (all: readonly Removal[]): boolean => all.some(({kind}: Removal) => isWorkload(kind) || kind.kind === 'PersistentVolumeClaim' || !kind.namespaced)
+export const isGrave = (all: readonly Removal[]): boolean => all.some(({kind}: Removal) => isWorkload(kind) || kind.kind === 'PersistentVolumeClaim' || !kind.namespaced || isCustom(kind))
 
 /**
  * What is not deleted here. A node is taken out of the cluster by k3nest, which also looks after its machine and its pods. Without

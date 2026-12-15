@@ -2,7 +2,7 @@
 
 import {useMemo, type RefObject} from 'react'
 import {AppWindow, ArrowUpRight, CirclePause, CirclePlay, Copy, CopyPlus, FileDown, Gauge, Image, Layers, Pencil, Play, RotateCcw, RotateCw, ScrollText, SlidersVertical, Trash2} from 'lucide-react'
-import type {EntryView, WorkloadView} from 'shared/health'
+import {isInstance, type EntryView, type Running, type WorkloadView} from 'shared/health'
 import {ingressPorts} from '../api/session'
 import {askFor, type Asked} from '../change/asked'
 import {orders, useMay, useReachable, useRight} from '../data/store'
@@ -13,8 +13,9 @@ import {useGo} from '../lib/Link'
 import {useWords, type Words} from '../i18n'
 import {Items, Pop, Window, type Item} from '../parts/Float'
 import {StatusMark} from '../parts/StatusMark'
-import {copyHref, editHref, severalHref, workloadHref} from '../shell/nav'
+import {copyHref, editHref, runningHref, severalHref} from '../shell/nav'
 import {tell} from '../shell/notice'
+import {editing, useMayLayer} from './LayerEditor'
 import {serving} from './Tile'
 import s from './Actions.module.css'
 
@@ -51,25 +52,27 @@ export function useChanges(one: WorkloadView | undefined): Item[] {
 /**
  * What can be done with a workload: a menu at the pointer, a sheet under a finger
  */
-export function Actions({target, entries, onClose}: { target: { workload: WorkloadView, at: Element } | undefined, entries: EntryView[], onClose: () => void }) {
+export function Actions({target, entries, onClose}: { target: { workload: Running, at: Element } | undefined, entries: EntryView[], onClose: () => void }) {
     const words: Words = useWords()
     const {t, reasons} = words
     const go = useGo()
     const ports: IngressPorts = ingressPorts.use()
     const {size, touch, short} = useScreen()
     const anchor: RefObject<Element | null> = useMemo(() => ({current: target?.at ?? null}), [target])
-    const one: WorkloadView | undefined = target?.workload
-    const entry: EntryView | undefined = one && entries.find((each: EntryView) => each.workload === one.name && each.port === undefined)
-    const changes: Item[] = useChanges(one)
+    const one: Running | undefined = target?.workload
+    const workload: WorkloadView | undefined = one && !isInstance(one) ? one : undefined
+    const layers: boolean = useMayLayer(one?.namespace ?? '')
+    const entry: EntryView | undefined = workload && entries.find((each: EntryView) => each.workload === workload.name && each.port === undefined)
+    const changes: Item[] = useChanges(workload)
     const sections: { title?: string, items: Item[] }[] = one ? [
         {items: [
-            {id: 'open', text: t.action.open, icon: AppWindow, act: () => go(workloadHref(one))},
-            {id: 'logs', text: t.action.logs, icon: ScrollText, act: () => go(`${workloadHref(one)}&tab=logs`)},
-            {id: 'export', text: t.action.export, icon: FileDown, act: () => go(severalHref('export', one.namespace, [one]))},
+            {id: 'open', text: t.action.open, icon: AppWindow, act: () => go(runningHref(one))},
+            {id: 'logs', text: t.action.logs, icon: ScrollText, act: () => go(`${runningHref(one)}&tab=logs`)},
+            ...workload ? [{id: 'export', text: t.action.export, icon: FileDown, act: () => go(severalHref('export', workload.namespace, [workload]))}] : [],
             ...entry ? [{id: 'visit', text: entry.host, icon: ArrowUpRight, act: () => void window.open(hrefOf(entry, ports), '_blank', 'noreferrer')}] : [],
             {id: 'copy', text: t.action.copyName, icon: Copy, act: () => void copyText(one.name).then((done: boolean) => done && tell(t.action.copied))}
         ]},
-        ...one && changes.length ? [{title: t.action.change, items: changes}] : []
+        ...changes.length ? [{title: t.action.change, items: changes}] : one && !workload && layers ? [{title: t.action.change, items: [{id: 'layer', text: t.layers.title, icon: Layers, act: () => editing.set(true)}]}] : []
     ] : []
     if (size === 'compact' || short || touch && size === 'medium') {
         return (

@@ -4,7 +4,7 @@ import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 
 import {Link, useGo} from '../lib/Link'
 import {ChevronLeft, ChevronRight, Ellipsis, FileDown, Image, Inbox, Plus} from 'lucide-react'
 import type {Reason} from 'shared'
-import {DEFAULT_LAYER, podView, surroundings, workloadOf, type ClaimView, type EntryView, type KubeObject, type NamespaceOverview, type PodView, type Surroundings, type WorkloadGroup, type WorkloadKind, type WorkloadView} from 'shared/health'
+import {DEFAULT_LAYER, podView, surroundings, workloadOf, type ClaimView, type EntryView, type InstanceView, type KubeObject, type NamespaceOverview, type PodView, type Surroundings, type WorkloadGroup, type WorkloadKind, type WorkloadView} from 'shared/health'
 import {reasonOf} from '../api/http'
 import {KIND_OF} from '../change/removal'
 import {useKindActs, useKindRight} from '../change/rights'
@@ -138,7 +138,7 @@ function Pods({overview}: { overview: NamespaceOverview }) {
             key: `${namespace}/${pod.name}`, name: pod.name, uid: pod.uid, labels: pod.labels, namespace, href: objectHref(keyOfKind(KINDS.pods), namespace, pod.name), mark: pod.mark, ...pod.reason && pod.mark !== 'ok' ? {why: reasons.text(pod.reason, words)} : {},
             at: pod.created, cells: [`${pod.containers.ready}/${pod.containers.total}`, String(pod.restarts), owner, pod.node ?? '', pod.address ?? '']
         })
-        const all: Row[] = [...workloadsIn(overview).flatMap((workload: WorkloadView) => workload.pods.map((pod: PodView) => row(pod, workload.name))), ...(overview.loosePods ?? []).map((pod: PodView) => row(pod, ''))]
+        const all: Row[] = [...workloadsIn(overview).flatMap((workload: WorkloadView) => workload.pods.map((pod: PodView) => row(pod, workload.name))), ...(overview.instances ?? []).flatMap(({kind, name, pods}: InstanceView) => pods.map((pod: PodView) => row(pod, kind === 'Pod' ? '' : name)))]
         if (!on) return all
         //The overview leaves out pods that have ended. Who asks for them gets them
         const known: ReadonlyMap<string, Row> = new Map(all.map((each: Row) => [each.name, each]))
@@ -160,7 +160,7 @@ export function PodsPage() {
  * Kinds that belong together on one page. Those a person looks after can be changed and deleted from here
  * @param namespace nothing for those that belong to none
  */
-function Kinds({kinds, namespace, judged}: { kinds: readonly Kind[], namespace: string | undefined, judged?: Partial<Record<string, Judged>> }) {
+export function Kinds({kinds, namespace, judged}: { kinds: readonly Kind[], namespace: string | undefined, judged?: Partial<Record<string, Judged>> }) {
     const {t} = useWords()
     const kind: Kind = useKindOf(kinds)
     const acts = useMemo(() => ACTS[keyOfKind(kind)] ?? ((row: Row) => <ObjectActs kind={kind} line object={objectIn(row)}/>), [kind])

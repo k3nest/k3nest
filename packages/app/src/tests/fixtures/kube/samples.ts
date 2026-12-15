@@ -20,7 +20,8 @@ const LISTS: Record<keyof ClusterData, [group: string, version: string, resource
     claims: ['', 'v1', 'persistentvolumeclaims'],
     warnings: ['', 'v1', 'events'],
     podMetrics: ['metrics.k8s.io', 'v1beta1', 'pods'],
-    quotas: ['', 'v1', 'resourcequotas']
+    quotas: ['', 'v1', 'resourcequotas'],
+    owners: ['postgresql.cnpg.io', 'v1', 'clusters']
 }
 
 /**

@@ -4,11 +4,12 @@ import {lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNod
 import {Link, useGo} from '../lib/Link'
 import {ChevronLeft, Eye, EyeOff, Pencil, RefreshCw, SearchX} from 'lucide-react'
 import type {Reason} from 'shared'
-import type {KubeObject, NamespaceOverview, PodView, WorkloadGroup, WorkloadView} from 'shared/health'
+import type {InstanceView, KubeObject, NamespaceOverview, PodView, WorkloadGroup, WorkloadView} from 'shared/health'
 import {reasonOf} from '../api/http'
-import {isSecrets, keyOfKind, kindOfKey, KINDS, pathOfKind, type Kind} from '../data/kinds'
+import {isCustom, isSecrets, keyOfKind, kindOfKey, KINDS, pathOfKind, type Kind} from '../data/kinds'
 import type {ListState} from '../data/list'
 import {orders, useList, useMay, useNamespace} from '../data/store'
+import {useUsage} from '../data/usage'
 import {setQuery, useNamespaceName, useQuery} from '../lib/address'
 import {useClock} from '../lib/clock'
 import {cx} from '../lib/cx'
@@ -23,11 +24,14 @@ import {StatusMark} from '../parts/StatusMark'
 import {Tabs, type TabView} from '../parts/Tabs'
 import {confirmed} from '../session/Confirm'
 import {PodDetail, RemovePod} from '../pod/PodDetail'
-import {editHref, hrefOf, listOfKind, nodeHref, PLACES, workloadHref, type Place} from '../shell/nav'
+import {editHref, hrefOf, instanceHref, listOfKind, nodeHref, PLACES, workloadHref, type Place} from '../shell/nav'
 import {PodLog} from '../pod/PodLog'
 import {logOf, readLog} from '../pod/steps'
 import {shellOf, useTerminals, type Shell} from '../terminal/choice'
 import {Page} from '../shell/Page'
+import {kindNamed} from '../overview/layering'
+import {PodCells} from '../parts/PodCells'
+import {PodsBeside} from '../pod/PodsBeside'
 import {EntryActs, ObjectActs} from './ObjectActs'
 import {ScalerActs} from './Scalers'
 import {Events} from './Events'
@@ -159,19 +163,35 @@ function Secret({namespace, name}: { namespace: string, name: string }) {
     )
 }
 
+interface Judged {
+    /**
+     * A pod, with the workload or the resource it belongs to
+     */
+    pod?: PodView
+    workload?: WorkloadView
+    /**
+     * A resource of an operator that has pods of its own, or the one of a pod
+     */
+    instance?: InstanceView
+}
+
 /**
- * A pod: how it is, from the same rules as everywhere, its containers and its logs
+ * How an object is, from the same rules as everywhere: a pod, or the resource of an operator that looks after pods
  */
-function usePod(res: string, namespace: string | undefined, name: string): { pod?: PodView, workload?: WorkloadView } {
+function useJudged(res: string, namespace: string | undefined, name: string): Judged {
     const is: boolean = res === keyOfKind(KINDS.pods)
-    const overview: NamespaceOverview | undefined | null = useNamespace(is ? namespace ?? '' : '', 'kind')
+    const kind = kindOfKey(res)
+    const overview: NamespaceOverview | undefined | null = useNamespace(is || isCustom(kind) ? namespace ?? '' : '', 'kind')
+    const title: string | undefined = useKindOfKey(is ? '' : res)?.kind
     return useMemo(() => {
+        if (!is) return {instance: overview?.instances?.find((each: InstanceView) => each.kind === title && each.name === name && each.apiVersion.split('/')[0] === kind?.group)}
         for (const workload of overview?.groups.flatMap((group: WorkloadGroup) => group.workloads) ?? []) {
             const pod: PodView | undefined = workload.pods.find((each: PodView) => each.name === name)
             if (pod) return {pod, workload}
         }
-        return {pod: overview?.loosePods?.find((each: PodView) => each.name === name)}
-    }, [overview, name])
+        const instance: InstanceView | undefined = overview?.instances?.find(({pods}: InstanceView) => pods.some((each: PodView) => each.name === name))
+        return {pod: instance?.pods.find((each: PodView) => each.name === name), ...instance?.kind === 'Pod' ? {} : {instance}}
+    }, [overview, name, title]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /**
@@ -182,8 +202,34 @@ export function ObjectPage() {
     const res: string = useQuery('res') ?? ''
     const name: string = useQuery('name') ?? ''
     const given: string | undefined = useQuery('ns')
+    const of: string | undefined = useQuery('of')
+    if (of && !res) return <Found of={of} name={name}/>
     //Another object is another page, though the address is the same: no terminal of the first may stay in the second
     return <One key={`${res}/${given}/${name}`} res={res} name={name} given={given}/>
+}
+
+/**
+ * An object of which only the kind is known, as the owner of a pod tells it: the address gets where the API has it
+ */
+function Found({of, name}: { of: string, name: string }) {
+    const {t} = useWords()
+    const [gone, setGone] = useState<Reason | true>()
+    useEffect(() => {
+        const at: number = of.lastIndexOf('/')
+        kindNamed(of.slice(0, at), of.slice(at + 1)).then((kind: Kind | undefined) => kind ? setQuery({of: undefined, res: keyOfKind(kind)}) : setGone(true), (error: unknown) => setGone(reasonOf(error)))
+    }, [of])
+    return <Page name={name} title={null}>{gone === true ? <EmptyState icon={SearchX} title={t.object.gone}><p><code>{name}</code></p></EmptyState> : gone ? <Refused reason={gone}/> : <NotYet state={{}}/>}</Page>
+}
+
+/**
+ * The kind an address names, once the API has said which there are
+ */
+function useKindOfKey(res: string): Kind | undefined {
+    const [kinds, setKinds] = useState<Kind[]>()
+    useEffect(() => {
+        if (res) orders().kinds().then(setKinds, () => undefined)
+    }, [res])
+    return kinds?.find((each: Kind) => keyOfKind(each) === res)
 }
 
 function One({res, name, given}: { res: string, name: string, given: string | undefined }) {
@@ -191,27 +237,29 @@ function One({res, name, given}: { res: string, name: string, given: string | un
     const {t} = words
     const go = useGo()
     const scope: string | undefined = useNamespaceName()
-    const tab: string = useQuery('tab') ?? 'about'
+    const tab: string | undefined = useQuery('tab')
     const {size, short} = useScreen()
     const large: boolean = size === 'ultra' && !short
     const log: string | undefined = useQuery('log')
     const shell: string | undefined = useQuery('shell')
     const may: boolean = useMay(res === keyOfKind(KINDS.pods) ? given : undefined)(given) === true && !!orders().manager
-    const terminals: boolean = useTerminals(res === keyOfKind(KINDS.pods) ? given ?? '' : '')
     const kind = useMemo(() => kindOfKey(res), [res])
+    const terminals: boolean = useTerminals(res === keyOfKind(KINDS.pods) || isCustom(kind) ? given ?? '' : '')
     const secret: boolean = !!kind && isSecrets(kind)
     const path: string | undefined = kind && pathOfKind({...kind, namespaced: !!given}, given)
     const list: ListState = useList(path && name ? {path, fieldSelector: `metadata.name=${name}`, ...secret ? {table: true as const} : {}} : undefined)
     const found: KubeObject | undefined = list.items?.[0]
-    const [kinds, setKinds] = useState<Kind[]>()
-    useEffect(() => {
-        orders().kinds().then(setKinds, () => undefined)
-    }, [])
-    const title: string = found?.kind ?? kinds?.find((each: Kind) => keyOfKind(each) === res)?.kind ?? ({[keyOfKind(KINDS.secrets)]: 'Secret'}[res] ?? kind?.resource ?? '')
+    const named: Kind | undefined = useKindOfKey(res)
+    const title: string = found?.kind ?? named?.kind ?? ({[keyOfKind(KINDS.secrets)]: 'Secret'}[res] ?? kind?.resource ?? '')
     //A list does not say of its objects what they are
-    const object: KubeObject | undefined = useMemo(() => found && (found.kind ? found : {apiVersion: [kind?.group, kind?.version].filter(Boolean).join('/'), kind: title, ...found}), [found, kind, title])
-    const {pod, workload} = usePod(res, given, name)
-    const place: Place = PLACES.find((each: Place) => each.name === listOfKind(res))!
+    const {pod, workload, instance} = useJudged(res, given, name)
+    const running: InstanceView | undefined = pod ? undefined : instance
+    //Who may see the pods but not what they belong to sees at least those
+    const hidden: boolean = !found && !!list.reason && !!running
+    const object: KubeObject | undefined = useMemo(() => found ? found.kind ? found : {apiVersion: [kind?.group, kind?.version].filter(Boolean).join('/'), kind: title, ...found}
+        : hidden ? {apiVersion: running!.apiVersion, kind: title, metadata: {name, namespace: given}} : undefined, [found, kind, title, hidden]) // eslint-disable-line react-hooks/exhaustive-deps
+    const usage = useUsage(running ? given ?? '' : '')
+    const place: Place = PLACES.find((each: Place) => each.name === listOfKind(res, !!given))!
     //The first kind of a list needs no name in its address, and is not disturbed by one
     const query: string | undefined = res === keyOfKind(KINDS.pods) ? undefined : res
     const href: string = hrefOf(place, scope)
@@ -231,36 +279,46 @@ function One({res, name, given}: { res: string, name: string, given: string | un
                 onTerminal={terminals ? (container: string) => setQuery({tab: 'terminal', shell: `${name}/${container}`}) : undefined}/> : null
     const away = (): void => go(query ? `${href}${href.includes('?') ? '&' : '?'}res=${encodeURIComponent(query)}` : href)
     const yaml: ReactNode = <Suspense fallback={<p className={s.none}>{t.lists.reading}</p>}><YamlView object={object} name={name} kind={title === 'Pod' ? undefined : {...kind, kind: title, namespaced: !!given}}/></Suspense>
-    const owner: string | undefined = workload && `${t.kind[workload.kind]} ${workload.name}`
+    const owner: string | undefined = workload ? `${t.kind[workload.kind]} ${workload.name}` : instance && `${instance.kind} ${instance.name}`
+    const pods: PodView[] = pod ? [pod] : running?.pods ?? []
+    const first: string = running ? 'run' : 'about'
+    const said: PodView | InstanceView | undefined = pod ?? running
     const tabs: TabView[] = [
-        {id: 'about', text: title === 'Pod' ? t.workload.tab.run : t.object.about, body: (
+        ...running ? [{id: 'run', text: t.workload.tab.run, body: (
+            <PodsBeside namespace={given ?? ''} name={name} owner={owner!} pods={pods} usage={usage} terminals={terminals} title={<>{t.workload.pods}<span className="num">{t.running.ready(running.ready, running.wanted)}</span><PodCells workload={running} large/></>}/>
+        )}] : [],
+        ...hidden ? [] : [{id: 'about', text: title === 'Pod' ? t.workload.tab.run : t.object.about, body: (
             <div className={s.halves} data-two={large && (!!pod || !secret) || undefined}>
                 <About object={object} kind={title}>{special}</About>
                 {/* A large screen has room for what one would open next: the log of a pod, the YAML of everything else */}
                 {large ? pod ? <PodLog namespace={given ?? ''} pod={pod} object={object}/> : secret ? null : yaml : null}
             </div>
-        )},
-        ...pod ? [{id: 'logs', text: t.workload.tab.logs, body: <Suspense fallback={null}><LogView key={log} namespace={given ?? ''} pods={[pod]} name={name} first={readLog(log)}/></Suspense>}] : [],
-        ...pod && terminals ? [{id: 'terminal', text: t.workload.tab.terminal, stays: true as const, body: <Suspense fallback={null}><ContainerTerminal namespace={given ?? ''} pods={[pod]} objects={[object]} wanted={shellOf(shell)} onChoose={({pod, container}: Shell) => setQuery({shell: `${pod}/${container}`})}/></Suspense>}] : [],
+        )}],
+        ...pods.length ? [{id: 'logs', text: t.workload.tab.logs, body: <Suspense fallback={null}><LogView key={log} namespace={given ?? ''} pods={pods} name={name} first={readLog(log)}/></Suspense>}] : [],
+        ...pods.length && terminals ? [{id: 'terminal', text: t.workload.tab.terminal, stays: true as const, body: <Suspense fallback={null}><ContainerTerminal namespace={given ?? ''} pods={pods} {...pod ? {objects: [object]} : {}} wanted={shellOf(shell)} onChoose={({pod, container}: Shell) => setQuery({shell: `${pod}/${container}`})}/></Suspense>}] : [],
         {id: 'events', text: t.object.events, body: <Events namespace={given} about={isAbout}/>},
         //The YAML of a Secret is its values
-        ...secret ? [] : [{id: 'yaml', text: t.object.yaml, body: yaml}]
+        ...secret || hidden ? [] : [{id: 'yaml', text: t.object.yaml, body: yaml}]
     ]
     return (
         <Page back={back} name={name} title={null} actions={title === 'Pod' ? <>{workload && may && workload.kind !== 'Job' ? <Push icon={Pencil} onPress={() => go(editHref(workload))}>{t.action.edit}</Push> : null}<RemovePod object={object} owner={owner}/></> : title === 'ConfigMap' || title === 'Secret' && secret ? <KeepActions kind={title} object={object} fixed={!!object.immutable} onRemoved={away}/>
             : res === keyOfKind(KINDS.services) || res === keyOfKind(KINDS.ingresses) ? <EntryActs kind={res === keyOfKind(KINDS.services) ? 'Service' : 'Ingress'} object={object} onRemoved={away}/>
-                : res === keyOfKind(KINDS.scalers) ? <ScalerActs object={object} onRemoved={away}/> : <ObjectActs kind={{...kind, kind: title, namespaced: !!given}} object={object} onRemoved={away}/>}>
+                : hidden ? null : res === keyOfKind(KINDS.scalers) ? <ScalerActs object={object} onRemoved={away}/> : <ObjectActs kind={{...kind, kind: title, namespaced: !!given}} object={object} onRemoved={away}/>}>
             <div className={s.page}>
                 <header className={s.head}>
-                    <span className={s.name}>{pod ? <StatusMark mark={pod.mark} size={22}/> : null}<h1><MiddleText text={name}/></h1></span>
+                    <span className={s.name}>{pod ?? running ? <StatusMark mark={(pod ?? running)!.mark} size={22}/> : null}<h1><MiddleText text={name}/></h1></span>
                     <span className={s.kind}>
+                        {running?.description ? <b>{running.description}</b> : null}
                         {title}
+                        {pod && instance ? <Link href={instanceHref(instance)}>{instance.name}</Link> : null}
+                        {running ? <span className="mono">{running.tag}</span> : null}
                         {workload ? <Link href={workloadHref(workload)}>{workload.name}</Link> : null}
                         {pod?.node ? <Link href={nodeHref(pod.node)}>{pod.node}</Link> : null}
                     </span>
                 </header>
-                {pod?.reason && pod.mark !== 'ok' ? <p className={s.said} data-state={pod.mark}><b>{words.reasons.text(pod.reason, words)}</b>{pod.reason.raw ? <small>{pod.reason.raw}</small> : null}</p> : null}
-                <Tabs label={name} open={tabs.some(({id}: TabView) => id === tab) ? tab : 'about'} onOpen={(id: string) => setQuery({tab: id === 'about' ? undefined : id})} tabs={tabs}/>
+                {hidden ? <p className={s.none}>{t.custom.hidden}</p> : null}
+                {said?.reason && said.mark !== 'ok' ? <p className={s.said} data-state={said.mark}><b>{words.reasons.text(said.reason, words)}</b>{said.reason.raw ? <small>{said.reason.raw}</small> : null}</p> : null}
+                <Tabs label={name} open={tabs.some(({id}: TabView) => id === tab) ? tab! : first} onOpen={(id: string) => setQuery({tab: id === first ? undefined : id})} tabs={tabs}/>
             </div>
         </Page>
     )

@@ -45,7 +45,7 @@ export function Sidebar({onHide}: { onHide: () => void }) {
     const {t} = useWords()
     const path: string = usePathname()
     const namespace: string | undefined = useNamespaceName()
-    const here: PlaceName | undefined = placeOf(path, PLACES, useQuery('res'))
+    const here: PlaceName | undefined = placeOf(path, PLACES, useQuery('res'), useQuery('ns') !== undefined)
     const summaries: NamespaceSummary[] | undefined = useSnapshot(namespacesOf)
     const nodes: NodeView[] = useNodes()
     const running: number = useOperations().filter((each: Operation) => !isOver(each)).length
@@ -90,7 +90,7 @@ export function SideRail({short}: { short: boolean }) {
     const {t} = useWords()
     const path: string = usePathname()
     const namespace: string | undefined = useNamespaceName()
-    const here: PlaceName | undefined = placeOf(path, FIVE, useQuery('res'))
+    const here: PlaceName | undefined = placeOf(path, FIVE, useQuery('res'), useQuery('ns') !== undefined)
     const running: Operation | undefined = useOperations().find((each: Operation) => !isOver(each))
     return (
         <div className={s.rail} data-short={short || undefined}>
@@ -122,7 +122,7 @@ export function TabBar({solid}: { solid: boolean }) {
     const {t} = useWords()
     const path: string = usePathname()
     const namespace: string | undefined = useNamespaceName()
-    const here: PlaceName | undefined = placeOf(path, FIVE, useQuery('res'))
+    const here: PlaceName | undefined = placeOf(path, FIVE, useQuery('res'), useQuery('ns') !== undefined)
     const worst: Mark = useWorstNode()
     const at: number = FIVE.findIndex((place: Place) => place.name === here)
     return (

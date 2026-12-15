@@ -39,9 +39,20 @@ const isBundled = (chart: string): boolean => chart.startsWith(`${OF_K3S}/`)
  */
 const PATIENCE: number = 8000
 
+/**
+ * Who has a question. One whose asker has left needs no answer
+ */
+export interface Asker extends Person {
+    signal?: AbortSignal
+}
+
 interface Running {
     input?: string
     access?: HelmAccess
+    /**
+     * Ends helm: only for what changes nothing
+     */
+    signal?: AbortSignal
     /**
      * In milliseconds
      */
@@ -109,11 +120,11 @@ export class Helm extends Component {
         return [...this.#runs]
     }
 
-    public async releases(person: Person, namespace?: string): Promise<HelmRelease[]> {
+    public async releases(person: Asker, namespace?: string): Promise<HelmRelease[]> {
         return releasesIn(await this.ask(listArguments(namespace), person))
     }
 
-    public async release(person: Person, target: HelmTarget): Promise<HelmReleaseDetail> {
+    public async release(person: Asker, target: HelmTarget): Promise<HelmReleaseDetail> {
         const [history, status] = await Promise.all([this.ask(aboutArguments('history', target), person), this.ask(aboutArguments('status', target), person)])
         const revisions: HelmRevision[] = historyIn(history)
         if (!revisions.length) throw new HelmException('E_HELM_UNKNOWN')
@@ -127,7 +138,7 @@ export class Helm extends Component {
      * The values somebody has given to a release, or what became of it. Both may hold passwords: whoever calls this has written down
      * before who asks
      */
-    public async about(person: Person, what: 'values' | 'manifest', target: HelmTarget, revision?: number): Promise<string> {
+    public async about(person: Asker, what: 'values' | 'manifest', target: HelmTarget, revision?: number): Promise<string> {
         const text: string = await this.ask(aboutArguments(what, target, revision), person)
         //Without any, helm says null
         return what === 'values' && text.trim() === 'null' ? '' : text
@@ -162,23 +173,23 @@ export class Helm extends Component {
     /**
      * Those of the repositories, and those of k3s before them
      */
-    public async charts(person: Person): Promise<HelmChart[]> {
+    public async charts(person: Asker): Promise<HelmChart[]> {
         //Those of the repositories are there also without them
         const bundled: HelmChart[] = (await this.bundled(person).catch((): HelmChart[] => [])).filter(({name}: HelmChart): boolean => !Object.values(NEEDED).some((needed: readonly string[]): boolean => needed.some((one: string): boolean => name === `${OF_K3S}/${one}`)))
         if (!(await this.repositories()).length) return bundled
-        return [...bundled, ...chartsIn(await this.helm(searchArguments(), {timeout: this.answerTimeout}, 'E_HELM_REPOSITORY'))]
+        return [...bundled, ...chartsIn(await this.helm(searchArguments(), {timeout: this.answerTimeout, signal: person.signal}, 'E_HELM_REPOSITORY'))]
     }
 
-    public async versions(person: Person, chart: string): Promise<HelmChart[]> {
+    public async versions(person: Asker, chart: string): Promise<HelmChart[]> {
         if (isBundled(chart)) return (await this.bundled(person)).filter(({name}: HelmChart): boolean => name === chart)
-        return chartsIn(await this.helm(searchArguments(chart), {timeout: this.answerTimeout}, 'E_HELM_REPOSITORY')).filter(({name}: HelmChart): boolean => name === chart)
+        return chartsIn(await this.helm(searchArguments(chart), {timeout: this.answerTimeout, signal: person.signal}, 'E_HELM_REPOSITORY')).filter(({name}: HelmChart): boolean => name === chart)
     }
 
-    public async chart(person: Person, reference: string, version?: string): Promise<HelmChartDetail> {
+    public async chart(person: Asker, reference: string, version?: string): Promise<HelmChartDetail> {
         const chart: string | BundledFile = await this.resolved(person, reference)
         //One after the other: the first fetches it, the second finds it
-        const values: string = await this.helm(chartPartArguments('values', chart, version), {timeout: this.fetchTimeout}, 'E_HELM_REPOSITORY')
-        const readme: string = await this.helm(chartPartArguments('readme', chart, version), {timeout: this.fetchTimeout}, 'E_HELM_REPOSITORY')
+        const values: string = await this.helm(chartPartArguments('values', chart, version), {timeout: this.fetchTimeout, signal: person.signal}, 'E_HELM_REPOSITORY')
+        const readme: string = await this.helm(chartPartArguments('readme', chart, version), {timeout: this.fetchTimeout, signal: person.signal}, 'E_HELM_REPOSITORY')
         return {values: values, readme: readme}
     }
 
@@ -234,7 +245,7 @@ export class Helm extends Component {
      * What would become of an installation or an upgrade: the API has tried it, and nothing has changed
      * @returns the manifests, without what is in Secrets
      */
-    public async attempt(person: Person, act: 'install' | 'upgrade', order: HelmOrder, values: string): Promise<{ manifest: string, notes: string }> {
+    public async attempt(person: Asker, act: 'install' | 'upgrade', order: HelmOrder, values: string): Promise<{ manifest: string, notes: string }> {
         const trial: HelmOrder = {...order, chart: await this.resolved(person, String(order.chart)), trial: true}
         const output: string = await this.ask(act === 'install' ? installArguments(trial) : upgradeArguments(trial), person, values, this.fetchTimeout)
         const {manifest = '', info} = JSON.parse(output) as { manifest?: string, info?: { notes?: string } }
@@ -313,8 +324,8 @@ export class Helm extends Component {
         return {server: server, token: token, user: person.user, groups: person.groups}
     }
 
-    protected ask(args: string[], person: Person, input?: string, timeout: number = this.answerTimeout): Promise<string> {
-        return this.helm(args, {timeout: timeout, access: this.accessOf(person), ...(input === undefined ? {} : {input: input})})
+    protected ask(args: string[], person: Asker, input?: string, timeout: number = this.answerTimeout): Promise<string> {
+        return this.helm(args, {timeout: timeout, access: this.accessOf(person), signal: person.signal, ...(input === undefined ? {} : {input: input})})
     }
 
     /**
@@ -325,10 +336,11 @@ export class Helm extends Component {
      * @returns what it wrote
      * @throws HelmException
      */
-    protected async helm(args: string[], {input, access, timeout}: Running, usual: HelmCode = 'E_HELM_FAILED'): Promise<string> {
+    protected async helm(args: string[], {input, access, signal, timeout}: Running, usual: HelmCode = 'E_HELM_FAILED'): Promise<string> {
         const places: HelmPlaces = {directory: this.directory, authority: `${this.directory}/cluster.crt`}
         await mkdir(this.directory, {recursive: true, mode: 0o700})
         if (access) await writeFile(places.authority, this.api.pass({user: access.user, groups: access.groups}).authority)
+        if (signal?.aborted) throw new HelmException('E_HELM_STOPPED')
         const child: ChildProcess = spawn(this.program, args, {env: helmEnvironment(places, access, process.env), cwd: this.directory, stdio: ['pipe', 'pipe', 'pipe'], detached: true})
         this.#children.add(child)
         const texts: { out: Buffer[], err: Buffer[] } = {out: [], err: []}
@@ -344,6 +356,8 @@ export class Helm extends Component {
             else into.push(chunk)
         })
         const timer: NodeJS.Timeout = setTimeout((): void => stop('E_HELM_TIMEOUT'), timeout)
+        const left = (): void => stop('E_HELM_STOPPED')
+        signal?.addEventListener('abort', left)
         //helm may end before it has read all of it
         child.stdin!.on('error', (): void => undefined)
         child.stdin!.end(input ?? '')
@@ -355,10 +369,12 @@ export class Helm extends Component {
             if (status === 0 && !reason) return Buffer.concat(texts.out).toString('utf8')
             if (this.shutdown.stopping) throw new HelmException('E_HELM_STOPPED')
             const said: string = saidBy(Buffer.concat(texts.err).toString('utf8'))
-            const cause: HelmCode = reason ?? causeOf(said)
+            //Ended from outside: by somebody, or for want of memory
+            const cause: HelmCode = reason ?? (status === null ? 'E_HELM_STOPPED' : causeOf(said))
             throw new HelmException(cause === 'E_HELM_FAILED' ? usual : cause, said)
         } finally {
             clearTimeout(timer)
+            signal?.removeEventListener('abort', left)
             this.#children.delete(child)
         }
     }

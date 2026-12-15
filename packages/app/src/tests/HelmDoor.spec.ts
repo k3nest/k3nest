@@ -1,6 +1,7 @@
 import {after, before, beforeEach, describe, it} from 'node:test'
 import assert from 'node:assert'
 import {existsSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
+import {setTimeout as sleep} from 'node:timers/promises'
 import type {HelmRun} from 'shared/helm'
 import type {Audit} from '../components/Audit.js'
 import type {ClusterApi} from '../components/ClusterApi.js'
@@ -15,6 +16,7 @@ interface Call {
     args: string[]
     input: string
     env: Record<string, string>
+    pid: number
 }
 
 describe('Helm behind the door', {timeout: 60000}, (): void => {
@@ -60,6 +62,32 @@ describe('Helm behind the door', {timeout: 60000}, (): void => {
         assert.deepStrictEqual([env.HELM_KUBEASUSER, env.HELM_KUBEASGROUPS], ['k3nest:alice', 'k3nest:administrators'])
         assert.ok(env.HELM_KUBETOKEN && !args.join(' ').includes(env.HELM_KUBETOKEN))
         assert.match(readFileSync(env.HELM_KUBECAFILE, 'utf8'), /BEGIN CERTIFICATE/)
+    })
+
+    it('lets a question wait for its place, and drops it when its page is left', async (): Promise<void> => {
+        const all: Answer[] = await Promise.all(Array.from({length: 12}, (): Promise<Answer> => alice.send('/api/helm/releases')))
+        assert.deepStrictEqual(all.map(({status}: Answer): number => status), Array(12).fill(200))
+        rmSync(calls)
+
+        const page: AbortController = new AbortController()
+        const left: Promise<unknown> = Promise.allSettled(Array.from({length: 6}, (): Promise<Answer> => alice.send('/api/helm/releases/shop/held', {signal: page.signal})))
+        while (called().length < 8) await sleep(50)
+        const next: Promise<Answer> = alice.send('/api/helm/releases')
+        await sleep(300)
+        const held: Call[] = called()
+        assert.deepStrictEqual([held.length, held.some(({args}: Call): boolean => args[0] === 'list')], [8, false], 'four at a time, two programs each')
+        page.abort()
+        await left
+        assert.strictEqual((await next).status, 200)
+        assert.strictEqual(called().length, 9, 'those that waited were never asked')
+        const runs = ({pid}: Call): boolean => {
+            try {
+                return process.kill(pid, 0)
+            } catch {
+                return false
+            }
+        }
+        while (held.some(runs)) await sleep(50)
     })
 
     it('is for administrators only', async (): Promise<void> => {
@@ -140,6 +168,8 @@ describe('Helm behind the door', {timeout: 60000}, (): void => {
         assert.ok(!(await audit()).includes('pa55word'))
         const bad: Answer = await post(alice, '/repositories', {name: 'bad', url: 'https://bad.example'})
         assert.deepStrictEqual([bad.status, bad.body.errno], [502, 'E_HELM_REPOSITORY'])
+        //What helm said gets to the person who asked
+        assert.match(String(bad.body.params.said), /^looks like "https:\/\/bad\.example" is not a valid chart repository/)
         assert.strictEqual((await post(alice, '/repositories', {name: 'jetstack', url: 'https://b.example'})).body.errno, 'E_HELM_EXISTS')
     })
 

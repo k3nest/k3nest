@@ -3,7 +3,7 @@
  * nothing, ask nobody, and give the same for the same objects and the same time, whatever the order of the objects.
  *
  * Who keeps only a part of each pod must keep all that is read here:
- *  metadata: name, namespace, labels, ownerReferences, creationTimestamp, deletionTimestamp
+ *  metadata: name, namespace, uid, labels, ownerReferences, creationTimestamp, deletionTimestamp
  *  spec: nodeName, restartPolicy, volumes (persistentVolumeClaim), and of containers and initContainers the name, image,
  *   resources.limits.memory, startupProbe and restartPolicy
  *  status: phase, reason, message, startTime, conditions, containerStatuses, initContainerStatuses
@@ -20,7 +20,8 @@ export {belongings, judgeWorkload, tagOf, type Belongings, type JudgedWorkload} 
 export {workloadOf} from './workloads.js'
 export {nextRun} from './cron.js'
 export {quantityOf} from './kube.js'
-export {groupsOf, NO_APPLICATION} from './grouping.js'
+export {groupsOf, isInstance, membersOf, NO_APPLICATION, type Running} from './grouping.js'
+export {makerOf, type Maker} from './instances.js'
 export {columnOf, DEFAULT_LAYER, DESCRIPTION, layerOf, layoutOf, LAYER_LABEL, LAYERS, LAYOUT_HOME, LAYOUT_KEY, LAYOUT_NAME, usualColumn, type Layer} from './layers.js'
 export {isDefaultIngressClass, judgeClass} from './entries.js'
 export {reasonOfWarning} from './warnings.js'

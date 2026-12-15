@@ -11,6 +11,8 @@ describe('deleting', () => {
         assert.equal(isGrave([of(KINDS.configMaps, 'a', 'shop')]), false)
         for (const kind of [KINDS.definitions, KINDS.namespaces, KINDS.storageClasses, KINDS.volumes, KINDS.claims, KINDS.deployments, role]) assert.equal(proofOf([of(kind)]), 'one', kind.kind)
         assert.equal(proofOf([of(KINDS.definitions), of(KINDS.definitions, 'two')]), '2')
+        //With the resource of an operator may go a whole database
+        assert.equal(proofOf([of({group: 'postgresql.cnpg.io', version: 'v1', resource: 'clusters', kind: 'Cluster', namespaced: true}, 'one', 'shop')]), 'one')
     })
 
     it('leaves alone what k3nest and the cluster cannot do without', () => {

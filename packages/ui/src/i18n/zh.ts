@@ -26,7 +26,7 @@ export const zh: Messages = {
         moreOf: (name: string) => `${name} 的更多操作`
     },
     place: {
-        overview: '概要', workloads: '工作负载', pods: '容器组', services: '服务与路由', scalers: '自动伸缩', config: '配置', storage: '存储卷声明', events: '事件', cluster: '集群概览', volumes: '存储', kinds: '集群资源', helm: 'Helm', network: '网络',
+        overview: '概要', workloads: '工作负载', pods: '容器组', services: '服务与路由', scalers: '自动伸缩', config: '配置', storage: '存储卷声明', events: '事件', cluster: '集群概览', volumes: '存储', kinds: '集群资源', helm: 'Helm', network: '网络', customs: '自定义资源',
         nodes: '节点', activity: '操作记录', settings: '设置', resources: '资源', search: '搜索'
     },
     shell: {
@@ -55,7 +55,7 @@ export const zh: Messages = {
         wellToo: (count: number) => `${count} 个正常`,
         health: '工作负载状态',
         cpu: 'CPU', memory: '内存',
-        all: '全部', needing: '待处理', jobs: '任务',
+        all: '全部', needing: '待处理', jobs: '任务', instances: '其他类型',
         filter: '筛选', filterHint: '按名称、镜像或节点筛选', clear: '清除筛选条件', nothingFits: '没有符合筛选条件的结果', view: '筛选与显示',
         grouping: '分组', density: '显示密度',
         ofMark: (count: number, mark: string) => `${count} 个${mark}`,
@@ -123,6 +123,10 @@ export const zh: Messages = {
         unchanged: '尚未作出修改', changed: (count: number) => `已修改 ${count} 项`, restarts: '保存后容器组将逐个重新创建。', yaml: '存储卷、调度等其他配置可通过 YAML 编辑。',
         yamlTitle: (name: string) => `编辑 ${name} 的 YAML`, yamlOpen: '编辑 YAML', next: '校验并查看变更', back: '返回编辑', save: '保存', saved: '已保存', checking: '正在校验', none: '内容未发生变化', review: 'Kubernetes 校验已通过，保存后将发生以下变化。',
         fault: {syntax: (line: number | undefined, text: string) => `${line ? `第 ${line} 行：` : ''}YAML 格式错误。${text}`, other: '内容必须是一个完整的资源对象', identity: '不能修改 apiVersion、kind、名称和命名空间'}, conflict: '该资源在编辑期间已被修改，本次内容未保存。期间的变化如下：', again: '基于当前内容重新编辑'
+    },
+    custom: {
+        none: '没有自定义资源类型', noneText: '安装 Operator 后，其资源类型会显示在此处。Operator 通过 Helm 安装。', noneOthers: '管理员安装 Operator 后，其资源类型会显示在此处。', install: '浏览 Chart', nothing: '该命名空间中没有自定义资源', nothingSeen: '在可查看的类型中，该命名空间没有自定义资源', refused: '无权查看的类型', hidden: '无权查看该资源的配置，此处仅显示其容器组。',
+        used: '已有资源的类型', others: '其他类型', create: (kind: string) => `创建 ${kind}`, optional: (fields: string) => `以上为必填项。spec 中的其他可用字段:\n${fields}`
     },
     network: {
         classes: '入口类', classesText: '入口控制器接收来自集群外部的 HTTP 和 HTTPS 请求，并按应用路由转发。每个控制器提供一个入口类，供应用路由选择。', controller: '控制器', usual: '默认', used: '应用路由数', yes: '是', makeUsual: (name: string) => `将 ${name} 设为默认入口类`,
@@ -275,7 +279,7 @@ export const zh: Messages = {
         layerText: '分层仅以标签形式保存在工作负载上，不会触发重启。',
         goRestart: '重启', goScale: (count: number) => `调整为 ${count}`, goStop: '停止', goStart: (count: number) => `启动 ${count} 个副本`, goImage: '应用', goPause: '暂停更新', goResume: '恢复更新', goRemove: '删除', goRollBack: (number: number) => `回滚至版本 ${number}`, goLayer: '保存',
         paused: '该工作负载的更新已暂停，恢复更新后本次变更方可生效。',
-        keeper: {helm: (name: string) => `该工作负载由 Helm Release ${name} 管理，下次升级时本次变更将被覆盖。`, owner: (name: string) => `该工作负载由 ${name} 管理，本次变更可能被立即还原。`, autoscaler: (name: string) => `副本数由 ${name} 自动伸缩，手动调整的结果将被覆盖。`},
+        keeper: {helm: (name: string) => `该工作负载由 Helm Release ${name} 管理。通过 Helm 升级时，本次变更会与其冲突或被覆盖。`, owner: (name: string) => `该工作负载由 ${name} 管理，本次变更可能被立即还原。`, autoscaler: (name: string) => `副本数由 ${name} 自动伸缩，手动调整的结果将被覆盖。`},
         conflict: '该资源在此期间已被修改，本次变更未提交。', seen: '此前的值', found: '当前的值', again: '基于当前值重新编辑',
         surplus: '除本次变更外，集群中的其他组件还将引入以下变化：', anyway: '仍然执行',
         sent: '正在执行', done: '已完成', failed: '变更后状态异常', background: '关闭此窗口不影响操作继续执行。',
@@ -349,7 +353,7 @@ export const zh: Messages = {
     },
     removal: {
         title: (kind: string, name: string) => `删除${/^[A-Za-z]/.test(kind) ? ' ' : ''}${kind} ${name}`, titleAll: (kind: string, count: number) => `删除 ${count} 个${/^[A-Za-z]/.test(kind) ? ' ' : ''}${kind}`, list: '将删除的资源', typeCount: (count: string) => `请输入数量 ${count} 以确认删除`,
-        done: (name: string) => `${name} 已删除`, doneAll: (count: number) => `${count} 个资源已删除`, plain: '删除后无法恢复。', workloads: '所选工作负载及其容器组将被删除，且无法恢复。',
+        done: (name: string) => `${name} 已删除`, doneAll: (count: number) => `${count} 个资源已删除`, plain: '删除后无法恢复。', custom: '删除后无法恢复。管理该资源的 Operator 可能一并删除由它创建的容器组、存储卷声明和数据。', workloads: '所选工作负载及其容器组将被删除，且无法恢复。',
         kinds: {Service: 'Service', Ingress: '应用路由', HorizontalPodAutoscaler: '自动伸缩', PersistentVolumeClaim: '存储卷声明', Pod: '容器组', Namespace: '命名空间', StorageClass: '存储类', PersistentVolume: '存储卷', CustomResourceDefinition: '自定义资源定义'} as Record<string, string>,
         instances: (count: number) => count ? `将同时删除 ${count} 个该类型的资源` : '没有该类型的资源',
         text: {

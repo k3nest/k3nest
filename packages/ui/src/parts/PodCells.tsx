@@ -1,7 +1,7 @@
 'use client'
 
 import {memo} from 'react'
-import {MARKS, type Mark, type PodView, type WorkloadView} from 'shared/health'
+import {MARKS, type Mark, type PodView, type Running} from 'shared/health'
 import s from './PodCells.module.css'
 
 const MOST: number = 8
@@ -10,7 +10,7 @@ const MOST: number = 8
  * One cell for each pod, which knows its node. Above eight a bar by share, the failed part first: a failure never hides
  * behind a number. While the pods are not loaded the numbers of the workload give the cells
  */
-export const PodCells = memo(function PodCells({workload, large}: { workload: WorkloadView, large?: boolean }) {
+export const PodCells = memo(function PodCells({workload, large}: { workload: Running, large?: boolean }) {
     const {pods, wanted, ready} = workload
     const total: number = Math.max(pods.length, wanted)
     if (!total) return null

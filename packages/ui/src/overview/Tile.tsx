@@ -3,14 +3,14 @@
 import {memo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type Ref} from 'react'
 import {ViewTransition} from 'react'
 import {Ellipsis, ScrollText} from 'lucide-react'
-import type {WorkloadKind, WorkloadView} from 'shared/health'
+import {isInstance, type Running, type WorkloadKind} from 'shared/health'
 import {cx} from '../lib/cx'
 import {useClock} from '../lib/clock'
-import {useWords, type Words} from '../i18n'
+import {useWords, type Messages, type Words} from '../i18n'
 import {MiddleText} from '../parts/MiddleText'
 import {PodCells} from '../parts/PodCells'
 import {StatusMark} from '../parts/StatusMark'
-import {workloadHref} from '../shell/nav'
+import {runningHref} from '../shell/nav'
 import s from './Tile.module.css'
 
 /**
@@ -28,17 +28,22 @@ export type Form = 'tile' | 'line' | 'row' | 'short'
 /**
  * How many of it serve, in words: the mark does not say it. Nothing for what never serves, such as a job
  */
-export function serving(one: WorkloadView, {t}: Words): string {
+export function serving(one: Running, {t}: Words): string {
     if (one.kind === 'Job' || one.kind === 'CronJob' || !one.wanted) return ''
     return one.ready ? t.serving.some(one.ready, one.wanted) : t.serving.none
 }
 
 /**
+ * A kind of Kubernetes in the language of the reader, one of an operator as it calls itself
+ */
+export const kindOf = (one: Running, t: Messages): string => isInstance(one) ? one.kind : t.kind[one.kind]
+
+/**
  * Everything the tile shows, as one sentence
  */
-export function describe(one: WorkloadView, words: Words): string {
+export function describe(one: Running, words: Words): string {
     const {t, reasons} = words
-    return [one.description, one.name, t.kind[one.kind], t.mark[one.mark], one.reason && reasons.text(one.reason, words), one.mark === 'ok' ? '' : serving(one, words)].filter(Boolean).join(', ')
+    return [one.description, one.name, kindOf(one, t), t.mark[one.mark], one.reason && reasons.text(one.reason, words), one.mark === 'ok' ? '' : serving(one, words)].filter(Boolean).join(', ')
 }
 
 /**
@@ -51,7 +56,7 @@ function Changed({at}: { at: string }) {
 }
 
 export interface TileProps {
-    workload: WorkloadView
+    workload: Running
     form: Form
     tabIndex: 0 | -1
     /**
@@ -67,9 +72,9 @@ export interface TileProps {
      * Its mark and name are about to move to the header of its page
      */
     leaving?: boolean
-    onOpen: (one: WorkloadView) => void
-    onActions: (one: WorkloadView, at: Element) => void
-    onLogs: (one: WorkloadView) => void
+    onOpen: (one: Running) => void
+    onActions: (one: Running, at: Element) => void
+    onLogs: (one: Running) => void
     ref?: Ref<HTMLLIElement>
 }
 
@@ -122,7 +127,7 @@ export const Tile = memo(function Tile({workload: one, form, tabIndex, faint, fl
     return (
         <li ref={ref} className={s.tile} data-key={`${one.kind}/${one.name}`} data-form={form} data-state={one.mark} data-nodes={one.nodes.join(' ')} data-only={one.nodes.length === 1 ? one.nodes[0] : undefined}
             data-faint={faint || undefined} data-gone={gone || undefined} data-down={down || undefined}>
-            <a className={s.body} href={workloadHref(one)} tabIndex={tabIndex} data-tile aria-label={describe(one, words)} draggable={false}
+            <a className={s.body} href={runningHref(one)} tabIndex={tabIndex} data-tile aria-label={describe(one, words)} draggable={false}
                 onClick={click} onKeyDown={key} onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={end}
                 onContextMenu={(event: MouseEvent<HTMLElement>) => {
                     event.preventDefault()
@@ -132,15 +137,15 @@ export const Tile = memo(function Tile({workload: one, form, tabIndex, faint, fl
                     {leaving ? <ViewTransition name="workload" share="morph" default="none">{name}</ViewTransition> : name}
                     {form === 'row' ? well ? <span className={cx(s.tag, 'mono')}>{one.tag}</span> : count
                         : form === 'line' || form === 'short' ? <span className={s.side}>{well ? <PodCells workload={one}/> : reason}{count}</span>
-                            : <span className={s.kind}>{LETTERS[one.kind]}</span>}
+                            : <span className={s.kind} data-named={isInstance(one) || undefined}>{isInstance(one) ? one.kind : LETTERS[one.kind]}</span>}
                 </span>
                 {form === 'tile' || form === 'row' ? (
                     <span className={s.foot}>
                         <PodCells workload={one}/>
                         {form === 'tile' || well ? count : null}
                         {!well ? reason : form === 'row' ? null
-                            : <><span className={cx(s.tag, 'mono')}>{one.tag}</span>{one.paused ? <span className={s.faintly}>{t.workload.paused}</span> : one.changedAt && !one.schedule ? <Changed at={one.changedAt}/> : null}</>}
-                        {well && one.schedule?.next ? <span className={s.faintly}>{t.workload.nextRun(words.format.moment(one.schedule.next))}</span> : null}
+                            : <><span className={cx(s.tag, 'mono')}>{one.tag}</span>{!isInstance(one) && one.paused ? <span className={s.faintly}>{t.workload.paused}</span> : one.changedAt && one.kind !== 'CronJob' ? <Changed at={one.changedAt}/> : null}</>}
+                        {well && !isInstance(one) && one.schedule?.next ? <span className={s.faintly}>{t.workload.nextRun(words.format.moment(one.schedule.next))}</span> : null}
                         {well && one.reason ? <span className={s.faintly}>{reasons.text(one.reason, words)}</span> : null}
                     </span>
                 ) : null}

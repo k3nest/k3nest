@@ -3,13 +3,13 @@
 import {lazy, Suspense, useMemo, ViewTransition, type ReactNode} from 'react'
 import {Link, useGo} from '../lib/Link'
 import {ChevronLeft, Ellipsis, Pencil, SearchX} from 'lucide-react'
-import type {KubeObject, NamespaceOverview, PodView, WarningView, WorkloadGroup, WorkloadKind, WorkloadView} from 'shared/health'
+import type {KubeObject, NamespaceOverview, WarningView, WorkloadGroup, WorkloadKind, WorkloadView} from 'shared/health'
 import {templateOf} from '../change/orders'
 import {valueAt} from '../change/patch'
 import {KIND_OF} from '../change/removal'
-import {KINDS, pathOfKind} from '../data/kinds'
+import {pathOfKind} from '../data/kinds'
 import type {ListSpec, ListState} from '../data/list'
-import {orders, useList, useMay, useNamespace} from '../data/store'
+import {useList, useMay, useNamespace} from '../data/store'
 import {useUsage} from '../data/usage'
 import {setQuery, useQuery} from '../lib/address'
 import {cx} from '../lib/cx'
@@ -30,10 +30,8 @@ import {PodCells} from '../parts/PodCells'
 import {Push} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
 import {Tabs} from '../parts/Tabs'
-import {PodCards} from '../pod/PodCards'
-import {PodDetail} from '../pod/PodDetail'
-import {PodLog} from '../pod/PodLog'
-import {logOf, readLog} from '../pod/steps'
+import {PodsBeside} from '../pod/PodsBeside'
+import {readLog} from '../pod/steps'
 import {Strip} from '../pod/Strip'
 import {useVersions, Versions} from '../pod/Versions'
 import {overviewHref} from '../shell/nav'
@@ -52,16 +50,11 @@ const itselfIn = (one: WorkloadView): ListSpec => ({path: pathOfKind(KIND_OF[one
 const useItself = (one: WorkloadView): KubeObject | undefined => useList(itselfIn(one)).items?.[0]
 
 /**
- * The pods on the left, and the chosen one beside them with all there is to it. Where there is no room beside them, a pod has
- * its own page
+ * How it runs: its pods, its versions, what was said of it
  */
 function Now({workload: one, overview, terminals}: { workload: WorkloadView, overview: NamespaceOverview, terminals: boolean }) {
     const words: Words = useWords()
     const {t, reasons, format} = words
-    const {size, short} = useScreen()
-    const beside: boolean = size !== 'compact' && size !== 'medium' && !short
-    //A large screen has room for the log of the pod as well
-    const three: boolean = size === 'ultra' && !short
     const {pods, objects} = useSpeakers(one)
     const may: boolean = useMay(one.namespace)(one.namespace) === true
     const itself: KubeObject | undefined = useItself(one)
@@ -70,21 +63,12 @@ function Now({workload: one, overview, terminals}: { workload: WorkloadView, ove
     //While one takes the place of another, each pod says which it is of
     const several: boolean = !!versions && [...versions.counts.values()].filter(([, count]: [number, number]) => count).length > 1
     const usage = useUsage(one.namespace)
-    const wanted: string | undefined = useQuery('pod')
-    //The one with a trouble first. One that has gone makes room for another
-    const chosen: PodView | undefined = pods.find(({name}: PodView) => name === wanted) ?? pods.find(({mark}: PodView) => mark === 'failed' || mark === 'warning') ?? pods[0]
-    const whole: ListState = useList(beside && chosen ? {path: pathOfKind(KINDS.pods, one.namespace), fieldSelector: `metadata.name=${chosen.name}`} : undefined)
-    const object: KubeObject | undefined = chosen && (whole.items?.find(({metadata}: KubeObject) => metadata.name === chosen.name) ?? objects?.find(({metadata}: KubeObject) => metadata.name === chosen.name) ?? orders().pod(one.namespace, chosen.name))
     const warnings: WarningView[] = overview.warnings.filter(({object}: WarningView) => object.name === one.name || object.name.startsWith(`${one.name}-`))
     return (
         <>
             <Strip workload={one} template={template} usage={usage} may={may}/>
-            <div className={s.now} data-beside={beside && !!chosen || undefined} data-three={three && !!chosen || undefined}>
-            <div className={s.beside}>
-                <section className={s.box}>
-                    <h2>{t.workload.pods}{one.kind === 'CronJob' ? null : <span className="num">{t.running.ready(one.ready, one.wanted)}</span>}<PodCells workload={one} large/></h2>
-                    <PodCards namespace={one.namespace} pods={pods} objects={objects} usage={usage} versions={several ? versions?.all : undefined} workload={one.name} chosen={beside ? chosen?.name : undefined} onChoose={beside ? (pod: string) => setQuery({pod}) : undefined}/>
-                </section>
+            <PodsBeside namespace={one.namespace} name={one.name} owner={`${t.kind[one.kind]} ${one.name}`} pods={pods} objects={objects} usage={usage} versions={several ? versions?.all : undefined} terminals={terminals}
+                title={<>{t.workload.pods}{one.kind === 'CronJob' ? null : <span className="num">{t.running.ready(one.ready, one.wanted)}</span>}<PodCells workload={one} large/></>}>
                 {versions?.all.length ? <section className={s.box}><h2>{t.running.versions}<span className="num">{versions.all.length}</span></h2><Versions workload={one} versions={versions} may={may}/></section> : null}
                 {warnings.length ? (
                     <section className={s.box}>
@@ -95,14 +79,7 @@ function Now({workload: one, overview, terminals}: { workload: WorkloadView, ove
                     </section>
                 ) : null}
                 <section className={s.box}><h2>{t.workload.about}</h2><WorkloadFacts workload={one} entries={overview.entries}/></section>
-            </div>
-            {beside && chosen && object ? (
-                <PodDetail key={chosen.name} object={object} view={chosen} owner={`${t.kind[one.kind]} ${one.name}`} head onEvents={() => setQuery({tab: 'events'})}
-                    onLogs={(container: string, previous: boolean) => setQuery({...three ? {} : {tab: 'logs'}, log: logOf({pod: chosen.name, container, previous})})}
-                    onTerminal={terminals ? (container: string) => setQuery({tab: 'terminal', shell: `${chosen.name}/${container}`}) : undefined}/>
-            ) : null}
-            {three && chosen && object ? <PodLog namespace={one.namespace} pod={chosen} object={object}/> : null}
-            </div>
+            </PodsBeside>
         </>
     )
 }

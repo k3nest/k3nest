@@ -1,8 +1,9 @@
 import type {NodeView, Reason} from 'shared'
-import {clusterOverview, LAYOUT_NAME, layoutOf, namespaceOverview, quantityOf, type ClusterData, type Grouping, type KubeObject, type Layout, type NamespaceOverview} from 'shared/health'
+import {clusterOverview, LAYOUT_NAME, layoutOf, namespaceOverview, quantityOf, type ClusterData, type Grouping, type InstanceView, type KubeObject, type Layout, type NamespaceOverview} from 'shared/health'
 import type {ApiState} from 'shared/live'
 import {kubeJson, reach} from '../api/http'
 import {session, type SessionState} from '../api/session'
+import {pathOfKind, type Kind} from '../data/kinds'
 import {OF_NONE, type Doing, type Link, type NodeLoad, type Snapshot, type Source, type Trouble, type Wanted} from '../data/model'
 import type {Order, Target} from '../change/orders'
 import type {Difference} from '../change/patch'
@@ -20,7 +21,7 @@ import {download, logs} from './logs'
 import type {ListSpec, ListState} from '../data/list'
 import {listOf, type Kept} from './kept'
 import {addNodes, decide, operationLog, planAddition, planTaking, sizes, startNode, takeNode} from './nodes'
-import {node, plain, pod, workload} from './project'
+import {node, owner, plain, pod, workload} from './project'
 import {alter, alterSecret, make, open, removeEach, removeScaler, removeWorkload, replace, save, saveScaler} from './manage'
 import {terminals} from './terminals'
 
@@ -96,6 +97,10 @@ interface Opened {
     count: number
     release: () => void
     at: number
+    /**
+     * The resources of operators whose pods are in the namespace, by kind. undefined: it is being found out where they are
+     */
+    owners: Map<string, { kept: Kept, release: () => void } | undefined>
 }
 
 /**
@@ -171,6 +176,8 @@ class Live implements Source {
         return () => {
             if (--opened.count) return
             opened.release()
+            for (const each of opened.owners.values()) each?.release()
+            opened.owners.clear()
             this.#opened.delete(name)
         }
     }
@@ -183,6 +190,8 @@ class Live implements Source {
         if (this.#fresh.has(key)) return this.#pages.get(key)
         if (!this.#ready(name)) return undefined
         const page: NamespaceOverview = share(this.#pages.get(key), namespaceOverview(this.#data(name), name, {now: this.#at(), grouping}))
+        //Without its layer something would be drawn in one place and go to another a moment later
+        if (!this.#follow(name, page.instances) && !this.#pages.has(key)) return undefined
         //Asked for without a grouping it gives the best one, which is then asked for by its name
         for (const each of grouping ? [key] : [key, `${name}|${page.grouping}`]) {
             this.#pages.set(each, page)
@@ -270,7 +279,7 @@ class Live implements Source {
 
     #begin(name: string, specs: Record<string, ListSpec>): Opened {
         const lists: Lists = listsOf(specs)
-        const opened: Opened = {lists, count: 0, release: this.#hold(Object.values(lists)), at: Date.now()}
+        const opened: Opened = {lists, count: 0, release: this.#hold(Object.values(lists)), at: Date.now(), owners: new Map()}
         this.#opened.set(name, opened)
         //It is drawn without the pods after a while
         setTimeout(this.#soon, PATIENCE)
@@ -294,10 +303,38 @@ class Live implements Source {
         return !opened || [opened.lists.pods, opened.lists.services, opened.lists.ingresses].every((kept: Kept | undefined) => !kept || kept.settled) || Date.now() - opened.at >= PATIENCE
     }
 
+    /**
+     * Follow the resources that look after pods themselves: their layers and descriptions stand on them
+     * @returns whether it is known what they say, or it has taken too long
+     */
+    #follow(namespace: string, instances: readonly InstanceView[] = []): boolean {
+        const opened: Opened | undefined = this.#opened.get(namespace)
+        if (!opened) return true
+        const wanted: Set<string> = new Set()
+        for (const {apiVersion, kind} of instances) if (apiVersion !== 'v1' || kind !== 'Pod') wanted.add(`${apiVersion}/${kind}`)
+        for (const key of wanted) {
+            if (opened.owners.has(key)) continue
+            opened.owners.set(key, undefined)
+            void kinds().then((all: Kind[]) => {
+                const parts: string[] = key.split('/')
+                const found: Kind | undefined = all.find(({group, kind}: Kind) => kind === parts.at(-1) && group === (parts.length > 2 ? parts[0] : ''))
+                //Nobody looks at it any more
+                if (!found || this.#opened.get(namespace) !== opened || !opened.owners.has(key)) return
+                const kept: Kept = listOf({path: pathOfKind(found, namespace), project: owner, rank: 2})
+                opened.owners.set(key, {kept, release: this.#hold([kept])})
+            }, () => {
+                //The next picture asks again
+                opened.owners.delete(key)
+            })
+        }
+        return Date.now() - opened.at >= PATIENCE || [...wanted].every((key: string) => opened.owners.get(key)?.kept.settled)
+    }
+
     #data(namespace?: string): ClusterData {
         //Where a list of all namespaces is on the screen, every one of them has its pods
         const lists: Lists = {...this.#cluster, ...namespace ? (this.#opened.get(namespace) ?? this.#opened.get('*all'))?.lists : {}}
-        return Object.fromEntries(Object.entries(lists).map(([name, kept]: [string, Kept]) => [name, kept.state.items]).filter(([, items]) => items)) as ClusterData
+        const owners: KubeObject[] = [...(namespace ? this.#opened.get(namespace)?.owners.values() : undefined) ?? []].flatMap((each) => each?.kept.state.items ?? [])
+        return {...Object.fromEntries(Object.entries(lists).map(([name, kept]: [string, Kept]) => [name, kept.state.items]).filter(([, items]) => items)), ...owners.length ? {owners} : {}} as ClusterData
     }
 
     /**

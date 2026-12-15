@@ -257,6 +257,7 @@ export function saidBy(stderr: string): string {
 const CAUSES: readonly [HelmCode, RegExp][] = [
     ['E_HELM_CONFLICT', /Apply failed with \d+ conflict|conflict occurred while applying/],
     ['E_HELM_PENDING', /another operation \(install\/upgrade\/rollback\) is in progress/],
+    ['E_HELM_OWNED', /cannot be imported into the current release|invalid ownership metadata/],
     ['E_HELM_EXISTS', /cannot re-?use a name that is still in use/],
     ['E_HELM_UNKNOWN', /release: not found|has no deployed releases|release .* not found/],
     ['E_HELM_FORBIDDEN', / is forbidden: /],

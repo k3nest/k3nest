@@ -15,7 +15,7 @@ import {MiddleText} from '../parts/MiddleText'
 import {Push} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
 import {besideName} from '../nodes/state'
-import {nodeHref, overviewHref, workloadHref} from '../shell/nav'
+import {instanceHref, nodeHref, overviewHref, workloadHref} from '../shell/nav'
 import s from './Band.module.css'
 
 interface Row {
@@ -103,6 +103,7 @@ function useHeld(): [boolean, { onPointerEnter: (event: PointerEvent) => void, o
 }
 
 export function subjectHref({subject}: Attention, namespace?: string): string {
+    if (subject.apiVersion !== undefined) return instanceHref(subject)
     if (subject.kind === 'Node') return nodeHref(subject.name)
     if (subject.kind === 'PersistentVolumeClaim' || subject.kind === 'Service' || subject.kind === 'Ingress') return overviewHref(subject.namespace ?? namespace ?? '')
     return workloadHref({namespace: subject.namespace ?? namespace ?? '', kind: subject.kind, name: subject.name})
@@ -113,7 +114,7 @@ function toAction(attention: Attention, action: Attention['actions'][number], na
     const node: string | number | undefined = attention.reason.params?.node
     if (action === 'node') return node ? nodeHref(String(node)) : '/nodes/'
     if (action === 'storage') return `/storage/?ns=${encodeURIComponent(attention.subject.namespace ?? namespace ?? '')}`
-    return href.startsWith('/workload/') && (action === 'logs' || action === 'events') ? `${href}&tab=${action}` : href
+    return (href.startsWith('/workload/') || href.startsWith('/object/')) && (action === 'logs' || action === 'events') ? `${href}&tab=${action}` : href
 }
 
 /**

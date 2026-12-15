@@ -4,7 +4,7 @@ import {useEffect, useState, type ReactNode} from 'react'
 import type {Reason} from 'shared'
 import type {ClaimView, NamespaceOverview} from 'shared/health'
 import {reasonOf} from '../api/http'
-import {KINDS, pathOfKind, type Kind} from '../data/kinds'
+import {isCustom, KINDS, pathOfKind, type Kind} from '../data/kinds'
 import {orders, useKnown} from '../data/store'
 import {useWords, type Words} from '../i18n'
 import {Field} from '../parts/Field'
@@ -98,7 +98,7 @@ function RemoveObjects({all, onClose, onDone}: { all: readonly Removal[], onClos
             <div className={s.foot}><Push onPress={close}>{refused ? t.action.close : t.action.cancel}</Push><Push look="danger" isDisabled={proof !== undefined && typed.trim() !== proof} isPending={busy} onPress={() => void go()}>{refused ? t.create.again : t.editor.drop}</Push></div>
         )}>
             <div className={s.body}>
-                <p className={s.text}>{isWorkload(kind) ? <><b>{many ? t.removal.workloads : t.change.removeText}</b><br/>{t.change.removeStays}</> : t.removal.text[kind.kind] ?? t.removal.plain}</p>
+                <p className={s.text}>{isWorkload(kind) ? <><b>{many ? t.removal.workloads : t.change.removeText}</b><br/>{t.change.removeStays}</> : (isCustom(kind) ? t.removal.custom : t.removal.text[kind.kind] ?? t.removal.plain)}</p>
                 {shown ? <ul className={s.removals} tabIndex={0} aria-label={t.removal.list}>{standings.map(line)}</ul> : null}
                 {proof === undefined ? null : <Field label={many ? t.removal.typeCount(proof) : t.change.removeType(proof)} code autoFocus autoComplete="off" inputMode={many ? 'numeric' : undefined} value={typed} onChange={setTyped}/>}
             </div>

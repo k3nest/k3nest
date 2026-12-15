@@ -17,11 +17,13 @@ export class Gate {
     /**
      * Do something once there is a place
      * @param task
+     * @param signal who has left waits no longer
      * @returns its result; undefined when there was no place in time, and it was not done
      */
-    public async pass<T extends {}>(task: () => Promise<T>): Promise<T | undefined> {
+    public async pass<T extends {}>(task: () => Promise<T>, signal?: AbortSignal): Promise<T | undefined> {
+        if (signal?.aborted) return undefined
         if (this.#inside < this.places) this.#inside++
-        else if (!await this.#wait()) return undefined
+        else if (!await this.#wait(signal)) return undefined
         try {
             return await task()
         } finally {
@@ -32,18 +34,19 @@ export class Gate {
         }
     }
 
-    #wait(): Promise<boolean> {
+    #wait(signal?: AbortSignal): Promise<boolean> {
         if (this.#waiting.size >= this.queue) return Promise.resolve(false)
         return new Promise((resolve: (entered: boolean) => void): void => {
-            const enter = (): void => {
+            const end = (entered: boolean): void => {
                 clearTimeout(timer)
+                signal?.removeEventListener('abort', leave)
                 this.#waiting.delete(enter)
-                resolve(true)
+                resolve(entered)
             }
-            const timer: NodeJS.Timeout = setTimeout((): void => {
-                this.#waiting.delete(enter)
-                resolve(false)
-            }, this.patience)
+            const enter = (): void => end(true)
+            const leave = (): void => end(false)
+            const timer: NodeJS.Timeout = setTimeout(leave, this.patience)
+            signal?.addEventListener('abort', leave)
             this.#waiting.add(enter)
         })
     }

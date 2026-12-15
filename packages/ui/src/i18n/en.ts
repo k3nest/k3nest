@@ -27,7 +27,7 @@ export const en = {
         moreOf: (name: string) => `More for ${name}`
     },
     place: {
-        overview: 'Overview', workloads: 'Workloads', pods: 'Pods', services: 'Services and routes', scalers: 'Autoscaling', config: 'Config', storage: 'Volume claims', events: 'Events', cluster: 'Cluster', volumes: 'Storage', kinds: 'Cluster resources', helm: 'Helm', network: 'Network',
+        overview: 'Overview', workloads: 'Workloads', pods: 'Pods', services: 'Services and routes', scalers: 'Autoscaling', config: 'Config', storage: 'Volume claims', events: 'Events', cluster: 'Cluster', volumes: 'Storage', kinds: 'Cluster resources', helm: 'Helm', network: 'Network', customs: 'Custom resources',
         nodes: 'Nodes', activity: 'Activity', settings: 'Settings', resources: 'Resources', search: 'Search'
     },
     shell: {
@@ -56,7 +56,7 @@ export const en = {
         wellToo: (count: number) => `${count} healthy`,
         health: 'Workload status',
         cpu: 'CPU', memory: 'Memory',
-        all: 'All', needing: 'Needs attention', jobs: 'Jobs',
+        all: 'All', needing: 'Needs attention', jobs: 'Jobs', instances: 'Other kinds',
         filter: 'Filter', filterHint: 'Name, image, node', clear: 'Clear the filter', nothingFits: 'No results match the filter', view: 'Filter and view',
         grouping: 'Group by', density: 'Density',
         ofMark: (count: number, mark: string) => `${count} ${mark.toLowerCase()}`,
@@ -124,6 +124,10 @@ export const en = {
         unchanged: 'Nothing has been changed', changed: (count: number) => count === 1 ? '1 change' : `${count} changes`, restarts: 'The pods are recreated one by one after saving.', yaml: 'Volumes, scheduling and other settings can be edited as YAML.',
         yamlTitle: (name: string) => `Edit the YAML of ${name}`, yamlOpen: 'Edit YAML', next: 'Check and review', back: 'Back to the editor', save: 'Save', saved: 'Saved', checking: 'Checking', none: 'Nothing has changed', review: 'Accepted by Kubernetes. Saving changes the following:',
         fault: {syntax: (line: number | undefined, text: string) => `${line ? `Line ${line}: ` : ''}this is no valid YAML. ${text}`, other: 'The text must be one complete object', identity: 'apiVersion, kind, name and namespace cannot be changed'}, conflict: 'The object was changed while it was being edited, and nothing was saved. What has changed:', again: 'Edit the current object'
+    },
+    custom: {
+        none: 'No custom resource types', noneText: 'The types of an operator appear here once it is installed. Operators are installed with Helm.', noneOthers: 'The types of an operator appear here once an administrator has installed it.', install: 'Browse charts', nothing: 'No custom resources in this namespace', nothingSeen: 'No custom resources of the types you may view in this namespace', refused: 'Types you may not view', hidden: 'You may not view the configuration of this resource. Only its pods are shown.',
+        used: 'Types in use', others: 'Other types', create: (kind: string) => `Create ${kind}`, optional: (fields: string) => `These fields are required. Other fields of spec:\n${fields}`
     },
     network: {
         classes: 'Ingress classes', classesText: 'An ingress controller takes the HTTP and HTTPS requests from outside and passes them on as the Ingresses say. Each one has a class by which Ingresses choose it.', controller: 'Controller', usual: 'Default', used: 'Ingresses', yes: 'Yes', makeUsual: (name: string) => `Make ${name} the default`,
@@ -276,7 +280,7 @@ export const en = {
         layerText: 'A layer is stored as a label on the workload and triggers no restart.',
         goRestart: 'Restart', goScale: (count: number) => `Scale to ${count}`, goStop: 'Stop', goStart: (count: number) => `Start ${count}`, goImage: 'Apply', goPause: 'Pause', goResume: 'Resume', goRemove: 'Delete', goRollBack: (number: number) => `Roll back to version ${number}`, goLayer: 'Save',
         paused: 'Rollouts of this workload are paused. The change takes effect once they are resumed.',
-        keeper: {helm: (name: string) => `This workload is managed by the Helm release ${name}. The next upgrade overwrites this change.`, owner: (name: string) => `This workload is managed by ${name}, which may revert this change immediately.`, autoscaler: (name: string) => `The replica count is controlled by the autoscaler ${name}, which overwrites manual changes.`},
+        keeper: {helm: (name: string) => `This workload is managed by the Helm release ${name}. An upgrade with Helm conflicts with this change, or overwrites it.`, owner: (name: string) => `This workload is managed by ${name}, which may revert this change immediately.`, autoscaler: (name: string) => `The replica count is controlled by the autoscaler ${name}, which overwrites manual changes.`},
         conflict: 'The resource was modified in the meantime. Nothing was saved.', seen: 'Previous value', found: 'Current value', again: 'Edit from the current value',
         surplus: 'Other components of the cluster also introduce these changes:', anyway: 'Proceed anyway',
         sent: 'In progress', done: 'Completed', failed: 'Unhealthy after the change', background: 'The operation continues when this window is closed.',
@@ -350,7 +354,7 @@ export const en = {
     },
     removal: {
         title: (kind: string, name: string) => `Delete ${kind ? `${kind} ` : ''}${name}`, titleAll: (kind: string, count: number) => `Delete ${count} ${kind === 'Workloads' ? 'workloads' : `${kind}${kind.endsWith('s') ? 'es' : 's'}`}`, list: 'What is deleted', typeCount: (count: string) => `Enter the number ${count} to confirm`,
-        done: (name: string) => `${name} was deleted`, doneAll: (count: number) => `${count} resources were deleted`, plain: 'This cannot be undone.', workloads: 'The selected workloads and their pods are deleted. This cannot be undone.',
+        done: (name: string) => `${name} was deleted`, doneAll: (count: number) => `${count} resources were deleted`, plain: 'This cannot be undone.', custom: 'This cannot be undone. The operator in charge may also delete the pods, the volume claims and the data it has created for it.', workloads: 'The selected workloads and their pods are deleted. This cannot be undone.',
         kinds: {Service: 'Service', Ingress: 'Ingress', HorizontalPodAutoscaler: 'autoscaler', PersistentVolumeClaim: 'volume claim', Pod: 'pod', Namespace: 'namespace', StorageClass: 'StorageClass', PersistentVolume: 'volume', CustomResourceDefinition: 'CustomResourceDefinition'} as Record<string, string>,
         instances: (count: number) => count === 0 ? 'no objects of this kind' : count === 1 ? 'deletes 1 object of this kind as well' : `deletes ${count} objects of this kind as well`,
         text: {

@@ -27,7 +27,8 @@ export class HelmException extends Exception {
      * @param said what Helm said
      */
     constructor(errno: HelmCode, said: string = '') {
-        super('Helm did not do it')
+        //What the browser is told besides the code is read from what the exception was made with
+        super('Helm did not do it', said ? {said: said} : {})
         this.errno = errno
         this.statusCode = STATUS[errno] ?? 409
         this.params = said ? {said: said} : {}

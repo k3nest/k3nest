@@ -2,10 +2,10 @@ import {describe, it} from 'node:test'
 import assert from 'node:assert'
 import {
     clusterOverview, columnOf, DEFAULT_LAYER, LAYER_LABEL, LAYERS, MARKS, namespaceOverview, nextRun, quantityOf, reasonOfWarning,
-    tagOf, type ClusterData, type ClusterOverview, type Grouping, type KubeObject, type LayerSpec, type Mark, type NamespaceOverview, type NamespaceSummary, type WorkloadGroup, type WorkloadView, layoutOf, LAYOUT_HOME, LAYOUT_KEY, LAYOUT_NAME
+    tagOf, type ClusterData, type ClusterOverview, type Attention, type Grouping, type InstanceView, type KubeObject, type LayerSpec, type Mark, type NamespaceOverview, type NamespaceSummary, type WorkloadGroup, type WorkloadView, layoutOf, LAYOUT_HOME, LAYOUT_KEY, LAYOUT_NAME
 } from '../health/index.js'
 import {sampleCluster, type SampleOptions} from '../samples/index.js'
-import {ago, cronJob, daemonSet, DAY, deployment, HOUR, ingress, job, NOW, pod, service, statefulSet, warning} from './objects.js'
+import {ago, claim, cronJob, daemonSet, DAY, deployment, ended, HOUR, ingress, job, node, NOW, pod, service, statefulSet, unscheduled, waiting, warning} from './objects.js'
 
 const SCENES: SampleOptions['scene'][] = ['calm', 'usual', 'everything', 'lostNode']
 
@@ -39,15 +39,17 @@ describe('the overviews', (): void => {
         const data: ClusterData = frozen(sampleCluster({now: NOW, workloads: 50, scene: scene, layers: true}))
         const overview: NamespaceOverview = namespaceOverview(data, 'shop', {now: NOW})
         assert.deepStrictEqual(namespaceOverview(reversed(data), 'shop', {now: NOW}), overview)
-        assert.strictEqual(overview.total, 50)
-        assert.strictEqual(sum(overview.counts), 50)
+        //Where something is wrong there is the database of an operator, and a pod of nobody
+        const others: number = overview.instances?.length ?? 0
+        assert.deepStrictEqual([overview.total, sum(overview.counts)], [50 + others, 50 + others])
+        assert.strictEqual(others, {calm: 0, usual: 1, everything: 2, lostNode: 0}[scene])
         assert.strictEqual(workloadsOf(overview).length, 50)
         for (const mark of MARKS) assert.strictEqual(overview.groups.reduce((count: number, group: WorkloadGroup): number => count + group.counts[mark], 0), overview.counts[mark])
 
         const cluster: ClusterOverview = clusterOverview(data, {now: NOW})
         assert.deepStrictEqual(clusterOverview(reversed(data), {now: NOW}), cluster)
         assert.strictEqual(sum(cluster.counts), cluster.total)
-        assert.strictEqual(cluster.namespaces.reduce((total: number, namespace: NamespaceSummary): number => total + namespace.total, 0), cluster.total)
+        assert.strictEqual(cluster.namespaces.reduce((total: number, namespace: NamespaceSummary): number => total + namespace.total + (namespace.instances ?? 0), 0), cluster.total)
         assert.deepStrictEqual(cluster.namespaces.find(({name}: NamespaceSummary): boolean => name === 'shop')!.counts, overview.counts)
     })
 
@@ -101,11 +103,54 @@ describe('the overviews', (): void => {
     it('leave out the runs of the CronJobs and the load balancers of k3s, and show the pods nobody looks after', (): void => {
         const data: ClusterData = {
             cronJobs: [cronJob()], jobs: [job(), job({name: 'report-1', metadata: {ownerReferences: [{kind: 'CronJob', name: 'report', controller: true}]}})],
-            daemonSets: [daemonSet({metadata: {labels: {'svccontroller.k3s.cattle.io/svcname': 'x'}}})], pods: [pod({name: 'by-hand', owner: null}), pod({name: 'db-1', owner: {kind: 'Cluster', name: 'db'}}), pod()]
+            daemonSets: [daemonSet({metadata: {labels: {'svccontroller.k3s.cattle.io/svcname': 'x'}}})], pods: [pod({name: 'by-hand', owner: null}), pod({name: 'db-1', owner: {apiVersion: 'postgresql.cnpg.io/v1', kind: 'Cluster', name: 'db'}}), pod()]
         }
         const overview: NamespaceOverview = namespaceOverview(data, 'shop', {now: NOW})
         assert.deepStrictEqual(workloadsOf(overview).map(({name}: WorkloadView): string => name), ['migrate', 'report'])
-        assert.deepStrictEqual(overview.loosePods!.map(({name}: { name: string }): string => name), ['by-hand', 'db-1'])
+        assert.deepStrictEqual(overview.instances!.map(({apiVersion, kind, name}: InstanceView): string[] => [apiVersion, kind, name]), [['v1', 'Pod', 'by-hand'], ['postgresql.cnpg.io/v1', 'Cluster', 'db']])
+        assert.strictEqual(overview.total, 4)
+    })
+
+    describe('what an operator looks after', (): void => {
+        const owner = {apiVersion: 'postgresql.cnpg.io/v1', kind: 'Cluster', name: 'db', uid: 'one'}
+        const resource = (uid: string): KubeObject => ({metadata: {name: 'db', namespace: 'shop', uid: uid, labels: {'k3nest.dev/layer': 'persistence', app: 'db'}, annotations: {'k3nest.dev/description': ' Orders '}}})
+        const broken: KubeObject = pod({name: 'db-2', owner: owner, ready: 'False', status: {containerStatuses: [waiting('CrashLoopBackOff', '', {restartCount: 7, lastState: ended(60)})]}})
+        const data: ClusterData = {deployments: [deployment()], pods: [pod(), pod({name: 'db-1', owner: owner}), broken], owners: [resource('one')]}
+
+        it('is one thing, as bad as its worst pod, in the layer of its resource', (): void => {
+            const overview: NamespaceOverview = namespaceOverview(data, 'shop', {now: NOW})
+            const [one]: InstanceView[] = overview.instances!
+            assert.deepStrictEqual([one.name, one.layer, one.description, one.ready, one.wanted, one.mark, one.reason!.code, one.tag], ['db', 'persistence', 'Orders', 1, 2, 'failed', 'crashLoop', '1'])
+            assert.deepStrictEqual(overview.groups.map(({key, workloads, instances}: WorkloadGroup): unknown[] => [key, workloads.length, instances?.length]), [['persistence', 0, 1], ['other', 1, undefined]])
+            assert.deepStrictEqual([overview.total, overview.counts.failed, overview.counts.ok], [2, 1, 1])
+            //By kind it comes after the workloads
+            assert.deepStrictEqual(namespaceOverview(data, 'shop', {now: NOW, grouping: 'kind'}).groups.map(({key}: WorkloadGroup): string => key), ['Deployment', 'Cluster'])
+        })
+
+        it('needs a person like a workload, but cannot be started again or rolled back', (): void => {
+            const [row]: Attention[] = namespaceOverview(data, 'shop', {now: NOW}).attention
+            assert.deepStrictEqual([row.subject, row.mark, row.reason.code, row.reason.params!.ready], [{kind: 'Cluster', namespace: 'shop', name: 'db', apiVersion: owner.apiVersion}, 'failed', 'crashLoop', 1])
+            assert.ok(!row.actions.includes('restart') && !row.actions.includes('rollback'))
+            const cluster: ClusterOverview = clusterOverview(data, {now: NOW})
+            assert.deepStrictEqual([cluster.total, cluster.namespaces[0].total, cluster.namespaces[0].instances, cluster.namespaces[0].needy, cluster.namespaces[0].mark], [2, 1, 1, 1, 'failed'])
+        })
+
+        it('has no layer until its resource is loaded, and none of another one that had its name', (): void => {
+            for (const owners of [undefined, [resource('another')]]) {
+                const [one]: InstanceView[] = namespaceOverview({...data, owners: owners}, 'shop', {now: NOW}).instances!
+                assert.deepStrictEqual([one.layer, one.description, one.labels], [undefined, undefined, undefined])
+            }
+        })
+
+        it('is explained by its node or its claim, when that is the cause', (): void => {
+            const rows = (data: ClusterData): unknown[] => namespaceOverview(data, 'shop', {now: NOW}).attention.map(({subject, affected, reason}: Attention): unknown[] => [subject.kind, subject.name, reason.code, affected])
+            const lost: KubeObject = node('node1', 'Unknown', {since: 400})
+            assert.deepStrictEqual(rows({nodes: [lost], pods: [pod({name: 'db-1', owner: owner})]}), [['Node', 'node1', 'nodeLost', 1]])
+            const volumes: object = {volumes: [{name: 'data', persistentVolumeClaim: {claimName: 'data'}}]}
+            const waits: KubeObject = unscheduled(900, '0/1 nodes are available: pod has unbound immediate PersistentVolumeClaims.', {name: 'db-1', owner: owner, spec: volumes})
+            const found: unknown[] = rows({pods: [waits], claims: [claim('Pending', {created: 900})], warnings: [warning('PersistentVolumeClaim', 'data', 'ProvisioningFailed', 'storageclass "fast" not found')]})
+            assert.deepStrictEqual(found.map((row: unknown): unknown => (row as unknown[]).filter((_: unknown, i: number): boolean => i !== 2)), [['PersistentVolumeClaim', 'data', 1]])
+        })
     })
 
     it('tell when each was changed last, also of the kinds that keep no note of it', (): void => {

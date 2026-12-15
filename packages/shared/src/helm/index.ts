@@ -91,6 +91,8 @@ export type HelmCode =
     //An earlier change of the release was never finished
     | 'E_HELM_PENDING'
     | 'E_HELM_EXISTS'
+    //The chart makes something that is there already, and not from this release
+    | 'E_HELM_OWNED'
     | 'E_HELM_UNKNOWN'
     | 'E_HELM_TIMEOUT'
     //A repository, or a chart in it, cannot be read

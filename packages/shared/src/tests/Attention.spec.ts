@@ -98,6 +98,13 @@ describe('what needs a person', (): void => {
         assert.deepStrictEqual(rows(attention({...data, pods: undefined, ingresses: []})), [])
     })
 
+    it('does not blame a Service for having nobody when an operator looks after it', (): void => {
+        const replicas: KubeObject = service('db-ro', {role: 'replica'})
+        assert.deepStrictEqual(rows(attention({deployments: [deployment()], pods: [pod()], services: [replicas]})), ['warning Service db-ro serviceMatchesNothing'])
+        const owned: KubeObject = {...replicas, metadata: {...replicas.metadata, ownerReferences: [{apiVersion: 'postgresql.cnpg.io/v1', kind: 'Cluster', name: 'db', controller: true}]}}
+        assert.deepStrictEqual(attention({deployments: [deployment()], pods: [pod()], services: [owned]}), [])
+    })
+
     it('puts what has nothing running first, then what failed, then the rest, and the newest of them first', (): void => {
         const restarted = (seconds: number): object => ({status: {containerStatuses: [container({restartCount: 1, lastState: ended(seconds)})]}})
         const down = (name: string, seconds: number): KubeObject => deployment({name: name, ready: 0, available: {lastTransitionTime: ago(seconds)}})

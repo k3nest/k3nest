@@ -6,7 +6,7 @@ import {SearchField} from 'react-aria-components/SearchField'
 import {Input} from 'react-aria-components/Input'
 import {ChevronDown, Layers, ListFilter, ScanEye, Search, SlidersHorizontal, X} from 'lucide-react'
 import type {Reason} from 'shared'
-import type {Grouping, Mark, NamespaceOverview, NamespaceSummary, Usage, WorkloadGroup, WorkloadKind} from 'shared/health'
+import type {Grouping, Mark, NamespaceOverview, NamespaceSummary, Usage, WorkloadGroup} from 'shared/health'
 import {cx} from '../lib/cx'
 import {useTrouble} from '../data/store'
 import {useWords, type Messages, type Words} from '../i18n'
@@ -73,6 +73,8 @@ interface HeaderProps {
     onFind: () => void
 }
 
+const nameOfKind = (kind: NonNullable<Filter['kind']>, t: Messages): string => kind === 'jobs' ? t.overview.jobs : kind === 'instances' ? t.overview.instances : t.kindShort[kind]
+
 function kindsOf(overview: NamespaceOverview): [NonNullable<Filter['kind']>, number][] {
     const counts: Map<NonNullable<Filter['kind']>, number> = new Map()
     for (const group of overview.groups) {
@@ -81,7 +83,8 @@ function kindsOf(overview: NamespaceOverview): [NonNullable<Filter['kind']>, num
             counts.set(key, (counts.get(key) ?? 0) + 1)
         }
     }
-    const order: NonNullable<Filter['kind']>[] = ['Deployment', 'StatefulSet', 'DaemonSet', 'jobs']
+    if (overview.instances) counts.set('instances', overview.instances.length)
+    const order: NonNullable<Filter['kind']>[] = ['Deployment', 'StatefulSet', 'DaemonSet', 'jobs', 'instances']
     return counts.size > 1 ? order.filter((kind) => counts.has(kind)).map((kind) => [kind, counts.get(kind)!]) : []
 }
 
@@ -102,7 +105,7 @@ export function Chips({overview, filter, onFilter}: Pick<HeaderProps, 'overview'
             {chip('all', t.overview.all, overview.total, !filter.mark && !filter.kind, () => onFilter({mark: undefined, kind: undefined}))}
             {needy ? chip('needy', t.overview.needing, needy, filter.mark === 'needy', () => onFilter({mark: filter.mark === 'needy' ? undefined : 'needy'}), failed ? 'failed' : 'warning') : null}
             {filter.mark && filter.mark !== 'needy' ? chip('mark', t.mark[filter.mark], overview.counts[filter.mark], true, () => onFilter({mark: undefined}), filter.mark) : null}
-            {kindsOf(overview).map(([kind, count]) => chip(kind, kind === 'jobs' ? t.overview.jobs : t.kindShort[kind as WorkloadKind], count, filter.kind === kind, () => onFilter({kind: filter.kind === kind ? undefined : kind})))}
+            {kindsOf(overview).map(([kind, count]) => chip(kind, nameOfKind(kind, t), count, filter.kind === kind, () => onFilter({kind: filter.kind === kind ? undefined : kind})))}
         </div>
     )
 }
@@ -127,7 +130,7 @@ export function Header({overview, filter, onFilter, density, onDensity, onGroupi
                 {filter.mark || filter.kind || filter.text ? (
                     <div className={s.picked}>
                         <button type="button" className={s.chip} aria-pressed onClick={onFilterSheet}><ListFilter size={14} aria-hidden/>
-                            {[filter.mark && (filter.mark === 'needy' ? t.overview.needing : t.mark[filter.mark]), filter.kind && (filter.kind === 'jobs' ? t.overview.jobs : t.kindShort[filter.kind]), filter.text && `“${filter.text}”`].filter(Boolean).join(' · ')}
+                            {[filter.mark && (filter.mark === 'needy' ? t.overview.needing : t.mark[filter.mark]), filter.kind && nameOfKind(filter.kind, t), filter.text && `“${filter.text}”`].filter(Boolean).join(' · ')}
                         </button>
                         <button type="button" className={cx('ctl', s.clear)} aria-label={t.overview.clear} onClick={() => onFilter({mark: undefined, kind: undefined, text: ''})}><X size={16} aria-hidden/></button>
                     </div>

@@ -10,7 +10,7 @@ import {Modal, ModalOverlay} from 'react-aria-components/Modal'
 import {SearchField} from 'react-aria-components/SearchField'
 import {Cpu, Plus, Search, SunMoon, type LucideIcon} from 'lucide-react'
 import type {NodeView} from 'shared'
-import type {Attention, ClusterOverview, Mark, NamespaceOverview, NamespaceSummary, WorkloadGroup, WorkloadView} from 'shared/health'
+import {membersOf, type Attention, type ClusterOverview, type Mark, type NamespaceOverview, type NamespaceSummary, type Running, type WorkloadGroup} from 'shared/health'
 import {useCanAdd, useKnown, useNodes, useNodeStates, useSnapshot} from '../data/store'
 import type {Snapshot} from '../data/model'
 import {useCreations} from '../create/NewWorkload'
@@ -23,7 +23,9 @@ import {look, setLook} from '../lib/look'
 import {useWords} from '../i18n'
 import type {NodeState} from '../nodes/state'
 import {StatusMark} from '../parts/StatusMark'
-import {hrefOf, nodeHref, overviewHref, PLACES, workloadHref, type Place} from './nav'
+import {subjectHref} from '../overview/Band'
+import {kindOf} from '../overview/Tile'
+import {hrefOf, nodeHref, overviewHref, PLACES, runningHref, type Place} from './nav'
 import {usePlaces} from './places'
 import s from './CommandPalette.module.css'
 
@@ -75,8 +77,8 @@ function useHits(text: string, onDone: () => void): HitGroup[] {
             }
             return hits.filter((hit: Hit) => rank(hit) < 4).toSorted((one: Hit, other: Hit) => rank(one) - rank(other)).slice(0, most)
         }
-        const workloads: Hit[] = (overview?.groups ?? []).flatMap((group: WorkloadGroup) => group.workloads.map((one: WorkloadView) => ({id: `w:${one.kind}/${one.name}`, text: one.name, note: [one.description, t.kind[one.kind]].filter(Boolean).join(' · '), mark: one.mark, act: go(workloadHref(one))})))
-        const needy: Hit[] = (cluster?.attention ?? []).filter((each: Attention) => each.subject.kind !== 'Node').map((each: Attention) => ({id: `a:${each.id}`, text: each.subject.name, note: each.subject.namespace, mark: each.mark, act: go(workloadHref({namespace: each.subject.namespace ?? '', kind: each.subject.kind as WorkloadView['kind'], name: each.subject.name}))}))
+        const workloads: Hit[] = (overview?.groups ?? []).flatMap((group: WorkloadGroup) => membersOf(group).map((one: Running) => ({id: `w:${one.kind}/${one.name}`, text: one.name, note: [one.description, kindOf(one, t)].filter(Boolean).join(' · '), mark: one.mark, act: go(runningHref(one))})))
+        const needy: Hit[] = (cluster?.attention ?? []).filter((each: Attention) => each.subject.kind !== 'Node').map((each: Attention) => ({id: `a:${each.id}`, text: each.subject.name, note: each.subject.namespace, mark: each.mark, act: go(subjectHref(each))}))
         const groups: HitGroup[] = [
             ...wanted ? [] : [{title: t.attention.title, hits: needy.slice(0, 4)}],
             {title: t.place.workloads, hits: wanted ? pick(workloads, MOST) : []},

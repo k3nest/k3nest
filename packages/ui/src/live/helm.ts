@@ -28,9 +28,9 @@ const of = ({release, namespace}: HelmTarget): string => `/releases/${encodeURIC
 const rest = ({release: _release, namespace: _namespace, createNamespace: _create, ...order}: HelmOrder): object => order
 
 export const helmApi: HelmApi = {
-    releases: () => helm('/releases', {polling: true}),
-    release: (target) => helm(of(target), {polling: true}),
-    about: (what, target, revision) => helm(`${of(target)}/${what}${revision === undefined ? '' : `?revision=${revision}`}`),
+    releases: (signal) => helm('/releases', {polling: true, signal}),
+    release: (target, signal) => helm(of(target), {polling: true, signal}),
+    about: (what, target, revision, signal) => helm(`${of(target)}/${what}${revision === undefined ? '' : `?revision=${revision}`}`, {signal}),
     attempt: (act, order) => act === 'install' ? post('/releases/try', order) : post(`${of(order)}/try`, rest(order)),
     install: (order) => post<HelmRun>('/releases', order),
     upgrade: (order) => post<HelmRun>(`${of(order)}/upgrade`, rest(order)),
@@ -41,7 +41,7 @@ export const helmApi: HelmApi = {
     addRepository: (repository) => post('/repositories', repository),
     removeRepository: (name) => helm(`/repositories/${encodeURIComponent(name)}`, {method: 'DELETE'}),
     updateRepositories: () => post('/repositories/update'),
-    charts: () => helm('/charts'),
-    versions: (chart) => helm(`/charts/versions?${new URLSearchParams({chart})}`),
-    details: (chart, version) => helm(`/charts/details?${new URLSearchParams({chart, ...version ? {version} : {}})}`)
+    charts: (signal) => helm('/charts', {signal}),
+    versions: (chart, signal) => helm(`/charts/versions?${new URLSearchParams({chart})}`, {signal}),
+    details: (chart, version, signal) => helm(`/charts/details?${new URLSearchParams({chart, ...version ? {version} : {}})}`, {signal})
 }

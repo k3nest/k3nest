@@ -4,7 +4,7 @@ import {lazy, Suspense, useState, type ReactNode} from 'react'
 import {Link, useGo} from '../lib/Link'
 import {ChevronLeft, Ellipsis, Plus, SearchX} from 'lucide-react'
 import type {NodeView, Operation} from 'shared'
-import type {NamespaceOverview, WorkloadGroup, WorkloadView} from 'shared/health'
+import {membersOf, type NamespaceOverview, type Running, type WorkloadGroup} from 'shared/health'
 import {orders, useCanAdd, useKnown, useNodes, useNodeStates, useOperations, usePermission, useSnapshot, useWanted} from '../data/store'
 import type {NodeLoad, Snapshot} from '../data/model'
 import {setQuery, useNamespaceName, useQuery} from '../lib/address'
@@ -25,7 +25,7 @@ import {IconPush, Push} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
 import {Tabs} from '../parts/Tabs'
 import {Page} from '../shell/Page'
-import {workloadHref} from '../shell/nav'
+import {runningHref} from '../shell/nav'
 import {OperationLine} from './ActivityPage'
 import s from './NodePages.module.css'
 
@@ -45,12 +45,12 @@ function Carries({node}: { node: string }) {
     const {t} = useWords()
     const namespace: string | undefined = useNamespaceName()
     const overview: NamespaceOverview | undefined | null = useKnown(namespace ?? '')
-    const here: WorkloadView[] = overview?.groups.flatMap((group: WorkloadGroup) => group.workloads).filter((one: WorkloadView) => one.nodes.includes(node)) ?? []
+    const here: Running[] = overview?.groups.flatMap((group: WorkloadGroup) => membersOf(group)).filter((one: Running) => one.nodes.includes(node)) ?? []
     if (!namespace || !here.length) return null
     return (
         <section className={s.box}>
             <h2>{t.nodes.carries}<span className="num">{namespace} · {here.length}</span></h2>
-            <ul className={s.here}>{here.map((one: WorkloadView) => <li key={`${one.kind}/${one.name}`}><Link href={workloadHref(one)}><StatusMark mark={one.mark} size={12}/>{one.name}{one.nodes.length === 1 && one.kind !== 'DaemonSet' ? <i title={t.lens.only(1)}/> : null}</Link></li>)}</ul>
+            <ul className={s.here}>{here.map((one: Running) => <li key={`${one.kind}/${one.name}`}><Link href={runningHref(one)}><StatusMark mark={one.mark} size={12}/>{one.name}{one.nodes.length === 1 && one.kind !== 'DaemonSet' ? <i title={t.lens.only(1)}/> : null}</Link></li>)}</ul>
         </section>
     )
 }

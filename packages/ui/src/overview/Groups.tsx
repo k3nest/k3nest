@@ -2,7 +2,7 @@
 
 import {memo, useMemo, useState, type KeyboardEvent, type ReactNode} from 'react'
 import {ChevronDown} from 'lucide-react'
-import {columnOf, DEFAULT_LAYER, MARKS, type Grouping, type LayerColumn, type LayerSpec, type Mark, type WorkloadKind, type WorkloadView} from 'shared/health'
+import {columnOf, DEFAULT_LAYER, MARKS, type Grouping, type LayerColumn, type LayerSpec, type Mark, type Running, type WorkloadKind} from 'shared/health'
 import {cx} from '../lib/cx'
 import {useWords, type Messages} from '../i18n'
 import {HealthLine} from '../parts/HealthLine'
@@ -99,7 +99,7 @@ export const ZoneView = memo(function ZoneView({zone, grouping, layers, density,
     if (filtering && !places.length) return null
 
     const focused: string | undefined = places.some((place: Placed) => keyOf(place.workload) === stop) ? stop : places.length ? keyOf(places[0].workload) : undefined
-    const formOf = (one: WorkloadView): Form => narrow ? low ? 'short' : density === 'tiles' || one.reason && one.mark !== 'idle' && one.mark !== 'ok' ? 'row' : 'short' : density === 'tiles' ? 'tile' : 'line'
+    const formOf = (one: Running): Form => narrow ? low ? 'short' : density === 'tiles' || one.reason && one.mark !== 'idle' && one.mark !== 'ok' ? 'row' : 'short' : density === 'tiles' ? 'tile' : 'line'
     const calm: number = zone.counts.ok + zone.counts.idle
     const name: string = groupName(zone.key, grouping, layers, t)
     const toggle = (): void => setWanted(!open)

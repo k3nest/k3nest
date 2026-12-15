@@ -3,20 +3,24 @@ import {DELETE, GET, POST, Prefix} from 'lakutata/decorator/ctrl'
 import {Inject} from 'lakutata/decorator/di'
 import type {HelmChart, HelmChartDetail, HelmRelease, HelmReleaseDetail, HelmRepository, HelmRun} from 'shared/helm'
 import type {Audit} from '../components/Audit.js'
-import type {Helm} from '../components/Helm.js'
+import type {Asker, Helm} from '../components/Helm.js'
 import {
     HelmAboutDTO, HelmChartDTO, HelmInstallDTO, HelmOrderDTO, HelmReleaseDTO, HelmReleasesDTO, HelmRepositoryDTO, HelmRepositoryNameDTO, HelmRollbackDTO, HelmUninstallDTO
 } from '../dtos/HelmDTOs.js'
+import {GatewayException} from '../exceptions/GatewayException.js'
+import {Gate} from '../lib/gate.js'
 import {type Person, personOf} from '../lib/kube/headers.js'
 import {requires} from '../web/access.js'
 import {CurrentSession} from '../web/CurrentSession.js'
-import {Slots} from '../web/Slots.js'
 import type {Session} from '../web/types.js'
 
+const PLACES: number = 4
+
 /**
- * Each question is a program of its own, with up to 100 MB of memory
+ * Each question is a program of its own, with up to 100 MB of memory. One too many waits: a page asks several things, and a person
+ * goes from page to page faster than helm answers on a slow machine
  */
-const QUESTIONS: Slots = new Slots('helm', {person: 3, all: 4, reserved: 0})
+const QUESTIONS: Gate = new Gate(PLACES, 24, 60000)
 
 /**
  * Helm, for the administrators. Helm asks Kubernetes as the person, but past the gateway: what is done and what is read here has its
@@ -35,12 +39,12 @@ export class HelmController extends Controller {
 
     @GET('/releases', HelmReleasesDTO, requires('helm.manage'))
     public async releases({namespace}: HelmReleasesDTO): Promise<HelmRelease[]> {
-        return this.limited((person: Person): Promise<HelmRelease[]> => this.helm.releases(person, namespace))
+        return this.limited((asker: Asker): Promise<HelmRelease[]> => this.helm.releases(asker, namespace))
     }
 
     @GET('/releases/:namespace/:release', HelmReleaseDTO, requires('helm.manage'))
     public async release(target: HelmReleaseDTO): Promise<HelmReleaseDetail> {
-        return this.limited((person: Person): Promise<HelmReleaseDetail> => this.helm.release(person, target))
+        return this.limited((asker: Asker): Promise<HelmReleaseDetail> => this.helm.release(asker, target))
     }
 
     /**
@@ -49,18 +53,18 @@ export class HelmController extends Controller {
     @GET('/releases/:namespace/:release/values', HelmAboutDTO, requires('helm.manage'))
     public async values({revision, ...target}: HelmAboutDTO): Promise<string> {
         await this.noted('helm.values.read', target, revision)
-        return this.limited((person: Person): Promise<string> => this.helm.about(person, 'values', target, revision))
+        return this.limited((asker: Asker): Promise<string> => this.helm.about(asker, 'values', target, revision))
     }
 
     @GET('/releases/:namespace/:release/manifest', HelmAboutDTO, requires('helm.manage'))
     public async manifest({revision, ...target}: HelmAboutDTO): Promise<string> {
         await this.noted('helm.manifest.read', target, revision)
-        return this.limited((person: Person): Promise<string> => this.helm.about(person, 'manifest', target, revision))
+        return this.limited((asker: Asker): Promise<string> => this.helm.about(asker, 'manifest', target, revision))
     }
 
     @POST('/releases/try', HelmInstallDTO, requires('helm.manage'))
     public async tryInstall({values, ...order}: HelmInstallDTO): Promise<{ manifest: string, notes: string }> {
-        return this.limited((person: Person): Promise<{ manifest: string, notes: string }> => this.helm.attempt(person, 'install', order, values))
+        return this.limited((asker: Asker): Promise<{ manifest: string, notes: string }> => this.helm.attempt(asker, 'install', order, values))
     }
 
     @POST('/releases', HelmInstallDTO, requires('helm.manage'))
@@ -70,7 +74,7 @@ export class HelmController extends Controller {
 
     @POST('/releases/:namespace/:release/try', HelmOrderDTO, requires('helm.manage'))
     public async tryUpgrade({values, ...order}: HelmOrderDTO): Promise<{ manifest: string, notes: string }> {
-        return this.limited((person: Person): Promise<{ manifest: string, notes: string }> => this.helm.attempt(person, 'upgrade', order, values))
+        return this.limited((asker: Asker): Promise<{ manifest: string, notes: string }> => this.helm.attempt(asker, 'upgrade', order, values))
     }
 
     @POST('/releases/:namespace/:release/upgrade', HelmOrderDTO, requires('helm.manage'))
@@ -122,27 +126,27 @@ export class HelmController extends Controller {
 
     @GET('/charts', requires('helm.manage'))
     public async charts(): Promise<HelmChart[]> {
-        return this.limited((person: Person): Promise<HelmChart[]> => this.helm.charts(person))
+        return this.limited((asker: Asker): Promise<HelmChart[]> => this.helm.charts(asker))
     }
 
     @GET('/charts/versions', HelmChartDTO, requires('helm.manage'))
     public async versions({chart}: HelmChartDTO): Promise<HelmChart[]> {
-        return this.limited((person: Person): Promise<HelmChart[]> => this.helm.versions(person, chart))
+        return this.limited((asker: Asker): Promise<HelmChart[]> => this.helm.versions(asker, chart))
     }
 
     @GET('/charts/details', HelmChartDTO, requires('helm.manage'))
     public async details({chart, version}: HelmChartDTO): Promise<HelmChartDetail> {
-        return this.limited((person: Person): Promise<HelmChartDetail> => this.helm.chart(person, chart, version))
+        return this.limited((asker: Asker): Promise<HelmChartDetail> => this.helm.chart(asker, chart, version))
     }
 
-    protected async limited<T>(question: (person: Person) => Promise<T>): Promise<T> {
-        const session: Session = this.current.session
-        const give: () => void = QUESTIONS.take(session)
-        try {
-            return await question(personOf(session.identity))
-        } finally {
-            give()
-        }
+    /**
+     * Ask once there is a place. The session is looked at only then: it may have ended meanwhile
+     */
+    protected async limited<T>(question: (asker: Asker) => Promise<T>): Promise<T> {
+        const signal: AbortSignal | undefined = this.signal
+        const answer: { value: T } | undefined = await QUESTIONS.pass(async (): Promise<{ value: T }> => ({value: await question({...personOf(this.current.session.identity), ...(signal ? {signal: signal} : {})})}), signal)
+        if (!answer) throw new GatewayException('E_LIMIT', 'Too much is open at the same time: {what}', {what: 'helm', limit: PLACES})
+        return answer.value
     }
 
     protected noted(action: string, {release, namespace}: HelmReleaseDTO, revision?: number): Promise<void> {

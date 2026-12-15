@@ -71,6 +71,7 @@ describe('What helm says', (): void => {
             ['list: failed to list: secrets is forbidden: User "victor" cannot list resource "secrets" in API group "" at the cluster scope', 'E_HELM_FORBIDDEN'],
             ['UPGRADE FAILED: another operation (install/upgrade/rollback) is in progress', 'E_HELM_PENDING'],
             ['release: not found', 'E_HELM_UNKNOWN'],
+            ['INSTALLATION FAILED: unable to continue with install: IngressClass "traefik" in namespace "" exists and cannot be imported into the current release: invalid ownership metadata; annotation validation error', 'E_HELM_OWNED'],
             ['something nobody has seen', 'E_HELM_FAILED']
         ]
         for (const [said, code] of cases) assert.strictEqual(causeOf(said), code, said)

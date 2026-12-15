@@ -24,6 +24,10 @@ export interface Request {
      * Where the page is from
      */
     origin?: string
+    /**
+     * The page is left, and the connection closed
+     */
+    signal?: AbortSignal
 }
 
 /**
@@ -41,11 +45,12 @@ export class Browser {
         return `${this.secure ? 'https' : 'http'}://${this.host}`
     }
 
-    public async send(path: string, {method = 'GET', body, headers = {}, origin = this.origin}: Request = {}): Promise<Answer> {
+    public async send(path: string, {method = 'GET', body, headers = {}, origin = this.origin, signal}: Request = {}): Promise<Answer> {
         const content: string | undefined = body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body)
         const answer: Answer = await new Promise((resolve: (answer: Answer) => void, reject: (error: Error) => void): void => {
             const request = (this.secure ? httpsRequest : httpRequest)(this.options(path, {
                 method: method,
+                ...(signal ? {signal: signal} : {}),
                 headers: {
                     ...(method === 'GET' ? {} : {Origin: origin, 'Sec-Fetch-Site': origin === this.origin ? 'same-origin' : 'cross-site'}),
                     ...(content === undefined ? {} : {'Content-Type': 'application/json', 'Content-Length': String(Buffer.byteLength(content))}),

@@ -21,7 +21,7 @@ import {IconPush, Push} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
 import {tell} from '../shell/notice'
 import {Page} from '../shell/Page'
-import {helmOf, markOf, runOf, useAsked, useKeptByK3s, useRuns, type Asked} from './asking'
+import {afterRuns, helmOf, markOf, runOf, useAsked, useKeptByK3s, useRuns, type Asked} from './asking'
 import {installHref, releaseHref} from './model'
 import s from './Helm.module.css'
 
@@ -33,8 +33,8 @@ function Releases() {
     const words: Words = useWords()
     const {t} = words
     const runs: Asked<HelmRun[]> = useRuns()
-    const under: string = (runs.value ?? []).map(({id, state}: HelmRun) => `${id}${state}`).join()
-    const releases: Asked<HelmRelease[]> = useAsked(`releases ${under}`, () => helmOf().releases(), 20_000)
+    const after: string | undefined = afterRuns(runs)
+    const releases: Asked<HelmRelease[]> = useAsked(after === undefined ? undefined : `releases ${after}`, (signal: AbortSignal) => helmOf().releases(signal), 20_000)
     //The answer from before stays while another one is on its way
     const [known, setKnown] = useState<HelmRelease[]>()
     if (releases.value && releases.value !== known) setKnown(releases.value)
@@ -133,7 +133,7 @@ function Repositories({asked, onAdd}: { asked: Asked<HelmRepository[]>, onAdd: (
 
 function Charts({repositories, onAdd}: { repositories: Asked<HelmRepository[]>, onAdd: () => void }) {
     const {t} = useWords()
-    const charts: Asked<HelmChart[]> = useAsked(repositories.value ? `charts ${repositories.value.map(({name}: HelmRepository) => name).join()}` : undefined, () => helmOf().charts())
+    const charts: Asked<HelmChart[]> = useAsked(repositories.value ? `charts ${repositories.value.map(({name}: HelmRepository) => name).join()}` : undefined, (signal: AbortSignal) => helmOf().charts(signal))
     const columns: Column[] = useMemo(() => [{name: t.helm.latest, code: true}, {name: t.helm.appVersion, code: true}, {name: t.lists.description}], [t])
     const rows: Row[] = useMemo(() => (charts.value ?? []).map(({name, version, appVersion, description}: HelmChart): Row => ({key: name, name, href: installHref(name), cells: [version, appVersion ?? '', description ?? '']})), [charts.value])
     const reason: Reason | undefined = repositories.reason ?? charts.reason

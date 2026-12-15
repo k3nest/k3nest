@@ -35,6 +35,18 @@ const SECRETS: readonly [name: string, type: string, data: Record<string, string
     ['shop-example-tls', 'kubernetes.io/tls', {'tls.crt': '-----BEGIN CERTIFICATE-----…', 'tls.key': 'an example, not a key'}]
 ]
 
+/**
+ * The kind an operator for databases has added
+ */
+const CLUSTERS: object = {
+    apiVersion: 'apiextensions.k8s.io/v1',
+    metadata: {name: 'clusters.postgresql.cnpg.io'},
+    spec: {
+        group: 'postgresql.cnpg.io', scope: 'Namespaced', names: {kind: 'Cluster', plural: 'clusters', singular: 'cluster', listKind: 'ClusterList'},
+        versions: [{name: 'v1', served: true, storage: true, schema: {openAPIV3Schema: {type: 'object', required: ['spec'], properties: {spec: {type: 'object', required: ['instances'], properties: {instances: {type: 'integer', default: 1, minimum: 1}, imageName: {type: 'string'}, storage: {type: 'object', properties: {size: {type: 'string'}, storageClass: {type: 'string'}}}}}}}}}]
+    }
+}
+
 const made = (data: ClusterData, kind: string, all: object[]): KubeObject[] => {
     const created: string = data.namespaces?.[0]?.metadata.creationTimestamp ?? ''
     return all.map((object: object) => ({apiVersion: 'v1', kind, ...object, metadata: {...(object as KubeObject).metadata, namespace: 'shop', creationTimestamp: created}}))
@@ -55,7 +67,8 @@ const SHOWN: readonly Shown[] = [
     {kind: KINDS.storageClasses, from: (data) => [{apiVersion: 'storage.k8s.io/v1', kind: 'StorageClass', metadata: {name: 'local-path', creationTimestamp: data.namespaces?.[0]?.metadata.creationTimestamp}, provisioner: 'rancher.io/local-path', reclaimPolicy: 'Delete', volumeBindingMode: 'WaitForFirstConsumer'}],
         cells: {Provisioner: ({provisioner}) => provisioner, ReclaimPolicy: ({reclaimPolicy}) => reclaimPolicy}},
     {kind: KINDS.volumes, from: () => [], cells: {}},
-    {kind: KINDS.definitions, from: () => [], cells: {}},
+    {kind: KINDS.definitions, from: (data) => made(data, 'CustomResourceDefinition', [CLUSTERS]).map(({metadata: {namespace, ...metadata}, ...object}: KubeObject) => (void namespace, {...object, metadata})), cells: {}},
+    {kind: {group: 'postgresql.cnpg.io', version: 'v1', resource: 'clusters', kind: 'Cluster', namespaced: true}, from: (data) => data.owners ?? [], cells: {Instances: ({spec}) => spec?.instances ?? 0, Ready: ({status}) => status?.readyInstances ?? 0, Status: ({status}) => status?.phase ?? '', Primary: ({status}) => status?.currentPrimary ?? ''}},
     {kind: KINDS.ingressClasses, from: (data) => data.classes ?? [], cells: {Controller: ({spec}) => spec?.controller ?? ''}},
     {kind: KINDS.policies, from: () => [], cells: {}},
     {kind: core('events', 'Event', true), from: (data) => data.warnings ?? [], cells: {Type: ({type}) => type ?? 'Warning', Reason: ({reason}) => reason ?? '', Message: ({message}) => message ?? ''}},

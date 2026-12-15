@@ -57,6 +57,14 @@
     white-space: nowrap;
 }
 
+.kinds i {
+    flex: none;
+    min-width: 24px;
+    font: var(--t-name);
+    color: var(--text-2);
+    text-align: right;
+}
+
 /* Beside a heading: where more of it is */
 .way {
     display: inline-flex;

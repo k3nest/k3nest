@@ -7,6 +7,7 @@
 }
 
 .events {
+    container: events / inline-size;
     min-width: 0;
     padding: 10px 14px;
     border-radius: var(--r-lg);
@@ -65,6 +66,17 @@
 .events em {
     font-style: normal;
     color: var(--text-3);
+}
+
+/* Beside the reason and the time a narrow card leaves the message a few words a line */
+@container events (max-width: 480px) {
+    .events li {
+        grid-template-columns: minmax(0, 1fr) max-content;
+    }
+
+    .events li > span {
+        grid-column: 1 / -1;
+    }
 }
 
 .card {

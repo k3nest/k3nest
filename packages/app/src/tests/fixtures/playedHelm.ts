@@ -11,12 +11,13 @@ export function playedHelm(directory: string): { program: string, calls: string 
     writeFileSync(program, `#!${process.execPath}
 import {appendFileSync, readFileSync} from 'node:fs'
 const args = process.argv.slice(2), input = readFileSync(0, 'utf8')
-appendFileSync(${JSON.stringify(calls)}, JSON.stringify({args, input, env: process.env}) + '\\n')
+appendFileSync(${JSON.stringify(calls)}, JSON.stringify({args, input, env: process.env, pid: process.pid}) + '\\n')
 const say = (text) => process.stdout.write(typeof text === 'string' ? text : JSON.stringify(text))
 const fail = (text) => { process.stderr.write('level=WARN msg="something"\\nError: ' + text + '\\n'); process.exit(1) }
 const [what, which] = args
 const release = {revision: '2', updated: '2026-12-14T16:13:30.602107165Z', status: 'deployed', chart: 'cert-manager-v1.19.0', app_version: 'v1.19.0'}
 if (what === 'list') say([{name: 'web', namespace: 'shop', ...release}, {name: 'certs', namespace: 'certs', ...release, status: 'pending-upgrade'}])
+else if (which === 'held' && (what === 'history' || what === 'status')) setTimeout(() => say([]), 60000)
 else if (what === 'history') which === 'gone' ? fail('release: not found') : say([{...release, revision: 1, status: 'superseded', description: 'Install complete'}, {...release, revision: 2, description: 'Upgrade complete'}])
 else if (what === 'status') which === 'gone' ? fail('release: not found') : say({name: which, info: {notes: 'It runs.'}, config: {password: 'a-value'}, manifest: 'kind: Secret'})
 else if (what === 'get') say(args[1] === 'values' ? 'password: a-value\\n' : 'kind: Secret\\n')

@@ -3,7 +3,7 @@ import assert from 'node:assert'
 import {readdirSync, readFileSync} from 'node:fs'
 import path from 'node:path'
 import {
-    clusterOverview, DEFAULT_LAYER, judgeNode, judgePod, MARKS, namespaceOverview, quantityOf, reasonInfo, REASONS, surroundings, type Attention, type ClusterData, type ClusterOverview, type KubeObject, type Mark, type NamespaceOverview, type ReasonInfo,
+    clusterOverview, DEFAULT_LAYER, judgeNode, judgePod, MARKS, namespaceOverview, quantityOf, reasonInfo, REASONS, surroundings, type Attention, type ClusterData, type ClusterOverview, type InstanceView, type PodView, type KubeObject, type Mark, type NamespaceOverview, type ReasonInfo,
     type Surroundings, type Usage, type WorkloadGroup, type WorkloadView
 } from '../health/index.js'
 import type {Reason} from '../index.js'
@@ -67,7 +67,7 @@ describe('the samples', (): void => {
         assert.deepStrictEqual(sample({workloads: workloads, scene: scene}), data)
         assert.notDeepStrictEqual(sample({workloads: workloads, scene: scene, seed: 3}), data)
         const overview: NamespaceOverview = page(data)
-        assert.strictEqual(overview.total, workloads)
+        assert.strictEqual(viewsOf(overview).size, workloads)
         assert.deepStrictEqual([overview.grouping, overview.missing], ['layer', undefined])
         //Without a single label all stand in the default layer
         assert.deepStrictEqual(page(sample({workloads: workloads, scene: scene, layers: false})).groups.map(({key}: WorkloadGroup): string => key), [DEFAULT_LAYER])
@@ -82,7 +82,7 @@ describe('the samples', (): void => {
             for (const {metadata} of data.podMetrics!) assert.ok(pods.has(metadata.name))
             const nodes: Set<string> = new Set(data.nodes!.map(({metadata}: KubeObject): string => metadata.name))
             for (const pod of data.pods!) if (pod.spec.nodeName) assert.ok(nodes.has(pod.spec.nodeName))
-            const known: Set<string> = new Set([...viewsOf(page(data)).values()].flatMap(({pods: some}: WorkloadView): string[] => some.map(({name}: { name: string }): string => name)))
+            const known: Set<string> = new Set([...viewsOf(page(data)).values()].flatMap(({pods: some}: WorkloadView): string[] => some.map(({name}: { name: string }): string => name)).concat(page(data).instances?.filter(({kind}: InstanceView): boolean => kind !== 'Pod').flatMap(({pods: some}: InstanceView): string[] => some.map(({name}: PodView): string => name)) ?? []))
             const left: KubeObject[] = data.pods!.filter((pod: KubeObject): boolean => !known.has(pod.metadata.name))
             //What was evicted, the first try of a job, and the pod of nobody
             assert.deepStrictEqual(left.map(({metadata, status}: KubeObject): string => `${metadata.labels!['app.kubernetes.io/name']} ${status.phase}`).sort(), scene === 'everything'
@@ -142,7 +142,7 @@ describe('the samples', (): void => {
 
     it('have five different marks in everything already with five workloads', (): void => {
         const {counts}: NamespaceOverview = page(sample({workloads: 5, scene: 'everything'}))
-        assert.deepStrictEqual(counts, {failed: 1, warning: 1, unknown: 1, progress: 1, ok: 0, idle: 1})
+        assert.deepStrictEqual(counts, {failed: 1, warning: 2, unknown: 1, progress: 1, ok: 1, idle: 1})
     })
 
     it('leave out what belongs to a namespace when none is open', (): void => {

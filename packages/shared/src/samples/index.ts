@@ -1,6 +1,6 @@
-import type {ClusterData, KubeObject} from '../health/index.js'
+import {DESCRIPTION, LAYER_LABEL, type ClusterData, type KubeObject} from '../health/index.js'
 import {OTHERS, shopPlans, type Plan} from './catalogue.js'
-import {DAY, iso, leftBehind, MINUTE, podOf, SECOND, uidOf} from './objects.js'
+import {DAY, iso, leftBehind, metricsOf, MINUTE, podOf, restartedPod, SECOND, uidOf} from './objects.js'
 import {nodeOf, type NodeState} from './nodes.js'
 import {breakEntries, loseNode, SHOP_SCENES, TWISTS, type Twist, type TwistName} from './scenes.js'
 import {balancerOf, metricsIn, settled, workOf, type Site, type Work} from './works.js'
@@ -131,6 +131,12 @@ export function sampleCluster(options: SampleOptions): ClusterData {
         podMetrics: here.flatMap((work: Work): KubeObject[] => metricsIn(work, now)),
         quotas: open === SAMPLE_NAMESPACE ? [quotaOf(now, quota, scene === 'everything' ? quota * 1024 - 128 : Math.round(limits * 1024), data.pods?.length ?? 0)] : []
     })
+    if ((scene === 'usual' || scene === 'everything') && open === SAMPLE_NAMESPACE) {
+        const {owner, pods} = databaseOf(site, scene === 'everything')
+        data.owners = [owner]
+        data.pods!.push(...pods)
+        data.podMetrics!.push(...pods.map((pod: KubeObject): KubeObject => metricsOf(pod, now)))
+    }
     if (scene === 'everything' && open === SAMPLE_NAMESPACE) {
         breakEntries(site, data as Parameters<typeof breakEntries>[1])
         data.pods!.push(looseOf(works[0], now))
@@ -153,6 +159,38 @@ function stray(work: Work, now: number): void {
         if (pod.spec.nodeName === 'node4') leftBehind(pod, now - 3 * MINUTE, now)
     }
     work.rollout.unavailable = now - 3 * MINUTE
+}
+
+/**
+ * A database that an operator looks after: its pods belong to a resource that is no workload
+ * @param site
+ * @param failing whether the last of them ends again and again
+ */
+function databaseOf({now, layers, nodes}: Site, failing: boolean): { owner: KubeObject, pods: KubeObject[] } {
+    const name: string = 'orders-db'
+    const image: string = 'ghcr.io/cloudnative-pg/postgresql:17.5'
+    const apiVersion: string = 'postgresql.cnpg.io/v1'
+    const owner: KubeObject = {
+        apiVersion: apiVersion, kind: 'Cluster',
+        metadata: {
+            name: name, namespace: SAMPLE_NAMESPACE, uid: uidOf(`Cluster/${SAMPLE_NAMESPACE}/${name}`), creationTimestamp: iso(now - 40 * DAY),
+            labels: {app: name, ...(layers ? {[LAYER_LABEL]: 'persistence'} : {})}, annotations: {[DESCRIPTION]: '订单数据库'}
+        },
+        spec: {instances: 3, imageName: image, storage: {size: '20Gi', storageClass: 'local-path'}},
+        status: {phase: 'Cluster in healthy state', instances: 3, readyInstances: 3, currentPrimary: `${name}-1`}
+    }
+    const like: KubeObject = {
+        metadata: {name: name, namespace: SAMPLE_NAMESPACE, uid: owner.metadata.uid},
+        spec: {template: {metadata: {labels: {'cnpg.io/cluster': name}}, spec: {containers: [{name: 'postgres', image: image, resources: {limits: {memory: '256Mi'}}}]}}}
+    }
+    const pods: KubeObject[] = [1, 2, 3].map((serial: number): KubeObject => {
+        const pod: KubeObject = podOf('StatefulSet', like, serial, nodes[(serial - 1) % nodes.length], now - 40 * DAY)
+        pod.metadata.labels = {'cnpg.io/cluster': name, 'cnpg.io/instanceName': pod.metadata.name, 'cnpg.io/instanceRole': serial === 1 ? 'primary' : 'replica'}
+        pod.metadata.ownerReferences = [{apiVersion: apiVersion, kind: 'Cluster', name: name, uid: owner.metadata.uid, controller: true}]
+        return pod
+    })
+    if (failing) restartedPod(pods[2], 7, now - 3 * MINUTE, {exitCode: 1, reason: 'Error'})
+    return {owner: owner, pods: pods}
 }
 
 /**

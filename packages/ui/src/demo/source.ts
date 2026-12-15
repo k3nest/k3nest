@@ -158,7 +158,7 @@ class Demonstration implements Source {
 
     public kinds = (): Promise<Kind[]> => Promise.resolve(DEMO_KINDS)
 
-    public count = (): Promise<number> => Promise.resolve(0)
+    public count = async (path: string): Promise<number> => this.list({path}).state.items?.length ?? 0
 
     public helm = demoHelm
 
@@ -250,7 +250,7 @@ class Demonstration implements Source {
     #everything(namespace: string | undefined): ClusterData {
         if (namespace) return this.#of(namespace)
         const all: ClusterData[] = (this.#data.namespaces ?? []).map(({metadata}: KubeObject) => this.#of(metadata.name))
-        return {...this.#data, ...Object.fromEntries((['pods', 'services', 'ingresses', 'claims', 'warnings', 'quotas'] as const).map((list) => [list, all.flatMap((data: ClusterData) => data[list] ?? [])]))}
+        return {...this.#data, ...Object.fromEntries((['pods', 'services', 'ingresses', 'claims', 'warnings', 'quotas', 'owners'] as const).map((list) => [list, all.flatMap((data: ClusterData) => data[list] ?? [])]))}
     }
 
     #options(open: string | null) {

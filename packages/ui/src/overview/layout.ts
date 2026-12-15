@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import type {NamespaceOverview, PodView, WorkloadGroup, WorkloadKind, WorkloadView} from 'shared/health'
+import {isInstance, membersOf, type NamespaceOverview, type PodView, type Running, type WorkloadGroup, type WorkloadKind} from 'shared/health'
 
 export type Density = 'tiles' | 'compact' | 'folded'
 
@@ -11,7 +11,7 @@ export function densityFor(total: number): Density {
 }
 
 export interface Placed {
-    workload: WorkloadView
+    workload: Running
     /**
      * It is no longer there. Its place stays empty until the page is opened again, so that nothing moves under the pointer
      */
@@ -49,17 +49,17 @@ const place = (order: string[], key: string): number => order.indexOf(key) < 0 ?
 
 export function arrange(overview: NamespaceOverview, before: Zone[]): Zone[] {
     if (!before.length) {
-        return overview.groups.map((group: WorkloadGroup) => ({key: group.key, counts: group.counts, size: group.workloads.length, places: group.workloads.map((workload: WorkloadView) => ({workload, gone: false}))}))
+        return overview.groups.map((group: WorkloadGroup) => ({key: group.key, counts: group.counts, size: membersOf(group).length, places: membersOf(group).map((workload: Running) => ({workload, gone: false}))}))
     }
     const groups: Map<string, WorkloadGroup> = new Map(overview.groups.map((group: WorkloadGroup) => [group.key, group]))
     //What stands in another group now has moved, and leaves no gap: a person has sent it there, or more is known of it
-    const there: ReadonlySet<string> = new Set(overview.groups.flatMap((group: WorkloadGroup) => group.workloads.map(keyOf)))
+    const there: ReadonlySet<string> = new Set(overview.groups.flatMap((group: WorkloadGroup) => membersOf(group).map(keyOf)))
     const zones: Zone[] = before.map((zone: Zone) => {
         const group: WorkloadGroup | undefined = groups.get(zone.key)
         groups.delete(zone.key)
-        const fresh: Map<string, WorkloadView> = new Map(group?.workloads.map((one: WorkloadView) => [keyOf(one), one]))
+        const fresh: Map<string, Running> = new Map((group ? membersOf(group) : []).map((one: Running) => [keyOf(one), one]))
         const places: Placed[] = zone.places.flatMap((place: Placed) => {
-            const workload: WorkloadView | undefined = fresh.get(keyOf(place.workload))
+            const workload: Running | undefined = fresh.get(keyOf(place.workload))
             fresh.delete(keyOf(place.workload))
             if (!workload) return there.has(keyOf(place.workload)) ? [] : [place.gone ? place : {workload: place.workload, gone: true}]
             return [workload === place.workload && !place.gone ? place : {workload, gone: false}]
@@ -67,7 +67,7 @@ export function arrange(overview: NamespaceOverview, before: Zone[]): Zone[] {
         for (const workload of fresh.values()) places.push({workload, gone: false})
         return {key: zone.key, places, size: zone.size, counts: group?.counts ?? {failed: 0, warning: 0, unknown: 0, progress: 0, ok: 0, idle: 0}}
     })
-    for (const group of groups.values()) zones.push({key: group.key, counts: group.counts, size: group.workloads.length, places: group.workloads.map((workload: WorkloadView) => ({workload, gone: false}))})
+    for (const group of groups.values()) zones.push({key: group.key, counts: group.counts, size: membersOf(group).length, places: membersOf(group).map((workload: Running) => ({workload, gone: false}))})
     //A layer that was empty until now has its place between the others
     const order: string[] = overview.groups.map(({key}: WorkloadGroup) => key)
     return overview.grouping === 'layer' ? zones.filter((zone: Zone) => zone.places.length).sort((one: Zone, other: Zone) => place(order, one.key) - place(order, other.key)) : zones
@@ -84,11 +84,11 @@ export function useChanges(overview: NamespaceOverview): Map<string, number> {
     if (state.overview === overview) return state.changes
     let changes: Map<string, number> = state.changes
     if (state.overview.namespace === overview.namespace) {
-        const before: Map<string, WorkloadView> = new Map(state.overview.groups.flatMap((group: WorkloadGroup) => group.workloads.map((one: WorkloadView) => [keyOf(one), one])))
+        const before: Map<string, Running> = new Map(state.overview.groups.flatMap((group: WorkloadGroup) => membersOf(group).map((one: Running) => [keyOf(one), one])))
         const changed: string[] = []
         for (const group of overview.groups) {
-            for (const one of group.workloads) {
-                const old: WorkloadView | undefined = before.get(keyOf(one))
+            for (const one of membersOf(group)) {
+                const old: Running | undefined = before.get(keyOf(one))
                 if (old && old !== one && differs(old, one)) changed.push(keyOf(one))
             }
         }
@@ -101,8 +101,8 @@ export function useChanges(overview: NamespaceOverview): Map<string, number> {
     return changes
 }
 
-function differs(old: WorkloadView, one: WorkloadView): boolean {
-    const marks = (view: WorkloadView): string => view.pods.map((pod: PodView) => pod.mark).join()
+function differs(old: Running, one: Running): boolean {
+    const marks = (view: Running): string => view.pods.map((pod: PodView) => pod.mark).join()
     return old.mark !== one.mark || old.ready !== one.ready || old.wanted !== one.wanted || old.tag !== one.tag || old.description !== one.description || marks(old) !== marks(one)
 }
 
@@ -111,17 +111,17 @@ export interface Filter {
     /**
      * needy: whatever needs a person
      */
-    mark?: WorkloadView['mark'] | 'needy'
-    kind?: 'jobs' | WorkloadKind
+    mark?: Running['mark'] | 'needy'
+    kind?: 'jobs' | 'instances' | WorkloadKind
 }
 
 export function active(filter: Filter): boolean {
     return !!(filter.text || filter.mark || filter.kind)
 }
 
-export function fits(one: WorkloadView, filter: Filter): boolean {
+export function fits(one: Running, filter: Filter): boolean {
     if (filter.mark === 'needy' ? one.mark !== 'failed' && one.mark !== 'warning' && one.mark !== 'unknown' : filter.mark && one.mark !== filter.mark) return false
-    if (filter.kind === 'jobs' ? one.kind !== 'Job' && one.kind !== 'CronJob' : filter.kind && one.kind !== filter.kind) return false
+    if (filter.kind === 'instances' ? !isInstance(one) : filter.kind === 'jobs' ? one.kind !== 'Job' && one.kind !== 'CronJob' : filter.kind && one.kind !== filter.kind) return false
     if (!filter.text) return true
     const text: string = filter.text.toLowerCase()
     return one.name.toLowerCase().includes(text) || !!one.description?.toLowerCase().includes(text) || one.images.some((image: string) => image.toLowerCase().includes(text)) || one.nodes.some((node: string) => node.toLowerCase() === text)

@@ -443,6 +443,6 @@ export function because(code: ReasonCode, params: Record<string, string | number
  * Whether a node that is gone is to blame
  * @param judgement
  */
-export function isNode(judgement: Judgement): boolean {
+export function isNode(judgement: Pick<Judgement, 'reason'>): boolean {
     return judgement.reason?.code === 'nodeLost' || judgement.reason?.code === 'nodeNotReady'
 }

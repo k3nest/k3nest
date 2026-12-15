@@ -1,9 +1,9 @@
 import {
-    Activity, Blocks, Boxes, Cable, Container, Cpu, Database, FileSliders, Gauge, HardDrive, Layers, LayoutGrid, Library, Network, Package, Search, Settings, TriangleAlert,
+    Activity, Blocks, Boxes, Cable, Container, Cpu, Database, FileSliders, Gauge, HardDrive, Layers, LayoutGrid, Library, Network, Package, Puzzle, Search, Settings, TriangleAlert,
     type LucideIcon
 } from 'lucide-react'
-import type {WorkloadKind} from 'shared/health'
-import {keyOfKind, KINDS} from '../data/kinds'
+import {isInstance, type Running, type WorkloadKind} from 'shared/health'
+import {isCustom, keyOfKind, kindOfKey, KINDS} from '../data/kinds.ts'
 import type {Messages} from '../i18n'
 
 export type PlaceName = keyof Messages['place']
@@ -47,6 +47,7 @@ export const SPACE: readonly Place[] = [
     place('scalers', '/scalers/', Gauge, true),
     place('config', '/config/', FileSliders, true),
     place('storage', '/storage/', Database, true),
+    place('customs', '/customs/', Puzzle, true),
     place('events', '/events/', TriangleAlert, true)
 ]
 
@@ -82,16 +83,18 @@ const LISTS: Record<string, PlaceName> = Object.fromEntries((Object.entries({pod
 
 /**
  * The list an object of a kind is in
+ * @param res
+ * @param within whether it belongs to a namespace: what somebody added has a list there, or stands among all kinds
  */
-export const listOfKind = (res: string): PlaceName => LISTS[res] ?? 'kinds'
+export const listOfKind = (res: string, within: boolean): PlaceName => LISTS[res] ?? (within && isCustom(kindOfKey(res)) ? 'customs' : 'kinds')
 
 const isIn = (places: readonly Place[], name: PlaceName | undefined): boolean => places.some((each: Place) => each.name === name)
 
 /**
  * The entry that is lit for a path. Where there are only five, one of them stands for all that are behind it
  */
-export function placeOf(path: string, places: readonly Place[], res: string = ''): PlaceName | undefined {
-    const exact: PlaceName | undefined = path === '/object/' ? listOfKind(res) : UNDER[path] ?? [...places, ...PLACES].find((each: Place) => each.path === path)?.name
+export function placeOf(path: string, places: readonly Place[], res: string = '', within: boolean = false): PlaceName | undefined {
+    const exact: PlaceName | undefined = path === '/object/' ? listOfKind(res, within) : UNDER[path] ?? [...places, ...PLACES].find((each: Place) => each.path === path)?.name
     if (isIn(places, exact)) return exact
     const behind: PlaceName | undefined = isIn(SPACE, exact) ? 'resources' : isIn(CLUSTER, exact) ? 'cluster' : undefined
     return isIn(places, behind) ? behind : undefined
@@ -110,9 +113,23 @@ export function overviewHref(namespace: string): string {
  */
 export const staysFor = (path: string, query: string): boolean => SPACE.some((each: Place) => each.path === path) || path === '/images/' || path === '/export/' || path === '/kinds/' && new URLSearchParams(query).has('res')
 
+/**
+ * The kinds somebody has added, or those of one kind, in a namespace
+ */
+export const customHref = (namespace: string, res?: string): string => `/customs/?ns=${encodeURIComponent(namespace)}${res ? `&res=${encodeURIComponent(res)}` : ''}`
+
 export function workloadHref(one: { namespace: string, kind: WorkloadKind, name: string }): string {
     return `/workload/?ns=${encodeURIComponent(one.namespace)}&kind=${one.kind}&name=${encodeURIComponent(one.name)}`
 }
+
+/**
+ * The page of something that runs and is no workload. Its kind is known, but not where the API has it: the page finds that out
+ */
+export function instanceHref({apiVersion, kind, namespace, name}: { apiVersion: string, kind: string, namespace: string, name: string }): string {
+    return apiVersion === 'v1' && kind === 'Pod' ? podHref(namespace, name) : `/object/?of=${encodeURIComponent(`${apiVersion}/${kind}`)}&ns=${encodeURIComponent(namespace)}&name=${encodeURIComponent(name)}`
+}
+
+export const runningHref = (one: Running): string => isInstance(one) ? instanceHref(one) : workloadHref(one)
 
 /**
  * A terminal in a window of its own

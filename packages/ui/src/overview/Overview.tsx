@@ -2,7 +2,7 @@
 
 import {addTransitionType, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState} from 'react'
 import type {Reason} from 'shared'
-import type {Grouping, NamespaceOverview, WorkloadView} from 'shared/health'
+import {type Grouping, type NamespaceOverview, type Running} from 'shared/health'
 import {useFirst, useNamespace, useSnapshot, useTrouble} from '../data/store'
 import type {Snapshot, Trouble} from '../data/model'
 import {setQuery, useQuery} from '../lib/address'
@@ -13,7 +13,7 @@ import {useSteps} from '../lib/width'
 import {useWords} from '../i18n'
 import {Push} from '../parts/Push'
 import {setLens} from '../shell/lens'
-import {workloadHref} from '../shell/nav'
+import {runningHref} from '../shell/nav'
 import {Actions} from './Actions'
 import {Band} from './Band'
 import {NoNamespace, Refused, Waiting} from './Empty'
@@ -93,20 +93,20 @@ function Board({overview}: { overview: NamespaceOverview }) {
 
     const zones: Zone[] = useZones(overview)
     const changes: Map<string, number> = useChanges(overview)
-    const [target, setTarget] = useState<{ workload: WorkloadView, at: Element }>()
+    const [target, setTarget] = useState<{ workload: Running, at: Element }>()
     const [leaving, setLeaving] = useState<string>()
 
-    const toPage = useCallback((one: WorkloadView, tab?: string) => {
+    const toPage = useCallback((one: Running, tab?: string) => {
         setLeaving(keyOf(one))
         //One frame for the mark and the name to get the name by which the browser finds them on the next page
         requestAnimationFrame(() => startTransition(() => {
             addTransitionType('open')
-            go(`${workloadHref(one)}${tab ? `&tab=${tab}` : ''}`)
+            go(`${runningHref(one)}${tab ? `&tab=${tab}` : ''}`)
         }))
     }, [go])
-    const onOpen = useCallback((one: WorkloadView) => toPage(one), [toPage])
-    const onLogs = useCallback((one: WorkloadView) => toPage(one, 'logs'), [toPage])
-    const onActions = useCallback((workload: WorkloadView, at: Element) => setTarget({workload, at}), [])
+    const onOpen = useCallback((one: Running) => toPage(one), [toPage])
+    const onLogs = useCallback((one: Running) => toPage(one, 'logs'), [toPage])
+    const onActions = useCallback((workload: Running, at: Element) => setTarget({workload, at}), [])
 
     useKey('/', () => field.current ? field.current.focus() : filters.set(true))
     useKey('Escape', () => {
