@@ -5,6 +5,17 @@ import type {Messages} from '../i18n'
 
 export type PlaceName = keyof Messages['place']
 
+export type SubName = keyof Messages['sub']
+
+/**
+ * A part of a place, in a menu below it (user's wish, 2026-12-15): the page shows only that part. What it adds to the address of
+ * the place; the first one is what the place shows without
+ */
+export interface SubPlace {
+    name: SubName
+    query: Readonly<Record<string, string>>
+}
+
 /**
  * Where one can go. There is one cluster, so no path names it
  */
@@ -17,9 +28,14 @@ export interface Place {
      */
     ofNamespace?: true
     administrators?: true
+    children?: readonly SubPlace[]
 }
 
 const place = (name: PlaceName, path: string, icon: LucideIcon, ofNamespace?: true): Place => ({name, path, icon, ofNamespace})
+
+const parts = (...all: [SubName, string][]): SubPlace[] => all.map(([name, part]) => ({name, query: {part}}))
+
+const ofKinds = (...all: [SubName, keyof typeof KINDS][]): SubPlace[] => all.map(([name, kind]) => ({name, query: {res: keyOfKind(KINDS[kind])}}))
 
 /**
  * The cluster as a whole: how it stands, its machines, and what belongs to no namespace
@@ -27,10 +43,10 @@ const place = (name: PlaceName, path: string, icon: LucideIcon, ofNamespace?: tr
 export const CLUSTER: readonly Place[] = [
     place('cluster', '/cluster/', Blocks),
     place('nodes', '/nodes/', Cpu),
-    place('network', '/network/', Network),
-    place('volumes', '/volumes/', HardDrive),
+    {...place('network', '/network/', Network), children: parts(['ingressClasses', 'classes'], ['ports', 'ports'])},
+    {...place('volumes', '/volumes/', HardDrive), children: parts(['drivers', 'drivers'], ['storageClasses', 'classes'], ['persistentVolumes', 'volumes'])},
     place('addons', '/addons/', Plug),
-    {...place('helm', '/helm/', Package), administrators: true},
+    {...place('helm', '/helm/', Package), administrators: true, children: parts(['releases', 'releases'], ['charts', 'charts'], ['repositories', 'repositories'])},
     place('kinds', '/kinds/', Library)
 ]
 
@@ -41,10 +57,10 @@ export const SPACE: readonly Place[] = [
     place('overview', '/overview/', LayoutGrid, true),
     place('workloads', '/workloads/', Layers, true),
     place('pods', '/pods/', Boxes, true),
-    place('services', '/services/', Cable, true),
+    {...place('services', '/services/', Cable, true), children: ofKinds(['services', 'services'], ['ingresses', 'ingresses'], ['policies', 'policies'])},
     place('scalers', '/scalers/', Gauge, true),
-    place('config', '/config/', FileSliders, true),
-    place('storage', '/storage/', Database, true),
+    {...place('config', '/config/', FileSliders, true), children: ofKinds(['configMaps', 'configMaps'], ['secrets', 'secrets'])},
+    {...place('storage', '/storage/', Database, true), children: ofKinds(['claims', 'claims'], ['snapshots', 'volumeSnapshots'])},
     place('customs', '/customs/', Puzzle, true),
     place('events', '/events/', TriangleAlert, true)
 ]
@@ -76,7 +92,7 @@ const UNDER: Record<string, PlaceName> = {'/': 'overview', '/workload/': 'overvi
 /**
  * The kinds that stand in a list of the navigation. All others are found under the resources of the cluster
  */
-const LISTS: Record<string, PlaceName> = Object.fromEntries((Object.entries({pods: ['pods'], services: ['services', 'ingresses', 'policies'], network: ['ingressClasses'], scalers: ['scalers'], config: ['configMaps', 'secrets'], storage: ['claims'], volumes: ['volumes', 'storageClasses']}) as [PlaceName, (keyof typeof KINDS)[]][])
+const LISTS: Record<string, PlaceName> = Object.fromEntries((Object.entries({pods: ['pods'], services: ['services', 'ingresses', 'policies'], network: ['ingressClasses'], scalers: ['scalers'], config: ['configMaps', 'secrets'], storage: ['claims', 'volumeSnapshots'], volumes: ['volumes', 'storageClasses']}) as [PlaceName, (keyof typeof KINDS)[]][])
     .flatMap(([name, kinds]) => kinds.map((kind) => [keyOfKind(KINDS[kind]), name])))
 
 /**
@@ -100,6 +116,23 @@ export function placeOf(path: string, places: readonly Place[], res: string = ''
 
 export function hrefOf(to: Place, namespace: string | undefined): string {
     return to.ofNamespace && namespace ? `${to.path}?ns=${encodeURIComponent(namespace)}` : to.path
+}
+
+/**
+ * The address of a part of a place
+ */
+export function subHref(to: Place, sub: SubPlace, namespace: string | undefined): string {
+    const base: string = hrefOf(to, namespace)
+    return `${base}${base.includes('?') ? '&' : '?'}${new URLSearchParams({...sub.query})}`
+}
+
+/**
+ * Whether a part is the one shown, by the address: the first one where it names none
+ * @param asked what the address says, by key
+ */
+export function isSubHere(to: Place, sub: SubPlace, asked: Readonly<Record<string, string | undefined>>): boolean {
+    const first: SubPlace = to.children![0]
+    return Object.entries(sub.query).every(([key, value]) => (asked[key] ?? first.query[key]) === value)
 }
 
 export function overviewHref(namespace: string): string {

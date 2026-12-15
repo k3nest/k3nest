@@ -164,7 +164,7 @@ export function HelmPage() {
             <div className={s.page}>
                 {may ? (
                     <>
-                        <div><Choice<Part> label={t.place.helm} value={part} onChange={(next: Part) => setQuery({part: next === 'releases' ? undefined : next})} options={PARTS.map((id: Part) => ({id, text: t.helm.parts[id]}))}/></div>
+                        <div data-in-menu><Choice<Part> label={t.place.helm} value={part} onChange={(next: Part) => setQuery({part: next === 'releases' ? undefined : next})} options={PARTS.map((id: Part) => ({id, text: t.helm.parts[id]}))}/></div>
                         {part === 'releases' ? <Releases/> : part === 'charts' ? <Charts repositories={repositories} onAdd={add}/> : <Repositories asked={repositories} onAdd={add}/>}
                         {adding ? <AddRepository onClose={() => setAdding(false)} onAdded={repositories.again}/> : null}
                     </>

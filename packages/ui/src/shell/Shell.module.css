@@ -279,6 +279,38 @@
     color: inherit;
 }
 
+/* The parts of the place one is on, under its icon */
+.sub {
+    display: grid;
+    gap: 1px;
+    margin: 2px 0 6px;
+    padding-left: 27px;
+}
+
+.subEntry {
+    display: flex;
+    align-items: center;
+    min-height: max(28px, calc(var(--row) - 4px));
+    padding: 0 10px;
+    border-radius: var(--r-md);
+    color: var(--text-2);
+    transition: background-color var(--t-fade) ease-out;
+}
+
+.subEntry:hover {
+    background: var(--hover);
+    color: var(--text);
+}
+
+.subEntry:active {
+    background: var(--pressed);
+}
+
+.subEntry[aria-current] {
+    color: var(--accent-text);
+    font-weight: 600;
+}
+
 /* -------------------------------------------------------------------------------------------------------- the rail */
 
 .rail {

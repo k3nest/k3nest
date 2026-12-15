@@ -1,7 +1,7 @@
 'use client'
 
 import {useMemo, useState, type ReactNode} from 'react'
-import {HardDrive, Plus, Star} from 'lucide-react'
+import {Plus, Star} from 'lucide-react'
 import type {Reason} from 'shared'
 import type {KubeObject} from 'shared/health'
 import {reasonOf} from '../api/http'
@@ -12,7 +12,9 @@ import type {ListState} from '../data/list'
 import {orders, useList, useSnapshot} from '../data/store'
 import {addonsHref} from '../addons/catalogue'
 import {useWords, type Words} from '../i18n'
+import {setQuery, useQuery} from '../lib/address'
 import {Link} from '../lib/Link'
+import {Choice} from '../parts/Choice'
 import {DataTable, type Column, type Row} from '../lists/DataTable'
 import {NotYet} from '../lists/KindList'
 import {Kinds} from '../lists/ListPages'
@@ -161,6 +163,12 @@ function ClassWindow({drivers, onClose}: { drivers: readonly ClassDriver[], onCl
     )
 }
 
+type Part = 'drivers' | 'classes' | 'volumes'
+
+const PARTS: readonly Part[] = ['drivers', 'classes', 'volumes']
+
+const PART_NAMES = {drivers: 'drivers', classes: 'storageClasses', volumes: 'persistentVolumes'} as const
+
 /**
  * The storage of the cluster: the drivers that bring it in, the storage classes claims are made of, and the volumes
  */
@@ -172,26 +180,30 @@ export function StoragePage() {
     const [creating, setCreating] = useState<boolean>(false)
     //Longhorn brings its own class
     const installed: ClassDriver[] = DRIVERS.filter(({provisioner}: Driver) => drivers.items?.some(({metadata}: KubeObject) => metadata.name === provisioner)).map(({name}: Driver) => name).filter((name): name is ClassDriver => name !== 'longhorn')
+    //One part at a time: the sidebar names them, or the switch where there is no sidebar
+    const asked: string | undefined = useQuery('part')
+    const part: Part = asked && PARTS.includes(asked as Part) ? asked as Part : 'drivers'
     return (
         <Page name={t.place.volumes}>
             <div className={s.page}>
-                <section className={s.part}>
+                <div data-in-menu><Choice<Part> label={t.place.volumes} value={part} onChange={(next: Part) => setQuery({part: next === 'drivers' ? undefined : next})} options={PARTS.map((id: Part) => ({id, text: t.sub[PART_NAMES[id]]}))}/></div>
+                {part === 'drivers' ? <section className={s.part}>
                     <h2>{t.storage.drivers}</h2>
                     <p>{t.storage.driversText}</p>
                     <Drivers drivers={drivers} classes={classes.items}/>
-                </section>
-                <section className={s.part}>
+                </section> : null}
+                {part === 'classes' ? <section className={s.part}>
                     <div className={s.head}>
                         <h2>{t.storage.classes}</h2>
                         {mayCreate ? <Push look="main" icon={Plus} isDisabled={!installed.length} onPress={() => setCreating(true)}>{t.storage.newClass}</Push> : null}
                     </div>
                     <p>{installed.length || !mayCreate ? t.storage.classesText : t.storage.noDriver}</p>
                     {classes.items ? <Classes classes={classes.items}/> : <NotYet state={classes}/>}
-                </section>
-                <section className={s.part}>
-                    <h2><HardDrive size={17} aria-hidden/>{t.storage.volumes}</h2>
+                </section> : null}
+                {part === 'volumes' ? <section className={s.part}>
+                    <h2>{t.storage.volumes}</h2>
                     <Kinds kinds={[KINDS.volumes]} namespace={undefined}/>
-                </section>
+                </section> : null}
             </div>
             {creating && installed.length ? <ClassWindow drivers={installed} onClose={() => setCreating(false)}/> : null}
         </Page>

@@ -30,6 +30,11 @@ export const en = {
         overview: 'Overview', workloads: 'Workloads', pods: 'Pods', services: 'Services and routes', scalers: 'Autoscaling', config: 'Config', storage: 'Volume claims', events: 'Events', cluster: 'Cluster', volumes: 'Storage', kinds: 'Cluster resources', helm: 'Helm', network: 'Network', customs: 'Custom resources', addons: 'Add-ons',
         nodes: 'Nodes', activity: 'Activity', settings: 'Settings', resources: 'Resources', search: 'Search'
     },
+    sub: {
+        ingressClasses: 'Ingress classes', ports: 'Ports of the nodes', drivers: 'Storage drivers', storageClasses: 'Storage classes', persistentVolumes: 'Persistent volumes',
+        releases: 'Installed', charts: 'Charts', repositories: 'Repositories',
+        services: 'Services', ingresses: 'Ingresses', policies: 'Network policies', configMaps: 'ConfigMaps', secrets: 'Secrets', claims: 'Volume claims', snapshots: 'Volume snapshots'
+    },
     shell: {
         navigation: 'Navigation', cluster: 'Cluster', base: 'System', hide: 'Hide the sidebar', show: 'Show the sidebar', account: 'Account and appearance', nobody: 'Not signed in', signOut: 'Sign out', skip: 'Skip to content',
         operation: 'Running operation'

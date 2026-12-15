@@ -17,22 +17,31 @@ import {StatusMark} from '../parts/StatusMark'
 import {Account} from './Account'
 import {BrandMark} from './Brand'
 import {NamespacePicker} from './NamespacePicker'
-import {BASE, CLUSTER, FIVE, hrefOf, placeOf, PLACES, SPACE, type Place, type PlaceName} from './nav'
-import {NestStrip} from './NestStrip'
+import {BASE, CLUSTER, FIVE, hrefOf, isSubHere, placeOf, PLACES, SPACE, subHref, type Place, type PlaceName, type SubPlace} from './nav'
 import {usePlaces} from './places'
 import s from './Shell.module.css'
 
 const namespacesOf = (snapshot: Snapshot): NamespaceSummary[] | undefined => snapshot.cluster?.namespaces
 
-function Entry({place, here, count, namespace}: { place: Place, here: boolean, count?: number, namespace: string | undefined }) {
+function Entry({place, here, count, mark, namespace, asked}: { place: Place, here: boolean, count?: number, mark?: Mark, namespace: string | undefined, asked: Readonly<Record<string, string | undefined>> }) {
     const {t} = useWords()
     return (
         <li>
             <Link href={hrefOf(place, namespace)} className={s.entry} aria-current={here ? 'page' : undefined}>
                 <place.icon size={17} strokeWidth={here ? 2.1 : 1.75} aria-hidden/>
                 <span>{t.place[place.name]}</span>
+                {mark && mark !== 'ok' ? <StatusMark mark={mark} size={12}/> : null}
                 {count ? <span className={cx(s.count, 'num')}>{count}</span> : null}
             </Link>
+            {/*The parts of the place one is on: its page shows one of them*/}
+            {here && place.children ? (
+                <ul className={s.sub} aria-label={t.place[place.name]}>
+                    {place.children.map((sub: SubPlace) => {
+                        const on: boolean = isSubHere(place, sub, asked)
+                        return <li key={sub.name}><Link href={subHref(place, sub, namespace)} className={s.subEntry} aria-current={on ? 'location' : undefined}>{t.sub[sub.name]}</Link></li>
+                    })}
+                </ul>
+            ) : null}
         </li>
     )
 }
@@ -45,7 +54,10 @@ export function Sidebar({onHide}: { onHide: () => void }) {
     const {t} = useWords()
     const path: string = usePathname()
     const namespace: string | undefined = useNamespaceName()
-    const here: PlaceName | undefined = placeOf(path, PLACES, useQuery('res'), useQuery('ns') !== undefined)
+    const res: string | undefined = useQuery('res')
+    const asked = {res, part: useQuery('part')}
+    const here: PlaceName | undefined = placeOf(path, PLACES, res, useQuery('ns') !== undefined)
+    const worst: Mark = useWorstNode()
     const summaries: NamespaceSummary[] | undefined = useSnapshot(namespacesOf)
     const nodes: NodeView[] = useNodes()
     const running: number = useOperations().filter((each: Operation) => !isOver(each)).length
@@ -55,7 +67,7 @@ export function Sidebar({onHide}: { onHide: () => void }) {
     const part = (title: string, places: readonly Place[], beside?: ReactNode): ReactNode => (
         <>
             <div className={s.part}><h2>{title}</h2>{beside}</div>
-            <ul aria-label={title}>{places.map((place: Place) => <Entry key={place.name} place={place} here={here === place.name} count={counts[place.name]} namespace={namespace}/>)}</ul>
+            <ul aria-label={title}>{places.map((place: Place) => <Entry key={place.name} place={place} here={here === place.name} count={counts[place.name]} mark={place.name === 'nodes' ? worst : undefined} namespace={namespace} asked={asked}/>)}</ul>
         </>
     )
     return (
@@ -64,7 +76,6 @@ export function Sidebar({onHide}: { onHide: () => void }) {
                 <Link href="/cluster/" className={s.home}><BrandMark/><span>k3nest</span></Link>
                 <IconPush icon={PanelLeftClose} label={t.shell.hide} size={17} className={s.hide} onPress={onHide}/>
             </div>
-            <NestStrip form="side"/>
             <nav className={s.nav} aria-label={t.shell.navigation}>
                 {part(t.shell.cluster, cluster)}
                 {part(t.namespaces.title, SPACE, <NamespacePicker form="side"/>)}
@@ -94,7 +105,6 @@ export function SideRail({short}: { short: boolean }) {
     const running: Operation | undefined = useOperations().find((each: Operation) => !isOver(each))
     return (
         <div className={s.rail} data-short={short || undefined}>
-            <NestStrip form={short ? 'low' : 'rail'}/>
             <nav className={s.five} aria-label={t.shell.navigation}>
                 <ul>
                     {FIVE.map((place: Place) => (

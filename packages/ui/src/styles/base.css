@@ -237,3 +237,8 @@ code, kbd {
         outline-offset: 1px;
     }
 }
+
+/* What switches between the parts of a page: the sidebar shows them where it is there (user's wish, 2026-12-15) */
+:root[data-nav='side'] [data-in-menu] {
+    display: none;
+}

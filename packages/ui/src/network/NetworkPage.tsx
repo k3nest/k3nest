@@ -12,7 +12,9 @@ import type {ListState} from '../data/list'
 import {orders, useList, useSnapshot} from '../data/store'
 import {addonsHref} from '../addons/catalogue'
 import {useWords} from '../i18n'
+import {setQuery, useQuery} from '../lib/address'
 import {Link} from '../lib/Link'
+import {Choice} from '../parts/Choice'
 import {DataTable, type Column, type Row} from '../lists/DataTable'
 import {NotYet} from '../lists/KindList'
 import {ObjectActs} from '../lists/ObjectActs'
@@ -93,12 +95,15 @@ export function NetworkPage() {
     const ports: OpenPort[] = useMemo(() => portsOf(services.items ?? []), [services.items])
     const none: boolean = classes.items?.length === 0
     const waiting: number = none ? ingresses.items?.length ?? 0 : 0
+    //One part at a time: the sidebar names them, or the switch where there is no sidebar
+    const part: 'classes' | 'ports' = useQuery('part') === 'ports' ? 'ports' : 'classes'
     //Installed on the page Add-ons
     const install: ReactNode = administrator && orders().helm ? <Link href={addonsHref('ingress')} className={s.link}>{t.addons.go}</Link> : null
     return (
         <Page name={t.place.network}>
             <div className={s.page}>
-                <section className={s.part}>
+                <div data-in-menu><Choice<'classes' | 'ports'> label={t.place.network} value={part} onChange={(next) => setQuery({part: next === 'classes' ? undefined : next})} options={[{id: 'classes', text: t.sub.ingressClasses}, {id: 'ports', text: t.sub.ports}]}/></div>
+                {part === 'classes' ? <section className={s.part}>
                     <h2>{t.network.classes}</h2>
                     <p>{t.network.classesText}</p>
                     {!classes.items ? <NotYet state={classes}/> : none ? (
@@ -106,12 +111,11 @@ export function NetworkPage() {
                             <EmptyState icon={Inbox} title={t.network.noController}><p>{t.network.noControllerText}</p>{waiting ? <p className={s.waiting}><StatusMark mark="warning" size={15} silent/>{t.network.waiting(waiting)}</p> : null}{install}</EmptyState>
                         </div>
                     ) : <Classes classes={classes.items} ingresses={ingresses.items}/>}
-                </section>
-                <section className={s.part}>
+                </section> : <section className={s.part}>
                     <h2>{t.network.ports}</h2>
                     <p>{t.network.portsText}</p>
                     {services.items ? <Ports ports={ports}/> : <NotYet state={services}/>}
-                </section>
+                </section>}
             </div>
         </Page>
     )

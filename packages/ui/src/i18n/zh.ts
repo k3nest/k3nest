@@ -29,6 +29,11 @@ export const zh: Messages = {
         overview: '概要', workloads: '工作负载', pods: '容器组', services: '服务与路由', scalers: '自动伸缩', config: '配置', storage: '存储卷声明', events: '事件', cluster: '集群概览', volumes: '存储', kinds: '集群资源', helm: 'Helm', network: '网络', customs: '自定义资源', addons: '扩展组件',
         nodes: '节点', activity: '操作记录', settings: '设置', resources: '资源', search: '搜索'
     },
+    sub: {
+        ingressClasses: '入口类', ports: '节点端口', drivers: '存储驱动', storageClasses: '存储类', persistentVolumes: '存储卷',
+        releases: '已安装', charts: 'Chart', repositories: '仓库',
+        services: 'Service', ingresses: 'Ingress', policies: '网络策略', configMaps: 'ConfigMap', secrets: 'Secret', claims: '存储卷声明', snapshots: '卷快照'
+    },
     shell: {
         navigation: '导航', cluster: '集群', base: '系统', hide: '收起侧边栏', show: '展开侧边栏', account: '账号与外观', nobody: '未登录', signOut: '退出登录', skip: '跳转至主要内容',
         operation: '正在执行的操作'

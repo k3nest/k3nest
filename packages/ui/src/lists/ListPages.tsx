@@ -168,7 +168,7 @@ export function Kinds({kinds, namespace, judged}: { kinds: readonly Kind[], name
     const some: boolean = useKindActs(kind, namespace)
     const removes: boolean = useKindRight(kind, namespace, 'delete')
     return <KindList key={keyOfKind(kind)} kind={kind} namespace={namespace} judged={judged?.[kind.kind]} acts={some ? acts : undefined} choice={removes ? (rows: Row[], clear: () => void) => <RemoveChosen rows={rows} kind={kind} clear={clear}/> : undefined}
-        tools={kinds.length < 2 ? null : <Choice label={t.object.kind} value={keyOfKind(kind)} onChange={(res: string) => setQuery({res: res === keyOfKind(kinds[0]) ? undefined : res, fields: undefined})} options={kinds.map((each: Kind) => ({id: keyOfKind(each), text: each.kind}))}/>}/>
+        tools={kinds.length < 2 ? null : <div data-in-menu><Choice label={t.object.kind} value={keyOfKind(kind)} onChange={(res: string) => setQuery({res: res === keyOfKind(kinds[0]) ? undefined : res, fields: undefined})} options={kinds.map((each: Kind) => ({id: keyOfKind(each), text: each.kind}))}/></div>}/>
 }
 
 /**
