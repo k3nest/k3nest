@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {describe, it} from 'node:test'
 import {resourcesIn, wrongValues} from '../helm/manifest.ts'
+import {installHref} from '../helm/model.ts'
 
 describe('what Helm would install', () => {
     it('is read from the manifests, as far as they can be read', () => {
@@ -15,5 +16,15 @@ describe('what Helm would install', () => {
         assert.equal(wrongValues('text'), 'kind')
         assert.equal(wrongValues('a: 1\n---\nb: 2'), 'several')
         assert.ok(wrongValues('a: [1')!.length > 0)
+    })
+})
+
+describe('the address of the form for a new release', () => {
+    it('may say where it goes, and which chart follows', () => {
+        assert.equal(installHref(), '/helm/install/')
+        assert.equal(installHref('k3s/traefik'), '/helm/install/?chart=k3s%2Ftraefik')
+        const href: string = installHref('k3s/traefik-crd', {namespace: 'traefik', then: 'k3s/traefik'})
+        const query: URLSearchParams = new URL(href, 'http://here').searchParams
+        assert.deepEqual([query.get('chart'), query.get('ns'), query.get('then'), query.get('release')], ['k3s/traefik-crd', 'traefik', 'k3s/traefik', null])
     })
 })

@@ -4,7 +4,7 @@ import {useMemo, useState, type ReactNode} from 'react'
 import {Inbox, PackagePlus, Star} from 'lucide-react'
 import type {KubeObject} from 'shared/health'
 import {isDefaultIngressClass} from 'shared/health'
-import {TRAEFIK} from 'shared/helm'
+import {TRAEFIK, TRAEFIK_CRD, TRAEFIK_KINDS} from 'shared/helm'
 import {ingressPorts} from '../api/session'
 import {useKindRight} from '../change/rights'
 import {isAdministrator} from '../create/where'
@@ -96,7 +96,12 @@ export function NetworkPage() {
     const ports: OpenPort[] = useMemo(() => portsOf(services.items ?? []), [services.items])
     const none: boolean = classes.items?.length === 0
     const waiting: number = none ? ingresses.items?.length ?? 0 : 0
-    const install: ReactNode = administrator && orders().helm ? <Push look="main" icon={PackagePlus} isDisabled={!reachable} onPress={() => go(installHref(TRAEFIK))}>{t.network.install}</Push> : null
+    //The chart of Traefik refuses to be installed without its definitions, which k3s leaves out with it
+    const may: boolean = administrator && !!orders().helm
+    const definitions: ListState = useList(may && none ? {path: pathOfKind(KINDS.definitions), fieldSelector: `metadata.name=${TRAEFIK_KINDS}`} : undefined)
+    const first: string = definitions.items?.length === 0 ? installHref(TRAEFIK_CRD, {namespace: 'traefik', then: TRAEFIK}) : installHref(TRAEFIK)
+    //Where they cannot be read, the form of Traefik says what is missing
+    const install: ReactNode = may ? <Push look="main" icon={PackagePlus} isDisabled={!reachable || !definitions.items && !definitions.reason} onPress={() => go(first)}>{t.network.install}</Push> : null
     return (
         <Page name={t.place.network}>
             <div className={s.page}>

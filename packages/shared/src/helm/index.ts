@@ -113,6 +113,16 @@ export const OF_K3S: string = 'k3s'
 export const TRAEFIK: string = `${OF_K3S}/traefik`
 
 /**
+ * The definitions Traefik needs, a chart of their own: its chart refuses to be installed without them. k3s installs both, or neither
+ */
+export const TRAEFIK_CRD: string = `${OF_K3S}/traefik-crd`
+
+/**
+ * One of those definitions, as the sign that they are there
+ */
+export const TRAEFIK_KINDS: string = 'ingressroutes.traefik.io'
+
+/**
  * Everything that becomes an argument of helm has to look like what it is. None of these can begin with a dash, be a file of the
  * supervisor, or carry a password in an address
  */

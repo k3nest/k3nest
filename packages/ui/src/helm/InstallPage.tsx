@@ -27,7 +27,7 @@ import {tell} from '../shell/notice'
 import {Page} from '../shell/Page'
 import {helmOf, useAsked, type Asked} from './asking'
 import {resourcesIn, wrongValues, type Resource} from './manifest'
-import {releaseHref, type HelmOrder, type HelmTarget} from './model'
+import {installHref, releaseHref, type HelmOrder, type HelmTarget} from './model'
 import {RunWindow} from './RunWindow'
 import e from '../edit/EditPage.module.css'
 import s from './Helm.module.css'
@@ -53,14 +53,14 @@ interface Former {
  */
 const calledAfter = (chart: string): string => chart.split('/').at(-1)!.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/^-+|-+$/g, '').slice(0, 53)
 
-function Form({charts, former, first}: { charts: readonly HelmChart[], former?: Former, first: string }) {
+function Form({charts, former, first, where, then}: { charts: readonly HelmChart[], former?: Former, first: string, where?: string, then?: string }) {
     const words: Words = useWords()
     const {t, reasons} = words
     const go = useGo()
     const [chart, setChart] = useState<string>(former?.chart ?? first)
     const [version, setVersion] = useState<string | undefined>(former?.detail.release.version)
     const [name, setName] = useState<string>('')
-    const [namespace, setNamespace] = useState<string>(former?.target.namespace ?? '')
+    const [namespace, setNamespace] = useState<string>(former?.target.namespace ?? where ?? '')
     const [timeout, setTimeoutOf] = useState<number>(10)
     const [undo, setUndo] = useState<boolean>(false)
     const [values, setValues] = useState<string>(former?.values ?? '')
@@ -110,7 +110,7 @@ function Form({charts, former, first}: { charts: readonly HelmChart[], former?: 
             <div className={e.page}>
                 <header className={e.title}>
                     <h1>{title}</h1>
-                    <p role="status" data-bad={tried && faults > 0 || undefined}>{tried && faults ? t.creation.wrong(faults) : former ? t.helm.now(former.detail.release.chart, former.detail.release.version) : t.helm.installText}</p>
+                    <p role="status" data-bad={tried && faults > 0 || undefined}>{tried && faults ? t.creation.wrong(faults) : former ? t.helm.now(former.detail.release.chart, former.detail.release.version) : then ? t.helm.then(then) : t.helm.installText}</p>
                 </header>
                 {reason ? <div className={s.failed} role="alert"><StatusMark mark="failed" size={17} silent/><div><p>{reasons.text(reason, words)}</p>{reason.raw ? <pre>{reason.raw}</pre> : null}</div></div> : null}
                 <div className={e.groups}>
@@ -166,7 +166,7 @@ function Form({charts, former, first}: { charts: readonly HelmChart[], former?: 
                 if (former) go(from)
             }} onDone={() => {
                 tell(former ? t.helm.upgraded(running.release) : t.helm.installed(running.release))
-                go(releaseHref({release: running.release, namespace: running.namespace}))
+                go(then && !former ? installHref(then, {namespace: running.namespace}) : releaseHref({release: running.release, namespace: running.namespace}))
             }}/> : null}
             <Window open={leaving} onClose={() => setLeaving(false)} title={title} alert width={420} foot={<div className={s.foot}><Push onPress={() => setLeaving(false)}>{t.editor.back}</Push><Push look="danger" onPress={() => go(from)}>{t.creation.discard}</Push></div>}><p>{t.creation.leave}</p></Window>
         </Page>
@@ -183,6 +183,10 @@ export function InstallPage() {
     const release: string | undefined = useQuery('release')
     const namespace: string | undefined = useQuery('ns')
     const target: HelmTarget | undefined = release && namespace ? {release, namespace} : undefined
+    //Where a new release goes, and what is installed after it: the network page installs Traefik so, after its definitions
+    const where: string | undefined = !release && namespace && HELM.namespace.test(namespace) ? namespace : undefined
+    const after: string | undefined = useQuery('then')
+    const then: string | undefined = !target && after && isChart(after) ? after : undefined
     const charts: Asked<HelmChart[]> = useAsked(may ? 'charts' : undefined, (signal: AbortSignal) => helmOf().charts(signal))
     const former: Asked<{ detail: HelmReleaseDetail, values: string }> = useAsked(may && target ? `${namespace}/${release}` : undefined, async (signal: AbortSignal) => {
         const detail: HelmReleaseDetail = await helmOf().release(target!, signal)
@@ -195,7 +199,8 @@ export function InstallPage() {
     if (!started.current && (reason || !all || target && !former.value)) return <Page name={target ? t.helm.upgradeOf(target.release) : t.helm.install}><div className={s.page}>{reason ? <Refused reason={reason}/> : <NotYet state={{}}/>}</div></Page>
     started.current = true
     const same: HelmChart[] = target ? all!.filter(({name}: HelmChart) => name.endsWith(`/${former.value!.detail.release.chart}`)) : []
-    return <Form charts={all!} first={first} {...target ? {former: {target, ...former.value!, chart: same.length === 1 ? same[0].name : ''}} : {}}/>
+    //Another address is another form, also where the page stays the same: after the definitions of Traefik, Traefik
+    return <Form key={`${first} ${namespace ?? ''} ${release ?? ''} ${after ?? ''}`} charts={all!} first={first} {...target ? {former: {target, ...former.value!, chart: same.length === 1 ? same[0].name : ''}} : {where, then}}/>
 }
 
 const NONE: readonly HelmChart[] = []

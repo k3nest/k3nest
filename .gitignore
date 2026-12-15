@@ -1,9 +1,6 @@
 # 本地设计资料（构想、讨论记录、Logo 草稿），不入库
 /design/
 
-# 本地说明文件，不入库
-/CLAUDE.md
-
 # 依赖与构建产物
 node_modules
 build
