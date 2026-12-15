@@ -32,7 +32,10 @@ export const OFFERED: readonly HelmRepository[] = [
     //Grafana, Loki and Tempo: those of grafana.github.io are given up
     {name: 'grafana-community', url: 'https://grafana-community.github.io/helm-charts'},
     {name: 'cnpg', url: 'https://cloudnative-pg.github.io/charts'},
-    {name: 'valkey', url: 'https://valkey.io/valkey-helm'}
+    {name: 'valkey', url: 'https://valkey.io/valkey-helm'},
+    //The storage drivers of the page Storage. Their images come through the image cache
+    {name: 'csi-driver-nfs', url: 'https://raw.githubusercontent.com/kubernetes-csi/csi-driver-nfs/master/charts'},
+    {name: 'csi-driver-smb', url: 'https://raw.githubusercontent.com/kubernetes-csi/csi-driver-smb/master/charts'}
 ]
 
 /**

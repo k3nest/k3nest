@@ -52,7 +52,8 @@ docker stop k3nest                                                        # powe
   ingress controller: install Traefik on the page Network, which needs no internet, or any other one with Helm.
   Both ports lead to the first node. 80 is the management UI.
 - Helm begins with the chart repositories of cert-manager (`jetstack`), Prometheus (`prometheus-community`), Grafana
-  (`grafana-community`), CloudNativePG (`cnpg`) and Valkey (`valkey`). They are written down at the first start, and their
+  (`grafana-community`), CloudNativePG (`cnpg`), Valkey (`valkey`) and the storage drivers for NFS and SMB (`csi-driver-nfs`,
+  `csi-driver-smb`), which the page Storage installs. They are written down at the first start, and their
   indexes are read after it, or at a later start where there was no internet. One that is removed does not come back.
 - `--stop-timeout 180` matters: with the 10 seconds Docker gives by default, the nodes are killed before they have
   powered off.

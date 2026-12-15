@@ -42,6 +42,7 @@ export const KINDS = {
     secrets: kind('', 'v1', 'secrets', 'Secret'),
     claims: kind('', 'v1', 'persistentvolumeclaims', 'PersistentVolumeClaim'),
     volumes: kind('', 'v1', 'persistentvolumes', 'PersistentVolume', false),
+    csiDrivers: kind('storage.k8s.io', 'v1', 'csidrivers', 'CSIDriver', false),
     storageClasses: kind('storage.k8s.io', 'v1', 'storageclasses', 'StorageClass', false),
     definitions: kind('apiextensions.k8s.io', 'v1', 'customresourcedefinitions', 'CustomResourceDefinition', false),
     namespaces: kind('', 'v1', 'namespaces', 'Namespace', false),

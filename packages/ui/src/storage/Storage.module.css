@@ -1,0 +1,112 @@
+.page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+    align-content: start;
+    padding: 4px var(--margin) 40px;
+}
+
+.part {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+}
+
+.part h2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font: var(--t-title);
+}
+
+.part > p {
+    margin-top: -6px;
+    color: var(--text-2);
+}
+
+.head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.drivers {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 12px;
+}
+
+.driver {
+    display: grid;
+    grid-template-rows: 1fr auto;
+    gap: 14px;
+    padding: 14px 16px;
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--line);
+}
+
+.driver b {
+    font: var(--t-name);
+}
+
+.driver p {
+    margin-top: 4px;
+    color: var(--text-2);
+}
+
+.state {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 32px;
+}
+
+.on,
+.off {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.off {
+    color: var(--text-2);
+}
+
+.form {
+    display: grid;
+    gap: 14px;
+}
+
+.pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 12px;
+}
+
+.note {
+    margin-top: -6px;
+    color: var(--text-2);
+}
+
+.foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.refused {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    color: var(--bad-text);
+}
+
+.refused small {
+    display: block;
+    color: var(--text-2);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}

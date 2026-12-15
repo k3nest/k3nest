@@ -46,7 +46,7 @@ describe('The repositories a cluster begins with', (): void => {
 
     it('are written down without the internet, in the file of helm 4', (): void => {
         const {text, added, offered} = withOffered(undefined, OFFERED, [])
-        assert.deepStrictEqual(names(text!), ['jetstack', 'prometheus-community', 'grafana-community', 'cnpg', 'valkey'])
+        assert.deepStrictEqual(names(text!), ['jetstack', 'prometheus-community', 'grafana-community', 'cnpg', 'valkey', 'csi-driver-nfs', 'csi-driver-smb'])
         assert.deepStrictEqual(added, names(text!))
         assert.deepStrictEqual(offered, names(text!))
         assert.match(text!, /^repositories:\n- name: jetstack\n {2}url: https:\/\/charts\.jetstack\.io\n/m)
@@ -59,10 +59,10 @@ describe('The repositories a cluster begins with', (): void => {
         const before: string = 'apiVersion: ""\ngenerated: "0001-01-01T00:00:00Z"\nrepositories:\n- caFile: ""\n  name: mine\n  password: pa55word\n  url: https://charts.example\n  username: me\n- name: jetstack\n  url: https://elsewhere.example\n'
         const {text, added, offered} = withOffered(before, OFFERED, ['cnpg'])
         //cnpg was removed after it had been added
-        assert.deepStrictEqual(added, ['prometheus-community', 'grafana-community', 'valkey'])
-        assert.deepStrictEqual(names(text!), ['mine', 'jetstack', 'prometheus-community', 'grafana-community', 'valkey'])
+        assert.deepStrictEqual(added, ['prometheus-community', 'grafana-community', 'valkey', 'csi-driver-nfs', 'csi-driver-smb'])
+        assert.deepStrictEqual(names(text!), ['mine', 'jetstack', 'prometheus-community', 'grafana-community', 'valkey', 'csi-driver-nfs', 'csi-driver-smb'])
         assert.ok(text!.startsWith(before), 'what was there stays as it was')
-        assert.deepStrictEqual(offered, ['cnpg', 'jetstack', 'prometheus-community', 'grafana-community', 'valkey'])
+        assert.deepStrictEqual(offered, ['cnpg', 'jetstack', 'prometheus-community', 'grafana-community', 'valkey', 'csi-driver-nfs', 'csi-driver-smb'])
         assert.deepStrictEqual(withOffered(text, OFFERED, offered), {added: [], offered: offered})
         //The file of helm after the last repository was removed
         assert.deepStrictEqual(names(withOffered('apiVersion: ""\nrepositories: []\n', [OFFERED[0]], []).text!), ['jetstack'])

@@ -134,6 +134,27 @@ export const zh: Messages = {
         ports: '节点端口占用', portsText: '负载均衡类型的 Service 会占用所有节点的对应端口，同一端口只能由一个 Service 使用。', port: '端口', service: 'Service', addresses: '节点地址', outside: '主机端口', taken: '等待分配，端口可能已被占用', noPorts: '没有负载均衡类型的 Service', noPortsText: '安装入口控制器后，将占用 80 和 443 端口。',
         newPolicy: '创建 NetworkPolicy', open: '前往网络页面', untaken: '没有与之对应的入口控制器，应用路由将不会生效。', untakenNone: '集群中尚未安装入口控制器，应用路由将不会生效。'
     },
+    storage: {
+        drivers: '存储驱动', driversText: '存储驱动将集群外的存储（如 NAS、文件共享）接入集群，供存储类使用。驱动的镜像经容器的镜像缓存下载。',
+        driverOf: {
+            local: {name: '本地目录', text: '数据保存在容器组所在节点的磁盘上，只能由该节点使用。'},
+            nfs: {name: 'NFS', text: '使用已有的 NFS 服务器（如 NAS），多个节点可同时读写。'},
+            smb: {name: 'SMB', text: '使用 Windows 共享或 Samba（SMB/CIFS），多个节点可同时读写。'}
+        } as Record<'local' | 'nfs' | 'smb', { name: string, text: string }>,
+        otherText: '已安装的其他 CSI 驱动。', builtIn: 'k3s 自带', installed: '已安装', notInstalled: '未安装', install: '安装',
+        classes: '存储类', classesText: '创建存储卷声明时按存储类自动创建存储卷。未指定存储类的声明使用默认存储类。', noDriver: '创建 NFS 或 SMB 存储类前，请先在上方安装相应的驱动。',
+        provisioner: '驱动', usual: '默认', reclaim: '回收策略', binding: '绑定时机', expansion: '可扩容', yes: '是',
+        reclaimOf: {Delete: '删除', Retain: '保留'} as Record<string, string>, bindingOf: {Immediate: '立即', WaitForFirstConsumer: '首个使用者调度后'} as Record<string, string>,
+        makeUsual: (name: string) => `将 ${name} 设为默认`,
+        newClass: '创建存储类', create: '创建', made: (name: string) => `存储类 ${name} 已创建`,
+        server: '服务器', serverNote: 'NFS 服务器的主机名或 IP 地址，需能从节点访问', share: '共享路径', shareNote: '服务器导出的目录。每个存储卷在其中有自己的子目录', version: 'NFS 版本', versionNote: '只验证过 NFS 4.1',
+        source: '共享地址', sourceNote: '格式为 //服务器/共享名', user: '用户名', password: '密码',
+        credentialsNote: (name: string, namespace: string) => `用户名和密码保存在命名空间 ${namespace} 的 Secret ${name} 中。`,
+        reclaimNote: '删除：删除存储卷声明时一并删除其数据；保留：数据保留，需手动清理。',
+        expansionLabel: '允许扩容', expansionNote: '创建后可增大存储卷声明的容量。', usualLabel: '设为默认', usualNote: '未指定存储类的存储卷声明将使用此存储类。',
+        volumes: '存储卷',
+        wrong: {name: '仅支持小写字母、数字、连字符和点，不超过 63 个字符', server: '请输入主机名或 IP 地址', share: '请输入以 / 开头的路径', source: '请输入 //服务器/共享名 形式的地址', user: '请输入用户名和密码'} as Record<'name' | 'server' | 'share' | 'source' | 'user', string>
+    },
     helm: {
         parts: {releases: '已安装', charts: 'Chart', repositories: '仓库'}, release: 'Release 名称', chart: 'Chart', version: 'Chart 版本', appVersion: '应用版本', revision: '修订版本', latest: '最新版本', refresh: '刷新', updatedAt: '更新时间',
         status: {deployed: '已部署', failed: '失败', superseded: '已被取代', uninstalled: '已卸载', uninstalling: '正在卸载', 'pending-install': '安装未完成', 'pending-upgrade': '升级未完成', 'pending-rollback': '回滚未完成', unknown: '未知'} as Record<HelmStatus, string>,

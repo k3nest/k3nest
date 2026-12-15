@@ -135,6 +135,27 @@ export const en = {
         ports: 'Ports of the nodes', portsText: 'A Service of the type LoadBalancer takes its ports on every node. Only one Service can have a port.', port: 'Port', service: 'Service', addresses: 'Addresses of the nodes', outside: 'Port of the host', taken: 'Waiting: the port may be taken', noPorts: 'No Services of the type LoadBalancer', noPortsText: 'An ingress controller takes the ports 80 and 443 once it is installed.',
         newPolicy: 'Create a NetworkPolicy', open: 'Open the page Network', untaken: 'No ingress controller has this class, so the Ingress will not work.', untakenNone: 'There is no ingress controller in the cluster, so the Ingress will not work.'
     },
+    storage: {
+        drivers: 'Storage drivers', driversText: 'A storage driver brings storage from outside the cluster, such as a NAS or a file share, to its storage classes. Its images are downloaded through the image cache of the container.',
+        driverOf: {
+            local: {name: 'Local directory', text: 'Data stays on the disk of the node the pod runs on, and only that node can use it.'},
+            nfs: {name: 'NFS', text: 'Uses an existing NFS server, such as a NAS. Several nodes can read and write at once.'},
+            smb: {name: 'SMB', text: 'Uses a Windows share or Samba (SMB/CIFS). Several nodes can read and write at once.'}
+        } as Record<'local' | 'nfs' | 'smb', { name: string, text: string }>,
+        otherText: 'Another installed CSI driver.', builtIn: 'Comes with k3s', installed: 'Installed', notInstalled: 'Not installed', install: 'Install',
+        classes: 'Storage classes', classesText: 'A persistent volume claim gets its volume from its storage class. Claims that name none use the default class.', noDriver: 'Install the NFS or SMB driver above before creating a storage class for it.',
+        provisioner: 'Driver', usual: 'Default', reclaim: 'Reclaim policy', binding: 'Binding', expansion: 'Expandable', yes: 'Yes',
+        reclaimOf: {Delete: 'Delete', Retain: 'Retain'} as Record<string, string>, bindingOf: {Immediate: 'Immediate', WaitForFirstConsumer: 'When a pod is scheduled'} as Record<string, string>,
+        makeUsual: (name: string) => `Make ${name} the default`,
+        newClass: 'Create a storage class', create: 'Create', made: (name: string) => `Storage class ${name} was created`,
+        server: 'Server', serverNote: 'Host name or IP address of the NFS server, reachable from the nodes', share: 'Share', shareNote: 'The directory the server exports. Each volume gets a directory of its own in it', version: 'NFS version', versionNote: 'Only NFS 4.1 has been tried',
+        source: 'Share address', sourceNote: 'In the form //server/share', user: 'User name', password: 'Password',
+        credentialsNote: (name: string, namespace: string) => `The user name and password are kept in the Secret ${name} of the namespace ${namespace}.`,
+        reclaimNote: 'Delete: the data goes with the claim. Retain: the data stays and has to be removed by hand.',
+        expansionLabel: 'Allow expansion', expansionNote: 'Claims can be made larger afterwards.', usualLabel: 'Make it the default', usualNote: 'Claims that name no storage class will use this one.',
+        volumes: 'Persistent volumes',
+        wrong: {name: 'Lower-case letters, digits, dashes and dots, 63 characters at most', server: 'A host name or an IP address', share: 'A path that begins with /', source: 'An address in the form //server/share', user: 'Give the user name and the password'} as Record<'name' | 'server' | 'share' | 'source' | 'user', string>
+    },
     helm: {
         parts: {releases: 'Installed', charts: 'Charts', repositories: 'Repositories'}, release: 'Release', chart: 'Chart', version: 'Chart version', appVersion: 'App version', revision: 'Revision', latest: 'Newest version', refresh: 'Refresh', updatedAt: 'Updated',
         status: {deployed: 'Deployed', failed: 'Failed', superseded: 'Superseded', uninstalled: 'Uninstalled', uninstalling: 'Uninstalling', 'pending-install': 'Installation not finished', 'pending-upgrade': 'Upgrade not finished', 'pending-rollback': 'Rollback not finished', unknown: 'Unknown'} as Record<HelmStatus, string>,

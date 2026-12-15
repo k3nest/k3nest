@@ -181,7 +181,6 @@ function useKindOf(kinds: readonly Kind[]): Kind {
 const NETWORK: readonly Kind[] = [KINDS.services, KINDS.ingresses, KINDS.policies]
 const CONFIG: readonly Kind[] = [KINDS.configMaps, KINDS.secrets]
 const STORAGE: readonly Kind[] = [KINDS.claims]
-const VOLUMES: readonly Kind[] = [KINDS.storageClasses, KINDS.volumes]
 
 const objectIn = ({name, namespace, uid}: Row): Pick<KubeObject, 'metadata'> => ({metadata: {name, namespace, uid}})
 
@@ -278,11 +277,6 @@ export function StoragePage() {
 /**
  * Where the claims of all namespaces get their volumes from, and the volumes there are
  */
-export function VolumesPage() {
-    const {t} = useWords()
-    return <Page name={t.place.volumes}><div className={s.page}><Kinds kinds={VOLUMES} namespace={undefined}/></div></Page>
-}
-
 export function EventsPage() {
     const {t} = useWords()
     return <Frame name={t.place.events}>{(namespace) => <Events key={namespace} namespace={namespace}/>}</Frame>

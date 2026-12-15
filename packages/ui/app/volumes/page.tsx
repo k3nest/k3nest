@@ -1,3 +1,3 @@
-import {VolumesPage} from '../../src/lists/ListPages'
+import {StoragePage} from '../../src/storage/StoragePage'
 
-export default VolumesPage
+export default StoragePage
