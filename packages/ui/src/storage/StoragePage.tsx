@@ -9,7 +9,7 @@ import {useKindRight} from '../change/rights'
 import {isAdministrator} from '../create/where'
 import {keyOfKind, KINDS, pathOfKind} from '../data/kinds'
 import type {ListState} from '../data/list'
-import {orders, useList, useReachable, useSnapshot} from '../data/store'
+import {orders, useList, useNodes, useReachable, useSnapshot} from '../data/store'
 import {installHref} from '../helm/model'
 import {useWords, type Words} from '../i18n'
 import {useGo} from '../lib/Link'
@@ -26,7 +26,7 @@ import {StatusMark} from '../parts/StatusMark'
 import {objectHref} from '../shell/nav'
 import {saying, tell} from '../shell/notice'
 import {Page} from '../shell/Page'
-import {classObjects, classProblems, credentialsOf, DRIVERS, isDefaultStorageClass, LOCAL_PATH, newClass, NFS_VERSIONS, withDefault, type ClassDraft, type ClassField, type Driver, type DriverName} from './drivers'
+import {classObjects, classProblems, credentialsOf, DRIVERS, isDefaultStorageClass, LOCAL_PATH, newClass, NFS_VERSIONS, withDefault, type ClassDraft, type ClassDriver, type ClassField, type Driver} from './drivers'
 import s from './Storage.module.css'
 
 /**
@@ -37,6 +37,7 @@ function Drivers({drivers, classes}: { drivers: ListState, classes: readonly Kub
     const go = useGo()
     const reachable: boolean = useReachable('cluster')
     const may: boolean = useSnapshot(isAdministrator) && !!orders().helm
+    const nodes: number = useNodes().length
     const there: ReadonlySet<string> = useMemo(() => new Set((drivers.items ?? []).map(({metadata}: KubeObject) => metadata.name)), [drivers.items])
     const others: string[] = [...there].filter((name: string) => !DRIVERS.some(({provisioner}: Driver) => provisioner === name)).sort()
     const local: boolean = (classes ?? []).some(({provisioner}: KubeObject) => provisioner === LOCAL_PATH)
@@ -50,9 +51,9 @@ function Drivers({drivers, classes}: { drivers: ListState, classes: readonly Kub
     return (
         <ul className={s.drivers}>
             {local ? card(LOCAL_PATH, t.storage.driverOf.local.name, t.storage.driverOf.local.text, <span className={s.on}><StatusMark mark="ok" size={14} silent/>{t.storage.builtIn}</span>) : null}
-            {DRIVERS.map(({name, provisioner, chart, namespace}: Driver) => card(provisioner, t.storage.driverOf[name].name, t.storage.driverOf[name].text,
+            {DRIVERS.map(({name, provisioner, chart, namespace, values}: Driver) => card(provisioner, t.storage.driverOf[name].name, t.storage.driverOf[name].text,
                 there.has(provisioner) ? <span className={s.on}><StatusMark mark="ok" size={14} silent/>{t.storage.installed}</span> : <span className={s.off}>{t.storage.notInstalled}</span>,
-                !there.has(provisioner) && may ? <Push small look="main" icon={PackagePlus} isDisabled={!reachable} onPress={() => go(installHref(chart, {namespace}))}>{t.storage.install}</Push> : undefined))}
+                !there.has(provisioner) && may ? <Push small look="main" icon={PackagePlus} isDisabled={!reachable} onPress={() => go(installHref(chart, {namespace, ...values ? {values: values(nodes)} : {}}))}>{t.storage.install}</Push> : undefined))}
             {others.map((name: string) => card(name, name, t.storage.otherText, <span className={s.on}><StatusMark mark="ok" size={14} silent/>{t.storage.installed}</span>))}
         </ul>
     )
@@ -98,7 +99,7 @@ function Classes({classes}: { classes: readonly KubeObject[] }) {
 /**
  * A new storage class of an installed driver. The password of SMB goes from its field into the Secret, and nowhere else
  */
-function ClassWindow({drivers, onClose}: { drivers: readonly DriverName[], onClose: () => void }) {
+function ClassWindow({drivers, onClose}: { drivers: readonly ClassDriver[], onClose: () => void }) {
     const words: Words = useWords()
     const {t, reasons} = words
     const [draft, setDraft] = useState<ClassDraft>(() => newClass(drivers[0]))
@@ -137,7 +138,7 @@ function ClassWindow({drivers, onClose}: { drivers: readonly DriverName[], onClo
             foot={<div className={s.foot}><Push isDisabled={busy} onPress={onClose}>{t.action.cancel}</Push><Push look="main" isPending={busy} onPress={() => void make()}>{t.storage.create}</Push></div>}>
             <div className={s.form}>
                 <Field label={t.editor.name} code autoFocus autoComplete="off" value={draft.name} onChange={(name: string) => put({name})} wrong={wrong('name')} note={t.editor.fixed}/>
-                <Select label={t.storage.provisioner} value={draft.driver} onChange={(driver: string) => put({driver: driver as DriverName})} options={drivers.map((name: DriverName) => ({id: name, text: t.storage.driverOf[name].name}))}/>
+                <Select label={t.storage.provisioner} value={draft.driver} onChange={(driver: string) => put({driver: driver as ClassDriver})} options={drivers.map((name: ClassDriver) => ({id: name, text: t.storage.driverOf[name].name}))}/>
                 {draft.driver === 'nfs' ? (
                     <>
                         <Field label={t.storage.server} code autoComplete="off" value={draft.server} placeholder="nas.example.com" onChange={(server: string) => put({server})} wrong={wrong('server')} note={t.storage.serverNote}/>
@@ -172,7 +173,8 @@ export function StoragePage() {
     const classes: ListState = useList({path: pathOfKind(KINDS.storageClasses)})
     const mayCreate: boolean = useKindRight(KINDS.storageClasses, undefined, 'create')
     const [creating, setCreating] = useState<boolean>(false)
-    const installed: DriverName[] = DRIVERS.filter(({provisioner}: Driver) => drivers.items?.some(({metadata}: KubeObject) => metadata.name === provisioner)).map(({name}: Driver) => name)
+    //Longhorn brings its own class
+    const installed: ClassDriver[] = DRIVERS.filter(({provisioner}: Driver) => drivers.items?.some(({metadata}: KubeObject) => metadata.name === provisioner)).map(({name}: Driver) => name).filter((name): name is ClassDriver => name !== 'longhorn')
     return (
         <Page name={t.place.volumes}>
             <div className={s.page}>

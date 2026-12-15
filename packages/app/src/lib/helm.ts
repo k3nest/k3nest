@@ -35,7 +35,8 @@ export const OFFERED: readonly HelmRepository[] = [
     {name: 'valkey', url: 'https://valkey.io/valkey-helm'},
     //The storage drivers of the page Storage. Their images come through the image cache
     {name: 'csi-driver-nfs', url: 'https://raw.githubusercontent.com/kubernetes-csi/csi-driver-nfs/master/charts'},
-    {name: 'csi-driver-smb', url: 'https://raw.githubusercontent.com/kubernetes-csi/csi-driver-smb/master/charts'}
+    {name: 'csi-driver-smb', url: 'https://raw.githubusercontent.com/kubernetes-csi/csi-driver-smb/master/charts'},
+    {name: 'longhorn', url: 'https://charts.longhorn.io'}
 ]
 
 /**

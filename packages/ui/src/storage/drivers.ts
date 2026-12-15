@@ -4,7 +4,12 @@ import type {KubeObject} from 'shared/health'
  * The storage drivers the page Storage installs, from the repositories Helm begins with. Their images come through the image cache
  * of the container. Both were tried on our nodes, which need nothing installed for them (2026-12-15)
  */
-export type DriverName = 'nfs' | 'smb'
+export type DriverName = 'nfs' | 'smb' | 'longhorn'
+
+/**
+ * Those whose storage classes the page makes: Longhorn brings its own
+ */
+export type ClassDriver = 'nfs' | 'smb'
 
 export interface Driver {
     name: DriverName
@@ -14,12 +19,36 @@ export interface Driver {
     provisioner: string
     chart: string
     namespace: string
+    /**
+     * What its chart is given on a cluster of so many nodes, where its defaults do not fit
+     */
+    values?: (nodes: number) => string
 }
 
 export const DRIVERS: readonly Driver[] = [
     {name: 'nfs', provisioner: 'nfs.csi.k8s.io', chart: 'csi-driver-nfs/csi-driver-nfs', namespace: 'kube-system'},
-    {name: 'smb', provisioner: 'smb.csi.k8s.io', chart: 'csi-driver-smb/csi-driver-smb', namespace: 'kube-system'}
+    {name: 'smb', provisioner: 'smb.csi.k8s.io', chart: 'csi-driver-smb/csi-driver-smb', namespace: 'kube-system'},
+    //The nodes get what it needs of the system from the supervisor (iSCSI, multipathd). Its defaults are for three nodes and more,
+    //and it would make its class the default beside local-path
+    {name: 'longhorn', provisioner: 'driver.longhorn.io', chart: 'longhorn/longhorn', namespace: 'longhorn-system', values: longhornValues}
 ]
+
+/**
+ * As many copies of each volume as there are nodes, three at most, as many global managers, one of each other part, and its
+ * class not the default
+ * @param nodes
+ */
+export function longhornValues(nodes: number): string {
+    const copies: number = Math.max(1, Math.min(3, nodes))
+    return [
+        'persistence:', '  defaultClass: false', `  defaultClassReplicaCount: ${copies}`,
+        'defaultSettings:', `  defaultReplicaCount: ${copies}`,
+        'csi:', '  attacherReplicaCount: 1', '  provisionerReplicaCount: 1', '  resizerReplicaCount: 1', '  snapshotterReplicaCount: 1',
+        'longhornUI:', '  replicas: 1',
+        //One leader and warm standbys: one on each node is enough
+        'longhornGlobalManager:', `  replicas: ${copies}`, ''
+    ].join('\n')
+}
 
 /**
  * The provisioner of k3s itself: a directory on the node of the pod
@@ -47,7 +76,7 @@ export const NFS_VERSIONS: readonly NfsVersion[] = ['4.1', '4.2', '4.0', '3']
  */
 export interface ClassDraft {
     name: string
-    driver: DriverName
+    driver: ClassDriver
     server: string
     share: string
     version: NfsVersion
@@ -62,7 +91,7 @@ export interface ClassDraft {
     usual: boolean
 }
 
-export const newClass = (driver: DriverName): ClassDraft => ({name: '', driver, server: '', share: '/', version: '4.1', source: '', user: '', password: '', reclaim: 'Delete', expansion: true, usual: false})
+export const newClass = (driver: ClassDriver): ClassDraft => ({name: '', driver, server: '', share: '/', version: '4.1', source: '', user: '', password: '', reclaim: 'Delete', expansion: true, usual: false})
 
 const NAME: RegExp = /^(?=.{1,63}$)[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/
 const HOST: RegExp = /^(?=.{1,253}$)[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$|^\d{1,3}(\.\d{1,3}){3}$/

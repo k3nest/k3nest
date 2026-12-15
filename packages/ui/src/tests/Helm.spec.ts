@@ -26,5 +26,6 @@ describe('the address of the form for a new release', () => {
         const href: string = installHref('k3s/traefik-crd', {namespace: 'traefik', then: 'k3s/traefik'})
         const query: URLSearchParams = new URL(href, 'http://here').searchParams
         assert.deepEqual([query.get('chart'), query.get('ns'), query.get('then'), query.get('release')], ['k3s/traefik-crd', 'traefik', 'k3s/traefik', null])
+        assert.equal(new URL(installHref('longhorn/longhorn', {values: 'a: 1\nb: [x]\n'}), 'http://here').searchParams.get('values'), 'a: 1\nb: [x]\n')
     })
 })

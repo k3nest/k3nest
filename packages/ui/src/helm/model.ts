@@ -63,10 +63,10 @@ export const releaseHref = ({release, namespace}: HelmTarget): string => `/helm/
  * The page to install a chart
  */
 /**
- * The form for a new release: where it goes, and the chart whose form follows once it is installed
+ * The form for a new release: where it goes, the values it begins with, and the chart whose form follows once it is installed
  */
-export const installHref = (chart?: string, {namespace, then}: { namespace?: string, then?: string } = {}): string => {
-    const query: string = new URLSearchParams({...chart ? {chart} : {}, ...namespace ? {ns: namespace} : {}, ...then ? {then} : {}}).toString()
+export const installHref = (chart?: string, {namespace, then, values}: { namespace?: string, then?: string, values?: string } = {}): string => {
+    const query: string = new URLSearchParams({...chart ? {chart} : {}, ...namespace ? {ns: namespace} : {}, ...then ? {then} : {}, ...values ? {values} : {}}).toString()
     return `/helm/install/${query ? `?${query}` : ''}`
 }
 

@@ -174,7 +174,10 @@ describe('The image cache', (): void => {
         const stale = await ask('/v2/lib/app/manifests/v1?ns=a.test')
         assert.deepStrictEqual([stale.status, stale.body.toString()], [200, INDEX])
         assert.strictEqual((await ask('/v2/lib/other/manifests/v1?ns=a.test')).status, 404, 'what it never had')
-        assert.match(readFileSync(path.join(directory, 'image-cache.log'), 'utf8'), /GET a\.test\/lib\/app manifest v1 200 stale/)
+        //Written down after the answer
+        const log = (): string => readFileSync(path.join(directory, 'image-cache.log'), 'utf8')
+        for (let i: number = 0; i < 40 && !/ stale\n/.test(log()); i++) await new Promise((resolve) => setTimeout(resolve, 50))
+        assert.match(log(), /GET a\.test\/lib\/app manifest v1 200 stale/)
     })
 
     it('fetches a blob once, from where the registry sends it, without giving its token away', async (): Promise<void> => {

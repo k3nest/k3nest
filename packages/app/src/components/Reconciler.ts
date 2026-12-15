@@ -20,6 +20,7 @@ import type {Network} from './Network.js'
 import type {NodeLifecycle} from './NodeLifecycle.js'
 import type {NodeRegistry} from './NodeRegistry.js'
 import type {Operations} from './Operations.js'
+import type {Provisioner} from './Provisioner.js'
 import type {Secrets} from './Secrets.js'
 import type {Shutdown} from './Shutdown.js'
 
@@ -73,6 +74,9 @@ export class Reconciler extends Component {
 
     @Inject('operations')
     protected readonly operations: Operations
+
+    @Inject('provisioner')
+    protected readonly provisioner: Provisioner
 
     @Inject('lifecycle')
     protected readonly lifecycle: NodeLifecycle
@@ -182,6 +186,11 @@ export class Reconciler extends Component {
         this.enter('waiting')
         await this.waitUntilReady(signal)
         this.enter('running')
+        //Now, and for each node that becomes ready later
+        const prepare = (): void => this.prepareReady(signal)
+        this.clusterNodes.events.on('changed', prepare)
+        signal.addEventListener('abort', (): unknown => this.clusterNodes.events.off('changed', prepare), {once: true})
+        prepare()
         await watching
     }
 
@@ -241,6 +250,36 @@ export class Reconciler extends Component {
             else if (disk && !operation) await this.lifecycle.reportFailure(name, {code: 'E_INTERRUPTED', raw: 'its installation was interrupted'})
         }
         return started
+    }
+
+    /**
+     * The nodes prepared since the start, or tried
+     */
+    readonly #prepared: Set<string> = new Set()
+
+    #preparing: Promise<void> = Promise.resolve()
+
+    protected prepareReady(signal: AbortSignal): void {
+        this.#preparing = this.#preparing.then((): Promise<void> => this.prepareNodes(signal))
+    }
+
+    /**
+     * Fill in what the nodes that are ready need beside k3s, one after the other, once for each after a start: they may have been
+     * made before something was added to what a node gets. One that cannot be reached is said so, and tried again at the next start
+     */
+    protected async prepareNodes(signal: AbortSignal): Promise<void> {
+        for (const {name, installation} of this.registry.nodes) {
+            if (signal.aborted) return
+            if (installation !== 'complete' || this.#prepared.has(name) || !this.clusterNodes.of(name)?.ready) continue
+            this.#prepared.add(name)
+            try {
+                const changed: string[] = await this.provisioner.prepareNode(name, signal)
+                if (changed.length) this.log.info('%s prepared: %s', name, changed.join(', '))
+            } catch (error: unknown) {
+                if (signal.aborted) return
+                this.log.warn('%s could not be prepared: %s', name, (error as Error).message)
+            }
+        }
     }
 
     /**

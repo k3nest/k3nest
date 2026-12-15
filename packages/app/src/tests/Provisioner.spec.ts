@@ -15,7 +15,7 @@ import {Provisioner} from '../components/Provisioner.js'
 
 const TOKENS = {server: 'the-server-token', agent: 'the-agent-token'}
 
-type Step = 'inspect' | 'send' | 'configure' | 'mirrors' | 'install' | 'ready' | 'sync' | 'log'
+type Step = 'inspect' | 'send' | 'configure' | 'prepare' | 'install' | 'ready' | 'sync' | 'log'
 
 /**
  * Nodes that remember what they were told
@@ -27,7 +27,7 @@ class FakeNodes extends Component {
 
     public readonly configurations: Map<string, string> = new Map()
 
-    public readonly mirrors: Map<string, string> = new Map()
+    public readonly prepared: Map<string, string> = new Map()
 
     /**
      * The steps that fail: "node2:install"
@@ -47,7 +47,7 @@ class FakeNodes extends Component {
                 : command.includes('kubectl wait') ? 'ready'
                     : command === 'sync' ? 'sync'
                         : command.includes('config.yaml') ? 'configure'
-                            : command.includes('registries.yaml') ? 'mirrors'
+                            : command.includes('sh -s') ? 'prepare'
                             : command.includes('journalctl') ? 'log' : 'send'
         this.commands.push(command)
         const input: string = typeof options.input === 'object' ? await text(options.input as Readable) : options.input ?? ''
@@ -56,7 +56,7 @@ class FakeNodes extends Component {
         this.steps.push(`${name}:${step}`)
         if (this.broken.has(`${name}:${step}`)) throw new Error(`${step} failed with ${TOKENS.agent}`)
         if (step === 'configure') this.configurations.set(name, input)
-        if (step === 'mirrors') this.mirrors.set(name, input)
+        if (step === 'prepare') this.prepared.set(name, input)
         return step === 'inspect' ? 'k3s version v1.37.3+k3s1 (abc)\n' : ''
     }
 }
@@ -136,15 +136,16 @@ describe('Provisioner', {timeout: 20000}, (): void => {
 
     it('makes the server forget the node that had the name before, never itself', async (): Promise<void> => {
         await provisioner.install('node1', signal)
-        assert.deepStrictEqual(nodes.steps, ['node1:configure', 'node1:mirrors', 'node1:install'])
+        assert.deepStrictEqual(nodes.steps, ['node1:configure', 'node1:prepare', 'node1:install'])
         nodes.steps.length = 0
         await provisioner.install('node2', signal)
         assert.deepStrictEqual(nodes.steps, [
-            'delete /api/v1/nodes/node2', 'delete /api/v1/namespaces/kube-system/secrets/node2.node-password.k3s', 'node2:configure', 'node2:mirrors', 'node2:install'
+            'delete /api/v1/nodes/node2', 'delete /api/v1/namespaces/kube-system/secrets/node2.node-password.k3s', 'node2:configure', 'node2:prepare', 'node2:install'
         ])
-        //The image cache first, the registries behind it
-        assert.match(nodes.mirrors.get('node2')!, /^mirrors:\n {2}"docker\.io":\n {4}endpoint:\n {6}- "http:\/\/10\.89\.0\.1:5000"\n/)
-        assert.deepStrictEqual([...nodes.mirrors.get('node2')!.matchAll(/^ {2}"([^"]+)":$/gm)].map(([, name]): string => name), ['docker.io', 'registry.k8s.io', 'ghcr.io', 'quay.io'])
+        //The image cache first, the registries behind it, and what Longhorn needs
+        assert.match(nodes.prepared.get('node2')!, /registries\.yaml <<'K3NEST_END'\nmirrors:\n {2}"docker\.io":\n {4}endpoint:\n {6}- "http:\/\/10\.89\.0\.1:5000"\n/)
+        assert.deepStrictEqual([...nodes.prepared.get('node2')!.matchAll(/^ {2}"([^"]+)":$/gm)].map(([, name]): string => name), ['docker.io', 'registry.k8s.io', 'ghcr.io', 'quay.io'])
+        assert.match(nodes.prepared.get('node2')!, /modprobe iscsi_tcp/)
     })
 
     it('counts a node as installed last, once its disk is written', async (): Promise<void> => {

@@ -37,3 +37,16 @@ describe('a new storage class', () => {
         assert.ok(isDefaultStorageClass(withDefault({metadata: {name: 'nas'}}, true)))
     })
 })
+
+describe('Longhorn', () => {
+    it('keeps as many copies as there are nodes, three at most, and leaves local-path the default', async () => {
+        const {longhornValues} = await import('../storage/drivers.ts')
+        const {parse} = await import('yaml')
+        for (const [nodes, copies] of [[1, 1], [2, 2], [5, 3], [0, 1]]) {
+            const values = parse(longhornValues(nodes))
+            assert.deepEqual([values.persistence.defaultClassReplicaCount, values.defaultSettings.defaultReplicaCount], [copies, copies], String(nodes))
+            assert.equal(values.persistence.defaultClass, false)
+            assert.equal(values.longhornGlobalManager.replicas, copies)
+        }
+    })
+})

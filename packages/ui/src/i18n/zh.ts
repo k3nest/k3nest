@@ -139,8 +139,9 @@ export const zh: Messages = {
         driverOf: {
             local: {name: '本地目录', text: '数据保存在容器组所在节点的磁盘上，只能由该节点使用。'},
             nfs: {name: 'NFS', text: '使用已有的 NFS 服务器（如 NAS），多个节点可同时读写。'},
-            smb: {name: 'SMB', text: '使用 Windows 共享或 Samba（SMB/CIFS），多个节点可同时读写。'}
-        } as Record<'local' | 'nfs' | 'smb', { name: string, text: string }>,
+            smb: {name: 'SMB', text: '使用 Windows 共享或 Samba（SMB/CIFS），多个节点可同时读写。'},
+            longhorn: {name: 'Longhorn', text: '分布式块存储：每个存储卷在多个节点上各保存一份副本，节点故障时数据不丢失。所有节点都在同一台主机上，防不了主机磁盘损坏。官方建议每个节点 4 GiB 内存。'}
+        } as Record<'local' | 'nfs' | 'smb' | 'longhorn', { name: string, text: string }>,
         otherText: '已安装的其他 CSI 驱动。', builtIn: 'k3s 自带', installed: '已安装', notInstalled: '未安装', install: '安装',
         classes: '存储类', classesText: '创建存储卷声明时按存储类自动创建存储卷。未指定存储类的声明使用默认存储类。', noDriver: '创建 NFS 或 SMB 存储类前，请先在上方安装相应的驱动。',
         provisioner: '驱动', usual: '默认', reclaim: '回收策略', binding: '绑定时机', expansion: '可扩容', yes: '是',

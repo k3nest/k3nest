@@ -140,8 +140,9 @@ export const en = {
         driverOf: {
             local: {name: 'Local directory', text: 'Data stays on the disk of the node the pod runs on, and only that node can use it.'},
             nfs: {name: 'NFS', text: 'Uses an existing NFS server, such as a NAS. Several nodes can read and write at once.'},
-            smb: {name: 'SMB', text: 'Uses a Windows share or Samba (SMB/CIFS). Several nodes can read and write at once.'}
-        } as Record<'local' | 'nfs' | 'smb', { name: string, text: string }>,
+            smb: {name: 'SMB', text: 'Uses a Windows share or Samba (SMB/CIFS). Several nodes can read and write at once.'},
+            longhorn: {name: 'Longhorn', text: 'Distributed block storage: each volume keeps a copy on several nodes, so a node can fail without losing data. All nodes are on one host, so this does not protect against a failing disk of the host. Longhorn recommends 4 GiB of memory per node.'}
+        } as Record<'local' | 'nfs' | 'smb' | 'longhorn', { name: string, text: string }>,
         otherText: 'Another installed CSI driver.', builtIn: 'Comes with k3s', installed: 'Installed', notInstalled: 'Not installed', install: 'Install',
         classes: 'Storage classes', classesText: 'A persistent volume claim gets its volume from its storage class. Claims that name none use the default class.', noDriver: 'Install the NFS or SMB driver above before creating a storage class for it.',
         provisioner: 'Driver', usual: 'Default', reclaim: 'Reclaim policy', binding: 'Binding', expansion: 'Expandable', yes: 'Yes',

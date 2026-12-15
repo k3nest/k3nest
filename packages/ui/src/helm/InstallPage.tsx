@@ -55,7 +55,7 @@ interface Former {
  */
 const calledAfter = (chart: string): string => chart.split('/').at(-1)!.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/^-+|-+$/g, '').slice(0, 53)
 
-function Form({charts, former, first, where, then}: { charts: readonly HelmChart[], former?: Former, first: string, where?: string, then?: string }) {
+function Form({charts, former, first, where, then, proposed}: { charts: readonly HelmChart[], former?: Former, first: string, where?: string, then?: string, proposed?: string }) {
     const words: Words = useWords()
     const {t, reasons} = words
     const go = useGo()
@@ -65,7 +65,7 @@ function Form({charts, former, first, where, then}: { charts: readonly HelmChart
     const [namespace, setNamespace] = useState<string>(former?.target.namespace ?? where ?? '')
     const [timeout, setTimeoutOf] = useState<number>(10)
     const [undo, setUndo] = useState<boolean>(false)
-    const [values, setValues] = useState<string>(former?.values ?? '')
+    const [values, setValues] = useState<string>(former?.values ?? proposed ?? '')
     const [beside, setBeside] = useState<'values' | 'readme'>('values')
     const [tried, setTried] = useState<boolean>(false)
     const [busy, setBusy] = useState<boolean>(false)
@@ -193,6 +193,9 @@ export function InstallPage() {
     //Where a new release goes, and what is installed after it: the network page installs Traefik so, after its definitions
     const where: string | undefined = !release && namespace && HELM.namespace.test(namespace) ? namespace : undefined
     const after: string | undefined = useQuery('then')
+    //Values a page proposes, such as that of Storage for Longhorn: the person sees them, and may change them
+    const asked: string | undefined = useQuery('values')
+    const proposed: string | undefined = target ? undefined : asked
     const then: string | undefined = !target && after && isChart(after) ? after : undefined
     const charts: Asked<HelmChart[]> = useAsked(may ? 'charts' : undefined, (signal: AbortSignal) => helmOf().charts(signal))
     const former: Asked<{ detail: HelmReleaseDetail, values: string }> = useAsked(may && target ? `${namespace}/${release}` : undefined, async (signal: AbortSignal) => {
@@ -207,7 +210,7 @@ export function InstallPage() {
     started.current = true
     const same: HelmChart[] = target ? all!.filter(({name}: HelmChart) => name.endsWith(`/${former.value!.detail.release.chart}`)) : []
     //Another address is another form, also where the page stays the same: after the definitions of Traefik, Traefik
-    return <Form key={`${first} ${namespace ?? ''} ${release ?? ''} ${after ?? ''}`} charts={all!} first={first} {...target ? {former: {target, ...former.value!, chart: same.length === 1 ? same[0].name : ''}} : {where, then}}/>
+    return <Form key={`${first} ${namespace ?? ''} ${release ?? ''} ${after ?? ''} ${proposed ?? ''}`} charts={all!} first={first} {...target ? {former: {target, ...former.value!, chart: same.length === 1 ? same[0].name : ''}} : {where, then, proposed}}/>
 }
 
 const NONE: readonly HelmChart[] = []
