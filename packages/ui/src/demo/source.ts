@@ -14,6 +14,7 @@ import type {Followed, ListSpec, ListState} from '../data/list'
 import {DEMO_KINDS, listIn, objectIn} from './lists'
 import {demoLogs} from './logs'
 import {onSetting, setting, type Setting} from './setting'
+import {demoHelm} from './helm'
 
 /**
  * A change of the cluster every few seconds: what comes within 300 ms is drawn at once, and no more than that comes
@@ -158,6 +159,8 @@ class Demonstration implements Source {
     public kinds = (): Promise<Kind[]> => Promise.resolve(DEMO_KINDS)
 
     public count = (): Promise<number> => Promise.resolve(0)
+
+    public helm = demoHelm
 
     public layout = (namespace: string): Layout => {
         const layout: Layout = share(this.#known.get(namespace), layoutOf(this.#layouts, namespace))

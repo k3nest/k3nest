@@ -6,6 +6,7 @@ import {ControlToken} from '../components/ControlToken.js'
 import {Shutdown} from '../components/Shutdown.js'
 import {ClusterController} from '../controllers/ClusterController.js'
 import {HealthController} from '../controllers/HealthController.js'
+import {HelmController} from '../controllers/HelmController.js'
 import {NodeController} from '../controllers/NodeController.js'
 import {OperationController} from '../controllers/OperationController.js'
 import {StatusController} from '../controllers/StatusController.js'
@@ -48,6 +49,10 @@ export interface SupervisorOptions {
      */
     kube?: KubeLocation
     /**
+     * The program helm, where it is not the one of the image
+     */
+    helm?: string
+    /**
      * Stand-ins for the components of the nodes where the supervisor does not run the cluster, for the tests: with them, the
      * actions on nodes and operations are there
      */
@@ -67,6 +72,7 @@ export function config(options: SupervisorOptions = {}): ApplicationOptions {
         storage = process.env.STORAGE || (cluster ? '/storage' : path.join(tmpdir(), 'k3nest')),
         run = cluster ? RUN_DIRECTORY : storage,
         kube,
+        helm,
         nodes
     } = options
     const withNodes: boolean = cluster || !!nodes
@@ -80,10 +86,10 @@ export function config(options: SupervisorOptions = {}): ApplicationOptions {
             log: {level: 'info'},
             shutdown: {class: Shutdown},
             controlToken: {class: ControlToken, file: controlTokenFile},
-            ...(cluster ? clusterComponents(process.env, {UI_PORT: port, CONTROL_PORT: controlPort}) : {...(kube ? gatewayComponents(kube) : {}), ...nodes}),
+            ...(cluster ? clusterComponents(process.env, {UI_PORT: port, CONTROL_PORT: controlPort}) : {...(kube ? gatewayComponents(kube, {directory: path.join(storage, 'helm'), ...(helm ? {program: helm} : {})}) : {}), ...nodes}),
             ...webComponents({port: port, storage: storage, run: run, cluster: cluster, netPrefix: process.env.NET_PREFIX || '10.89.0'}, process.env),
             entrypoint: buildEntrypoints({
-                controllers: [HealthController, withNodes ? ClusterController : StatusController, ...(withNodes ? [NodeController, OperationController] : []), ...webControllers],
+                controllers: [HealthController, withNodes ? ClusterController : StatusController, ...(withNodes ? [NodeController, OperationController] : []), ...(cluster || kube ? [HelmController] : []), ...webControllers],
                 httpActionGroups: REQUIREMENTS,
                 //The UI and its API. Nothing in it listens by itself: see Front
                 http: uiEntrypoint(),

@@ -347,6 +347,10 @@ export interface ClusterData {
      */
     layouts?: KubeObject[]
     /**
+     * The IngressClasses. Not loaded: nothing is said of an Ingress for the lack of one
+     */
+    classes?: KubeObject[]
+    /**
      * Of the namespace that is open
      */
     pods?: KubeObject[]

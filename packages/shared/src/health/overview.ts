@@ -157,7 +157,7 @@ function find(namespace: string, workloads: readonly Workload[], certain: boolea
         }
         for (const view of backend.workloads) view.service = true
     }
-    const entries: JudgedEntry[] = entriesOf(within(data.ingresses, namespace), backends, balancers, certain)
+    const entries: JudgedEntry[] = entriesOf(within(data.ingresses, namespace), backends, balancers, certain, data.classes)
     for (const {view} of entries) for (const workload of backends?.get(view.service)?.workloads ?? []) workload.entry = true
 
     const names: Set<string> = new Set(loose.keys())

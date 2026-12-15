@@ -3,8 +3,8 @@ import type {ClusterSpec} from '../components/ClusterSpec.js'
 import type {NodeRecord} from './nodes.js'
 
 /**
- * The names of the files of a k3s release, by architecture. The images are the ones k3s itself runs (CoreDNS, Traefik…):
- * with them a node is installed without the internet
+ * The names of the files of a k3s release, by architecture. The images are the ones k3s itself runs (CoreDNS…) and
+ * the one of Traefik: with them a node is installed without the internet
  */
 export const RELEASE_FILES: Record<Architecture, { binary: string, images: string, sums: string }> = {
     x86_64: {binary: 'k3s', images: 'k3s-airgap-images-amd64.tar.zst', sums: 'sha256sum-amd64.txt'},
@@ -46,7 +46,11 @@ export function k3sConfiguration(spec: ClusterSpec, node: NodeRecord, server: No
         `service-cidr: "${spec.serviceRange}"`,
         'tls-san:',
         `  - "${node.name}.${spec.netDomain}"`,
-        'write-kubeconfig-mode: "0600"'
+        'write-kubeconfig-mode: "0600"',
+        //Which ingress controller there is, and whether, is for the people who run the cluster (the user's decision, 2026-12-14). Its chart
+        //and its image are still on the nodes: the pages install it from there. The ports are opened by ServiceLB, which stays
+        'disable:',
+        '  - "traefik"'
     )
     else lines.push(`token: "${tokens.agent}"`, `server: "https://${spec.nodeAddress(server.vm.slot)}:6443"`)
     return `${lines.join('\n')}\n`

@@ -1,5 +1,5 @@
 import {
-    Activity, Blocks, Boxes, Cable, Container, Cpu, Database, FileSliders, Gauge, HardDrive, Layers, LayoutGrid, Library, Search, Settings, TriangleAlert,
+    Activity, Blocks, Boxes, Cable, Container, Cpu, Database, FileSliders, Gauge, HardDrive, Layers, LayoutGrid, Library, Network, Package, Search, Settings, TriangleAlert,
     type LucideIcon
 } from 'lucide-react'
 import type {WorkloadKind} from 'shared/health'
@@ -19,6 +19,7 @@ export interface Place {
      * It is about one namespace, and there is none about several
      */
     ofNamespace?: true
+    administrators?: true
 }
 
 const place = (name: PlaceName, path: string, icon: LucideIcon, ofNamespace?: true): Place => ({name, path, icon, ofNamespace})
@@ -29,7 +30,9 @@ const place = (name: PlaceName, path: string, icon: LucideIcon, ofNamespace?: tr
 export const CLUSTER: readonly Place[] = [
     place('cluster', '/cluster/', Blocks),
     place('nodes', '/nodes/', Cpu),
+    place('network', '/network/', Network),
     place('volumes', '/volumes/', HardDrive),
+    {...place('helm', '/helm/', Package), administrators: true},
     place('kinds', '/kinds/', Library)
 ]
 
@@ -69,12 +72,12 @@ export const FIVE: readonly Place[] = [
     place('search', '/search/', Search, true)
 ]
 
-const UNDER: Record<string, PlaceName> = {'/': 'overview', '/workload/': 'overview', '/edit/': 'workloads', '/create/': 'workloads', '/entry/': 'services', '/images/': 'workloads', '/export/': 'workloads', '/node/': 'nodes', '/licences/': 'settings'}
+const UNDER: Record<string, PlaceName> = {'/': 'overview', '/workload/': 'overview', '/edit/': 'workloads', '/create/': 'workloads', '/entry/': 'services', '/images/': 'workloads', '/export/': 'workloads', '/node/': 'nodes', '/helm/install/': 'helm', '/helm/release/': 'helm', '/licences/': 'settings'}
 
 /**
  * The kinds that stand in a list of the navigation. All others are found under the resources of the cluster
  */
-const LISTS: Record<string, PlaceName> = Object.fromEntries((Object.entries({pods: ['pods'], services: ['services', 'ingresses'], scalers: ['scalers'], config: ['configMaps', 'secrets'], storage: ['claims'], volumes: ['volumes', 'storageClasses']}) as [PlaceName, (keyof typeof KINDS)[]][])
+const LISTS: Record<string, PlaceName> = Object.fromEntries((Object.entries({pods: ['pods'], services: ['services', 'ingresses', 'policies'], network: ['ingressClasses'], scalers: ['scalers'], config: ['configMaps', 'secrets'], storage: ['claims'], volumes: ['volumes', 'storageClasses']}) as [PlaceName, (keyof typeof KINDS)[]][])
     .flatMap(([name, kinds]) => kinds.map((kind) => [keyOfKind(KINDS[kind]), name])))
 
 /**

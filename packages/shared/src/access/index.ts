@@ -20,6 +20,7 @@ export type Permission =
     | 'operations.decide'
     | 'cluster.credentials'
     | 'cluster.upgrade'
+    | 'helm.manage'
     | 'settings.view'
     | 'settings.network'
     | 'users.manage'
@@ -57,6 +58,8 @@ export const PERMISSIONS: Readonly<Record<Permission, PermissionRule>> = {
     'operations.decide': {roles: OPERATORS, fresh: 'never'},
     'cluster.credentials': {roles: ADMINISTRATORS, fresh: 'always'},
     'cluster.upgrade': {roles: ADMINISTRATORS, fresh: 'always'},
+    //The supervisor fetches charts from any address, and the values of a release may be secret
+    'helm.manage': {roles: ADMINISTRATORS, fresh: 'never'},
     'settings.view': {roles: ADMINISTRATORS, fresh: 'never'},
     'settings.network': {roles: ADMINISTRATORS, fresh: 'write'},
     'users.manage': {roles: ADMINISTRATORS, fresh: 'write'},

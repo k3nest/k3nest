@@ -151,7 +151,7 @@ export class StandIn {
             components: {
                 log: {level: 'info'},
                 shutdown: {class: Shutdown},
-                ...gatewayComponents(kube),
+                ...gatewayComponents(kube, {directory: '/nonexistent'}),
                 guard: {class: Guard},
                 tickets: {class: Tickets},
                 audit: {class: Audit},

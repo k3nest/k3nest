@@ -49,6 +49,8 @@ service-cidr: "10.43.0.0/16"
 tls-san:
   - "node1.lab.example"
 write-kubeconfig-mode: "0600"
+disable:
+  - "traefik"
 `)
         //The token of the server opens everything: no agent gets it
         assert.strictEqual(k3sConfiguration(spec, node('node7', 5), node('node1', 1), tokens), `node-ip: "10.99.7.15"

@@ -10,9 +10,9 @@ import s from '../lists/YamlView.module.css'
 import own from './CreateWindow.module.css'
 
 /**
- * YAML to write or to paste. The Tab key leaves it, as everywhere: who wants to go on with the keyboard is not caught
+ * YAML to write or to paste. quiet: the page has other fields before it. The Tab key leaves it, as everywhere: who wants to go on with the keyboard is not caught
  */
-export function YamlEditor({value, onChange, label}: { value: string, onChange: (text: string) => void, label: string }) {
+export function YamlEditor({value, onChange, label, quiet, hint}: { value: string, onChange: (text: string) => void, label: string, quiet?: boolean, hint?: string }) {
     const {t, language} = useWords()
     const place = useRef<HTMLDivElement>(null)
     const changed = useRef<(text: string) => void>(onChange)
@@ -25,13 +25,13 @@ export function YamlEditor({value, onChange, label}: { value: string, onChange: 
             state: EditorState.create({
                 doc: value,
                 extensions: [
-                    history(), keymap.of([...defaultKeymap, ...historyKeymap]), yamlExtensions(language), placeholder(t.create.yamlHint), EditorState.tabSize.of(2),
+                    history(), keymap.of([...defaultKeymap, ...historyKeymap]), yamlExtensions(language), placeholder(hint ?? t.create.yamlHint), EditorState.tabSize.of(2),
                     EditorView.contentAttributes.of({'aria-label': label, spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off'}),
                     EditorView.updateListener.of((update) => update.docChanged && changed.current(update.state.doc.toString()))
                 ]
             })
         })
-        made.focus()
+        if (!quiet) made.focus()
         return () => made.destroy()
         // The text belongs to the editor once it is there
         // eslint-disable-next-line react-hooks/exhaustive-deps

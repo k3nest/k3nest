@@ -48,7 +48,8 @@ docker stop k3nest                                                        # powe
 - A node whose installation fails or is interrupted, be it by a `docker stop`, is reported and left alone, while the others
   go on. `k3nest node list` says why. Rebuild it, or remove it.
 - The container needs a network of its own: it refuses to start with `--network host`.
-- Add `-p 8080:8080 -p 8443:8443` to reach the applications of the cluster, through the ingress of k3s (Traefik): HTTP and HTTPS.
+- Add `-p 8080:8080 -p 8443:8443` to reach the applications of the cluster from outside, HTTP and HTTPS. A new cluster has no
+  ingress controller: install Traefik on the page Network, which needs no internet, or any other one with Helm.
   Both ports lead to the first node. 80 is the management UI.
 - `--stop-timeout 180` matters: with the 10 seconds Docker gives by default, the nodes are killed before they have
   powered off.
@@ -90,7 +91,7 @@ docker exec k3nest k3nest operation <id> cancel               # or continue, for
 | `NET_PREFIX`, `NET_DOMAIN` | `10.89.0`, `k3nest.internal` | The internal network, a /24, and its domain. Fixed once the cluster is made |
 | `POD_CIDR`, `SERVICE_CIDR` | `10.42.0.0/16`, `10.43.0.0/16` | The addresses of the pods and of the services. Fixed once the cluster is made |
 | `API_PORT` | `6443` | The port of the container forwarded to the Kubernetes API |
-| `HTTP_PORT`, `HTTPS_PORT` | `8080`, `8443` | The ports of the container forwarded to the ingress of k3s; `0` for none |
+| `HTTP_PORT`, `HTTPS_PORT` | `8080`, `8443` | The ports of the container forwarded to the ports 80 and 443 of the cluster, where its ingress controller listens; `0` for none |
 | `HTTP_PUBLIC_PORT`, `HTTPS_PUBLIC_PORT` | the same | The ports of the host you published them at, for the links to the applications: `80` with `-p 80:8080` |
 | `SHUTDOWN_TIMEOUT` | `150` | How long the nodes have to power off, in seconds; keep it 20 or more under the stop timeout |
 | `UI_PORT` | `80` | The port of the management UI in the container; `443` where `UI_TLS` turns HTTPS on |

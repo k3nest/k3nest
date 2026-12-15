@@ -3,6 +3,9 @@
 import type {KubeObject} from 'shared/health'
 import {KINDS} from '../data/kinds'
 import {useWords} from '../i18n'
+import {Link} from '../lib/Link'
+import {useIngressClasses} from '../network/asking'
+import {isUntaken} from '../network/ports'
 import {Check} from '../parts/Check'
 import {Field} from '../parts/Field'
 import {Select} from '../parts/Select'
@@ -29,8 +32,6 @@ interface Of<T> {
 const HEADLESS: string = 'Headless'
 
 const TYPES: readonly string[] = ['ClusterIP', HEADLESS, 'NodePort', 'LoadBalancer']
-
-const CLASSES = {group: 'networking.k8s.io', version: 'v1', resource: 'ingressclasses', kind: 'IngressClass', namespaced: false} as const
 
 export const isOutside = ({type}: ServiceEntry): boolean => type === 'NodePort' || type === 'LoadBalancer'
 
@@ -83,8 +84,12 @@ export function ServiceWays({entry: {sticky}, put}: Omit<Of<ServiceEntry>, 'wron
 
 export function IngressClass({entry: {className}, put}: Omit<Of<IngressEntry>, 'wrong'>) {
     const {t} = useWords()
-    const classes: string[] = useNames(CLASSES, undefined)
-    return <Select label={t.editor.className} value={className} onChange={(next: string) => put({className: next})} options={[{id: '', text: t.editor.byDefault}, ...[...new Set([...classes, ...className ? [className] : []])].map((id: string) => ({id, text: id}))]}/>
+    const classes: readonly KubeObject[] | undefined = useIngressClasses()
+    const names: string[] = (classes ?? []).map(({metadata}: KubeObject) => metadata.name)
+    //Kubernetes makes it all the same, and says nothing
+    const untaken: boolean = isUntaken(classes, className)
+    return <Select label={t.editor.className} value={className} onChange={(next: string) => put({className: next})} note={untaken ? <span className={s.untaken}>{names.length ? t.network.untaken : t.network.untakenNone} <Link href="/network/">{t.network.open}</Link></span> : undefined}
+        options={[{id: '', text: t.editor.byDefault}, ...[...new Set([...names, ...className ? [className] : []])].map((id: string) => ({id, text: id}))]}/>
 }
 
 /**

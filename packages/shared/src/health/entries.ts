@@ -91,6 +91,25 @@ function judgeRoute(target: IngressBackend | undefined, backends: ReadonlyMap<st
     return judgeBackend(backend, certain)
 }
 
+const USUAL_CLASS: string = 'ingressclass.kubernetes.io/is-default-class'
+
+/**
+ * Whether it is the class of an Ingress that names none
+ */
+export const isDefaultIngressClass = ({metadata}: KubeObject): boolean => metadata.annotations?.[USUAL_CLASS] === 'true'
+
+/**
+ * Find out whether somebody takes an Ingress. The annotation from before there were classes needs no object of that name
+ * @param ingress
+ * @param classes undefined when they are not loaded
+ */
+export function judgeClass({metadata, spec}: KubeObject, classes: readonly KubeObject[] | undefined): Judgement | undefined {
+    if (!classes || metadata.annotations?.['kubernetes.io/ingress.class']) return undefined
+    const wanted: string | undefined = spec?.ingressClassName
+    if (classes.some((one: KubeObject): boolean => wanted ? one.metadata.name === wanted : isDefaultIngressClass(one))) return undefined
+    return {mark: 'warning', reason: because('noIngressClass', {class: wanted})}
+}
+
 /**
  * An entry, and the object to blame when it does not work
  */
@@ -106,9 +125,10 @@ export interface JudgedEntry {
  * @param backends the Services of the namespace by name; undefined when they are not loaded
  * @param balancers what judgeBalancer() found, by the name of the Service
  * @param certain whether all that a Service could select is loaded
+ * @param classes the IngressClasses; undefined when they are not loaded
  */
 export function entriesOf(
-    ingresses: readonly KubeObject[], backends: ReadonlyMap<string, Backend> | undefined, balancers: ReadonlyMap<string, Judgement>, certain: boolean
+    ingresses: readonly KubeObject[], backends: ReadonlyMap<string, Backend> | undefined, balancers: ReadonlyMap<string, Judgement>, certain: boolean, classes?: readonly KubeObject[]
 ): JudgedEntry[] {
     const entries: JudgedEntry[] = []
     const add = (host: string, path: string, service: string, tls: boolean, judgement: Judgement, more: { port?: number, ingress?: string }): void => {
@@ -119,12 +139,16 @@ export function entriesOf(
         if (more.port !== undefined) view.port = more.port
         entries.push({view: view, judgement: judgement, ingress: more.ingress})
     }
-    for (const {metadata, spec} of ingresses) {
+    for (const ingress of ingresses) {
+        const {metadata, spec} = ingress
+        //What leads nowhere does so for everybody. Otherwise nothing gets there as long as nobody takes it
+        const untaken: Judgement | undefined = judgeClass(ingress, classes)
+        const judged = (route: Judgement): Judgement => untaken && route.mark !== 'failed' ? untaken : route
         const secured: { hosts?: string[] }[] = spec?.tls ?? []
         const isSecured = (host: string): boolean => secured.some(({hosts}: { hosts?: string[] }): boolean => !hosts?.length
             || hosts.some((some: string): boolean => some === host || (some.startsWith('*.') && host.slice(host.indexOf('.')) === some.slice(1))))
         const route = (host: string, path: string, target: IngressBackend | undefined): void =>
-            add(host, path, target?.service?.name ?? '', isSecured(host), judgeRoute(target, backends, certain), {ingress: metadata.name})
+            add(host, path, target?.service?.name ?? '', isSecured(host), judged(judgeRoute(target, backends, certain)), {ingress: metadata.name})
         for (const rule of spec?.rules ?? []) for (const path of rule.http?.paths ?? []) route(rule.host ?? '*', path.path ?? '/', path.backend)
         if (spec?.defaultBackend) route('*', '/', spec.defaultBackend)
     }

@@ -12,6 +12,7 @@ import type {Kind} from './kinds'
 import type {Followed, ListSpec} from './list'
 import type {LogReader, LogSource} from '../logs/follow'
 import type {ClusterData, ClusterOverview, Grouping, KubeObject, LayerSpec, Layout, NamespaceOverview} from 'shared/health'
+import type {HelmApi} from '../helm/model'
 
 /**
  * Where the connection is broken: between the browser and k3nest, or between k3nest and the API of the cluster. The third
@@ -298,6 +299,10 @@ export interface Source {
      * How many objects there are at a path
      */
     count(path: string): Promise<number>
+    /**
+     * Helm, where the supervisor runs it
+     */
+    readonly helm?: HelmApi
     /**
      * Save the log of a container as a file. Not there where nothing can be saved
      */

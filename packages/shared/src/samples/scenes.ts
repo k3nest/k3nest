@@ -426,13 +426,16 @@ export function breakEntries({now, nodes}: Site, objects: { services: KubeObject
     )
     //Traefik has port 443 on every node
     objects.daemonSets.push(balancerOf(balanced, nodes.length, 0))
+    const moved: KubeObject = ingressOf('shop', 'partners', created, [{host: 'partners.shop.example', service: 'web', port: {number: 80}}])
     objects.ingresses.push(
         ingressOf('shop', 'campaigns', created, [
             {host: 'shop.example', path: '/summer-sale', tls: true, service: 'campaign-2026', port: {number: 80}},
             {host: 'shop.example', path: '/landing', tls: true, service: 'old-landing-page', port: {number: 80}},
             {host: 'shop.example', path: '/account', tls: true, service: 'user', port: {number: 8081}}
         ]),
-        ingressOf('shop', 'erp', created, [{host: 'erp.shop.example', service: 'warehouse-erp', port: {name: 'http'}}])
+        ingressOf('shop', 'erp', created, [{host: 'erp.shop.example', service: 'warehouse-erp', port: {name: 'http'}}]),
+        //From a cluster with another controller
+        {...moved, spec: {...moved.spec, ingressClassName: 'nginx'}}
     )
     const unused = (name: string, size: string, ago: number, annotations: Record<string, string>): KubeObject => {
         const claim: KubeObject = claimOf('shop', name, size, created, 'node1')

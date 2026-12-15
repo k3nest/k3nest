@@ -1,4 +1,5 @@
 import type {AccessCode} from 'shared/access'
+import type {HelmCode} from 'shared/helm'
 import type {ApiReasonCode, GatewayCode} from 'shared/live'
 import type {Format} from './format'
 
@@ -29,7 +30,7 @@ type KubeCode =
     | 'K8S_Forbidden' | 'K8S_NotFound' | 'K8S_AlreadyExists' | 'K8S_Conflict' | 'K8S_Invalid' | 'K8S_BadRequest' | 'K8S_TooManyRequests' | 'K8S_Timeout' | 'K8S_ServerTimeout' | 'K8S_InternalError'
     | 'K8S_ServiceUnavailable' | 'K8S_MethodNotAllowed' | 'K8S_Expired' | 'K8S_Gone'
 
-export type Code = AccessCode | GatewayCode | ApiReasonCode | OwnCode | KubeCode | 'E_STARTING' | 'E_STOPPING' | 'E_TARGET_UNKNOWN' | 'E_DEVELOPMENT'
+export type Code = AccessCode | GatewayCode | HelmCode | ApiReasonCode | OwnCode | KubeCode | 'E_STARTING' | 'E_STOPPING' | 'E_TARGET_UNKNOWN' | 'E_DEVELOPMENT'
 
 const of = (words: Record<string, string>, key: string | number | undefined, otherwise: string): string => words[String(key)] ?? otherwise
 
@@ -39,6 +40,17 @@ const some = (value: string | number | undefined, text: (value: string | number)
  * The words for the codes of k3nest: of the door, of the way to Kubernetes, and of this browser
  */
 export const CODES_EN: Record<Code, Say> = {
+    E_HELM_CONFLICT: () => 'Fields of this release were changed by other means',
+    E_HELM_PENDING: () => 'An earlier change of this release was never finished',
+    E_HELM_EXISTS: () => 'This name is taken',
+    E_HELM_UNKNOWN: () => 'There is no such release',
+    E_HELM_TIMEOUT: () => 'Not everything was ready in time',
+    E_HELM_REPOSITORY: () => 'The repository or the chart cannot be read',
+    E_HELM_VALUES: () => 'The chart does not take these values',
+    E_HELM_FORBIDDEN: () => 'Kubernetes does not allow this',
+    E_HELM_BUSY: () => 'Helm is making another change. Try again when it is done',
+    E_HELM_STOPPED: () => 'k3nest was stopped meanwhile. What became of it stands in the history of the release',
+    E_HELM_FAILED: () => 'Helm could not do it',
     E_SIGN_IN: () => 'Your session has ended',
     E_CREDENTIALS: () => 'The name or the password is not right',
     E_FORBIDDEN: () => 'Your role does not allow this',
@@ -106,6 +118,17 @@ export const CODES_EN: Record<Code, Say> = {
 }
 
 export const CODES_ZH: Record<Code, Say> = {
+    E_HELM_CONFLICT: () => '该 Release 的部分字段已被其他方式修改',
+    E_HELM_PENDING: () => '该 Release 的上次操作尚未完成',
+    E_HELM_EXISTS: () => '名称已被占用',
+    E_HELM_UNKNOWN: () => '该 Release 不存在',
+    E_HELM_TIMEOUT: () => '部分资源未能在时限内就绪',
+    E_HELM_REPOSITORY: () => '仓库或 Chart 读取失败',
+    E_HELM_VALUES: () => '参数值不符合该 Chart 的要求',
+    E_HELM_FORBIDDEN: () => 'Kubernetes 拒绝了该操作：权限不足',
+    E_HELM_BUSY: () => 'Helm 正在执行其他操作，请等待完成后重试',
+    E_HELM_STOPPED: () => 'k3nest 在执行期间已停止，结果请查看该 Release 的修订历史',
+    E_HELM_FAILED: () => 'Helm 执行失败',
     E_SIGN_IN: () => '会话已结束',
     E_CREDENTIALS: () => '用户名或密码错误',
     E_FORBIDDEN: () => '当前角色无权执行此操作',

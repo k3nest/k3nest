@@ -1,4 +1,5 @@
 import type {LayerColumn} from 'shared/health'
+import type {HelmAct, HelmStatus} from 'shared/helm'
 import type {Messages} from './en'
 
 /**
@@ -25,7 +26,7 @@ export const zh: Messages = {
         moreOf: (name: string) => `${name} 的更多操作`
     },
     place: {
-        overview: '概要', workloads: '工作负载', pods: '容器组', services: '服务与路由', scalers: '自动伸缩', config: '配置', storage: '存储卷声明', events: '事件', cluster: '集群概览', volumes: '存储', kinds: '集群资源',
+        overview: '概要', workloads: '工作负载', pods: '容器组', services: '服务与路由', scalers: '自动伸缩', config: '配置', storage: '存储卷声明', events: '事件', cluster: '集群概览', volumes: '存储', kinds: '集群资源', helm: 'Helm', network: '网络',
         nodes: '节点', activity: '操作记录', settings: '设置', resources: '资源', search: '搜索'
     },
     shell: {
@@ -122,6 +123,31 @@ export const zh: Messages = {
         unchanged: '尚未作出修改', changed: (count: number) => `已修改 ${count} 项`, restarts: '保存后容器组将逐个重新创建。', yaml: '存储卷、调度等其他配置可通过 YAML 编辑。',
         yamlTitle: (name: string) => `编辑 ${name} 的 YAML`, yamlOpen: '编辑 YAML', next: '校验并查看变更', back: '返回编辑', save: '保存', saved: '已保存', checking: '正在校验', none: '内容未发生变化', review: 'Kubernetes 校验已通过，保存后将发生以下变化。',
         fault: {syntax: (line: number | undefined, text: string) => `${line ? `第 ${line} 行：` : ''}YAML 格式错误。${text}`, other: '内容必须是一个完整的资源对象', identity: '不能修改 apiVersion、kind、名称和命名空间'}, conflict: '该资源在编辑期间已被修改，本次内容未保存。期间的变化如下：', again: '基于当前内容重新编辑'
+    },
+    network: {
+        classes: '入口类', classesText: '入口控制器接收来自集群外部的 HTTP 和 HTTPS 请求，并按应用路由转发。每个控制器提供一个入口类，供应用路由选择。', controller: '控制器', usual: '默认', used: '应用路由数', yes: '是', makeUsual: (name: string) => `将 ${name} 设为默认入口类`,
+        noController: '尚未安装入口控制器', noControllerText: '安装后，应用路由才能生效。Traefik 随 k3s 提供，安装时无需访问互联网。', install: '安装 Traefik', waiting: (count: number) => `已有 ${count} 个应用路由在等待入口控制器`,
+        ports: '节点端口占用', portsText: '负载均衡类型的 Service 会占用所有节点的对应端口，同一端口只能由一个 Service 使用。', port: '端口', service: 'Service', addresses: '节点地址', outside: '主机端口', taken: '等待分配，端口可能已被占用', noPorts: '没有负载均衡类型的 Service', noPortsText: '安装入口控制器后，将占用 80 和 443 端口。',
+        newPolicy: '创建 NetworkPolicy', open: '前往网络页面', untaken: '没有与之对应的入口控制器，应用路由将不会生效。', untakenNone: '集群中尚未安装入口控制器，应用路由将不会生效。'
+    },
+    helm: {
+        parts: {releases: '已安装', charts: 'Chart', repositories: '仓库'}, release: 'Release 名称', chart: 'Chart', version: 'Chart 版本', appVersion: '应用版本', revision: '修订版本', latest: '最新版本', refresh: '刷新', updatedAt: '更新时间',
+        status: {deployed: '已部署', failed: '失败', superseded: '已被取代', uninstalled: '已卸载', uninstalling: '正在卸载', 'pending-install': '安装未完成', 'pending-upgrade': '升级未完成', 'pending-rollback': '回滚未完成', unknown: '未知'} as Record<HelmStatus, string>,
+        act: {install: '正在安装', upgrade: '正在升级', rollback: '正在回滚', uninstall: '正在卸载'} as Record<HelmAct, string>,
+        noReleases: '暂无已安装的 Release', noReleasesText: '通过 Helm 安装 Chart 后，将在此处显示。', ofK3s: '由 k3s 管理', ofK3sText: '该 Release 由 k3s 的 HelmChart 资源管理，手动修改会被 k3s 还原，因此不提供升级、回滚和卸载。',
+        noRepositories: '尚未添加仓库', noRepositoriesText: '添加 Chart 仓库后，可以浏览并安装其中的 Chart。', addRepository: '添加仓库', add: '添加', added: (name: string) => `仓库 ${name} 已添加`, update: '更新索引', updated: '仓库索引已更新',
+        repositoryName: '仓库名称', repositoryNameNote: '用于引用其中的 Chart，例如 jetstack/cert-manager', url: '仓库地址', urlNote: '由 k3nest 所在的容器访问。OCI 仓库无需添加，安装时直接填写 oci:// 地址。', user: '用户名', userNote: '仅私有仓库需要', password: '密码',
+        removeRepository: (name: string) => `删除仓库 ${name}`, removeRepositoryText: '已安装的 Release 不受影响，但在重新添加该仓库之前，无法从中升级。', removedRepository: (name: string) => `仓库 ${name} 已删除`,
+        install: '安装 Chart', installOf: (name: string) => `安装 ${name}`, upgrade: '升级', upgradeOf: (name: string) => `升级 ${name}`, installText: '选择 Chart 及其版本，并按需设置参数值。', now: (chart: string, version: string) => `当前为 ${chart} ${version}`,
+        chartNote: '可选择仓库中的 Chart，或填写 oci:// 地址。', whichChart: (chart: string) => `Release 不记录来源仓库，请选择 ${chart} 所在的仓库。`, newest: '最新版本', appOf: (version: string) => `应用版本 ${version}`, target: '安装位置', newNamespace: (name: string) => `命名空间 ${name} 不存在，将自动创建`, willBeMade: '（将创建）',
+        timeout: '等待就绪的时限', minutes: '分钟', undo: '失败时自动回滚到当前版本', undoNote: '升级失败或超时后，恢复为升级前的修订版本。', undoInstall: '失败时自动清理', undoInstallNote: '安装失败或超时后，删除已创建的资源。',
+        values: '参数值', valuesNote: '仅填写需要修改的参数，其余使用默认值。', valuesNoteUpgrade: '此处为当前 Release 的全部自定义参数值，升级后将以此处的内容为准。', valuesHint: '例如：\nreplicaCount: 2', defaults: '参考', defaultValues: '默认参数值', readme: '说明文档', noReadme: '该 Chart 没有说明文档', fetching: '正在下载 Chart', chooseFirst: '选择 Chart 后显示其默认参数值和说明文档。',
+        review: 'Kubernetes 校验已通过，将创建以下资源。', reviewUpgrade: 'Kubernetes 校验已通过，升级后包含以下资源。', resources: (count: number) => `${count} 个资源`, notes: '安装说明', installed: (name: string) => `${name} 已安装`, upgraded: (name: string) => `${name} 已升级`,
+        going: '正在执行，等待全部资源就绪', goingNote: '关闭此窗口不影响操作继续执行。', aside: '在后台继续', again: '重试', force: '覆盖并重试', forceNote: '以下字段在安装后被其他方式修改过。覆盖后将以 Chart 中的值为准。',
+        history: '修订历史', revisionOf: (revision: number) => `修订版本 ${revision}`, rollback: '回滚', rollbackTo: (revision: number) => `回滚到修订版本 ${revision}`, rollbackOf: (name: string, revision: number) => `将 ${name} 回滚到修订版本 ${revision}`, rollbackText: (version: string) => `将恢复为该修订版本的 Chart（${version}）和参数值，并生成新的修订版本。存储卷中的数据不会恢复。`, rolledBack: (name: string, revision: number) => `${name} 已回滚到修订版本 ${revision}`,
+        uninstall: '卸载', uninstallOf: (name: string) => `卸载 ${name}`, uninstallText: '该 Release 创建的资源及其修订历史将被删除，且无法恢复。自定义资源定义，以及有状态副本集的存储卷声明会保留。', uninstalled: (name: string) => `${name} 已卸载`,
+        broken: '上次操作已中断，未能完成。请回滚到可用的修订版本，或卸载后重新安装。', failedLast: '上次操作失败', resourcesTab: '资源清单', show: {values: '显示参数值', manifest: '显示资源清单'}, shownNote: '内容可能包含密码等敏感信息。每次查看均会记入审计日志。', noValues: '未设置自定义参数值，全部使用默认值。',
+        wrong: {chart: '请选择仓库中的 Chart，或填写 oci:// 地址', version: '版本格式无效', release: '仅支持小写字母、数字和连字符，不超过 53 个字符', namespace: '仅支持小写字母、数字和连字符，不超过 63 个字符', repository: '仅支持字母、数字、连字符和下划线', url: '须为 http:// 或 https:// 地址，且不包含用户名和密码', user: '用户名和密码须同时填写', several: '只能包含一个 YAML 文档', kind: '须为“参数: 值”形式的 YAML'}
     },
     icons: {
         title: '图标', of: (layer: string) => `选择 ${layer} 的图标`, find: '搜索图标', hint: '搜索图标，例如：数据库、支付、cloud', count: (count: number) => `共 ${count} 个图标`, none: '没有匹配的图标', loading: '正在加载图标', without: '不使用图标'

@@ -13,6 +13,7 @@ import {carryOut, carryOutAll, look, removePod, rightTo, type Right} from './cha
 import {creator} from './create'
 import {apiState, channel, doing, followTopics, isAway, isLive, nodeViews, operations, tooOpen} from './line'
 import {count, kinds} from './discovery'
+import {helmApi} from './helm'
 import {saveLayout} from './layouts'
 import {blocked} from './channel'
 import {download, logs} from './logs'
@@ -55,6 +56,7 @@ const CLUSTER: Record<string, ListSpec> = {
     jobs: {path: '/apis/batch/v1/jobs', project: workload},
     cronJobs: {path: '/apis/batch/v1/cronjobs', project: workload},
     nodes: {path: '/api/v1/nodes', project: node},
+    classes: {path: '/apis/networking.k8s.io/v1/ingressclasses', project: plain},
     layouts: {path: '/api/v1/configmaps', fieldSelector: `metadata.name=${LAYOUT_NAME}`, project: plain}
 }
 
@@ -217,6 +219,8 @@ class Live implements Source {
     public kinds = kinds
 
     public count = count
+
+    public helm = helmApi
 
     public layout = (namespace: string): Layout => {
         const layout: Layout = share(this.#layouts.get(namespace), layoutOf(this.#cluster.layouts?.state.items, namespace))

@@ -352,6 +352,11 @@
     color: var(--text-3);
 }
 
+/* Labels look like labels: a word before them would only take a line */
+.table[data-narrow] .row > .labels[data-name]:not([data-name=""])::before {
+    content: none;
+}
+
 /* At the end of the second line, beside what stands there */
 .table[data-narrow] .row > .acts {
     order: 4;

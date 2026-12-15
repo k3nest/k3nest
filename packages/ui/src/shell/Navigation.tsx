@@ -19,6 +19,7 @@ import {BrandMark} from './Brand'
 import {NamespacePicker} from './NamespacePicker'
 import {BASE, CLUSTER, FIVE, hrefOf, placeOf, PLACES, SPACE, type Place, type PlaceName} from './nav'
 import {NestStrip} from './NestStrip'
+import {usePlaces} from './places'
 import s from './Shell.module.css'
 
 const namespacesOf = (snapshot: Snapshot): NamespaceSummary[] | undefined => snapshot.cluster?.namespaces
@@ -49,6 +50,7 @@ export function Sidebar({onHide}: { onHide: () => void }) {
     const nodes: NodeView[] = useNodes()
     const running: number = useOperations().filter((each: Operation) => !isOver(each)).length
     const workloads: number | undefined = summaries?.find((one: NamespaceSummary) => one.name === namespace)?.total
+    const cluster: readonly Place[] = usePlaces(CLUSTER)
     const counts: Partial<Record<PlaceName, number>> = {workloads, nodes: nodes.length, activity: running}
     const part = (title: string, places: readonly Place[], beside?: ReactNode): ReactNode => (
         <>
@@ -64,7 +66,7 @@ export function Sidebar({onHide}: { onHide: () => void }) {
             </div>
             <NestStrip form="side"/>
             <nav className={s.nav} aria-label={t.shell.navigation}>
-                {part(t.shell.cluster, CLUSTER)}
+                {part(t.shell.cluster, cluster)}
                 {part(t.namespaces.title, SPACE, <NamespacePicker form="side"/>)}
                 {part(t.shell.base, BASE)}
             </nav>

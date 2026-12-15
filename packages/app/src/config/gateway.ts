@@ -1,6 +1,7 @@
 import type {ApplicationOptions} from 'lakutata'
 import {ClusterApi} from '../components/ClusterApi.js'
 import {ClusterRoles} from '../components/ClusterRoles.js'
+import {Helm} from '../components/Helm.js'
 import {Gateway} from '../web/Gateway.js'
 import {KubePipe} from '../web/KubePipe.js'
 import {KubeProxy} from '../web/KubeProxy.js'
@@ -17,11 +18,20 @@ export interface KubeLocation {
 }
 
 /**
+ * Where Helm keeps its repositories and charts, and the program itself
+ */
+export interface HelmPlace {
+    directory: string
+    program?: string
+}
+
+/**
  * The components between the browsers and the Kubernetes API. clusterApi connects once it is created. gateway needs the
  * components guard, tickets and audit, and has to be created before the entrypoint: without it, no browser reaches Kubernetes
  * @param location
+ * @param helm
  */
-export function gatewayComponents(location: KubeLocation): NonNullable<ApplicationOptions['components']> {
+export function gatewayComponents(location: KubeLocation, helm: HelmPlace): NonNullable<ApplicationOptions['components']> {
     return {
         clusterRoles: {class: ClusterRoles},
         clusterApi: {class: ClusterApi, ...location},
@@ -29,6 +39,7 @@ export function gatewayComponents(location: KubeLocation): NonNullable<Applicati
         kubeProxy: {class: KubeProxy},
         kubePipe: {class: KubePipe},
         liveChannel: {class: LiveChannel},
-        gateway: {class: Gateway}
+        gateway: {class: Gateway},
+        helm: {class: Helm, ...helm}
     }
 }

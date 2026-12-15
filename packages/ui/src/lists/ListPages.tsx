@@ -16,6 +16,7 @@ import {setQuery, useNamespaceName, useQuery} from '../lib/address'
 import {cx} from '../lib/cx'
 import {NamespaceMenu} from '../carry/NamespaceMenu'
 import {NewWorkload} from '../create/NewWorkload'
+import {creating} from '../create/creating'
 import {NewClaim} from '../create/NewClaim'
 import type {Entering} from '../edit/entries'
 import {KeepActions, NewKeep} from '../keep/KeepActions'
@@ -177,7 +178,7 @@ function useKindOf(kinds: readonly Kind[]): Kind {
     return kinds.find((each: Kind) => keyOfKind(each) === wanted) ?? kinds[0]
 }
 
-const NETWORK: readonly Kind[] = [KINDS.services, KINDS.ingresses]
+const NETWORK: readonly Kind[] = [KINDS.services, KINDS.ingresses, KINDS.policies]
 const CONFIG: readonly Kind[] = [KINDS.configMaps, KINDS.secrets]
 const STORAGE: readonly Kind[] = [KINDS.claims]
 const VOLUMES: readonly Kind[] = [KINDS.storageClasses, KINDS.volumes]
@@ -224,10 +225,38 @@ function NewEntry({kind, namespace, small}: { kind: Entering, namespace: string,
     return small ? <IconPush icon={Plus} size={20} label={t.entry.title[kind]} isDisabled={!reachable} onPress={open}/> : <Push look="main" icon={Plus} isDisabled={!reachable} onPress={open}>{t.entry.title[kind]}</Push>
 }
 
+/**
+ * The pods of a namespace only take requests from each other: what most people begin with
+ */
+const POLICY: string = `apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: same-namespace-only
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector: {}
+`
+
+/**
+ * A policy has no form: it begins as YAML
+ */
+function NewPolicy({namespace, small}: { namespace: string, small: boolean }) {
+    const {t} = useWords()
+    const may: boolean = useKindRight(KINDS.policies, namespace, 'create')
+    const reachable: boolean = useReachable('cluster')
+    const open = (): void => creating.set({what: 'yaml', namespace, text: POLICY})
+    if (!may) return null
+    return small ? <IconPush icon={Plus} size={20} label={t.network.newPolicy} isDisabled={!reachable} onPress={open}/> : <Push look="main" icon={Plus} isDisabled={!reachable} onPress={open}>{t.network.newPolicy}</Push>
+}
+
 export function ServicesPage() {
     const {t} = useWords()
-    const kind = useKindOf(NETWORK).kind as Entering
-    return <Frame name={t.place.services} makes={(namespace, small) => <NewEntry kind={kind} namespace={namespace} small={small}/>}>{(namespace) => <JudgedKinds kinds={NETWORK} namespace={namespace}/>}</Frame>
+    const {kind} = useKindOf(NETWORK)
+    return <Frame name={t.place.services} makes={(namespace, small) => kind === 'NetworkPolicy' ? <NewPolicy namespace={namespace} small={small}/> : <NewEntry kind={kind as Entering} namespace={namespace} small={small}/>}>{(namespace) => <JudgedKinds kinds={NETWORK} namespace={namespace}/>}</Frame>
 }
 
 export function ScalersPage() {

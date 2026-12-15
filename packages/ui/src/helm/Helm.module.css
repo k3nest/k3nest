@@ -1,0 +1,200 @@
+.page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    align-content: start;
+    padding: 4px var(--margin) 40px;
+}
+
+.form {
+    display: grid;
+    gap: 14px;
+}
+
+.foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.text,
+.note {
+    color: var(--text-2);
+}
+
+.note {
+    padding: 10px 14px;
+    border-radius: var(--r-md);
+    background: var(--hover);
+}
+
+.bad {
+    color: var(--bad-text);
+}
+
+.failed,
+.going {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+}
+
+.failed > svg,
+.going > svg {
+    flex: none;
+    margin-top: 2px;
+}
+
+.failed > div,
+.going > div {
+    display: grid;
+    flex: 1;
+    gap: 6px;
+    min-width: 0;
+}
+
+.failed > div > p:first-child,
+.going > div > p:first-child {
+    font: var(--t-name);
+}
+
+.failed {
+    padding: 12px 14px;
+    border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--bad) var(--tint), var(--surface));
+}
+
+.failed pre,
+.raw {
+    max-height: 220px;
+    overflow: auto;
+    font: var(--t-code);
+    color: var(--text-2);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.ways {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.run {
+    min-height: 60px;
+}
+
+/* A cell of a table with its name above it, as the other fields have */
+.label {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+}
+
+.label > span:first-child {
+    font: var(--t-small);
+    font-weight: 550;
+    color: var(--text-2);
+}
+
+.label small {
+    font: var(--t-small);
+    color: var(--text-3);
+}
+
+.yaml,
+.frame {
+    border-radius: var(--r-md);
+    box-shadow: 0 0 0 1px var(--line);
+    overflow: hidden;
+}
+
+.yaml :global(.cm-editor) {
+    height: clamp(300px, 52dvh, 720px);
+}
+
+.readme {
+    max-height: clamp(300px, 52dvh, 720px);
+    overflow: auto;
+    font: var(--t-code);
+    line-height: 1.55;
+    color: var(--text-2);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.count {
+    font: var(--t-name);
+}
+
+.resources {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+    gap: 2px 18px;
+}
+
+.resources li {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+    padding: 4px 0;
+}
+
+.resources span {
+    flex: none;
+    color: var(--text-3);
+    font: var(--t-small);
+}
+
+.resources :is(a, code) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: var(--t-code);
+}
+
+.resources a {
+    color: var(--accent-text);
+}
+
+.resources a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.resources small {
+    color: var(--text-3);
+    font: var(--t-small);
+}
+
+.parts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr));
+    gap: 14px;
+    align-items: start;
+}
+
+.history li {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 9px 0;
+}
+
+.history li + li {
+    border-top: 1px solid var(--line);
+}
+
+.history li > svg {
+    flex: none;
+    margin-top: 3px;
+}
+
+.history li > div {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}

@@ -56,6 +56,8 @@ const SHOWN: readonly Shown[] = [
         cells: {Provisioner: ({provisioner}) => provisioner, ReclaimPolicy: ({reclaimPolicy}) => reclaimPolicy}},
     {kind: KINDS.volumes, from: () => [], cells: {}},
     {kind: KINDS.definitions, from: () => [], cells: {}},
+    {kind: KINDS.ingressClasses, from: (data) => data.classes ?? [], cells: {Controller: ({spec}) => spec?.controller ?? ''}},
+    {kind: KINDS.policies, from: () => [], cells: {}},
     {kind: core('events', 'Event', true), from: (data) => data.warnings ?? [], cells: {Type: ({type}) => type ?? 'Warning', Reason: ({reason}) => reason ?? '', Message: ({message}) => message ?? ''}},
     {kind: core('resourcequotas', 'ResourceQuota', true), from: (data) => data.quotas ?? [], cells: {}},
     {kind: core('namespaces', 'Namespace', false), from: (data) => data.namespaces ?? [], cells: {Status: ({status}) => status?.phase ?? 'Active'}},
@@ -67,6 +69,7 @@ const SHOWN: readonly Shown[] = [
  */
 const BESIDE: readonly Shown[] = [
     {kind: {group: 'metrics.k8s.io', version: 'v1beta1', resource: 'pods', kind: 'PodMetrics', namespaced: true}, from: (data) => data.podMetrics ?? [], cells: {}},
+    {kind: {group: 'helm.cattle.io', version: 'v1', resource: 'helmcharts', kind: 'HelmChart', namespaced: true}, from: () => [{metadata: {name: 'traefik', namespace: 'kube-system'}}] as KubeObject[], cells: {}},
     {kind: {group: 'autoscaling', version: 'v2', resource: 'horizontalpodautoscalers', kind: 'HorizontalPodAutoscaler', namespaced: true}, from: () => [], cells: {}}
 ]
 

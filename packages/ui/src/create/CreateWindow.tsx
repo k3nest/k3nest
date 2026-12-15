@@ -78,7 +78,7 @@ function Making({asked, creator, onClose}: { asked: Creating, creator: Creator, 
     const administrator: boolean = useSnapshot(isAdministrator)
     const written: 'yaml' | 'import' | undefined = what === 'namespace' ? undefined : what
     const namespaces: string[] = useNamespaces(!!written && administrator)
-    const [yaml, setYaml] = useState<string>(() => written && drafts[written] || '')
+    const [yaml, setYaml] = useState<string>(() => written && drafts[written] || asked.text || '')
     const [file, setFile] = useState<{ names: string, round: number }>()
     const [moved, setMoved] = useState<boolean>(true)
     const [target, setTarget] = useState<string>(asked.namespace ?? '')

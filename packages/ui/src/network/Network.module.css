@@ -1,0 +1,36 @@
+.page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+    align-content: start;
+    padding: 4px var(--margin) 40px;
+}
+
+.part {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+}
+
+.part > h2 {
+    font: var(--t-title);
+}
+
+.part > p {
+    margin-top: -6px;
+    color: var(--text-2);
+}
+
+.none {
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--line);
+}
+
+.waiting {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    color: var(--warn-text);
+}

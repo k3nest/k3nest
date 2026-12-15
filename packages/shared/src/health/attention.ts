@@ -177,13 +177,19 @@ export function attentionOf(scene: Scene, around: Surroundings, everyNode: boole
 }
 
 /**
- * The Ingresses that lead nowhere, one for each Service that is missing
+ * The Ingresses that lead nowhere, one for each Service that is missing, and those that no controller takes
  * @param namespace
  * @param entries
  */
 export function brokenIngresses(namespace: string, entries: readonly JudgedEntry[]): Suspect[] {
     const broken: Map<string, Suspect> = new Map()
     for (const {ingress, view, judgement} of entries) {
+        //One for all that ask for the same: what is missing is the controller
+        if (ingress && judgement.reason?.code === 'noIngressClass') {
+            const key: string = `class/${judgement.reason.params?.class ?? ''}`
+            if (!broken.has(key)) broken.set(key, {kind: 'Ingress', namespace: namespace, name: ingress, judgement: judgement, detail: 'class'})
+            continue
+        }
         if (!ingress || (judgement.reason?.code !== 'serviceMissing' && judgement.reason?.code !== 'portMissing')) continue
         const detail: string = `${view.service}${judgement.reason.params?.port !== undefined ? `:${judgement.reason.params.port}` : ''}`
         const key: string = `${ingress}/${detail}`

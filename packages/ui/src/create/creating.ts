@@ -10,6 +10,10 @@ export interface Creating {
      * Where the person is
      */
     namespace?: string
+    /**
+     * What the text begins with, where nothing was typed before
+     */
+    text?: string
 }
 
 /**

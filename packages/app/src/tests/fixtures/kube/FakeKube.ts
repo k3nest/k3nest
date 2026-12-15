@@ -370,8 +370,11 @@ users:
 
     protected async serve(request: IncomingMessage, response: ServerResponse): Promise<void> {
         if (this.#mode === 'hang') return
-        const user: User = this.authenticate(request)
         const url: URL = new URL(request.url!, 'https://kube')
+        //What k3s gives to everybody: its own charts
+        if (url.pathname === '/static/charts/') return void response.end('<pre>\n<a href="gateway-api-crd-1.7.1.tgz">x</a>\n<a href="traefik-42.4.101+up42.4.1.tgz">x</a>\n<a href="traefik-crd-41.6.101+up42.4.1.tgz">x</a>\n</pre>')
+        if (url.pathname.startsWith('/static/charts/')) return void response.end(`the chart ${decodeURIComponent(url.pathname.slice(15))}`)
+        const user: User = this.authenticate(request)
         const parts: string[] = url.pathname.split('/').slice(1).map(decodeURIComponent)
         const body: Buffer = await this.bodyOf(request)
         if (body.length) this.bodies.push(body.toString())

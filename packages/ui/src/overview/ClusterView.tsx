@@ -19,6 +19,7 @@ import {besideName, type NodeState} from '../nodes/state'
 import {HealthLine} from '../parts/HealthLine'
 import {StatusMark} from '../parts/StatusMark'
 import {CLUSTER, hrefOf, nodeHref, overviewHref, type Place} from '../shell/nav'
+import {usePlaces} from '../shell/places'
 import {Band} from './Band'
 import {Waiting} from './Empty'
 import {Sentence, UsageLine} from './Header'
@@ -139,9 +140,10 @@ export function ClusterView({newNamespace}: { newNamespace?: ReactNode }) {
     const system: NamespaceSummary[] = useMemo(() => cluster?.namespaces.filter((one: NamespaceSummary) => one.system) ?? [], [cluster])
     const whole: NamespaceSummary = together(system)
     const [wanted, setWanted] = useState<boolean>()
+    const places: readonly Place[] = usePlaces(CLUSTER)
     //Folded, unless something is broken in there
     const open: boolean = wanted ?? whole.needy > 0
-    const ways: ReactNode = alone ? <ul className={s.ways}>{CLUSTER.slice(1).map((place: Place) => <li key={place.name}><Link href={hrefOf(place, undefined)}><place.icon size={18} strokeWidth={1.6} aria-hidden/><span>{t.place[place.name]}</span><ChevronRight size={16} aria-hidden/></Link></li>)}</ul> : null
+    const ways: ReactNode = alone ? <ul className={s.ways}>{places.slice(1).map((place: Place) => <li key={place.name}><Link href={hrefOf(place, undefined)}><place.icon size={18} strokeWidth={1.6} aria-hidden/><span>{t.place[place.name]}</span><ChevronRight size={16} aria-hidden/></Link></li>)}</ul> : null
     //Without the API there are still the machines
     if (!cluster) return <div className={s.page}>{ways}<div className={s.columns}><Waiting/><div className={s.side}><Machines/></div></div></div>
     //A sum of some of them would be no sum

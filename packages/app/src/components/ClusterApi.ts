@@ -8,7 +8,7 @@ import type {ApiState, PendingRight} from 'shared/live'
 import {GatewayException} from '../exceptions/GatewayException.js'
 import {KubeException} from '../exceptions/KubeException.js'
 import {KubeClient, type KubeCluster, readAnswer, readStatus} from '../lib/kube/client.js'
-import type {Person} from '../lib/kube/headers.js'
+import {impersonation, type Person} from '../lib/kube/headers.js'
 import {readKubeconfig} from '../lib/kube/kubeconfig.js'
 import {type KubeNode, kubeNode} from '../lib/kube/nodes.js'
 import {follow, type KubeObject} from '../lib/kube/watch.js'
@@ -37,6 +37,19 @@ export interface PersonalApi {
     on(event: 'state' | 'rights', listener: () => void): unknown
 
     off(event: 'state' | 'rights', listener: () => void): unknown
+}
+
+/**
+ * The way to the API for a program that acts for a person. It is worth as much as the kubeconfig, as the gateway may take any name: it
+ * goes into the environment of that program, and nowhere else
+ */
+export interface ApiPass {
+    server: string
+    /**
+     * The certificate of the authority of the cluster
+     */
+    authority: string
+    token: string
 }
 
 /**
@@ -239,6 +252,18 @@ export class ClusterApi extends Component implements PersonalApi {
     public as(person: Person): KubeClient {
         if (this.#state.state !== 'ready' || !this.#cluster || !this.#token || this.#token.expires <= Date.now()) throw this.unavailable()
         return this.#cluster.person(this.#token.token, person)
+    }
+
+    /**
+     * The same for another program, which sends the name of the person by itself
+     * @param person who it will act for
+     * @throws GatewayException while the API is not ready
+     */
+    public pass(person: Person): ApiPass {
+        //Nobody without a name of k3nest gets one
+        impersonation(person)
+        if (this.#state.state !== 'ready' || !this.#token || this.#token.expires <= Date.now()) throw this.unavailable()
+        return {server: `https://${this.address}:${this.port}`, authority: readKubeconfig(this.#content).authority, token: this.#token.token}
     }
 
     /**

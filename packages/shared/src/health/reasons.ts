@@ -283,6 +283,11 @@ export const REASONS = [
         means: 'An Ingress leads to a port that the Service does not have',
     },
     {
+        code: 'noIngressClass', of: ['entry'], marks: ['warning'],
+        params: {'class?': 'the IngressClass it asks for. Without: it asks for none, and none is the default'},
+        means: 'No ingress controller takes the Ingress. Kubernetes accepts it all the same, and says nothing',
+    },
+    {
         code: 'serviceMatchesNothing', of: ['entry', 'service'], marks: ['warning'],
         params: {service: 'its name'},
         means: 'The selector of a Service fits no pod and no workload',

@@ -562,3 +562,13 @@
     grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
     gap: 8px 16px;
 }
+
+.untaken {
+    color: var(--warn-text);
+}
+
+.untaken a {
+    color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}

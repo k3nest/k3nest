@@ -122,6 +122,7 @@ export function sampleCluster(options: SampleOptions): ClusterData {
             spec: {finalizers: ['kubernetes']},
             status: {phase: 'Active'}
         })),
+        classes: [{metadata: {name: 'traefik', uid: uidOf('IngressClass/traefik'), creationTimestamp: iso(now - 412 * DAY), annotations: {'ingressclass.kubernetes.io/is-default-class': 'true'}}, spec: {controller: 'traefik.io/ingress-controller'}}],
         nodes: states.map(([name, state]: [string, NodeState]): KubeObject => nodeOf(name, state, now, size, state === 'lost' && scene === 'lostNode' ? now - LOST : undefined))
     }
     if (open === null) return data
