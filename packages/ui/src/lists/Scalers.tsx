@@ -8,7 +8,6 @@ import {useKindRight} from '../change/rights'
 import {scalerOf, scalerView, type ScalerView} from '../change/scaler'
 import {ScalerWindow} from '../change/ScalerWindow'
 import s from '../change/ChangeWindow.module.css'
-import {useNamespaces, usualNamespace} from '../create/where'
 import {keyOfKind, KINDS, pathOfKind} from '../data/kinds'
 import type {ListState} from '../data/list'
 import {useList, useNamespace, useReachable} from '../data/store'
@@ -20,9 +19,12 @@ import {IconPush, Push} from '../parts/Push'
 import {Select} from '../parts/Select'
 import {objectHref} from '../shell/nav'
 import {DataTable, type Column, type Row} from './DataTable'
-import {NotYet} from './KindList'
+import {NoneFits, NotYet} from './KindList'
 import {ObjectActs} from './ObjectActs'
 import {RemoveChosen} from './RemoveChosen'
+import {useSelecting} from './selecting'
+import type {Selecting} from './terms'
+import {Selectors} from './Selectors'
 
 const targetOf = ({metadata, spec}: KubeObject): Target => ({namespace: metadata.namespace ?? '', kind: spec?.scaleTargetRef?.kind, name: spec?.scaleTargetRef?.name})
 
@@ -50,10 +52,11 @@ export function ScalerActs({object, line, onRemoved}: { object: KubeObject, line
 /**
  * Who sets the number of replicas of what, by which measure, and what it comes to now
  */
-export function Scalers({namespace}: { namespace: string | undefined }) {
+export function Scalers({namespace}: { namespace: string }) {
     const words: Words = useWords()
     const {t} = words
-    const state: ListState = useList({path: pathOfKind(KINDS.scalers, namespace)})
+    const selecting: Selecting = useSelecting()
+    const state: ListState = useList({path: pathOfKind(KINDS.scalers, namespace), ...selecting})
     const changes: boolean = useKindRight(KINDS.scalers, namespace, 'update')
     const removes: boolean = useKindRight(KINDS.scalers, namespace, 'delete')
     const columns: Column[] = useMemo(() => [{name: t.scalers.target}, {name: t.scalers.measures}, {name: t.scaler.min}, {name: t.scaler.max}, {name: t.scalers.now}], [t])
@@ -62,7 +65,7 @@ export function Scalers({namespace}: { namespace: string | undefined }) {
         const {kind, name} = targetOf(object)
         const {metadata, status} = object
         return {
-            key: `${metadata.namespace}/${metadata.name}`, name: metadata.name, namespace: metadata.namespace, uid: metadata.uid, at: metadata.creationTimestamp, href: objectHref(keyOfKind(KINDS.scalers), metadata.namespace, metadata.name),
+            key: `${metadata.namespace}/${metadata.name}`, name: metadata.name, namespace: metadata.namespace, uid: metadata.uid, labels: metadata.labels, at: metadata.creationTimestamp, href: objectHref(keyOfKind(KINDS.scalers), metadata.namespace, metadata.name),
             ...view.trouble ? {mark: 'warning' as const, why: t.scaler.trouble} : {mark: 'ok' as const},
             cells: [
                 `${t.kind[kind] ?? kind} ${name}`,
@@ -75,34 +78,28 @@ export function Scalers({namespace}: { namespace: string | undefined }) {
         const object: KubeObject | undefined = state.items?.find(({metadata}: KubeObject) => metadata.name === row.name && metadata.namespace === row.namespace)
         return object ? <ScalerActs object={object} line/> : null
     } : undefined, [state.items, changes, removes])
-    if (!state.items) return <NotYet state={state}/>
+    const selectors: ReactNode = <Selectors example="metadata.name=example"/>
+    if (!state.items) return <>{selectors}<NotYet state={state}/></>
     return (
-        <DataTable label={t.place.scalers} columns={columns} rows={rows} spaced={!namespace} acts={acts} choice={removes ? (chosen: Row[], clear: () => void) => <RemoveChosen rows={chosen} kind={KINDS.scalers} clear={clear}/> : undefined}
-            empty={<EmptyState icon={Inbox} title={t.lists.none(t.place.scalers)}><p>{t.scalers.none}</p></EmptyState>}/>
+        <>{selectors}<DataTable label={t.place.scalers} columns={columns} rows={rows} labelled acts={acts} choice={removes ? (chosen: Row[], clear: () => void) => <RemoveChosen rows={chosen} kind={KINDS.scalers} clear={clear}/> : undefined}
+            empty={selecting.labelSelector || selecting.fieldSelector ? <NoneFits/> : <EmptyState icon={Inbox} title={t.lists.none(t.place.scalers)}><p>{t.scalers.none}</p></EmptyState>}/></>
     )
 }
 
 /**
  * Choose what shall be scaled. One that has an autoscaler already would only get a second one that fights with the first
  */
-function Choosing({namespace: given, onClose, onTarget}: { namespace: string | undefined, onClose: () => void, onTarget: (target: Target) => void }) {
+function Choosing({namespace, onClose, onTarget}: { namespace: string, onClose: () => void, onTarget: (target: Target) => void }) {
     const {t} = useWords()
-    const namespaces: string[] = useNamespaces(false)
-    const [place, setPlace] = useState<string>()
     const [chosen, setChosen] = useState<string>('')
-    const namespace: string = given ?? usualNamespace(place, namespaces)
     const overview: NamespaceOverview | undefined | null = useNamespace(namespace, 'kind')
-    const scalers: ListState = useList(namespace ? {path: pathOfKind(KINDS.scalers, namespace)} : undefined)
+    const scalers: ListState = useList({path: pathOfKind(KINDS.scalers, namespace)})
     const free: WorkloadView[] = (overview?.groups ?? []).flatMap((group: WorkloadGroup) => group.workloads).filter((one: WorkloadView) => isKnown(one) && !scalerOf(scalers.items, one))
     const one: WorkloadView | undefined = free.find(({kind, name}: WorkloadView) => `${kind}/${name}` === chosen)
     return (
         <Window open onClose={onClose} title={t.scalers.title} width={460} foot={<div className={s.foot}><Push onPress={onClose}>{t.action.cancel}</Push><Push look="main" isDisabled={!one || !scalers.items} onPress={() => one && onTarget({namespace, kind: one.kind, name: one.name})}>{t.create.next}</Push></div>}>
             <div className={s.body}>
                 <p className={s.text}>{t.scalers.choose}</p>
-                {given ? null : <Select label={t.editor.namespace} value={namespace} onChange={(next: string) => {
-                    setPlace(next)
-                    setChosen('')
-                }} options={namespaces.map((id: string) => ({id, text: id}))}/>}
                 <Select label={t.scalers.target} value={one ? chosen : ''} onChange={setChosen} note={overview && scalers.items && !free.length ? t.scalers.allHave : undefined}
                     options={[{id: '', text: t.editor.none}, ...free.map(({kind, name}: WorkloadView) => ({id: `${kind}/${name}`, text: `${t.kind[kind]} ${name}`}))]}/>
             </div>
@@ -110,7 +107,7 @@ function Choosing({namespace: given, onClose, onTarget}: { namespace: string | u
     )
 }
 
-export function NewScaler({namespace, small}: { namespace: string | undefined, small: boolean }) {
+export function NewScaler({namespace, small}: { namespace: string, small: boolean }) {
     const {t} = useWords()
     const may: boolean = useKindRight(KINDS.scalers, namespace, 'create')
     const reachable: boolean = useReachable('cluster')

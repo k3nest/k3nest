@@ -104,7 +104,7 @@ function useHeld(): [boolean, { onPointerEnter: (event: PointerEvent) => void, o
 
 export function subjectHref({subject}: Attention, namespace?: string): string {
     if (subject.kind === 'Node') return nodeHref(subject.name)
-    if (subject.kind === 'PersistentVolumeClaim' || subject.kind === 'Service' || subject.kind === 'Ingress') return overviewHref(subject.namespace ?? namespace)
+    if (subject.kind === 'PersistentVolumeClaim' || subject.kind === 'Service' || subject.kind === 'Ingress') return overviewHref(subject.namespace ?? namespace ?? '')
     return workloadHref({namespace: subject.namespace ?? namespace ?? '', kind: subject.kind, name: subject.name})
 }
 
@@ -112,7 +112,7 @@ function toAction(attention: Attention, action: Attention['actions'][number], na
     const href: string = subjectHref(attention, namespace)
     const node: string | number | undefined = attention.reason.params?.node
     if (action === 'node') return node ? nodeHref(String(node)) : '/nodes/'
-    if (action === 'storage') return '/storage/'
+    if (action === 'storage') return `/storage/?ns=${encodeURIComponent(attention.subject.namespace ?? namespace ?? '')}`
     return href.startsWith('/workload/') && (action === 'logs' || action === 'events') ? `${href}&tab=${action}` : href
 }
 

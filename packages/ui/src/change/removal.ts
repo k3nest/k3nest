@@ -21,9 +21,22 @@ const WORKLOADS: ReadonlySet<string> = new Set(Object.keys(KIND_OF))
 export const isWorkload = ({kind}: Pick<Kind, 'kind'>): boolean => WORKLOADS.has(kind)
 
 /**
- * Whether more is lost than the object itself, so that a click is not enough
+ * Whether more is lost than the object itself, so that a click is not enough. What belongs to no namespace is used by all of them
  */
-export const isGrave = (all: readonly Removal[]): boolean => all.some(({kind}: Removal) => isWorkload(kind) || kind.kind === 'PersistentVolumeClaim')
+export const isGrave = (all: readonly Removal[]): boolean => all.some(({kind}: Removal) => isWorkload(kind) || kind.kind === 'PersistentVolumeClaim' || !kind.namespaced)
+
+/**
+ * What is not deleted here. A node is taken out of the cluster by k3nest, which also looks after its machine and its pods. Without
+ * the roles of k3nest nobody gets to Kubernetes through these pages any more, and without its own namespaces and roles there is no
+ * cluster
+ */
+export const isKept = ({group, resource}: Pick<Kind, 'group' | 'resource'>, name: string): boolean => {
+    const of: string = `${group}/${resource}`
+    if (of === '/nodes') return true
+    if (of === '/namespaces') return ['default', 'kube-system', 'kube-public', 'kube-node-lease'].includes(name)
+    if (of === '/serviceaccounts') return name === 'k3nest-gateway'
+    return group === 'rbac.authorization.k8s.io' && (name.startsWith('k3nest:') || name.startsWith('system:') || name === 'cluster-admin' || name === 'view' || name === 'edit')
+}
 
 /**
  * What has to be typed before it is done: the name of one, the number of many. Whoever counts has looked at the list

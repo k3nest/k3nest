@@ -1,7 +1,4 @@
-import {byName} from './kube.js'
-import {SERVING_KINDS, workloadsIn} from './lists.js'
-import {selects} from './entries.js'
-import type {ClusterData, KubeObject, LayerSpec, Layout, WorkloadKind} from './types.js'
+import type {KubeObject, LayerColumn, LayerSpec, Layout} from './types.js'
 
 /**
  * The label that holds the layer of a workload. It stands on the workload itself only: a selector could not be changed
@@ -15,13 +12,27 @@ export const LAYER_LABEL: string = 'k3nest.dev/layer'
 export const DESCRIPTION: string = 'k3nest.dev/description'
 
 /**
+ * Where a workload stands that nobody has put anywhere. It is a layer like the others, with a name, a place and an icon to choose,
+ * but it cannot be taken away, and no label says it: a workload is never put into a layer by what it looks like
+ */
+export const DEFAULT_LAYER: string = 'other'
+
+/**
  * The layers there are unless somebody has chosen others, from the people down to the data as on a drawing of the application,
- * then what stands beside it. task is where Jobs and CronJobs go, and other is none: it is where the rest stands, and never
- * written. cloud is for what stands for something outside the cluster, such as a tunnel
+ * then what stands beside it
  */
 export const LAYERS = ['web', 'gateway', 'service', 'middleware', 'persistence', 'monitoring', 'cloud', 'task', 'other'] as const
 
 export type Layer = typeof LAYERS[number]
+
+const COLUMNS: readonly string[] = ['left', 'middle', 'right']
+
+/**
+ * Where a layer usually stands: what watches over the others at the left, what several of them use at the right
+ */
+export const usualColumn = (id: string): LayerColumn => id === 'monitoring' ? 'left' : id === 'middleware' ? 'right' : 'middle'
+
+export const columnOf = ({id, column}: LayerSpec): LayerColumn => column ?? usualColumn(id)
 
 /**
  * Where somebody has written down other layers: a ConfigMap of this name, in the namespace they are for, or in LAYOUT_HOME for
@@ -40,6 +51,11 @@ const MOST_LAYERS: number = 40
  */
 const ID: RegExp = /^[A-Za-z0-9]([\w.-]{0,61}[A-Za-z0-9])?$/
 
+/**
+ * The name of an icon. Whether there is one of this name is known to the pages only
+ */
+const ICON: RegExp = /^[a-z][a-z0-9-]{0,63}$/
+
 function specsOf(object: KubeObject | undefined): LayerSpec[] | undefined {
     let found: unknown
     try {
@@ -49,10 +65,16 @@ function specsOf(object: KubeObject | undefined): LayerSpec[] | undefined {
     }
     if (!Array.isArray(found)) return undefined
     const specs: Map<string, LayerSpec> = new Map()
-    for (const {id, name} of found.slice(0, MOST_LAYERS).map((each: unknown): Partial<Record<'id' | 'name', unknown>> => each && typeof each === 'object' ? each : {})) {
-        if (typeof id !== 'string' || !ID.test(id) || id === 'other' || specs.has(id)) continue
-        specs.set(id, {id: id, ...(typeof name === 'string' && name.trim() ? {name: name.trim().slice(0, 40)} : {})})
+    for (const {id, name, column, icon} of found.slice(0, MOST_LAYERS).map((each: unknown): Partial<Record<keyof LayerSpec, unknown>> => each && typeof each === 'object' ? each : {})) {
+        if (typeof id !== 'string' || !ID.test(id) || specs.has(id)) continue
+        specs.set(id, {
+            id: id,
+            ...(typeof name === 'string' && name.trim() ? {name: name.trim().slice(0, 40)} : {}),
+            ...(COLUMNS.includes(column as string) ? {column: column as LayerColumn} : {}),
+            ...(typeof icon === 'string' && ICON.test(icon) ? {icon: icon} : {})
+        })
     }
+    if (specs.size && !specs.has(DEFAULT_LAYER)) specs.set(DEFAULT_LAYER, {id: DEFAULT_LAYER})
     return specs.size ? [...specs.values()] : undefined
 }
 
@@ -68,7 +90,7 @@ export function layoutOf(layouts: readonly KubeObject[] | undefined, namespace: 
     const [mine, all]: (LayerSpec[] | undefined)[] = [specsOf(own), specsOf(common)]
     if (mine) return {layers: mine, from: 'namespace', ...versions}
     if (all) return {layers: all, from: 'cluster', ...versions}
-    return {layers: LAYERS.filter((id: Layer): boolean => id !== 'other').map((id: Layer): LayerSpec => ({id: id})), from: 'default', ...versions}
+    return {layers: LAYERS.map((id: Layer): LayerSpec => ({id: id})), from: 'default', ...versions}
 }
 
 /**
@@ -100,78 +122,4 @@ export function layerOf(object: KubeObject): string | undefined {
 export function applicationOf(object: KubeObject): string | undefined {
     const {labels, annotations} = object.metadata
     return labels?.['app.kubernetes.io/part-of'] ?? labels?.['app.kubernetes.io/instance'] ?? annotations?.['meta.helm.sh/release-name']
-}
-
-/**
- * What an image is for, by the words in its name, without registry, owner and tag
- */
-const IMAGES: [Layer, string[]][] = [
-    ['monitoring', [
-        'prometheus', 'grafana', 'alertmanager', 'exporter', 'loki', 'promtail', 'alloy', 'fluentd', 'fluent', 'jaeger', 'tempo', 'zipkin',
-        'skywalking', 'kuma', 'metrics', 'opentelemetry', 'victoria', 'telegraf', 'vector'
-    ]],
-    ['cloud', ['cloudflared', 'tailscale', 'frpc', 'ngrok', 'inlets']],
-    ['gateway', ['traefik', 'haproxy', 'envoy', 'kong', 'apisix', 'caddy', 'ingress', 'openresty', 'gateway']],
-    ['middleware', [
-        'redis', 'valkey', 'memcached', 'keydb', 'dragonfly', 'rabbitmq', 'kafka', 'rocketmq', 'activemq', 'nats', 'pulsar', 'emqx',
-        'mosquitto', 'nacos', 'consul', 'zookeeper', 'etcd', 'eureka', 'sentinel', 'seata', 'temporal'
-    ]],
-    ['persistence', [
-        'mysql', 'mariadb', 'percona', 'postgres', 'postgresql', 'timescaledb', 'pgvector', 'mongo', 'mongodb', 'clickhouse', 'influxdb',
-        'cassandra', 'couchdb', 'elasticsearch', 'opensearch', 'meilisearch', 'minio', 'tidb', 'cockroach', 'neo4j'
-    ]]
-]
-
-function knownLayerOf(image: string): Layer | undefined {
-    const name: string = image.split('@')[0].split('/').pop()!.replace(/:.*$/, '')
-    const words: string[] = name.toLowerCase().split(/[-_.]/)
-    return IMAGES.find(([, known]: [Layer, string[]]): boolean => words.some((word: string): boolean => known.includes(word)))?.[0]
-}
-
-/**
- * Where a workload stands that was given no layer, and why. It is a guess, and shown as one, until a person accepts it and the
- * label is written
- */
-export interface LayerGuess {
-    kind: WorkloadKind
-    namespace: string
-    name: string
-    layer: Layer
-    /**
-     * image: the image is a known one. name: the name says so. ingress: an Ingress leads to it. storage: a StatefulSet that
-     * keeps data. everyNode: a DaemonSet. otherwise: none of these
-     */
-    because: 'image' | 'name' | 'ingress' | 'storage' | 'everyNode' | 'otherwise'
-}
-
-/**
- * Guess a layer for each workload of a namespace that has none. Jobs and CronJobs are left out: they have a place of their own
- * @param data Services and Ingresses make the guesses better
- * @param namespace
- */
-export function guessLayers(data: ClusterData, namespace: string): LayerGuess[] {
-    const open: Set<string> = new Set()
-    for (const ingress of data.ingresses ?? []) {
-        if (ingress.metadata.namespace !== namespace) continue
-        const backends: ({ service?: { name: string } } | undefined)[] = [ingress.spec?.defaultBackend]
-        for (const rule of ingress.spec?.rules ?? []) for (const path of rule.http?.paths ?? []) backends.push(path.backend)
-        for (const backend of backends) if (backend?.service) open.add(backend.service.name)
-    }
-    const services: KubeObject[] = (data.services ?? [])
-        .filter(({metadata}: KubeObject): boolean => metadata.namespace === namespace && open.has(metadata.name))
-    const guesses: LayerGuess[] = []
-    for (const {kind, object} of workloadsIn(data, namespace)) {
-        if (!SERVING_KINDS.includes(kind) || layerOf(object)) continue
-        const name: string = object.metadata.name
-        const guess = (layer: Layer, reason: LayerGuess['because']): number =>
-            guesses.push({kind: kind, namespace: namespace, name: name, layer: layer, because: reason})
-        const known: Layer | undefined = knownLayerOf(object.spec?.template?.spec?.containers?.[0]?.image ?? '')
-        if (known) guess(known, 'image')
-        else if (/(^|-)(gateway|gw)(-|$)/.test(name)) guess('gateway', 'name')
-        else if (services.some((service: KubeObject): boolean => selects(service, object.spec?.template?.metadata?.labels))) guess('web', 'ingress')
-        else if (kind === 'StatefulSet' && object.spec?.volumeClaimTemplates?.length) guess('persistence', 'storage')
-        else if (kind === 'DaemonSet') guess('monitoring', 'everyNode')
-        else guess('service', 'otherwise')
-    }
-    return guesses.sort((a: LayerGuess, b: LayerGuess): number => byName(a.name, b.name) || byName(a.kind, b.kind))
 }

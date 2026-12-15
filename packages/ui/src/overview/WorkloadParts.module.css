@@ -1,0 +1,121 @@
+.state {
+    display: flex;
+    gap: 10px;
+    padding: 11px 12px;
+    border-radius: var(--r-md);
+    background: var(--hover);
+}
+
+.state[data-state="failed"] {
+    background: color-mix(in srgb, var(--bad) var(--tint), var(--surface));
+}
+
+.state[data-state="warning"] {
+    background: color-mix(in srgb, var(--warn) var(--tint), var(--surface));
+}
+
+.state[data-state="progress"] {
+    background: color-mix(in srgb, var(--progress) var(--tint), var(--surface));
+}
+
+.state[data-state="ok"] {
+    background: color-mix(in srgb, var(--ok) calc(var(--tint) * .7), var(--surface));
+}
+
+.state > div {
+    min-width: 0;
+    flex: 1;
+}
+
+.reason {
+    font: var(--t-name);
+}
+
+.state[data-state="failed"] .reason {
+    color: var(--bad-text);
+}
+
+.state[data-state="warning"] .reason {
+    color: var(--warn-text);
+}
+
+.state[data-state="progress"] .reason {
+    color: var(--progress-text);
+}
+
+.state[data-state="ok"] .reason {
+    color: var(--ok-text);
+}
+
+.serving {
+    display: flex;
+    flex-wrap: wrap;
+    color: var(--text-2);
+}
+
+.serving > span + span::before {
+    content: "·";
+    margin: 0 6px;
+}
+
+.raw {
+    margin-top: 2px;
+}
+
+.raw pre {
+    margin: 6px 0 2px;
+    font: var(--t-code);
+    white-space: pre-wrap;
+}
+
+.facts {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 8px 16px;
+    padding-top: 4px;
+}
+
+.facts dt {
+    color: var(--text-3);
+}
+
+.facts dd {
+    display: grid;
+    gap: 3px;
+    justify-items: start;
+    min-width: 0;
+}
+
+.facts code {
+    font: var(--t-tag);
+    line-height: inherit;
+    overflow-wrap: anywhere;
+}
+
+.facts dd:has(> time) {
+    display: block;
+}
+
+.faint {
+    margin-left: 6px;
+    color: var(--text-3);
+    font-variant-numeric: tabular-nums;
+}
+
+.link {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    color: var(--accent-text);
+}
+
+.link:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.link svg {
+    flex: none;
+    align-self: center;
+}
+

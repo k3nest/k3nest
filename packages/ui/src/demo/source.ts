@@ -51,7 +51,6 @@ class Demonstration implements Source {
     #snapshot!: Snapshot
     #link: Link = {state: 'up'}
     #tick: number = 0
-    #version: number = 0
     #listeners: Set<() => void> = new Set()
 
     public constructor() {
@@ -78,8 +77,6 @@ class Demonstration implements Source {
     }
 
     public snapshot = (): Snapshot => this.#snapshot
-
-    public version = (): number => this.#version
 
     public open = (): (() => void) => () => undefined
 
@@ -159,6 +156,8 @@ class Demonstration implements Source {
     }
 
     public kinds = (): Promise<Kind[]> => Promise.resolve(DEMO_KINDS)
+
+    public count = (): Promise<number> => Promise.resolve(0)
 
     public layout = (namespace: string): Layout => {
         const layout: Layout = share(this.#known.get(namespace), layoutOf(this.#layouts, namespace))
@@ -354,7 +353,6 @@ class Demonstration implements Source {
     }
 
     #publish(): void {
-        this.#version++
         this.#fresh.clear()
         const before: Snapshot | undefined = this.#snapshot
         const cluster: ClusterOverview = clusterOverview({...this.#data, pods: [...this.#data.pods ?? [], ...this.#beyond.pods ?? []], podMetrics: [...this.#data.podMetrics ?? [], ...this.#beyond.podMetrics ?? []]}, {now: new Date(this.#until())})

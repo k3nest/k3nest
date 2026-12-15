@@ -1,6 +1,35 @@
-.groups {
+.board {
     display: grid;
-    gap: 8px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+}
+
+/* As on a drawing of the application: the way of a request in the middle, beside it what serves several of its layers, as high as
+   all of them */
+.board[data-left] {
+    grid-template-columns: var(--aside, 224px) minmax(0, 1fr);
+}
+
+.board[data-right] {
+    grid-template-columns: minmax(0, 1fr) var(--aside, 224px);
+}
+
+.board[data-left][data-right] {
+    grid-template-columns: var(--aside, 224px) minmax(0, 1fr) var(--aside, 224px);
+}
+
+.side {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+}
+
+.groups {
+    --name: 148px;
+    display: grid;
+    align-content: start;
+    gap: 10px;
 }
 
 /* On a phone a name stands above each: it has to be nearer to its own than to the one before */
@@ -11,7 +40,6 @@
 /* A layer is a band over the whole width: its name at the left, what is in it at the right */
 .zone {
     display: grid;
-    --name: 148px;
     grid-template-columns: var(--name) minmax(0, 1fr);
     min-width: 0;
     border-radius: var(--r-xl);
@@ -51,7 +79,16 @@
 
 /* Below the name */
 .zone > .head > .state {
+    grid-column: 1 / -1;
+}
+
+.zone[data-icon] > .head > .state {
     grid-column: 2 / -1;
+}
+
+/* Where some have an icon the names still stand below each other */
+.groups:has(> [data-icon]) > .zone:not([data-icon]) > .head {
+    padding-left: 44px;
 }
 
 .zone:not([data-narrow]):not([data-density="folded"]) .title {
@@ -134,23 +171,68 @@
     gap: 4px;
 }
 
-/* The edges of a tile stand in the gap between the columns */
 .tiles {
     display: grid;
-    grid-template-columns: repeat(var(--columns, auto-fill), minmax(var(--least, min(var(--tile, 190px), 100%)), 1fr));
-    gap: 8px 14px;
-    padding: 10px 18px 10px 12px;
+    grid-template-columns: repeat(auto-fill, minmax(min(var(--tile, 190px), 100%), 1fr));
+    gap: 10px;
+    padding: 12px;
     align-content: center;
 }
 
 .zone[data-density="compact"] .tiles,
 .zone[data-density="folded"] .tiles {
-    gap: 6px 14px;
+    gap: 6px 10px;
+}
+
+/* Nothing runs in it: it is only there to be seen */
+.vacant {
+    align-self: center;
+    padding: 10px 14px;
+    font: var(--t-small);
+    color: var(--text-3);
+}
+
+.zone[data-vacant] {
+    background: none;
+    box-shadow: none;
+    outline: 1px dashed var(--line-2);
+    outline-offset: -1px;
+}
+
+.zone[data-vacant] > .head {
+    min-height: 44px;
+    padding-block: 8px;
+}
+
+/* At the side: the name above, the tiles below each other, and the surface as high as the middle */
+.zone[data-beside] {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    background: color-mix(in srgb, var(--surface) 62%, var(--page));
+}
+
+.zone[data-beside] > .head {
+    position: static;
+    align-self: stretch;
+    min-height: 0;
+    padding: 12px 14px 10px;
+    border-bottom: 1px solid var(--line);
+    background: color-mix(in srgb, var(--accent) 4%, transparent);
+}
+
+.zone[data-beside] .tiles {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+}
+
+.zone[data-beside] .vacant {
+    align-self: flex-start;
 }
 
 /* Few are shown here, and for their reasons: those get the room */
 .zone[data-density="folded"] .tiles {
-    grid-template-columns: repeat(var(--columns, auto-fill), minmax(var(--least, min(260px, 100%)), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
 }
 
 .rest {
@@ -270,17 +352,19 @@
 
 /* The larger the screen, the more of a name and a reason fits into a tile */
 @container main (min-width: 1500px) {
-    .groups {
+    .board {
         --tile: 236px;
+        --aside: 272px;
     }
 
-    .zone:not([data-narrow]):not([data-density="folded"]) {
+    .groups {
         --name: 176px;
     }
 }
 
 @container main (min-width: 2000px) {
-    .groups {
+    .board {
         --tile: 280px;
+        --aside: 340px;
     }
 }

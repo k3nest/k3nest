@@ -1,6 +1,6 @@
 'use client'
 
-import type {CSSProperties} from 'react'
+import type {CSSProperties, ReactNode} from 'react'
 import {Link} from '../lib/Link'
 import {usePathname} from 'next/navigation'
 import {PanelLeftClose} from 'lucide-react'
@@ -17,7 +17,7 @@ import {StatusMark} from '../parts/StatusMark'
 import {Account} from './Account'
 import {BrandMark} from './Brand'
 import {NamespacePicker} from './NamespacePicker'
-import {BASE, CLUSTER, FIVE, hrefOf, placeOf, type Place, type PlaceName} from './nav'
+import {BASE, CLUSTER, FIVE, hrefOf, placeOf, PLACES, SPACE, type Place, type PlaceName} from './nav'
 import {NestStrip} from './NestStrip'
 import s from './Shell.module.css'
 
@@ -37,31 +37,36 @@ function Entry({place, here, count, namespace}: { place: Place, here: boolean, c
 }
 
 /**
- * The navigation where there is room: flush with the window, two parts. What the container runs stands below the cluster,
- * and goes on working when the cluster does not
+ * The navigation where there is room: flush with the window, three parts. The cluster as a whole, the namespace one works in,
+ * and k3nest itself
  */
 export function Sidebar({onHide}: { onHide: () => void }) {
     const {t} = useWords()
     const path: string = usePathname()
     const namespace: string | undefined = useNamespaceName()
-    const here: PlaceName | undefined = placeOf(path, [...CLUSTER, ...BASE], useQuery('res'))
+    const here: PlaceName | undefined = placeOf(path, PLACES, useQuery('res'))
     const summaries: NamespaceSummary[] | undefined = useSnapshot(namespacesOf)
     const nodes: NodeView[] = useNodes()
     const running: number = useOperations().filter((each: Operation) => !isOver(each)).length
-    const workloads: number | undefined = namespace ? summaries?.find((one: NamespaceSummary) => one.name === namespace)?.total : summaries?.reduce((sum: number, one: NamespaceSummary) => sum + one.total, 0)
+    const workloads: number | undefined = summaries?.find((one: NamespaceSummary) => one.name === namespace)?.total
     const counts: Partial<Record<PlaceName, number>> = {workloads, nodes: nodes.length, activity: running}
+    const part = (title: string, places: readonly Place[], beside?: ReactNode): ReactNode => (
+        <>
+            <div className={s.part}><h2>{title}</h2>{beside}</div>
+            <ul aria-label={title}>{places.map((place: Place) => <Entry key={place.name} place={place} here={here === place.name} count={counts[place.name]} namespace={namespace}/>)}</ul>
+        </>
+    )
     return (
         <div className={s.sidebar}>
             <div className={s.brand}>
-                <Link href="/overview/" className={s.home}><BrandMark/><span>k3nest</span></Link>
+                <Link href="/cluster/" className={s.home}><BrandMark/><span>k3nest</span></Link>
                 <IconPush icon={PanelLeftClose} label={t.shell.hide} size={17} className={s.hide} onPress={onHide}/>
             </div>
             <NestStrip form="side"/>
             <nav className={s.nav} aria-label={t.shell.navigation}>
-                <div className={s.part}><h2>{t.shell.cluster}</h2><NamespacePicker form="side"/></div>
-                <ul>{CLUSTER.map((place: Place) => <Entry key={place.name} place={place} here={here === place.name} count={counts[place.name]} namespace={namespace}/>)}</ul>
-                <div className={s.part}><h2>{t.shell.base}</h2></div>
-                <ul>{BASE.map((place: Place) => <Entry key={place.name} place={place} here={here === place.name} count={counts[place.name]} namespace={namespace}/>)}</ul>
+                {part(t.shell.cluster, CLUSTER)}
+                {part(t.namespaces.title, SPACE, <NamespacePicker form="side"/>)}
+                {part(t.shell.base, BASE)}
             </nav>
             <Account form="side"/>
         </div>
@@ -69,7 +74,7 @@ export function Sidebar({onHide}: { onHide: () => void }) {
 }
 
 /**
- * The worst state of any node, for the entry of the nodes where there is no strip
+ * The worst state of any node, for the entry they are behind where there is no strip
  */
 export function useWorstNode(): Mark {
     const marks: Mark[] = [...useNodeStates().values()].map((state: NodeState) => state.mark)
@@ -97,7 +102,7 @@ export function SideRail({short}: { short: boolean }) {
                                     <place.icon size={20} strokeWidth={here === place.name ? 2.1 : 1.75} aria-hidden/>
                                     {place.name === 'activity' && running ? <StatusMark mark="progress" size={12} className={s.badge}/> : null}
                                 </span>
-                                <span>{t.place[place.name]}</span>
+                                <span>{place.name === 'cluster' ? t.shell.cluster : t.place[place.name]}</span>
                             </Link>
                         </li>
                     ))}
@@ -127,9 +132,9 @@ export function TabBar({solid}: { solid: boolean }) {
                         <Link href={hrefOf(place, namespace)} aria-current={here === place.name ? 'page' : undefined}>
                             <span className={s.plate}>
                                 <place.icon size={22} strokeWidth={here === place.name ? 2.1 : 1.75} aria-hidden/>
-                                {place.name === 'nodes' && worst !== 'ok' ? <StatusMark mark={worst} size={12} className={s.badge}/> : null}
+                                {place.name === 'cluster' && worst !== 'ok' ? <StatusMark mark={worst} size={12} className={s.badge}/> : null}
                             </span>
-                            <span>{t.place[place.name]}</span>
+                            <span>{place.name === 'cluster' ? t.shell.cluster : t.place[place.name]}</span>
                         </Link>
                     </li>
                 ))}

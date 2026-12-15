@@ -25,6 +25,10 @@ export interface PodView {
      * Tells it from another one of the same name
      */
     uid?: string
+    /**
+     * When it has any
+     */
+    labels?: Record<string, string>
     node?: string
     mark: Mark
     reason?: Reason
@@ -58,6 +62,10 @@ export interface WorkloadView {
      */
     uid?: string
     /**
+     * Its own, not those of its pods. When it has any
+     */
+    labels?: Record<string, string>
+    /**
      * What people call it, from the annotation k3nest.dev/description
      */
     description?: string
@@ -85,10 +93,9 @@ export interface WorkloadView {
      */
     changedAt?: string
     /**
-     * The layer it was given; or the one it is taken to belong to, when layerGuessed says so
+     * The layer somebody has put it into
      */
     layer?: string
-    layerGuessed?: true
     application?: string
     /**
      * Whether a Service selects its pods, and whether an entry leads to it: an Ingress, or a Service that is open by itself
@@ -151,7 +158,20 @@ export type Grouping = 'layer' | 'application' | 'kind'
 export interface LayerSpec {
     id: string
     name?: string
+    /**
+     * Where it stands when that is not where a layer of its kind usually is
+     */
+    column?: LayerColumn
+    /**
+     * The name of an icon somebody has chosen. Nobody else gives it one
+     */
+    icon?: string
 }
+
+/**
+ * The way of a request goes down the middle. What serves several of the layers there stands beside them
+ */
+export type LayerColumn = 'left' | 'middle' | 'right'
 
 /**
  * The layers of a namespace, in their order
@@ -196,15 +216,6 @@ export interface EntryView {
     port?: number
 }
 
-export interface ChangeView {
-    at: string
-    workload: { kind: WorkloadKind, name: string }
-    /**
-     * What is known of it: the image of now. What was before is known on the page of the workload
-     */
-    tag: string
-}
-
 export interface WarningView {
     at: string
     object: { kind: string, name: string }
@@ -247,7 +258,6 @@ export interface NamespaceOverview {
     groups: WorkloadGroup[]
     layout: Layout
     entries: EntryView[]
-    changes: ChangeView[]
     warnings: WarningView[]
     claims: ClaimView[]
     usage?: Usage

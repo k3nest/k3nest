@@ -165,6 +165,7 @@ export function judgeWorkload(kind: WorkloadKind, object: KubeObject, belongs: B
     }
     const description: string | undefined = object.metadata.annotations?.[DESCRIPTION]?.trim()
     if (object.metadata.uid) view.uid = object.metadata.uid
+    if (object.metadata.labels && Object.keys(object.metadata.labels).length) view.labels = object.metadata.labels
     if (description) view.description = description
     if (judgement.reason) view.reason = judgement.reason
     if (judgement.since) view.since = judgement.since

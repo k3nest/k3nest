@@ -1,5 +1,5 @@
 import {
-    Activity, Boxes, Cable, Container, Cpu, FileSliders, Gauge, HardDrive, Layers, LayoutGrid, Library, Search, Settings, TriangleAlert,
+    Activity, Blocks, Boxes, Cable, Container, Cpu, Database, FileSliders, Gauge, HardDrive, Layers, LayoutGrid, Library, Search, Settings, TriangleAlert,
     type LucideIcon
 } from 'lucide-react'
 import type {WorkloadKind} from 'shared/health'
@@ -16,7 +16,7 @@ export interface Place {
     path: string
     icon: LucideIcon
     /**
-     * It shows one namespace, or all
+     * It is about one namespace, and there is none about several
      */
     ofNamespace?: true
 }
@@ -24,33 +24,47 @@ export interface Place {
 const place = (name: PlaceName, path: string, icon: LucideIcon, ofNamespace?: true): Place => ({name, path, icon, ofNamespace})
 
 /**
- * The cluster, and below it what the container runs: the second part works when the first does not
+ * The cluster as a whole: how it stands, its machines, and what belongs to no namespace
  */
 export const CLUSTER: readonly Place[] = [
+    place('cluster', '/cluster/', Blocks),
+    place('nodes', '/nodes/', Cpu),
+    place('volumes', '/volumes/', HardDrive),
+    place('kinds', '/kinds/', Library)
+]
+
+/**
+ * One namespace, which is where people work
+ */
+export const SPACE: readonly Place[] = [
     place('overview', '/overview/', LayoutGrid, true),
     place('workloads', '/workloads/', Layers, true),
     place('pods', '/pods/', Boxes, true),
     place('services', '/services/', Cable, true),
     place('scalers', '/scalers/', Gauge, true),
     place('config', '/config/', FileSliders, true),
-    place('storage', '/storage/', HardDrive, true),
-    place('events', '/events/', TriangleAlert, true),
-    place('cluster', '/cluster/', Library)
+    place('storage', '/storage/', Database, true),
+    place('events', '/events/', TriangleAlert, true)
 ]
 
+/**
+ * k3nest itself
+ */
 export const BASE: readonly Place[] = [
-    place('nodes', '/nodes/', Cpu),
     place('activity', '/activity/', Activity),
     place('settings', '/settings/', Settings)
 ]
 
+export const PLACES: readonly Place[] = [...CLUSTER, ...SPACE, ...BASE]
+
 /**
- * The same model where there is little room: five entries, in the tab bar of a phone and in the rail of a tablet
+ * The same model where there is little room: five entries, in the tab bar of a phone and in the rail of a tablet. The lists of a
+ * namespace are behind one of them, and what belongs to the cluster behind another
  */
 export const FIVE: readonly Place[] = [
     place('overview', '/overview/', LayoutGrid, true),
     place('resources', '/resources/', Container, true),
-    place('nodes', '/nodes/', Cpu),
+    place('cluster', '/cluster/', Blocks),
     place('activity', '/activity/', Activity),
     place('search', '/search/', Search, true)
 ]
@@ -60,30 +74,38 @@ const UNDER: Record<string, PlaceName> = {'/': 'overview', '/workload/': 'overvi
 /**
  * The kinds that stand in a list of the navigation. All others are found under the resources of the cluster
  */
-const LISTS: Record<string, PlaceName> = Object.fromEntries((Object.entries({pods: ['pods'], services: ['services', 'ingresses'], scalers: ['scalers'], config: ['configMaps', 'secrets'], storage: ['claims', 'volumes', 'storageClasses']}) as [PlaceName, (keyof typeof KINDS)[]][])
+const LISTS: Record<string, PlaceName> = Object.fromEntries((Object.entries({pods: ['pods'], services: ['services', 'ingresses'], scalers: ['scalers'], config: ['configMaps', 'secrets'], storage: ['claims'], volumes: ['volumes', 'storageClasses']}) as [PlaceName, (keyof typeof KINDS)[]][])
     .flatMap(([name, kinds]) => kinds.map((kind) => [keyOfKind(KINDS[kind]), name])))
 
 /**
  * The list an object of a kind is in
  */
-export const listOfKind = (res: string): PlaceName => LISTS[res] ?? 'cluster'
+export const listOfKind = (res: string): PlaceName => LISTS[res] ?? 'kinds'
+
+const isIn = (places: readonly Place[], name: PlaceName | undefined): boolean => places.some((each: Place) => each.name === name)
 
 /**
- * The entry that is lit for a path
+ * The entry that is lit for a path. Where there are only five, one of them stands for all that are behind it
  */
 export function placeOf(path: string, places: readonly Place[], res: string = ''): PlaceName | undefined {
-    const exact: PlaceName | undefined = path === '/object/' ? listOfKind(res) : UNDER[path] ?? places.find((each: Place) => each.path === path)?.name
-    if (exact && places.some((each: Place) => each.name === exact)) return exact
-    return (path === '/object/' || CLUSTER.some((each: Place) => each.path === path)) && places.some((each: Place) => each.name === 'resources') ? 'resources' : undefined
+    const exact: PlaceName | undefined = path === '/object/' ? listOfKind(res) : UNDER[path] ?? [...places, ...PLACES].find((each: Place) => each.path === path)?.name
+    if (isIn(places, exact)) return exact
+    const behind: PlaceName | undefined = isIn(SPACE, exact) ? 'resources' : isIn(CLUSTER, exact) ? 'cluster' : undefined
+    return isIn(places, behind) ? behind : undefined
 }
 
 export function hrefOf(to: Place, namespace: string | undefined): string {
     return to.ofNamespace && namespace ? `${to.path}?ns=${encodeURIComponent(namespace)}` : to.path
 }
 
-export function overviewHref(namespace?: string): string {
-    return namespace ? `/overview/?ns=${encodeURIComponent(namespace)}` : '/overview/'
+export function overviewHref(namespace: string): string {
+    return `/overview/?ns=${encodeURIComponent(namespace)}`
 }
+
+/**
+ * Pages that stay the same for another namespace, only with what is in that one. Others are about something that is not there
+ */
+export const staysFor = (path: string, query: string): boolean => SPACE.some((each: Place) => each.path === path) || path === '/images/' || path === '/export/' || path === '/kinds/' && new URLSearchParams(query).has('res')
 
 export function workloadHref(one: { namespace: string, kind: WorkloadKind, name: string }): string {
     return `/workload/?ns=${encodeURIComponent(one.namespace)}&kind=${one.kind}&name=${encodeURIComponent(one.name)}`
@@ -107,8 +129,8 @@ export function editHref(one: { namespace: string, kind: WorkloadKind, name: str
 /**
  * The page for a new workload
  */
-export function createHref(namespace: string | undefined): string {
-    return namespace ? `/create/?ns=${encodeURIComponent(namespace)}` : '/create/'
+export function createHref(namespace: string): string {
+    return `/create/?ns=${encodeURIComponent(namespace)}`
 }
 
 /**
@@ -118,21 +140,21 @@ export function copyHref({namespace, kind, name}: { namespace: string, kind: Wor
     return `/create/?ns=${encodeURIComponent(namespace)}&of=${encodeURIComponent(namespace)}&from=${encodeURIComponent(`${kind}/${name}`)}`
 }
 
-export const listOfWorkloads = (namespace: string | undefined): string => namespace ? `/workloads/?ns=${encodeURIComponent(namespace)}` : '/workloads/'
+export const listOfWorkloads = (namespace: string): string => `/workloads/?ns=${encodeURIComponent(namespace)}`
 
 /**
  * A page about some workloads of a namespace: to change their images, or to take them along as a file. Without any, all of them
  */
-export function severalHref(page: 'images' | 'export', namespace: string | undefined, some: readonly { kind: WorkloadKind, name: string }[] = []): string {
-    const query: URLSearchParams = new URLSearchParams({...namespace ? {ns: namespace} : {}, ...some.length ? {pick: some.map(({kind, name}) => `${kind}/${name}`).join(',')} : {}})
-    return `/${page}/${query.size ? `?${query}` : ''}`
+export function severalHref(page: 'images' | 'export', namespace: string, some: readonly { kind: WorkloadKind, name: string }[] = []): string {
+    const query: URLSearchParams = new URLSearchParams({ns: namespace, ...some.length ? {pick: some.map(({kind, name}) => `${kind}/${name}`).join(',')} : {}})
+    return `/${page}/?${query}`
 }
 
 /**
  * The page for a Service or an Ingress: a new one, or the one of this name
  */
-export function entryHref(kind: 'Service' | 'Ingress', namespace: string | undefined, name?: string): string {
-    return `/entry/?kind=${kind}${namespace ? `&ns=${encodeURIComponent(namespace)}` : ''}${name ? `&name=${encodeURIComponent(name)}` : ''}`
+export function entryHref(kind: 'Service' | 'Ingress', namespace: string, name?: string): string {
+    return `/entry/?kind=${kind}&ns=${encodeURIComponent(namespace)}${name ? `&name=${encodeURIComponent(name)}` : ''}`
 }
 
 export function nodeTerminalHref(node: string): string {

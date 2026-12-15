@@ -10,7 +10,10 @@ import {EmptyState} from '../overview/Empty'
 import {Choice} from '../parts/Choice'
 import {objectHref, workloadHref} from '../shell/nav'
 import {DataTable, type Column, type Row} from './DataTable'
-import {NotYet} from './KindList'
+import {NoneFits, NotYet} from './KindList'
+import {useSelecting} from './selecting'
+import {andField} from './terms'
+import {Selectors} from './Selectors'
 
 const seenAt = ({series, lastTimestamp, eventTime, metadata}: KubeObject): string | undefined => series?.lastObservedTime ?? lastTimestamp ?? eventTime ?? metadata.creationTimestamp
 
@@ -36,7 +39,10 @@ export function Events({namespace, about, first = 'all'}: { namespace: string | 
     const words: Words = useWords()
     const {t, reasons} = words
     const [which, setWhich] = useState<Which>(first)
-    const state: ListState = useList({path: namespace ? `/api/v1/namespaces/${encodeURIComponent(namespace)}/events` : '/api/v1/events', ...which === 'warnings' ? {fieldSelector: 'type=Warning'} : {}})
+    //On the page of an object the address belongs to that page
+    const asked: string | undefined = useSelecting().fieldSelector
+    const fieldSelector: string | undefined = about ? undefined : asked
+    const state: ListState = useList({path: namespace ? `/api/v1/namespaces/${encodeURIComponent(namespace)}/events` : '/api/v1/events', ...andField(which === 'warnings' ? 'type=Warning' : undefined, fieldSelector)})
     const columns: Column[] = useMemo(() => [{name: t.lists.events.what}, {name: t.lists.events.count}], [t])
     const rows: Row[] = useMemo(() => (state.items ?? []).filter(({involvedObject}: KubeObject) => !about || about(involvedObject?.kind ?? '', involvedObject?.name ?? '')).map((event: KubeObject): Row => {
         const {kind, name, namespace: place} = event.involvedObject ?? {}
@@ -47,6 +53,7 @@ export function Events({namespace, about, first = 'all'}: { namespace: string | 
         }
     }), [state.items, about, reasons, words])
     const tools: ReactNode = <Choice<Which> label={t.place.events} value={which} onChange={setWhich} options={[{id: 'all', text: t.lists.events.all}, {id: 'warnings', text: t.lists.events.warnings}]}/>
-    if (!state.items) return <>{tools}<NotYet state={state}/></>
-    return <DataTable label={t.place.events} columns={columns} rows={rows} spaced={!namespace} latest title={t.lists.events.object} tools={tools} empty={<EmptyState icon={Inbox} title={t.lists.events.none}><p>{t.lists.events.noneText}</p></EmptyState>}/>
+    const selectors: ReactNode = about ? null : <Selectors labels={false} example="involvedObject.kind=Pod,reason=BackOff"/>
+    if (!state.items) return <>{selectors}{tools}<NotYet state={state}/></>
+    return <>{selectors}<DataTable label={t.place.events} columns={columns} rows={rows} latest title={t.lists.events.object} tools={tools} empty={fieldSelector ? <NoneFits/> : <EmptyState icon={Inbox} title={t.lists.events.none}><p>{t.lists.events.noneText}</p></EmptyState>}/></>
 }

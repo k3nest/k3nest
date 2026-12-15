@@ -1,0 +1,108 @@
+.labels {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+}
+
+.one {
+    display: block;
+    flex: 0 1 auto;
+    min-width: 3ch;
+    max-width: 100%;
+    height: 22px;
+    padding: 0 7px;
+    border-radius: var(--r-sm);
+    background: var(--sunken);
+    color: var(--text-2);
+    font: var(--t-tag);
+    font-variant-ligatures: none;
+    line-height: 22px;
+    text-align: left;
+    outline-offset: -2px;
+}
+
+.one > span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.more {
+    flex: none;
+    height: 22px;
+    padding: 0 6px;
+    border-radius: var(--r-sm);
+    color: var(--accent-text);
+    font: var(--t-small);
+    font-variant-numeric: tabular-nums;
+}
+
+.one[data-hovered],
+.more[data-hovered] {
+    background: var(--selected);
+    color: var(--accent-text);
+}
+
+.one[data-pressed],
+.more[data-pressed] {
+    background: var(--pressed);
+}
+
+.all {
+    display: grid;
+    gap: 8px;
+    min-width: min(260px, calc(100vw - 20px));
+    max-height: min(420px, 60dvh);
+    overflow: auto;
+    padding: 12px 14px;
+}
+
+.all b {
+    font: var(--t-name);
+}
+
+.all ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.all li {
+    max-width: 100%;
+}
+
+.all .one {
+    height: auto;
+    min-height: 26px;
+    padding: 2px 8px;
+}
+
+.all .one > span {
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
+.all p {
+    font: var(--t-small);
+    color: var(--text-3);
+}
+
+@media (any-pointer: coarse) {
+    .one,
+    .more {
+        height: 32px;
+        line-height: 32px;
+    }
+
+    .more {
+        min-width: 40px;
+    }
+
+    .all .one {
+        min-height: 40px;
+        line-height: 1.5;
+        padding: 8px 12px;
+    }
+}

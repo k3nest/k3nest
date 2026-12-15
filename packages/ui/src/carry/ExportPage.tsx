@@ -1,7 +1,8 @@
 'use client'
 
 import {useMemo, useState, type ReactNode} from 'react'
-import {ChevronLeft, Download, Inbox, Search} from 'lucide-react'
+import {createPortal} from 'react-dom'
+import {ChevronLeft, Download, Inbox} from 'lucide-react'
 import type {Reason} from 'shared'
 import type {KubeObject, WorkloadKind} from 'shared/health'
 import {ApiError, reasonOf} from '../api/http'
@@ -10,7 +11,7 @@ import {KINDS, pathOfKind, type Kind} from '../data/kinds'
 import type {ListState} from '../data/list'
 import {orders, useList, useReachable} from '../data/store'
 import {useWords, type Words} from '../i18n'
-import {useNamespaceName, useQuery, useRemember} from '../lib/address'
+import {useQuery} from '../lib/address'
 import {cx} from '../lib/cx'
 import {few} from '../lib/few'
 import {Link} from '../lib/Link'
@@ -20,10 +21,9 @@ import {EmptyState} from '../overview/Empty'
 import {Check} from '../parts/Check'
 import {Push} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
-import {NamespacePicker} from '../shell/NamespacePicker'
 import {listOfWorkloads} from '../shell/nav'
 import {tell} from '../shell/notice'
-import {Page} from '../shell/Page'
+import {SpacePage} from '../shell/SpacePage'
 import {fileOf, nameOfFile, saveText, timeOf} from './file'
 import {aroundOf, certificatesOf, referencesOf, type References} from './model'
 import e from '../edit/EditPage.module.css'
@@ -48,7 +48,10 @@ interface Beside {
     name: string
 }
 
-function Choosing({namespace}: { namespace: string }) {
+/**
+ * @param slot where the button stands: in the bar of the page, as everywhere
+ */
+function Choosing({namespace, slot}: { namespace: string, slot: HTMLElement | null }) {
     const words: Words = useWords()
     const {t, reasons} = words
     const picked: string | undefined = useQuery('pick')
@@ -80,8 +83,8 @@ function Choosing({namespace}: { namespace: string }) {
             secrets: [...new Set([...names('secrets'), ...certificatesOf(found.ingresses.filter((each: KubeObject) => !dropped.has(keyOf(each))))])].sort(), accounts: names('accounts')
         }
     }, [ready, dropped, taken, ...seen]) // eslint-disable-line react-hooks/exhaustive-deps
-    if (!ready) return <Around namespace={namespace}><NotYet state={every.find(({reason: why}: ListState) => why) ?? every.find(({items}: ListState) => !items)!}/></Around>
-    if (!workloads.length) return <Around namespace={namespace}><EmptyState icon={Inbox} title={t.lists.none(t.place.workloads)}/></Around>
+    if (!ready) return <NotYet state={every.find(({reason: why}: ListState) => why) ?? every.find(({items}: ListState) => !items)!}/>
+    if (!workloads.length) return <EmptyState icon={Inbox} title={t.lists.none(t.place.workloads)}/>
     const put = (one: KubeObject, next: boolean): void => {
         const all: Set<string> = new Set(chosen.map(keyOf))
         if (next) all.add(keyOf(one))
@@ -148,19 +151,8 @@ function Choosing({namespace}: { namespace: string }) {
             {reason ? <p className={e.wrong} role="alert">{reasons.text(reason, words)}</p> : null}
         </>
     )
-    return <Around namespace={namespace} actions={<Push look="main" icon={Download} isDisabled={!chosen.length || !reachable} isPending={busy} onPress={() => void save()}>{roomy(screen) ? t.carry.go(chosen.length + wanted.length) : t.action.export}</Push>}>{body}</Around>
-}
-
-function Around({namespace, actions, children}: { namespace: string | undefined, actions?: ReactNode, children: ReactNode }) {
-    const {t} = useWords()
-    return (
-        <Page name={t.carry.title} title={<NamespacePicker form="title"/>} actions={actions} back={<Link href={listOfWorkloads(namespace)} className={cx('ctl', e.back)}><ChevronLeft size={18} aria-hidden/>{t.place.workloads}</Link>}>
-            <div className={e.page}>
-                <header className={e.title}><h1>{t.carry.title}</h1><p>{t.carry.text}</p></header>
-                {children}
-            </div>
-        </Page>
-    )
+    const button: ReactNode = <Push look="main" icon={Download} isDisabled={!chosen.length || !reachable} isPending={busy} onPress={() => void save()}>{roomy(screen) ? t.carry.go(chosen.length + wanted.length) : t.action.export}</Push>
+    return <>{slot ? createPortal(button, slot) : null}{body}</>
 }
 
 /**
@@ -168,7 +160,15 @@ function Around({namespace, actions, children}: { namespace: string | undefined,
  */
 export function ExportPage() {
     const {t} = useWords()
-    const namespace: string | undefined = useNamespaceName()
-    useRemember(namespace)
-    return namespace ? <Choosing key={namespace} namespace={namespace}/> : <Around namespace={undefined}><EmptyState icon={Search} title={t.images.where}/></Around>
+    const [slot, setSlot] = useState<HTMLElement | null>(null)
+    return (
+        <SpacePage name={t.carry.title} back={(namespace: string) => <Link href={listOfWorkloads(namespace)} className={cx('ctl', e.back)}><ChevronLeft size={18} aria-hidden/>{t.place.workloads}</Link>} actions={() => <span ref={setSlot}/>}>
+            {(namespace: string) => (
+                <div className={e.page}>
+                    <header className={e.title}><h1>{t.carry.title}</h1><p>{t.carry.text}</p></header>
+                    <Choosing key={namespace} namespace={namespace} slot={slot}/>
+                </div>
+            )}
+        </SpacePage>
+    )
 }

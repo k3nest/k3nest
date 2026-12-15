@@ -1,4 +1,5 @@
 import {byName} from './kube.js'
+import {DEFAULT_LAYER} from './layers.js'
 import {WORKLOAD_KINDS} from './lists.js'
 import {MARKS, type Grouping, type LayerSpec, type Mark, type WorkloadGroup, type WorkloadKind, type WorkloadView} from './types.js'
 
@@ -31,18 +32,19 @@ export function worstOf(counts: Record<Mark, number>): Mark {
 function groupOf(workload: WorkloadView, grouping: Grouping): string {
     if (grouping === 'kind') return workload.kind
     if (grouping === 'application') return workload.application ?? NO_APPLICATION
-    return workload.layer ?? 'other'
+    return workload.layer ?? DEFAULT_LAYER
 }
 
 /**
- * The order of the groups: as the layers are in the layout, then those that only a label knows, then those without one; by
+ * The order of the groups: as the layers are in the layout, then those that only a label knows; by
  * name; or as in WORKLOAD_KINDS
  */
 function placeOf(key: string, grouping: Grouping, layers: readonly LayerSpec[]): number {
     if (grouping === 'application') return key === NO_APPLICATION ? 1 : 0
     if (grouping === 'kind') return WORKLOAD_KINDS.indexOf(key as WorkloadKind)
     const place: number = layers.findIndex(({id}: LayerSpec): boolean => id === key)
-    return place >= 0 ? place : key === 'other' ? Infinity : layers.length
+    //The default layer stays last, unless somebody has put it elsewhere
+    return key === DEFAULT_LAYER && place === layers.length - 1 ? Infinity : place >= 0 ? place : layers.length
 }
 
 /**

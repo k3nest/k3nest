@@ -11,7 +11,6 @@ const NO_LAYOUT: Layout = layoutOf(undefined, '')
 export const unreachable: Source = {
     subscribe: () => () => undefined,
     snapshot: () => EMPTY,
-    version: () => 0,
     open: () => () => undefined,
     trouble: () => NOTHING,
     namespace: () => undefined,
@@ -28,6 +27,7 @@ export const unreachable: Source = {
     list: () => ({state: {}, subscribe: () => () => undefined, hold: () => () => undefined}),
     read: () => Promise.reject(new Error('There is no connection')),
     kinds: () => Promise.resolve([]),
+    count: () => Promise.resolve(0),
     layout: () => NO_LAYOUT,
     askRight: () => undefined,
     look: () => Promise.reject(new Error('There is no connection')),

@@ -3,7 +3,7 @@ import assert from 'node:assert'
 import {readdirSync, readFileSync} from 'node:fs'
 import path from 'node:path'
 import {
-    clusterOverview, judgeNode, judgePod, MARKS, namespaceOverview, quantityOf, reasonInfo, REASONS, surroundings, type Attention, type ClusterData, type ClusterOverview, type KubeObject, type Mark, type NamespaceOverview, type ReasonInfo,
+    clusterOverview, DEFAULT_LAYER, judgeNode, judgePod, MARKS, namespaceOverview, quantityOf, reasonInfo, REASONS, surroundings, type Attention, type ClusterData, type ClusterOverview, type KubeObject, type Mark, type NamespaceOverview, type ReasonInfo,
     type Surroundings, type Usage, type WorkloadGroup, type WorkloadView
 } from '../health/index.js'
 import type {Reason} from '../index.js'
@@ -69,8 +69,8 @@ describe('the samples', (): void => {
         const overview: NamespaceOverview = page(data)
         assert.strictEqual(overview.total, workloads)
         assert.deepStrictEqual([overview.grouping, overview.missing], ['layer', undefined])
-        //Also without a single label there is a picture: nothing stands without a layer
-        assert.strictEqual(page(sample({workloads: workloads, scene: scene, layers: false})).groups.some(({key}: WorkloadGroup): boolean => key === 'other'), false)
+        //Without a single label all stand in the default layer
+        assert.deepStrictEqual(page(sample({workloads: workloads, scene: scene, layers: false})).groups.map(({key}: WorkloadGroup): string => key), [DEFAULT_LAYER])
     })
 
     it('are objects as the API gives them: the owners, the claims and the metrics fit the pods, and no name is there twice', (): void => {

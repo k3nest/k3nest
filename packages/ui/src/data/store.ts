@@ -191,23 +191,6 @@ export function useList(spec: ListSpec | undefined): ListState {
 
 const NOT_YET: ListState = {}
 
-/**
- * The overviews of several namespaces, for the lists of everything. undefined until there is one for each
- */
-export function useOverviews(names: { name: string }[] | undefined): NamespaceOverview[] | undefined {
-    const version: number = useSyncExternalStore(subscribe, () => source.version(), () => 0)
-    const before = useRef<NamespaceOverview[] | undefined>(undefined)
-    return useMemo(() => {
-        const all = names?.map(({name}) => source.namespace(name, 'kind'))
-        if (!all || all.includes(undefined)) return before.current
-        const found: NamespaceOverview[] = all.filter((one) => !!one)
-        //What is the same stays the same: thousands of lines hang on it
-        if (before.current?.length !== found.length || found.some((one: NamespaceOverview, i: number) => one !== before.current![i])) before.current = found
-        return before.current
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [names, version])
-}
-
 const mayOf = (snapshot: Snapshot): readonly Permission[] => snapshot.may
 
 /**

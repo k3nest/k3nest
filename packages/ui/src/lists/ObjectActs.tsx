@@ -2,6 +2,7 @@
 
 import {Pencil, Trash2} from 'lucide-react'
 import type {KubeObject} from 'shared/health'
+import {isKept} from '../change/removal'
 import {removing} from '../change/removing'
 import {useKindRight} from '../change/rights'
 import {KINDS, type Kind} from '../data/kinds'
@@ -19,7 +20,7 @@ import {entryHref} from '../shell/nav'
 export function ObjectActs({kind, object: {metadata: {name, namespace, uid}}, edit, line, onRemoved}: { kind: Kind, object: Pick<KubeObject, 'metadata'>, edit?: () => void, line?: boolean, onRemoved?: () => void }) {
     const {t} = useWords()
     const changes: boolean = useKindRight(kind, namespace, 'update')
-    const removes: boolean = useKindRight(kind, namespace, 'delete')
+    const removes: boolean = useKindRight(kind, namespace, 'delete') && !isKept(kind, name)
     const away: boolean = !useReachable('cluster')
     const remove = (): void => removing.set({all: [{kind, name, namespace, uid}], onDone: onRemoved})
     const called: string = t.removal.title(t.removal.kinds[kind.kind] ?? kind.kind, name)
@@ -37,5 +38,5 @@ export function ObjectActs({kind, object: {metadata: {name, namespace, uid}}, ed
 export function EntryActs({kind, object, line, onRemoved}: { kind: Entering, object: Pick<KubeObject, 'metadata'>, line?: boolean, onRemoved?: () => void }) {
     const go = useGo()
     const {name, namespace} = object.metadata
-    return <ObjectActs kind={kind === 'Service' ? KINDS.services : KINDS.ingresses} object={object} line={line} onRemoved={onRemoved} edit={() => go(entryHref(kind, namespace, name))}/>
+    return <ObjectActs kind={kind === 'Service' ? KINDS.services : KINDS.ingresses} object={object} line={line} onRemoved={onRemoved} edit={() => go(entryHref(kind, namespace ?? '', name))}/>
 }

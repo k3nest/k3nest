@@ -1,16 +1,14 @@
 'use client'
 
-import {addTransitionType, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode} from 'react'
-import {createPortal} from 'react-dom'
+import {addTransitionType, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState} from 'react'
 import type {Reason} from 'shared'
 import type {Grouping, NamespaceOverview, WorkloadView} from 'shared/health'
 import {useFirst, useNamespace, useSnapshot, useTrouble} from '../data/store'
 import type {Snapshot, Trouble} from '../data/model'
 import {setQuery, useQuery} from '../lib/address'
-import {cx} from '../lib/cx'
 import {useGo} from '../lib/Link'
 import {useKey} from '../lib/keys'
-import {roomy, useScreen} from '../lib/size'
+import {useScreen} from '../lib/size'
 import {useSteps} from '../lib/width'
 import {useWords} from '../i18n'
 import {Push} from '../parts/Push'
@@ -18,19 +16,19 @@ import {setLens} from '../shell/lens'
 import {workloadHref} from '../shell/nav'
 import {Actions} from './Actions'
 import {Band} from './Band'
-import {EmptyNamespace, NoNamespace, Refused, Waiting} from './Empty'
-import {FactsRow, Folds, Rail, useSections} from './Facts'
+import {NoNamespace, Refused, Waiting} from './Empty'
+import {EmptyNamespace} from './EmptyNamespace'
 import {filters, FilterSheet} from './FilterSheet'
-import {Groups, hold, release} from './Groups'
+import {Groups} from './Groups'
 import {Elsewhere, Header, Lens, Missing} from './Header'
-import {Inspector} from './Inspector'
-import {LayerEditor, LayerHint} from './LayerEditor'
+import {LayerEditor} from './LayerEditor'
+import {vacancy} from './vacancy'
 import {active, densityFor, fits, keyOf, useChanges, useZones, type Density, type Filter, type Placed, type Zone} from './layout'
 import s from './Overview.module.css'
 
 const DENSITY: string = 'k3nest.density'
 /**
- * The widths of the main area at which its form changes: two columns of rows, boxes, the rail at the side
+ * The widths of the main area at which its form changes: two columns of rows, boxes, layers beside each other
  */
 const LIMITS: readonly number[] = [520, 640, 1120]
 
@@ -46,7 +44,8 @@ function chosenDensity(): Density | undefined {
 }
 
 /**
- * The most important page: how the applications of one namespace are, as a map that stays where it is
+ * The most important page: how the applications of one namespace are, as a map that stays where it is. Nothing stands beside it:
+ * a tile leads to the page of its workload, and the ways in, the events and the storage have their own pages
  */
 export function Overview({namespace}: { namespace: string }) {
     const wish = useQuery('group') as Grouping | undefined
@@ -92,12 +91,10 @@ function Board({overview}: { overview: NamespaceOverview }) {
         if ('mark' in change || 'kind' in change) setQuery({...'mark' in change ? {mark: change.mark} : {}, ...'kind' in change ? {kind: change.kind} : {}})
     }, [])
 
-    const selected: string | undefined = useQuery('sel')
     const zones: Zone[] = useZones(overview)
     const changes: Map<string, number> = useChanges(overview)
     const [target, setTarget] = useState<{ workload: WorkloadView, at: Element }>()
     const [leaving, setLeaving] = useState<string>()
-    const roomyNow: boolean = roomy(screen)
 
     const toPage = useCallback((one: WorkloadView, tab?: string) => {
         setLeaving(keyOf(one))
@@ -107,47 +104,21 @@ function Board({overview}: { overview: NamespaceOverview }) {
             go(`${workloadHref(one)}${tab ? `&tab=${tab}` : ''}`)
         }))
     }, [go])
-    const onOpen = useCallback((one: WorkloadView, how: 'look' | 'page') => {
-        if (how === 'page' || !roomyNow) return toPage(one)
-        if (map.current && !new URLSearchParams(location.search).get('sel')) hold(map.current)
-        setQuery({sel: keyOf(one)})
-    }, [roomyNow, toPage])
+    const onOpen = useCallback((one: WorkloadView) => toPage(one), [toPage])
     const onLogs = useCallback((one: WorkloadView) => toPage(one, 'logs'), [toPage])
     const onActions = useCallback((workload: WorkloadView, at: Element) => setTarget({workload, at}), [])
 
-    const inspected: WorkloadView | undefined = roomyNow && selected ? zones.flatMap((zone: Zone) => zone.places).find((place: Placed) => !place.gone && keyOf(place.workload) === selected)?.workload : undefined
-    const inspecting: boolean = !!inspected
-    const close = useCallback(() => setQuery({sel: undefined}), [])
-    useEffect(() => {
-        if (!inspecting && map.current) release(map.current)
-    }, [inspecting])
     useKey('/', () => field.current ? field.current.focus() : filters.set(true))
     useKey('Escape', () => {
-        if (inspected) close()
-        else if (active(filter)) onFilter({text: '', mark: undefined, kind: undefined})
+        if (active(filter)) onFilter({text: '', mark: undefined, kind: undefined})
     })
-    //While the inspector is open the arrows go through the map, and it follows
-    const follow = useCallback((key: string | undefined) => {
-        if (key && new URLSearchParams(location.search).get('sel')) setQuery({sel: key})
-    }, [])
-    useEffect(() => {
-        if (!inspected) return
-        const listen = (event: FocusEvent): void => {
-            const tile: HTMLElement | null = (event.target as HTMLElement).closest('[data-tile]')
-            if (tile?.matches(':focus-visible')) follow(tile.closest<HTMLElement>('[data-key]')?.dataset.key)
-        }
-        document.addEventListener('focusin', listen)
-        return () => document.removeEventListener('focusin', listen)
-    }, [inspected, follow])
-
     //The look through a node belongs to this page
     useEffect(() => () => setLens(undefined, true), [])
 
-    const sections = useSections(overview)
+    const vacant: boolean = vacancy.use()
     const ready: boolean = step !== undefined
     const narrow: boolean = screen.short || (step ?? 2) < 2
-    const railed: boolean = !narrow && (step ?? 0) >= 3
-    const pinned: boolean = screen.size === 'ultra' && railed
+    const wide: boolean = !narrow && (step ?? 0) >= 3
 
     const found: number = useMemo(() => zones.reduce((sum: number, zone: Zone) => sum + zone.places.filter((place: Placed) => !place.gone && fits(place.workload, filter)).length, 0), [zones, filter])
     const onFind = (): void => {
@@ -165,9 +136,8 @@ function Board({overview}: { overview: NamespaceOverview }) {
         }
     }
     const onGrouping = (grouping: Grouping): void => setQuery({group: grouping})
-    const inspector: ReactNode = inspected ? <Inspector workload={inspected} entries={overview.entries} onClose={close} onActions={onActions} floating={!railed}/> : null
     return (
-        <div ref={main} className={s.page} data-narrow={narrow || undefined} data-railed={railed || undefined} data-inspecting={inspecting || undefined} data-pinned={pinned || undefined}>
+        <div ref={main} className={s.page} data-narrow={narrow || undefined}>
             {ready ? (
                 <>
                     <div className={s.top}>
@@ -176,12 +146,10 @@ function Board({overview}: { overview: NamespaceOverview }) {
                         <Elsewhere names={overview.elsewhere} summaries={around}/>
                         <Lens/>
                         <Missing namespace={overview.namespace}/>
-                        <LayerHint overview={overview}/>
-                        {railed || narrow ? null : <FactsRow sections={sections}/>}
                     </div>
                     <div className={s.map} ref={map}>
                         <Band attention={overview.attention} namespace={overview.namespace} most={narrow ? 5 : 3}/>
-                        <Groups zones={zones} layers={overview.layout.layers} grouping={overview.grouping} density={density} filter={filter} narrow={narrow} low={screen.short} changes={changes} selected={inspected && selected} leaving={leaving}
+                        <Groups zones={zones} layers={overview.layout.layers} grouping={overview.grouping} density={density} filter={filter} narrow={narrow} low={screen.short} changes={changes} leaving={leaving} columns={wide && overview.grouping === 'layer' && density !== 'folded'} vacant={vacant}
                             onOpen={onOpen} onActions={onActions} onLogs={onLogs}/>
                         {found ? null : (
                             <div className={s.nothing}>
@@ -189,12 +157,7 @@ function Board({overview}: { overview: NamespaceOverview }) {
                                 <Push onPress={() => onFilter({text: '', mark: undefined, kind: undefined})}>{t.overview.clear}</Push>
                             </div>
                         )}
-                        {narrow ? <Folds sections={sections}/> : null}
                     </div>
-                    {railed && (!inspected || pinned) ? <div className={s.beside}><Rail sections={sections} all={screen.size === 'ultra'}/></div> : null}
-                    {inspected && railed ? <div className={s.beside}>{inspector}</div> : null}
-                    {/* Outside the page: in some browsers a container with container queries holds what is fixed in it */}
-                    {inspected && !railed ? createPortal(<div className={cx(s.beside, s.over)}>{inspector}</div>, document.body) : null}
                 </>
             ) : null}
             <Actions target={target} entries={overview.entries} onClose={() => setTarget(undefined)}/>

@@ -1,14 +1,14 @@
 'use client'
 
 import {Fragment, useEffect, useMemo, useState, type ReactNode} from 'react'
-import {ChevronLeft, Inbox, Lock, Search} from 'lucide-react'
+import {ChevronLeft, Inbox, Lock} from 'lucide-react'
 import type {WorkloadKind} from 'shared/health'
 import {KIND_OF} from '../change/removal'
 import {pathOfKind} from '../data/kinds'
 import type {ListState} from '../data/list'
 import {orders, useList, useMay, useReachable} from '../data/store'
 import {useWords} from '../i18n'
-import {setQuery, useNamespaceName, useQuery, useRemember} from '../lib/address'
+import {setQuery, useQuery} from '../lib/address'
 import {cx} from '../lib/cx'
 import {Link} from '../lib/Link'
 import {NotYet} from '../lists/KindList'
@@ -16,9 +16,8 @@ import {EmptyState} from '../overview/Empty'
 import {Field} from '../parts/Field'
 import {Push} from '../parts/Push'
 import {TextCell} from '../parts/TextCell'
-import {NamespacePicker} from '../shell/NamespacePicker'
 import {listOfWorkloads, workloadHref} from '../shell/nav'
-import {Page} from '../shell/Page'
+import {SpacePage} from '../shell/SpacePage'
 import {ImagesWindow} from './ImagesWindow'
 import {alike, changedTo, imageOrders, imageRows, type ImageOrder, type ImageRow} from './model'
 import e from '../edit/EditPage.module.css'
@@ -97,20 +96,21 @@ function Table({namespace}: { namespace: string }) {
     )
 }
 
+function Body({namespace}: { namespace: string }) {
+    const {t} = useWords()
+    const may: boolean | undefined = useMay(namespace)(namespace)
+    return (
+        <div className={e.page}>
+            <header className={e.title}><h1>{t.images.title}</h1><p>{t.images.text}</p></header>
+            {may === false || !orders().manager ? <EmptyState icon={Lock} title={t.change.readOnly}><p>{t.change.readOnlyText}</p></EmptyState> : <Table key={namespace} namespace={namespace}/>}
+        </div>
+    )
+}
+
 /**
  * The images of many workloads at once, for a release that changes several of them
  */
 export function ImagesPage() {
     const {t} = useWords()
-    const namespace: string | undefined = useNamespaceName()
-    useRemember(namespace)
-    const may: boolean | undefined = useMay(namespace)(namespace)
-    return (
-        <Page name={t.images.title} title={<NamespacePicker form="title"/>} back={<Link href={listOfWorkloads(namespace)} className={cx('ctl', e.back)}><ChevronLeft size={18} aria-hidden/>{t.place.workloads}</Link>}>
-            <div className={e.page}>
-                <header className={e.title}><h1>{t.images.title}</h1><p>{t.images.text}</p></header>
-                {!namespace ? <EmptyState icon={Search} title={t.images.where}/> : may === false || !orders().manager ? <EmptyState icon={Lock} title={t.change.readOnly}><p>{t.change.readOnlyText}</p></EmptyState> : <Table key={namespace} namespace={namespace}/>}
-            </div>
-        </Page>
-    )
+    return <SpacePage name={t.images.title} back={(namespace: string) => <Link href={listOfWorkloads(namespace)} className={cx('ctl', e.back)}><ChevronLeft size={18} aria-hidden/>{t.place.workloads}</Link>}>{(namespace: string) => <Body namespace={namespace}/>}</SpacePage>
 }

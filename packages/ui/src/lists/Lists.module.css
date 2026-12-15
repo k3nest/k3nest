@@ -10,6 +10,10 @@
     display: none;
 }
 
+.note {
+    color: var(--text-2);
+}
+
 .reading {
     padding: 24px 2px;
     color: var(--text-2);
@@ -51,6 +55,21 @@
     color: var(--text-3);
     text-align: right;
     white-space: nowrap;
+}
+
+/* Beside a heading: where more of it is */
+.way {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    margin-left: 12px;
+    font: var(--t-ui);
+    color: var(--accent-text);
+}
+
+.way:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
 }
 
 .heading {

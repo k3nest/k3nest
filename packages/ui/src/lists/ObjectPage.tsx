@@ -23,7 +23,7 @@ import {StatusMark} from '../parts/StatusMark'
 import {Tabs, type TabView} from '../parts/Tabs'
 import {confirmed} from '../session/Confirm'
 import {PodDetail, RemovePod} from '../pod/PodDetail'
-import {CLUSTER, editHref, hrefOf, listOfKind, nodeHref, workloadHref, type Place} from '../shell/nav'
+import {editHref, hrefOf, listOfKind, nodeHref, PLACES, workloadHref, type Place} from '../shell/nav'
 import {PodLog} from '../pod/PodLog'
 import {logOf, readLog} from '../pod/steps'
 import {shellOf, useTerminals, type Shell} from '../terminal/choice'
@@ -211,7 +211,7 @@ function One({res, name, given}: { res: string, name: string, given: string | un
     //A list does not say of its objects what they are
     const object: KubeObject | undefined = useMemo(() => found && (found.kind ? found : {apiVersion: [kind?.group, kind?.version].filter(Boolean).join('/'), kind: title, ...found}), [found, kind, title])
     const {pod, workload} = usePod(res, given, name)
-    const place: Place = CLUSTER.find((each: Place) => each.name === listOfKind(res))!
+    const place: Place = PLACES.find((each: Place) => each.name === listOfKind(res))!
     //The first kind of a list needs no name in its address, and is not disturbed by one
     const query: string | undefined = res === keyOfKind(KINDS.pods) ? undefined : res
     const href: string = hrefOf(place, scope)
@@ -249,7 +249,7 @@ function One({res, name, given}: { res: string, name: string, given: string | un
     return (
         <Page back={back} name={name} title={null} actions={title === 'Pod' ? <>{workload && may && workload.kind !== 'Job' ? <Push icon={Pencil} onPress={() => go(editHref(workload))}>{t.action.edit}</Push> : null}<RemovePod object={object} owner={owner}/></> : title === 'ConfigMap' || title === 'Secret' && secret ? <KeepActions kind={title} object={object} fixed={!!object.immutable} onRemoved={away}/>
             : res === keyOfKind(KINDS.services) || res === keyOfKind(KINDS.ingresses) ? <EntryActs kind={res === keyOfKind(KINDS.services) ? 'Service' : 'Ingress'} object={object} onRemoved={away}/>
-                : res === keyOfKind(KINDS.claims) ? <ObjectActs kind={KINDS.claims} object={object} onRemoved={away}/> : res === keyOfKind(KINDS.scalers) ? <ScalerActs object={object} onRemoved={away}/> : null}>
+                : res === keyOfKind(KINDS.scalers) ? <ScalerActs object={object} onRemoved={away}/> : <ObjectActs kind={{...kind, kind: title, namespaced: !!given}} object={object} onRemoved={away}/>}>
             <div className={s.page}>
                 <header className={s.head}>
                     <span className={s.name}>{pod ? <StatusMark mark={pod.mark} size={22}/> : null}<h1><MiddleText text={name}/></h1></span>

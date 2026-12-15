@@ -2,19 +2,12 @@
 
 import {useEffect, useState, type ReactNode} from 'react'
 import {Link} from '../lib/Link'
-import {Loader, Lock, PackageOpen, SearchX, Unplug, type LucideIcon} from 'lucide-react'
+import {Loader, Lock, SearchX, Unplug, type LucideIcon} from 'lucide-react'
 import type {Reason} from 'shared'
-import type {NamespaceOverview} from 'shared/health'
-import {useCreations} from '../create/CreateMenu'
 import {useScreen} from '../lib/size'
-import type {Item} from '../parts/Float'
-import {Push} from '../parts/Push'
 import type {Link as Connection, Snapshot} from '../data/model'
 import {useSnapshot} from '../data/store'
 import {useWords, type Words} from '../i18n'
-import {overviewHref} from '../shell/nav'
-import {Band} from './Band'
-import {Folds, useSections} from './Facts'
 import s from './Empty.module.css'
 
 /**
@@ -30,31 +23,12 @@ export function EmptyState({icon: Icon, title, children}: { icon: LucideIcon, ti
     )
 }
 
-/**
- * A namespace without workloads. What else is in it is still shown
- */
-export function EmptyNamespace({overview}: { overview: NamespaceOverview }) {
-    const {t} = useWords()
-    const sections = useSections(overview)
-    const ways: Item[] = useCreations(overview.namespace).filter(({id}: Item) => id === 'workload' || id === 'yaml')
-    return (
-        <div className={s.page}>
-            <Band attention={overview.attention} namespace={overview.namespace} most={3}/>
-            <EmptyState icon={PackageOpen} title={t.empty.title(overview.namespace)}>
-                <p>{t.empty.text}</p>
-                {ways.length ? <div className={s.ways}>{ways.map(({id, text, icon, act}: Item, i: number) => <Push key={id} look={i ? 'plain' : 'main'} icon={icon} onPress={act}>{text}</Push>)}</div> : null}
-            </EmptyState>
-            <div className={s.rest}><Folds sections={sections}/></div>
-        </div>
-    )
-}
-
 export function NoNamespace({name}: { name: string }) {
     const {t} = useWords()
     return (
         <EmptyState icon={SearchX} title={t.empty.noNamespace(name)}>
             <p>{t.empty.noNamespaceText}</p>
-            <Link className={s.link} href={overviewHref()}>{t.namespaces.all}</Link>
+            <Link className={s.link} href="/cluster/">{t.place.cluster}</Link>
         </EmptyState>
     )
 }

@@ -31,6 +31,21 @@ async function ask(): Promise<Kind[]> {
 }
 
 /**
+ * Ask anew the next time: a kind was added or taken away
+ */
+export function forgetKinds(): void {
+    known = undefined
+}
+
+/**
+ * How many objects there are at a path. One is read, and the API says how many remain
+ */
+export async function count(path: string): Promise<number> {
+    const {items = [], metadata} = await kubeJson<{ items?: unknown[], metadata?: { remainingItemCount?: number } }>(`${path}?limit=1`)
+    return items.length + (metadata?.remainingItemCount ?? 0)
+}
+
+/**
  * The kinds of objects this cluster has
  */
 export function kinds(): Promise<Kind[]> {

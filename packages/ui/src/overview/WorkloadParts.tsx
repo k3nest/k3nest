@@ -1,0 +1,59 @@
+'use client'
+
+import type {ReactNode} from 'react'
+import {ArrowUpRight} from 'lucide-react'
+import {DEFAULT_LAYER, type EntryView, type Layout, type WorkloadView} from 'shared/health'
+import {ingressPorts} from '../api/session'
+import {useLayout} from '../data/store'
+import {hrefOf, type IngressPorts} from '../lib/entry'
+import {useWords, type Words} from '../i18n'
+import {Age} from '../parts/Age'
+import {Fold} from '../parts/Fold'
+import {StatusMark} from '../parts/StatusMark'
+import {nameOfLayer} from './layers'
+import {serving} from './Tile'
+import s from './WorkloadParts.module.css'
+
+/**
+ * Why a workload is as it is, whether it still serves and since when. The original words of Kubernetes are folded
+ */
+export function StateBlock({workload: one}: { workload: WorkloadView }) {
+    const words: Words = useWords()
+    const {t, reasons, format} = words
+    const serve: string = serving(one, words)
+    const expression: string | undefined = one.schedule?.expression
+    return (
+        <div className={s.state} data-state={one.mark}>
+            <StatusMark mark={one.mark} size={18} silent/>
+            <div>
+                <p className={s.reason}>{one.reason ? reasons.text(one.reason, words) : t.mark[one.mark]}</p>
+                <p className={s.serving}>
+                    {[serve, one.since && one.mark !== 'ok' ? <Age key="since" at={one.since} form="span"/> : null, expression ? <code key="cron">{expression}</code> : null, one.schedule?.last ? t.workload.lastRun(format.moment(one.schedule.last)) : null, one.schedule?.next ? t.workload.nextRun(format.moment(one.schedule.next)) : null, one.paused ? t.workload.paused : null]
+                        .filter(Boolean).map((part: ReactNode, i: number) => <span key={i}>{part}</span>)}
+                </p>
+                {one.reason?.raw ? <Fold className={s.raw} title={t.workload.raw} quiet><pre>{one.reason.raw}</pre></Fold> : null}
+            </div>
+        </div>
+    )
+}
+
+/**
+ * The plain facts of a workload
+ */
+export function WorkloadFacts({workload: one, entries}: { workload: WorkloadView, entries: EntryView[] }) {
+    const {t, format} = useWords()
+    const row = (name: string, value: ReactNode): ReactNode => <><dt>{name}</dt><dd>{value}</dd></>
+    const ports: IngressPorts = ingressPorts.use()
+    const layout: Layout = useLayout(one.namespace)
+    const mine: EntryView[] = entries.filter((each: EntryView) => each.workload === one.name)
+    return (
+        <dl className={s.facts}>
+            {row(t.workload.image, [...new Set(one.images)].map((image: string) => <code key={image}>{image}</code>))}
+            {mine.length ? row(t.workload.entry, mine.map((each: EntryView) => each.port !== undefined ? <code key={`${each.host}${each.port}`}>{each.host === '*' ? t.facts.anyNode : each.host}:{each.port}</code> : <a key={each.host + each.path} className={s.link} href={hrefOf(each, ports)} target="_blank" rel="noreferrer"><code>{each.host}{each.path === '/' ? '' : each.path}</code><ArrowUpRight size={13} aria-hidden/></a>))
+                : row(t.workload.service, one.service ? t.workload.inside : t.workload.noService)}
+            {one.changedAt ? row(t.workload.changed, <><Age at={one.changedAt} form="ago"/> <span className={s.faint}>{format.moment(one.changedAt)}</span></>) : null}
+            {one.application ? row(t.grouping.application, one.application) : null}
+            {row(t.grouping.layer, nameOfLayer(one.layer ?? DEFAULT_LAYER, layout.layers, t))}
+        </dl>
+    )
+}

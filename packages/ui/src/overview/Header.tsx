@@ -18,6 +18,7 @@ import {setLens, useLens} from '../shell/lens'
 import {overviewHref} from '../shell/nav'
 import {useCarried} from '../shell/NestStrip'
 import {editing, useMayLayer} from './LayerEditor'
+import {showVacant, vacancy} from './vacancy'
 import type {Density, Filter} from './layout'
 import s from './Header.module.css'
 
@@ -111,6 +112,7 @@ export function Chips({overview, filter, onFilter}: Pick<HeaderProps, 'overview'
  */
 export function Header({overview, filter, onFilter, density, onDensity, onGrouping, narrow, field, onFilterSheet, found, onFind}: HeaderProps) {
     const {t} = useWords()
+    const vacant: boolean = vacancy.use()
     const pick = (mark: Mark): void => onFilter({mark: filter.mark === mark ? undefined : mark})
     const line: Mark | undefined = filter.mark === 'needy' ? undefined : filter.mark
     const may: boolean = useMayLayer(overview.namespace)
@@ -155,9 +157,9 @@ export function Header({overview, filter, onFilter, density, onDensity, onGroupi
                         sections={[
                             {items: (['layer', 'application', 'kind'] as Grouping[]).map((each: Grouping) => ({id: each, text: t.grouping[each], note: t.groupingNote[each], act: () => onGrouping(each)}))}
                         ]}/>
-                    <MenuPush label={t.overview.density} placement="bottom end" picked={[density]}
+                    <MenuPush label={t.overview.density} placement="bottom end" picked={[density, ...vacant ? ['vacant'] : []]}
                         trigger={<Push small look="quiet">{t.overview.density}<ChevronDown size={14} aria-hidden/></Push>}
-                        sections={[{items: (['tiles', 'compact', 'folded'] as Density[]).map((each: Density) => ({id: each, text: t.density[each], note: t.densityNote[each], act: () => onDensity(each)}))}]}/>
+                        sections={[{items: (['tiles', 'compact', 'folded'] as Density[]).map((each: Density) => ({id: each, text: t.density[each], note: t.densityNote[each], act: () => onDensity(each)}))}, ...overview.grouping === 'layer' ? [{items: [{id: 'vacant', text: t.layers.showVacant, note: t.layers.showVacantNote, act: () => showVacant(!vacant)}]}] : []]}/>
                 </span>
             </div>
         </header>
@@ -205,7 +207,7 @@ export function Elsewhere({names, summaries}: { names: string[], summaries: Name
             <StatusMark mark={worst ? 'failed' : 'warning'} size={14} silent/>
             <span>{t.overview.elsewhere(names.length)}</span>
             {names.slice(0, 4).map((name: string) => <Link key={name} href={overviewHref(name)}>{name}</Link>)}
-            {names.length > 4 ? <Link href={overviewHref()}>{t.overview.others(names.length - 4)}</Link> : null}
+            {names.length > 4 ? <Link href="/cluster/">{t.overview.others(names.length - 4)}</Link> : null}
         </p>
     )
 }

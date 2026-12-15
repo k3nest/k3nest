@@ -163,6 +163,11 @@ export interface Terminals {
 }
 
 /**
+ * Where a right is asked for that is about no namespace: of a node, of a volume
+ */
+export const OF_NONE: string = '*'
+
+/**
  * Something a person may do beside changing workloads: open a terminal, delete a pod, or change or delete the objects of a
  * kind, such as update:apps/deployments
  */
@@ -234,10 +239,6 @@ export interface Source {
     subscribe(listener: () => void): () => void
     snapshot(): Snapshot
     /**
-     * Another number after everything that may have changed
-     */
-    version(): number
-    /**
      * Keep something loaded until what is returned is called. Nothing else is followed
      */
     open(wanted: Wanted): () => void
@@ -293,6 +294,10 @@ export interface Source {
      * The kinds the API of this cluster has
      */
     kinds(): Promise<Kind[]>
+    /**
+     * How many objects there are at a path
+     */
+    count(path: string): Promise<number>
     /**
      * Save the log of a container as a file. Not there where nothing can be saved
      */

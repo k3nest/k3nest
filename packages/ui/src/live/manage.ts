@@ -9,6 +9,7 @@ import type {Bundle, SaveStep} from '../edit/model'
 import type {Removal} from '../change/removal'
 import {everywhere, listPath, pathOf, writing} from './change'
 import {takeEverywhere} from './kept'
+import {forgetKinds} from './discovery'
 
 const TRIAL: string = '&dryRun=All'
 
@@ -142,6 +143,7 @@ export async function alterSecret({metadata}: KubeObject, set: Record<string, st
  */
 export async function remove(kind: Kind, {metadata: {namespace, name, uid}}: Pick<KubeObject, 'metadata'>): Promise<void> {
     await kubeJson(pathOfKind(kind, namespace, name), {method: 'DELETE', body: {apiVersion: 'v1', kind: 'DeleteOptions', propagationPolicy: 'Background', ...uid ? {preconditions: {uid}} : {}}})
+    if (kind.resource === KINDS.definitions.resource) forgetKinds()
 }
 
 /**

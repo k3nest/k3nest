@@ -7,7 +7,6 @@ import type {KubeObject} from 'shared/health'
 import {reasonOf} from '../api/http'
 import {Conflict} from '../change/orders'
 import {changesBetween} from '../change/patch'
-import {useNamespaces, usualNamespace} from '../create/where'
 import {keyOfKind, pathOfKind} from '../data/kinds'
 import type {Manager} from '../data/model'
 import {orders, useReachable} from '../data/store'
@@ -18,7 +17,6 @@ import {Choice} from '../parts/Choice'
 import {Field} from '../parts/Field'
 import {Window} from '../parts/Float'
 import {IconPush, Push} from '../parts/Push'
-import {Select} from '../parts/Select'
 import {StatusMark} from '../parts/StatusMark'
 import {TextCell} from '../parts/TextCell'
 import {confirmed} from '../session/Confirm'
@@ -77,10 +75,7 @@ function Filling({keep, base, first, onClose}: { keep: Keep, base?: KubeObject, 
     const words: Words = useWords()
     const {t, reasons} = words
     const go = useGo()
-    const {kind} = keep
-    const namespaces: string[] = useNamespaces(false)
-    const [place, setPlace] = useState<string>()
-    const namespace: string = keep.namespace ?? usualNamespace(place, namespaces)
+    const {kind, namespace} = keep
     const [draft, setDraft] = useState<KeepDraft>(first)
     const [tried, setTried] = useState<boolean>(false)
     const [busy, setBusy] = useState<boolean>(false)
@@ -111,7 +106,7 @@ function Filling({keep, base, first, onClose}: { keep: Keep, base?: KubeObject, 
     }
     const save = async (): Promise<void> => {
         setTried(true)
-        if (Object.keys(problems).length || !namespace) return
+        if (Object.keys(problems).length) return
         setBusy(true)
         setReason(undefined)
         setClash(false)
@@ -144,8 +139,7 @@ function Filling({keep, base, first, onClose}: { keep: Keep, base?: KubeObject, 
             <div className={s.body} inert={busy}>
                 <div className={s.top}>
                     <Field label={t.editor.name} code autoFocus={!base} autoComplete="off" value={draft.name} isReadOnly={!!base} onChange={(name: string) => put({name})} wrong={wrong('name')} note={t.editor.fixed}/>
-                    {base || keep.namespace ? <Field label={t.editor.namespace} code value={namespace} isReadOnly/>
-                        : <Select label={t.editor.namespace} value={namespace} onChange={setPlace} options={namespaces.map((id: string) => ({id, text: id}))}/>}
+                    <Field label={t.editor.namespace} code value={namespace} isReadOnly/>
                 </div>
                 {secret && !base && !keep.form ? <div className={s.kinds}><p>{t.editor.kind}</p><Choice<Form> label={t.editor.kind} value={draft.form} onChange={(form: Form) => put({form})} options={FORMS.map((id: Form) => ({id, text: t.keep.form[id]}))}/><p className={s.note}>{t.keep.formNote[draft.form]}</p></div> : null}
                 {secret && base ? <p className={s.note}>{t.keep.seen}</p> : null}

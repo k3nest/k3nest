@@ -4,7 +4,7 @@ import {useEffect, useRef, useState, type ReactNode} from 'react'
 import {Link} from '../lib/Link'
 import {Radio, RadioGroup} from 'react-aria-components/RadioGroup'
 import type {Reason} from 'shared'
-import type {LayerSpec, Layout, NamespaceOverview, WorkloadGroup, WorkloadView} from 'shared/health'
+import {DEFAULT_LAYER, type LayerSpec, type Layout, type NamespaceOverview, type WorkloadGroup, type WorkloadView} from 'shared/health'
 import {reasonOf} from '../api/http'
 import {orders, useKnown, useLayout} from '../data/store'
 import {useWords, type Words} from '../i18n'
@@ -46,7 +46,7 @@ function Form({what, version: wanted, subject, kind, namespace, onDraft}: { what
     const words: Words = useWords()
     const {t} = words
     const layout: Layout = useLayout(namespace)
-    const known: string[] = layout.layers.map(({id}: LayerSpec) => id)
+    const known: string[] = layout.layers.map(({id}: LayerSpec) => id).filter((id: string) => id !== DEFAULT_LAYER)
     //One that only the label knows can be kept
     const layers: string[] = subject.layer && !known.includes(subject.layer) ? [...known, subject.layer] : known
     const [count, setCount] = useState<number>(what === 'start' ? subject.before : subject.replicas)
@@ -117,7 +117,7 @@ function Form({what, version: wanted, subject, kind, namespace, onDraft}: { what
             return (
                 <>
                     <RadioGroup className={s.choices} data-even aria-label={t.grouping.layer} value={layer} onChange={setLayer}>
-                        {[...layers, ''].map((each: string) => <Radio key={each} value={each} className={s.choice}><i aria-hidden/><span><b>{each ? nameOfLayer(each, layout.layers, t) : t.change.noLayer}</b></span></Radio>)}
+                        {[...layers, ''].map((each: string) => <Radio key={each} value={each} className={s.choice}><i aria-hidden/><span><b>{nameOfLayer(each || DEFAULT_LAYER, layout.layers, t)}</b></span></Radio>)}
                     </RadioGroup>
                     <p className={s.text}>{t.change.layerText}</p>
                 </>

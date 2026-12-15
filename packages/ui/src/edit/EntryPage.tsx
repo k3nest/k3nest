@@ -175,8 +175,8 @@ function Form({kind, namespace, namespaces, base, onAgain}: { kind: Entering, na
                             <Group title={t.entry.rules} wide note={t.entry.rulesNote}><IngressRules entry={ingress} put={putIngress} wrong={mine} services={named(services)} first={first} portsOf={portsOf}/></Group>
                             <Group title={t.entry.other} note={t.entry.otherNote}>
                                 <div className={s.pair}>
-                                    <Cell label={t.editor.services} value={draft.other.service} placeholder={t.editor.none} options={named(services)} wrong={!!mine('other')} onChange={(to: string) => put({other: {...draft.other, service: to}})}/>
-                                    <Cell label={t.editor.port} value={draft.other.port} options={portsOf(draft.other.service)} onChange={(port: string) => put({other: {...draft.other, port}})}/>
+                                    <Cell label={t.editor.services} value={draft.other.service} placeholder={t.editor.none} options={named(services)} wrong={!!mine('other') && mine('other') !== t.editor.problem.port} onChange={(to: string) => put({other: {...draft.other, service: to}})}/>
+                                    <Cell label={t.editor.port} value={draft.other.port} options={portsOf(draft.other.service)} wrong={mine('other') === t.editor.problem.port} onChange={(port: string) => put({other: {...draft.other, port}})}/>
                                     <Wrong>{mine('other')}</Wrong>
                                 </div>
                             </Group>

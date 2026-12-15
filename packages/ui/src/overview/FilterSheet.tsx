@@ -9,12 +9,14 @@ import {useNodes, useNodeStates} from '../data/store'
 import {useWords} from '../i18n'
 import {signal} from '../lib/signal'
 import {setLens, useLens} from '../shell/lens'
+import {Check} from '../parts/Check'
 import {Choice} from '../parts/Choice'
 import {Window} from '../parts/Float'
 import {Push} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
 import {Chips} from './Header'
 import {editing, useMayLayer} from './LayerEditor'
+import {showVacant, vacancy} from './vacancy'
 import {active, type Density, type Filter} from './layout'
 import s from './FilterSheet.module.css'
 
@@ -43,6 +45,7 @@ export function FilterSheet({overview, filter, onFilter, density, onDensity, onG
     const lens: string | undefined = useLens()
     const states = useNodeStates()
     const may: boolean = useMayLayer(overview.namespace)
+    const vacant: boolean = vacancy.use()
     return (
         <Window open={open} onClose={onClose} title={t.overview.view}>
             <div className={s.form}>
@@ -58,6 +61,7 @@ export function FilterSheet({overview, filter, onFilter, density, onDensity, onG
                 }}>{t.layers.title}</Push> : null}
                 <h3>{t.overview.density}</h3>
                 <Choice wide label={t.overview.density} value={density} onChange={onDensity} options={(['tiles', 'compact', 'folded'] as Density[]).map((id: Density) => ({id, text: t.density[id]}))}/>
+                {overview.grouping === 'layer' ? <Check label={t.layers.showVacant} note={t.layers.showVacantNote} value={vacant} onChange={showVacant}/> : null}
                 <h3>{t.lens.title}</h3>
                 <div className={s.nodes} role="group" aria-label={t.lens.title}>
                     {nodes.map((node: NodeView) => <button key={node.name} type="button" aria-pressed={lens === node.name} onClick={() => setLens(lens === node.name ? undefined : node.name, true)}><StatusMark mark={states.get(node.name)?.mark ?? 'unknown'} size={13}/>{node.name}</button>)}

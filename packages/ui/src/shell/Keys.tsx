@@ -15,7 +15,7 @@ export function Keys() {
     useKey('?', () => setOpen(true))
     const mod: string = navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'
     const all: [string[], string][] = [
-        [[mod, 'K'], t.keys.palette], [['/'], t.keys.filter], [['↑', '↓', '←', '→'], t.keys.move], [['Space'], t.keys.look], [['Enter'], t.keys.open],
+        [[mod, 'K'], t.keys.palette], [['/'], t.keys.filter], [['↑', '↓', '←', '→'], t.keys.move], [['Enter'], t.keys.open],
         [['⇧', 'F10'], t.keys.actions], [['Esc'], t.keys.close], [['?'], t.keys.keys]
     ]
     return (

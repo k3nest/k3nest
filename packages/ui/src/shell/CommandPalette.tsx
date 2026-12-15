@@ -8,12 +8,12 @@ import {Input} from 'react-aria-components/Input'
 import {ListBox, ListBoxItem, ListBoxSection} from 'react-aria-components/ListBox'
 import {Modal, ModalOverlay} from 'react-aria-components/Modal'
 import {SearchField} from 'react-aria-components/SearchField'
-import {Cpu, Plus, Search, SquareDashed, SunMoon, type LucideIcon} from 'lucide-react'
+import {Cpu, Plus, Search, SunMoon, type LucideIcon} from 'lucide-react'
 import type {NodeView} from 'shared'
 import type {Attention, ClusterOverview, Mark, NamespaceOverview, NamespaceSummary, WorkloadGroup, WorkloadView} from 'shared/health'
 import {useCanAdd, useKnown, useNodes, useNodeStates, useSnapshot} from '../data/store'
 import type {Snapshot} from '../data/model'
-import {useCreations} from '../create/CreateMenu'
+import {useCreations} from '../create/NewWorkload'
 import type {Item} from '../parts/Float'
 import {useNamespaceName} from '../lib/address'
 import {useKey} from '../lib/keys'
@@ -23,7 +23,7 @@ import {look, setLook} from '../lib/look'
 import {useWords} from '../i18n'
 import type {NodeState} from '../nodes/state'
 import {StatusMark} from '../parts/StatusMark'
-import {BASE, CLUSTER, hrefOf, nodeHref, overviewHref, workloadHref, type Place} from './nav'
+import {hrefOf, nodeHref, overviewHref, PLACES, workloadHref, type Place} from './nav'
 import s from './CommandPalette.module.css'
 
 interface Hit {
@@ -78,15 +78,12 @@ function useHits(text: string, onDone: () => void): HitGroup[] {
         const groups: HitGroup[] = [
             ...wanted ? [] : [{title: t.attention.title, hits: needy.slice(0, 4)}],
             {title: t.place.workloads, hits: wanted ? pick(workloads, MOST) : []},
-            {title: t.namespaces.title, hits: pick([
-                {id: 'n:*', text: t.namespaces.all, icon: SquareDashed, act: go(overviewHref())},
-                ...(cluster?.namespaces ?? []).map((one: NamespaceSummary) => ({id: `n:${one.name}`, text: one.name, note: one.needy ? t.overview.needyShort(one.needy) : undefined, mark: one.mark, act: go(overviewHref(one.name))}))
-            ], wanted ? MOST : 5)},
+            {title: t.namespaces.title, hits: pick((cluster?.namespaces ?? []).map((one: NamespaceSummary) => ({id: `n:${one.name}`, text: one.name, note: one.needy ? t.overview.needyShort(one.needy) : undefined, mark: one.mark, act: go(overviewHref(one.name))})), wanted ? MOST : 5)},
             {title: t.place.nodes, hits: pick(nodes.map((node: NodeView) => {
                 const state: NodeState = states.get(node.name)!
                 return {id: `h:${node.name}`, text: node.name, note: t.node[state.word], mark: state.mark, act: go(nodeHref(node.name))}
             }), wanted ? MOST : 3)},
-            {title: t.palette.pages, hits: pick([...CLUSTER, ...BASE].map((place: Place) => ({id: `p:${place.name}`, text: t.place[place.name], icon: place.icon, act: go(hrefOf(place, namespace))})), wanted ? MOST : 12)},
+            {title: t.palette.pages, hits: pick(PLACES.map((place: Place) => ({id: `p:${place.name}`, text: t.place[place.name], icon: place.icon, act: go(hrefOf(place, namespace))})), wanted ? MOST : 14)},
             {title: t.palette.actions, hits: pick([
                 ...creations.map(({id, text, icon, act}: Item) => ({id: `c:${id}`, text, icon, act: () => {
                     onDone()

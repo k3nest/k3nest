@@ -2,15 +2,15 @@ import {attentionOf, brokenIngresses, isNeedy, type Suspect} from './attention.j
 import {claimUseOf, claimView, judgeClaim, usesClaim, type ClaimUse, type ClaimUser} from './claims.js'
 import {entriesOf, judgeBackend, judgeBalancer, selects, type Backend, type JudgedEntry} from './entries.js'
 import {countMarks, groupsOf, worstOf} from './grouping.js'
-import {guessLayers, layoutOf, type LayerGuess} from './layers.js'
-import {byName, controllerOf, later, MINUTE, quantityOf, timeOf, type Owner} from './kube.js'
+import {layoutOf} from './layers.js'
+import {byName, controllerOf, later, quantityOf, type Owner} from './kube.js'
 import {workloadsIn, type Workload} from './lists.js'
 import {judgeNode} from './nodes.js'
 import {hasEnded, podView} from './pods.js'
 import type {Judgement} from './reasons.js'
 import {surroundings, type Surroundings} from './surroundings.js'
 import type {
-    Attention, ChangeView, ClaimView, ClusterData, ClusterOverview, Grouping, KubeObject, LayerSpec, Layout, Mark, NamespaceOverview, NamespaceSummary, PodView, Usage, WorkloadView
+    Attention, ClaimView, ClusterData, ClusterOverview, Grouping, KubeObject, Layout, Mark, NamespaceOverview, NamespaceSummary, PodView, Usage, WorkloadView
 } from './types.js'
 import {belongings, judgeWorkload, type Belongings, type JudgedWorkload} from './views.js'
 import {warningViews} from './warnings.js'
@@ -38,11 +38,6 @@ const NAMESPACE_LISTS: readonly (keyof ClusterData)[] = ['pods', 'services', 'in
  * The namespaces k3s and Kubernetes make
  */
 const SYSTEM_NAMESPACES: ReadonlySet<string> = new Set(['kube-system', 'kube-public', 'kube-node-lease'])
-
-/**
- * For how long a change is told
- */
-const CHANGES: number = 24 * 60 * MINUTE
 
 /**
  * What was found out about one namespace
@@ -241,33 +236,8 @@ function usageOf(data: ClusterData, namespace: string): Usage | undefined {
     return usage
 }
 
-/**
- * The rollouts of the last 24 hours, the newest first
- */
-function changesOf(workloads: readonly JudgedWorkload[], now: number): ChangeView[] {
-    return workloads.filter(({view}: JudgedWorkload): boolean => now - timeOf(view.changedAt) < CHANGES)
-        .map(({kind, view}: JudgedWorkload): ChangeView => ({at: view.changedAt!, workload: {kind: kind, name: view.name}, tag: view.tag}))
-        .sort((a: ChangeView, b: ChangeView): number =>
-            (timeOf(b.at) - timeOf(a.at)) || byName(a.workload.name, b.workload.name) || byName(a.workload.kind, b.workload.kind))
-}
-
 function missingOf(data: ClusterData, lists: readonly (keyof ClusterData)[]): (keyof ClusterData)[] {
     return lists.filter((list: keyof ClusterData): boolean => data[list] === undefined)
-}
-
-/**
- * Give those a place that were given no layer: where the guess says, or where Jobs are. A layer that this namespace does not
- * have is no place
- */
-function placed(views: readonly WorkloadView[], guesses: readonly LayerGuess[], {layers}: Layout): WorkloadView[] {
-    const there: ReadonlySet<string> = new Set(layers.map(({id}: LayerSpec): string => id))
-    const guessed: ReadonlyMap<string, string> = new Map(guesses.map(({kind, name, layer}: LayerGuess): [string, string] => [`${kind}/${name}`, layer]))
-    return views.map((view: WorkloadView): WorkloadView => {
-        if (view.layer) return view
-        const guess: string | undefined = guessed.get(`${view.kind}/${view.name}`)
-        if (guess !== undefined) return there.has(guess) ? {...view, layer: guess, layerGuessed: true} : view
-        return there.has('task') ? {...view, layer: 'task'} : view
-    })
 }
 
 /**
@@ -282,7 +252,7 @@ export function namespaceOverview(data: ClusterData, namespace: string, options:
     const namespaces: Map<string, Workload[]> = byNamespace(data)
     const found: Found = find(namespace, namespaces.get(namespace) ?? [], data.pods !== undefined, common)
     const layout: Layout = layoutOf(data.layouts, namespace)
-    const views: WorkloadView[] = placed(found.workloads.map(({view}: JudgedWorkload): WorkloadView => view), guessLayers(data, namespace), layout)
+    const views: WorkloadView[] = found.workloads.map(({view}: JudgedWorkload): WorkloadView => view)
     const attention: Attention[] = attentionIn([[namespace, found]], common, false)
     const told: Set<string> = new Set(attention.map(({id}: Attention): string => id))
     const loaded: Set<string | undefined> = new Set((data.pods ?? []).map((pod: KubeObject): string | undefined => pod.metadata.namespace))
@@ -304,7 +274,6 @@ export function namespaceOverview(data: ClusterData, namespace: string, options:
         groups: groupsOf(views, grouping, layout.layers),
         layout: layout,
         entries: found.entries.map(({view}: JudgedEntry): NamespaceOverview['entries'][number] => view),
-        changes: changesOf(found.workloads, common.around.now),
         warnings: warningViews(within(data.warnings, namespace), workloadFinder(data, namespace)),
         claims: found.claims.map(({view}: { view: ClaimView }): ClaimView => view),
         elsewhere: elsewhere.sort(byName)

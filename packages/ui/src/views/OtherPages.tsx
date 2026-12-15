@@ -11,7 +11,7 @@ import {useWords} from '../i18n'
 import {BrandMark} from '../shell/Brand'
 import {Finder} from '../shell/CommandPalette'
 import {NamespacePicker} from '../shell/NamespacePicker'
-import {CLUSTER, hrefOf, type Place} from '../shell/nav'
+import {hrefOf, SPACE, type Place} from '../shell/nav'
 import {Page} from '../shell/Page'
 import {Choice} from '../parts/Choice'
 import {EmptyState} from '../overview/Empty'
@@ -26,7 +26,7 @@ export function NotFoundPage() {
 }
 
 /**
- * The kinds of things in the cluster, where the navigation has no room for them
+ * The lists of a namespace, where the navigation has no room for them
  */
 export function ResourcesPage() {
     const {t} = useWords()
@@ -36,7 +36,7 @@ export function ResourcesPage() {
             <div className={s.page}>
                 <p className={s.scope}><NamespacePicker form="side"/></p>
                 <ul className={s.list}>
-                    {CLUSTER.slice(1).map((place: Place) => (
+                    {SPACE.slice(1).map((place: Place) => (
                         <li key={place.name}><Link href={hrefOf(place, namespace)}><place.icon size={20} strokeWidth={1.6} aria-hidden/><span>{t.place[place.name]}</span><ChevronRight size={16} aria-hidden/></Link></li>
                     ))}
                 </ul>

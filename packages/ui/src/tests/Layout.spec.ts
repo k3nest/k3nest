@@ -13,7 +13,7 @@ function workload(name: string, extra: Partial<WorkloadView> = {}): WorkloadView
 
 function page(groups: Record<string, WorkloadView[]>): NamespaceOverview {
     return {
-        namespace: 'shop', total: 0, counts: COUNTS, attention: [], grouping: 'layer', entries: [], changes: [], warnings: [], claims: [], elsewhere: [], layout: {layers: Object.keys(groups).map((id) => ({id})), from: 'default'},
+        namespace: 'shop', total: 0, counts: COUNTS, attention: [], grouping: 'layer', entries: [], warnings: [], claims: [], elsewhere: [], layout: {layers: Object.keys(groups).map((id) => ({id})), from: 'default'},
         groups: Object.entries(groups).map(([key, workloads]) => ({key, workloads, counts: COUNTS}))
     }
 }

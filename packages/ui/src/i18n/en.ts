@@ -1,3 +1,5 @@
+import type {LayerColumn} from 'shared/health'
+
 const s = (count: number, one: string, many: string = `${one}s`): string => `${count} ${count === 1 ? one : many}`
 
 /**
@@ -7,7 +9,7 @@ export const en = {
     mark: {failed: 'Failing', warning: 'Warning', unknown: 'Unknown', progress: 'In progress', ok: 'Healthy', idle: 'Stopped'},
     kind: {Deployment: 'Deployment', StatefulSet: 'StatefulSet', DaemonSet: 'DaemonSet', CronJob: 'CronJob', Job: 'Job'},
     kindShort: {Deployment: 'Deployments', StatefulSet: 'Stateful', DaemonSet: 'Daemons', CronJob: 'Cron jobs', Job: 'Jobs'},
-    layer: {gateway: 'Gateway', web: 'Web', service: 'Services', middleware: 'Middleware', persistence: 'Data', monitoring: 'Monitoring', cloud: 'Outside', task: 'Jobs', other: 'No layer'},
+    layer: {gateway: 'Gateway', web: 'Web', service: 'Services', middleware: 'Middleware', persistence: 'Data', monitoring: 'Monitoring', cloud: 'Outside', task: 'Jobs', other: 'Default layer'},
     grouping: {layer: 'Layer', application: 'Application', kind: 'Kind'},
     groupingNote: {layer: 'A map of the application, from the way in to the data', application: 'By the label of the application', kind: 'Deployments, stateful, daemons, jobs'},
     density: {tiles: 'Tiles', compact: 'Compact', folded: 'Folded'},
@@ -24,11 +26,11 @@ export const en = {
         moreOf: (name: string) => `More for ${name}`
     },
     place: {
-        overview: 'Overview', workloads: 'Workloads', pods: 'Pods', services: 'Services and routes', scalers: 'Autoscaling', config: 'Config', storage: 'Storage', events: 'Events', cluster: 'Cluster resources',
+        overview: 'Overview', workloads: 'Workloads', pods: 'Pods', services: 'Services and routes', scalers: 'Autoscaling', config: 'Config', storage: 'Volume claims', events: 'Events', cluster: 'Cluster', volumes: 'Storage', kinds: 'Cluster resources',
         nodes: 'Nodes', activity: 'Activity', settings: 'Settings', resources: 'Resources', search: 'Search'
     },
     shell: {
-        navigation: 'Navigation', cluster: 'Cluster', base: 'Infrastructure', hide: 'Hide the sidebar', show: 'Show the sidebar', account: 'Account and appearance', nobody: 'Not signed in', signOut: 'Sign out', skip: 'Skip to content',
+        navigation: 'Navigation', cluster: 'Cluster', base: 'System', hide: 'Hide the sidebar', show: 'Show the sidebar', account: 'Account and appearance', nobody: 'Not signed in', signOut: 'Sign out', skip: 'Skip to content',
         operation: 'Running operation'
     },
     link: {
@@ -59,7 +61,7 @@ export const en = {
         ofMark: (count: number, mark: string) => `${count} ${mark.toLowerCase()}`,
         elsewhere: (count: number) => count === 1 ? '1 other namespace needs attention:' : `${count} other namespaces need attention:`,
         others: (count: number) => `and ${count} more`,
-        noApplication: 'No application', hasEntry: 'has an entry', hasService: 'has a Service',
+        noApplication: 'No application',
         loading: 'Loading the workloads'
     },
     attention: {
@@ -69,16 +71,10 @@ export const en = {
         affects: (count: number) => `affects ${s(count, 'workload')}`,
         changed: (time: string) => `after the change at ${time}`
     },
-    facts: {
-        title: 'Related information', entries: 'Entries', changes: 'Recent changes', warnings: 'Warnings', claims: 'Storage', quota: 'Quotas', loose: 'Standalone pods', anyNode: 'any node',
-        noEntries: 'No entries configured', noChanges: 'No rollout in the last 24 hours', noWarnings: 'None in the last hour', noClaims: 'No volume claims', noTls: 'TLS is off',
-        unused: 'not used',
-        usedBy: (names: string) => `used by ${names}`
-    },
+    facts: {warnings: 'Warnings', anyNode: 'any node', usedBy: (names: string) => `used by ${names}`},
     workload: {
         pods: 'Pods', about: 'About', image: 'Image', entry: 'Entry', service: 'Service', inside: 'Cluster-internal only', noService: 'None', changed: 'Last rollout', noPods: 'No pods',
         noNode: 'not assigned', raw: 'Original message', gone: 'Workload not found', goneText: 'The workload may have been deleted or renamed.', back: 'Back to the overview',
-        inspector: (name: string) => `Summary of ${name}`,
         restarts: (count: number) => s(count, 'restart'),
         lastRun: (time: string) => `last run ${time}`,
         nextRun: (time: string) => `next ${time}`,
@@ -111,7 +107,7 @@ export const en = {
         surge: 'Pods above the number', unavailable: 'Pods that may be missing', partition: 'Partition', partitionNote: 'Only the pods with this number and higher ones are updated.', ready: 'Ready for at least', deadline: 'Progress deadline', history: 'Revisions kept', seconds: 's', amount: 'A number or a share: 1 or 25%',
         scheduling: 'Scheduling', nodes: 'Node selector', nodesNote: 'Only nodes with all of these labels are used.', tolerations: 'Tolerations', operatorOf: {Equal: 'Equals', Exists: 'Exists'} as Record<string, string>, effect: 'Effect', effectAll: 'All', tolerated: 'Tolerated for', addToleration: 'Add a toleration',
         pod: 'Pods', account: 'Service account', pullSecrets: 'Image pull secrets', pullSecretsNote: 'For images in private registries. They hold for all containers of this workload.', noPullSecrets: 'This namespace has no Secret for a registry (kubernetes.io/dockerconfigjson).', addSecret: 'Add a secret', grace: 'Termination grace period', dns: 'DNS policy', hostNetwork: 'Use the network of the node', hostNetworkNote: 'The pods use the network and the ports of the node directly.', files: 'File system group ID', nonRoot: 'Never run as root', podLabels: 'Labels of the pods', podAnnotations: 'Annotations of the pods', selectorNote: 'The labels of the selector cannot be changed or deleted.',
-        services: 'Services', servicesNote: 'A lasting address for this workload.', addService: 'Add a Service', noServices: 'No Service leads to this workload', serviceKind: 'Type', serviceOf: {ClusterIP: 'Inside the cluster', NodePort: 'Node port', LoadBalancer: 'Load balancer', ExternalName: 'External name'} as Record<string, string>, headless: 'Headless', headlessNote: 'No cluster IP: the name leads to the pods themselves.', sticky: 'Session affinity', stickyNote: 'Requests of one client go to the same pod.',
+        services: 'Services', servicesNote: 'A lasting address for this workload.', addService: 'Add a Service', noServices: 'No Service leads to this workload', serviceKind: 'Type', serviceOf: {ClusterIP: 'Inside the cluster (ClusterIP)', Headless: 'Headless', NodePort: 'Node port (NodePort)', LoadBalancer: 'Load balancer (LoadBalancer)', ExternalName: 'External name (ExternalName)'} as Record<string, string>, headlessNote: 'No cluster IP: the name leads to the pods themselves.', sticky: 'Session affinity', stickyNote: 'Requests of one client go to the same pod.',
         portName: 'Port name', protocol: 'Protocol', port: 'Service port', target: 'Container port', nodePort: 'Node port', automatic: 'Automatic', addPort: 'Add a port', dropService: (name: string) => `Delete Service ${name}`,
         ingresses: 'Ingresses', ingressesNote: 'HTTP requests from outside go to a Service, by host and path.', addIngress: 'Add an Ingress', noIngresses: 'No Ingress leads to this workload', className: 'Ingress class', host: 'Host', anyHost: 'Empty: any host', addHost: 'Add a host', dropHost: 'Delete this host', route: 'Path', match: 'Match', matchOf: {Prefix: 'Prefix', Exact: 'Exact', ImplementationSpecific: 'As the controller decides'} as Record<string, string>, addPath: 'Add a path', otherBackend: 'Leads to another resource, kept as it is', tls: 'TLS certificates', tlsHosts: 'Hosts, separated by commas', tlsSecret: 'Secret of the certificate', addTls: 'Add a certificate', dropIngress: (name: string) => `Delete Ingress ${name}`, needsService: 'Add a Service first',
         review: 'Review the changes', checking: 'Checking', reviewText: 'Accepted by Kubernetes. Saving changes the following:', restarts: 'The pods are recreated one by one.', recreates: 'The strategy is to recreate: the service is interrupted during the update.', back: 'Back to the editor', saving: 'Saving', saved: 'Saved', partly: 'Some changes were not saved. What was saved stays.', what: {create: 'Create', change: 'Change', remove: 'Delete'}, conflict: 'This place was changed while it was being edited, and nothing was saved there. The changes have to be made again after reading.', reload: 'Read again and edit', leave: 'There are unsaved changes. They are lost when you leave.', discard: 'Discard the changes', refused: 'Kubernetes has refused this change',
@@ -128,15 +124,18 @@ export const en = {
         yamlTitle: (name: string) => `Edit the YAML of ${name}`, yamlOpen: 'Edit YAML', next: 'Check and review', back: 'Back to the editor', save: 'Save', saved: 'Saved', checking: 'Checking', none: 'Nothing has changed', review: 'Accepted by Kubernetes. Saving changes the following:',
         fault: {syntax: (line: number | undefined, text: string) => `${line ? `Line ${line}: ` : ''}this is no valid YAML. ${text}`, other: 'The text must be one complete object', identity: 'apiVersion, kind, name and namespace cannot be changed'}, conflict: 'The object was changed while it was being edited, and nothing was saved. What has changed:', again: 'Edit the current object'
     },
+    icons: {
+        title: 'Icons', of: (layer: string) => `Choose an icon for ${layer}`, find: 'Search icons', hint: 'Search icons: database, payment, cloud', count: (count: number) => count === 1 ? '1 icon' : `${count} icons`, none: 'No icon matches', loading: 'Loading the icons', without: 'No icon'
+    },
     layers: {
-        title: 'Customize layers', text: 'The overview shows the layers from top to bottom. Change their names and order, and drag workloads to other layers. A layer is stored as a label on the workload and triggers no restart.',
+        title: 'Customize layers', text: 'The overview shows the layers from top to bottom. Change their names, icons, positions and order, and drag workloads to other layers. Workloads without a layer stand in the default layer. A layer is stored as a label on the workload and triggers no restart.',
         name: 'Layer name', unnamed: 'Unnamed', add: 'Add a layer', up: (name: string) => `Move ${name} up`, down: (name: string) => `Move ${name} down`, drop: (name: string) => `Delete ${name}`, twice: 'This name is used twice',
-        dashed: 'A dashed frame means assigned automatically. Saving writes the label.', nothing: 'Drag workloads here', drag: (name: string) => `Drag ${name}`, move: 'Move to', moveTo: (name: string) => `Move ${name} to another layer`,
-        lost: 'Move these workloads to a layer. Otherwise they are assigned automatically once saved.',
+        nothing: 'Drag workloads here', drag: (name: string) => `Drag ${name}`, move: 'Move to', moveTo: (name: string) => `Move ${name} to another layer`,
         scope: 'Applies to', scopeOf: {namespace: 'This namespace', cluster: 'All namespaces'},
         scopeNote: {namespace: (name: string) => `Names and order apply to ${name} only.`, cluster: 'The default for all namespaces. Those with layers of their own keep them.'},
         writes: (count: number) => count === 1 ? 'Saving updates the layer label of 1 workload' : `Saving updates the layer labels of ${count} workloads`, saving: 'Saving', reset: 'Restore the default layers', resetAll: 'Restore the built-in layers',
-        guessed: (count: number) => `${count === 1 ? '1 workload has' : `${count} workloads have`} no layer yet, assigned automatically by image, name and entries.`, accept: 'Accept', adjust: 'Adjust layers', byGuess: 'assigned automatically'
+        vacant: 'No workloads', showVacant: 'Show empty layers', showVacantNote: 'Also those without workloads',
+        column: 'Position', columnOf: {left: 'Left', middle: 'Middle', right: 'Right'} as Record<LayerColumn, string>, columnNote: 'The middle shows the layers a request passes, from top to bottom. At the sides stands what serves several of them. On a narrow screen all are below each other.'
     },
     missing: {
         title: (names: string, why: string) => `Could not be read: ${names} (${why}). Their status is unknown; this does not mean they do not exist.`,
@@ -146,7 +145,7 @@ export const en = {
         }
     },
     namespaces: {
-        all: 'All namespaces', title: 'Namespaces', find: 'Find a namespace', none: 'No matching namespace', ofSystem: 'System namespaces', empty: 'no workloads', here: 'current',
+        title: 'Namespaces', find: 'Find a namespace', none: 'No matching namespace', ofSystem: 'System namespaces', empty: 'no workloads', here: 'current',
         system: (count: number) => `System namespaces (${count})`,
         picker: (name: string) => `Current namespace: ${name}. Click to switch`,
         changed: (ago: string) => `changed ${ago}`
@@ -163,7 +162,7 @@ export const en = {
         only: (count: number) => `${count} of them only here`
     },
     palette: {title: 'Search', hint: 'Search workloads, namespaces, nodes or pages', found: 'Results', pages: 'Pages', actions: 'Actions', theme: 'Switch between light and dark', none: (text: string) => `No results for “${text}”`},
-    keys: {title: 'Keyboard shortcuts', palette: 'Open search', filter: 'Filter this page', move: 'Move in the overview', look: 'Show the summary of a workload', open: 'Open the details', actions: 'Open the actions menu', close: 'Close, or clear the filter', keys: 'Show this list'},
+    keys: {title: 'Keyboard shortcuts', palette: 'Open search', filter: 'Filter this page', move: 'Move in the overview', open: 'Open the details', actions: 'Open the actions menu', close: 'Close, or clear the filter', keys: 'Show this list'},
     node: {
         ready: 'Ready', cordoned: 'Takes no new pods', notReady: 'Not ready', silent: 'Not responding', off: 'Virtual machine stopped', working: 'Installing', leaving: 'Removing', failed: 'Installation incomplete',
         failedButReady: 'Installation incomplete, but the node has joined the cluster and accepts pods', unfinished: 'Installation incomplete, virtual machine not started', apiGone: 'Status unknown, virtual machine running', external: 'External node', pressed: 'Ready, with warnings', asking: 'Awaiting confirmation', unknown: 'Not in the cluster', starting: 'Starting'
@@ -248,7 +247,7 @@ export const en = {
         rollBackText: 'The pod configuration changes as follows, and the pods are replaced one by one.', nothing: 'none', more: (count: number) => `and ${count} more`,
         pauseText: 'While the updates are paused, changes to the pod configuration have no effect and the running pods stay as they are. They all take effect once the updates are resumed.', resumeText: 'The changes made to the pod configuration in the meantime take effect, and the pods are replaced one by one.',
         removeText: 'The workload and its pods are deleted. This cannot be undone.', removeStays: 'These related resources stay: Services, Ingresses, ConfigMaps, Secrets, persistent volume claims and the autoscaler.', removeType: (name: string) => `Type ${name} to confirm`, removed: 'Deletion requested',
-        noLayer: 'None', layerText: 'A layer is stored as a label on the workload and triggers no restart.',
+        layerText: 'A layer is stored as a label on the workload and triggers no restart.',
         goRestart: 'Restart', goScale: (count: number) => `Scale to ${count}`, goStop: 'Stop', goStart: (count: number) => `Start ${count}`, goImage: 'Apply', goPause: 'Pause', goResume: 'Resume', goRemove: 'Delete', goRollBack: (number: number) => `Roll back to version ${number}`, goLayer: 'Save',
         paused: 'Rollouts of this workload are paused. The change takes effect once they are resumed.',
         keeper: {helm: (name: string) => `This workload is managed by the Helm release ${name}. The next upgrade overwrites this change.`, owner: (name: string) => `This workload is managed by ${name}, which may revert this change immediately.`, autoscaler: (name: string) => `The replica count is controlled by the autoscaler ${name}, which overwrites manual changes.`},
@@ -258,9 +257,8 @@ export const en = {
         reading: 'Reading the current state', layered: (count: number, of: number) => `${count} of ${of} saved`, notLayered: (count: number) => `${count} could not be saved:`, readOnly: 'Read only', readOnlyText: 'Your role can view this namespace but not modify it'
     },
     create: {
-        menu: 'New',
         title: {yaml: 'Create from YAML', import: 'Import', namespace: 'Create a namespace'},
-        about: {yaml: 'Several resources at once', import: 'From a YAML file, such as workloads exported from another namespace', namespace: 'Keeps applications or teams apart'},
+        about: {yaml: 'Several resources at once', import: 'From a YAML file, such as workloads exported from another namespace'},
         variable: 'Name', value: 'Value', addVariable: 'Add a variable', drop: (name: string) => name ? `Delete ${name}` : 'Delete this variable',
         resources: 'Resources', cpuRequest: 'CPU request', cpuLimit: 'CPU limit', memoryRequest: 'Memory request', memoryLimit: 'Memory limit', resourcesNote: 'Requests are used for scheduling, limits are the most it may use. Empty means not set.',
         namespaceName: 'Name of the namespace', defaultNamespace: 'Default namespace', defaultNamespaceNote: 'For resources that name none in the YAML',
@@ -273,7 +271,7 @@ export const en = {
         problem: {required: 'Required', name: 'Lower case letters, digits and hyphens, 63 characters at most'}
     },
     creation: {
-        title: 'Create a workload', about: 'Deployment, StatefulSet, DaemonSet, CronJob or Job', text: 'The general part and the containers are needed, everything else is optional.', review: 'Review', open: 'Open the workload', made: (name: string) => `${name} was created`,
+        title: 'Create a workload', text: 'The general part and the containers are needed, everything else is optional.', review: 'Review', open: 'Open the workload', made: (name: string) => `${name} was created`,
         wrong: (count: number) => count === 1 ? '1 field has to be corrected first' : `${count} fields have to be corrected first`, leave: 'What was filled in is lost.', discard: 'Discard', nameOf: '<name>', labelNote: (label: string) => `The label ${label} is added, and used as the selector.`,
         kindNote: {
             Deployment: 'For applications without a state of their own. Replicas come and go, updates roll.', StatefulSet: 'For applications with a state. Each pod has a fixed name and a volume of its own.', DaemonSet: 'One pod on each node, for example to collect logs.',
@@ -281,7 +279,7 @@ export const en = {
         }
     },
     keep: {
-        title: {ConfigMap: 'Create a ConfigMap', Secret: 'Create a Secret'}, about: {ConfigMap: 'Configuration files and settings', Secret: 'Passwords, certificates and registry credentials'}, newCredentials: 'Create credentials',
+        title: {ConfigMap: 'Create a ConfigMap', Secret: 'Create a Secret'}, newCredentials: 'Create credentials',
         form: {entries: 'Opaque', registry: 'Registry credentials', tls: 'TLS certificate'}, formNote: {entries: 'Any keys and values, such as the password of a database.', registry: 'To sign in at a private registry and pull images.', tls: 'A certificate with its key, for HTTPS in a route.'},
         data: 'Data', keyHint: 'Key, such as app.properties', add: 'Add an entry', paste: 'Paste .properties or .ini', pasteNote: 'One entry per line, as key=value. Comments and section names are left out, and a key that is there already gets the new value.', take: (count: number) => count === 1 ? 'Take 1 entry' : `Take ${count} entries`,
         server: 'Registry', serverNote: 'As it stands in the names of the images.', user: 'User name', password: 'Password', certificate: 'Certificate (tls.crt)', secretKey: 'Private key (tls.key)',
@@ -311,10 +309,11 @@ export const en = {
         head: (namespace: string, time: string) => `Exported by k3nest from the namespace ${namespace}, ${time}`, noSecrets: (names: string) => `Secrets that are not included: ${names}`, noAccounts: (names: string) => `Service accounts that are not included: ${names}`
     },
     images: {
-        about: 'Several workloads at once', title: 'Change images', text: 'Change the images of several workloads and submit them together.', none: 'There is no workload here whose image can be changed', where: 'Select a namespace above', find: 'Filter', findHint: 'Name, container or image', picked: 'Only the selected workloads are shown.', all: 'Show all',
+        about: 'Several workloads at once', title: 'Change images', text: 'Change the images of several workloads and submit them together.', none: 'There is no workload here whose image can be changed', find: 'Filter', findHint: 'Name, container or image', picked: 'Only the selected workloads are shown.', all: 'Show all',
         same: (count: number) => `Apply to ${count} more with the same image`, undo: 'Undo', changed: (count: number, of: number) => `${count} ${count === 1 ? 'image' : 'images'} of ${of} ${of === 1 ? 'workload' : 'workloads'} changed`, reset: 'Undo all', go: 'Next', review: (count: number) => `Change the images of ${count} ${count === 1 ? 'workload' : 'workloads'}`, apply: 'Apply',
         wrong: 'An image has no spaces in its name. Go back and correct it.', paused: (names: string) => `Rollouts of these workloads are paused. The change takes effect once they are resumed: ${names}`
     },
+    cluster: {volumes: (count: number) => `${count} ${count === 1 ? 'volume' : 'volumes'}`, usual: 'Default'},
     scalers: {
         title: 'Create an autoscaler', target: 'Scales', measures: 'Metrics (now / target)', now: 'Replicas now', and: ', ', others: (count: number) => `${count} more`, lost: 'What it scales may have been deleted. Delete the autoscaler, or change its target as YAML.', none: 'Autoscalers of workloads are shown here.',
         choose: 'Select the workload to scale.', allHave: 'There is no Deployment or StatefulSet without an autoscaler in this namespace.'
@@ -326,11 +325,14 @@ export const en = {
     removal: {
         title: (kind: string, name: string) => `Delete ${kind ? `${kind} ` : ''}${name}`, titleAll: (kind: string, count: number) => `Delete ${count} ${kind === 'Workloads' ? 'workloads' : `${kind}${kind.endsWith('s') ? 'es' : 's'}`}`, list: 'What is deleted', typeCount: (count: string) => `Enter the number ${count} to confirm`,
         done: (name: string) => `${name} was deleted`, doneAll: (count: number) => `${count} resources were deleted`, plain: 'This cannot be undone.', workloads: 'The selected workloads and their pods are deleted. This cannot be undone.',
-        kinds: {Service: 'Service', Ingress: 'Ingress', HorizontalPodAutoscaler: 'autoscaler', PersistentVolumeClaim: 'volume claim', Pod: 'pod'} as Record<string, string>,
+        kinds: {Service: 'Service', Ingress: 'Ingress', HorizontalPodAutoscaler: 'autoscaler', PersistentVolumeClaim: 'volume claim', Pod: 'pod', Namespace: 'namespace', StorageClass: 'StorageClass', PersistentVolume: 'volume', CustomResourceDefinition: 'CustomResourceDefinition'} as Record<string, string>,
+        instances: (count: number) => count === 0 ? 'no objects of this kind' : count === 1 ? 'deletes 1 object of this kind as well' : `deletes ${count} objects of this kind as well`,
         text: {
             Service: 'This cannot be undone. Access by its name or address ends at once, and Ingresses that lead to it stop working.', Ingress: 'This cannot be undone. Access from outside by its hosts and paths ends at once.', HorizontalPodAutoscaler: 'The number of replicas stays as it is and is no longer adjusted.',
             ConfigMap: 'This cannot be undone. Pods that refer to it will not start when they are made anew.', Secret: 'This cannot be undone. Pods that refer to it will not start when they are made anew.',
             PersistentVolumeClaim: 'The data may be lost for good: a storage class with the reclaim policy Delete deletes it too. A claim in use is deleted once its pods have stopped.',
+            Namespace: 'Everything in the namespace is deleted with it: workloads, Services, configuration and volume claims. This cannot be undone.', StorageClass: 'Volumes that exist are not affected. New claims of this class get no volume.',
+            PersistentVolume: 'This cannot be undone, and the data on the volume may be lost. A volume in use is deleted once it is released.', CustomResourceDefinition: 'All objects of this kind are deleted in every namespace. This cannot be undone. What depends on them may stop working.',
             Pod: 'Pods of a workload are made anew, others are not. Data that is not on a volume is lost, and requests in progress may fail.'
         } as Record<string, string>
     },
@@ -358,11 +360,14 @@ export const en = {
         removeNote: 'Data that is not stored in a volume is lost, and requests in progress may be interrupted.', removed: 'Deletion requested'
     },
     lists: {
+        select: {
+            title: 'Selectors', label: 'Label selector', field: 'Field selector', go: 'Apply', clear: (name: string) => `Clear: ${name}`, by: (label: string) => `Show only what has the label ${label}`, all: (count: number) => `Show all ${count} labels`, note: 'Choose a label to list only what has it.',
+            none: 'Nothing matches', noneText: 'Check the label selector and the field selector.', without: (kinds: string[]) => `Not in the result, as they cannot be selected by this field: ${kinds.join(', ')}.`
+        },
         reading: 'Loading', readingMany: (count: number) => `Loading, ${count} so far`, filter: 'Filter by any column', count: (count: number) => `${count}`, name: 'Name', age: 'Age',
         none: (kind: string) => `No ${kind}`, noneText: 'This namespace has no resources of this type.', noneAll: 'The cluster has no resources of this type.',
-        secretsApart: 'Secrets are listed one namespace at a time', secretsApartText: 'Select a namespace at the top.',
         columns: {} as Record<string, string>,
-        kinds: 'Resource types', ofCluster: 'Cluster-scoped', ofNamespaces: 'Namespaced', allKinds: (count: number) => `${count} resource types in this cluster`,
+        kinds: 'Resource types', added: 'Custom resources', definitions: 'CustomResourceDefinitions', ofCluster: 'Cluster-scoped', ofNamespaces: 'Namespaced', allKinds: (count: number) => `${count} resource types in this cluster`,
         owner: 'Workload', image: 'Image', node: 'Node', wanted: 'Desired', serving: 'Ready', readyContainers: 'Ready', address: 'IP', description: 'Description', restarts: 'Restarts', layer: 'Layer', state: 'State',
         acts: 'Actions', chooseAll: 'Select all', chosen: (count: number) => `${count} selected`, unchoose: 'Clear selection', events: {all: 'All', warnings: 'Warnings', last: 'Last seen', object: 'Object', what: 'Message', count: 'Count', none: 'No events in the last hour', noneText: 'Kubernetes keeps events for one hour by default.'}
     },

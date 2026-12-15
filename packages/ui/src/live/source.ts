@@ -3,17 +3,16 @@ import {clusterOverview, LAYOUT_NAME, layoutOf, namespaceOverview, quantityOf, t
 import type {ApiState} from 'shared/live'
 import {kubeJson, reach} from '../api/http'
 import {session, type SessionState} from '../api/session'
-import type {Doing, Link, NodeLoad, Snapshot, Source, Trouble, Wanted} from '../data/model'
+import {OF_NONE, type Doing, type Link, type NodeLoad, type Snapshot, type Source, type Trouble, type Wanted} from '../data/model'
 import type {Order, Target} from '../change/orders'
 import type {Difference} from '../change/patch'
-import {EVERY} from '../lib/address'
 import {now} from '../lib/clock'
 import {share} from '../lib/share'
 import type {Store} from '../lib/store'
 import {carryOut, carryOutAll, look, removePod, rightTo, type Right} from './change'
 import {creator} from './create'
 import {apiState, channel, doing, followTopics, isAway, isLive, nodeViews, operations, tooOpen} from './line'
-import {kinds} from './discovery'
+import {count, kinds} from './discovery'
 import {saveLayout} from './layouts'
 import {blocked} from './channel'
 import {download, logs} from './logs'
@@ -101,7 +100,7 @@ interface Opened {
  * What Kubernetes is asked about a right
  */
 function rightOf(space: string, what: Doing | undefined): Right {
-    const namespace: string | undefined = space === EVERY ? undefined : space
+    const namespace: string | undefined = space === OF_NONE ? undefined : space
     if (!what) return {verb: 'patch', group: 'apps', resource: 'deployments', namespace}
     if (what === 'exec') return {verb: 'create', group: '', resource: 'pods/exec', namespace}
     if (what === 'delete') return {verb: 'delete', group: '', resource: 'pods', namespace}
@@ -126,8 +125,6 @@ class Live implements Source {
     readonly #layouts: Map<string, Layout> = new Map()
 
     #snapshot: Snapshot = {link: {state: 'up'}, may: [], cluster: undefined, nodes: [], load: {}, operations: [], tooOpen: [], rights: {}}
-
-    #version: number = 0
 
     #timer: ReturnType<typeof setTimeout> | undefined
 
@@ -163,8 +160,6 @@ class Live implements Source {
     }
 
     public snapshot = (): Snapshot => this.#snapshot
-
-    public version = (): number => this.#version
 
     public open = (wanted: Wanted): (() => void) => {
         const name: string = typeof wanted === 'string' ? `*${wanted}` : wanted.namespace
@@ -220,6 +215,8 @@ class Live implements Source {
     public read = (path: string): Promise<KubeObject> => kubeJson<KubeObject>(path)
 
     public kinds = kinds
+
+    public count = count
 
     public layout = (namespace: string): Layout => {
         const layout: Layout = share(this.#layouts.get(namespace), layoutOf(this.#cluster.layouts?.state.items, namespace))
@@ -342,7 +339,6 @@ class Live implements Source {
     }
 
     #publish(): void {
-        this.#version++
         this.#fresh.clear()
         const before: Snapshot = this.#snapshot
         const link: Link = share(before.link, this.#link())

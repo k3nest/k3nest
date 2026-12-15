@@ -13,6 +13,9 @@ export interface Plan {
      */
     image: string
     replicas: number
+    /**
+     * Some have none, as nobody has put them anywhere yet
+     */
     layer?: string
     application?: string
     /**
@@ -88,11 +91,11 @@ function ready(kind: WorkloadKind, name: string, image: string, more: More): Pla
 }
 
 function cron(name: string, tag: string, schedule: string, more: More = {}): Plan {
-    return plan('CronJob', 'shop', name, `${REGISTRY}/${name}:${tag}`, {schedule: schedule, replicas: 0, application: 'back-office', ...more})
+    return plan('CronJob', 'shop', name, `${REGISTRY}/${name}:${tag}`, {schedule: schedule, replicas: 0, layer: 'task', application: 'back-office', ...more})
 }
 
 function job(name: string, image: string, more: More = {}): Plan {
-    return plan('Job', 'shop', name, `${REGISTRY}/${image}`, {application: 'back-office', age: 0, ...more})
+    return plan('Job', 'shop', name, `${REGISTRY}/${image}`, {layer: 'task', application: 'back-office', age: 0, ...more})
 }
 
 /**
@@ -140,12 +143,12 @@ const SHOP: Plan[] = [
     own('tax', '2026.12.1', {application: 'payments', replicas: 1, age: 0}),
     job('import-supplier-catalogue', 'catalog:4.0.2', {changed: 55, command: ['./import', '--supplier', 'all']}),
     job('rebuild-search-index', 'catalog:4.0.2', {changed: 6, command: ['./index', '--rebuild']}),
-    cron('sitemap', '1.0.1', '@hourly'),
+    cron('sitemap', '1.0.1', '@hourly', {layer: undefined}),
     cron('warehouse-stock-reconciliation', '2.3.0', '30 4 * * mon-fri', {timeZone: 'Europe/Berlin'}),
     ready('DaemonSet', 'gpu-exporter', 'nvcr.io/nvidia/k8s/dcgm-exporter:4.4.1-4.6.0-ubuntu22.04', {layer: 'monitoring', memory: 256, nodeSelector: {'shop.example/gpu': 'true'}}),
     own('reviews', '1.0.0', {application: 'storefront', replicas: 1, age: 0}),
-    own('newsletter', '1.0.0', {application: 'back-office', replicas: 1, age: 0}),
-    own('geo', '0.1.0', {application: 'storefront', replicas: 1, age: 0}),
+    own('newsletter', '1.0.0', {layer: undefined, application: 'back-office', replicas: 1, age: 0}),
+    own('geo', '0.1.0', {layer: undefined, application: 'storefront', replicas: 1, age: 0}),
     own('translations', '0.3.0', {application: 'storefront', replicas: 1, age: 0, init: 'docker.io/library/busybox:1.37'}),
     own('status-page', '0.1.0', {layer: 'web', application: 'storefront', replicas: 1, age: 0, entries: [{host: `status.${HOST}`}]}),
     ready('StatefulSet', 'postgres-analytics', 'docker.io/library/postgres@sha256:3ab4f1a8c2d95f0be1c7d6a4e8b20f97d3c5a1e6b4f80d2c9e7a5b3f1d60c8e2', {layer: 'persistence', port: 5432, claim: '200Gi', memory: 4096}),

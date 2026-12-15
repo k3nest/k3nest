@@ -228,6 +228,21 @@
     font-variant-numeric: tabular-nums;
 }
 
+/* Above the link that the whole line is: a label leads somewhere else */
+.row > .labels {
+    position: relative;
+    z-index: 1;
+    pointer-events: none;
+}
+
+.labels button {
+    pointer-events: auto;
+}
+
+.dialog {
+    outline: none;
+}
+
 /* Above the link that the whole line is */
 .row > .acts {
     position: relative;

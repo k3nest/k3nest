@@ -1,0 +1,132 @@
+.trigger {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: var(--r-md);
+    color: var(--accent-text);
+    box-shadow: inset 0 0 0 1px var(--line-2);
+    outline-offset: 1px;
+    transition: background-color var(--t-fade) ease-out;
+}
+
+/* There is room for one */
+.trigger[data-empty] {
+    color: var(--text-3);
+    box-shadow: none;
+    border: 1px dashed var(--edge);
+}
+
+.trigger[data-hovered] {
+    background: var(--hover);
+}
+
+.trigger[data-pressed] {
+    background: var(--pressed);
+}
+
+.pop {
+    width: min(404px, calc(100vw - 20px));
+}
+
+.picker {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 10px 8px;
+}
+
+.search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px;
+    border-radius: var(--r-md);
+    background: var(--sunken);
+    color: var(--text-2);
+}
+
+.search input {
+    flex: 1;
+    min-width: 0;
+    height: 34px;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: var(--t-ui);
+    outline: none;
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+.search input::-webkit-search-cancel-button {
+    display: none;
+}
+
+.grid {
+    height: min(320px, 46dvh);
+    overflow: auto;
+    overscroll-behavior: contain;
+    outline: none;
+}
+
+.icon {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    border-radius: var(--r-md);
+    color: var(--text);
+    outline: none;
+}
+
+.icon[data-hovered] {
+    background: var(--hover);
+}
+
+.icon[data-focused] {
+    box-shadow: inset 0 0 0 2px var(--accent-text);
+}
+
+.icon[data-selected] {
+    background: var(--selected);
+    color: var(--accent-text);
+}
+
+.empty {
+    padding: 18px 8px;
+    color: var(--text-3);
+    text-align: center;
+}
+
+.foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 32px;
+}
+
+.note {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding-left: 4px;
+    font: var(--t-small);
+    color: var(--text-3);
+}
+
+/* Below 16 px an iPhone zooms into what is typed in */
+@media (any-pointer: coarse) {
+    .trigger {
+        width: 44px;
+        height: 44px;
+    }
+
+    .search input {
+        height: 42px;
+        font-size: 1rem;
+    }
+}

@@ -1,3 +1,3 @@
-import {ClusterPage} from '../../src/lists/ListPages'
+import {ClusterPage} from '../../src/views/ClusterPage'
 
 export default ClusterPage

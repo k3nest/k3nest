@@ -1,0 +1,350 @@
+.page {
+    display: grid;
+    gap: 14px;
+    padding: 12px var(--margin) 40px;
+}
+
+.top {
+    display: grid;
+    gap: 10px;
+    padding-bottom: 4px;
+}
+
+.first {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.top[data-narrow] [role="status"] {
+    font: 600 1.0625rem/1.5rem var(--font-ui);
+}
+
+.list {
+    border-radius: var(--r-xl);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+    overflow: hidden;
+}
+
+.list li + li {
+    border-top: 1px solid var(--line);
+}
+
+.line {
+    display: grid;
+    grid-template-columns: 16px minmax(120px, 1.1fr) 40px minmax(80px, 1.2fr) minmax(96px, max-content) 72px 84px minmax(130px, max-content) 16px;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    min-height: 48px;
+    padding: 0 14px 0 16px;
+    text-align: left;
+    transition: background-color var(--t-fade) ease-out;
+}
+
+.line:hover {
+    background: var(--hover);
+}
+
+.line:active {
+    background: var(--pressed);
+}
+
+.line:focus-visible {
+    outline-offset: -2px;
+    border-radius: var(--r-xl);
+}
+
+.name {
+    font: var(--t-name);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.total {
+    text-align: right;
+    color: var(--text-2);
+}
+
+.state {
+    color: var(--text-2);
+}
+
+.state[data-needy] {
+    color: var(--bad-text);
+    font-weight: 550;
+}
+
+.usage {
+    text-align: right;
+    color: var(--text-2);
+}
+
+.changed {
+    color: var(--text-3);
+    font: var(--t-small);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.chevron {
+    color: var(--disabled);
+    transition: transform var(--t-control) var(--ease-spring);
+}
+
+.chevron[data-open] {
+    transform: rotate(180deg);
+}
+
+@container namespaces (max-width: 879.98px) {
+    .line {
+        grid-template-columns: 16px minmax(110px, 1.1fr) 36px minmax(70px, 1fr) minmax(96px, max-content) 64px 76px 16px;
+    }
+
+    .changed {
+        display: none;
+    }
+}
+
+@container namespaces (max-width: 619.98px) {
+    .line {
+        grid-template-columns: 17px minmax(0, 1fr) auto 16px;
+        grid-template-areas: "mark name total go" ". health health health" ". state usage usage";
+        gap: 4px 10px;
+        min-height: 60px;
+        padding: 11px 10px 11px 14px;
+    }
+
+    .mark {
+        grid-area: mark;
+    }
+
+    .name {
+        grid-area: name;
+    }
+
+    .total {
+        grid-area: total;
+    }
+
+    .health {
+        grid-area: health;
+        padding: 3px 4px 2px 0;
+    }
+
+    .state {
+        grid-area: state;
+        font: var(--t-small);
+    }
+
+    .usage {
+        display: none;
+    }
+
+    .usage + .usage {
+        display: block;
+        grid-area: usage;
+        font: var(--t-small);
+        font-variant-numeric: tabular-nums;
+        color: var(--text-3);
+        padding-right: 4px;
+    }
+
+    .chevron {
+        grid-area: go;
+    }
+}
+
+/* Beside the namespaces stands what carries them, and below them where there is no room */
+.columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    align-items: start;
+}
+
+.main,
+.side,
+.part {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    align-content: start;
+    min-width: 0;
+}
+
+.part {
+    gap: 8px;
+}
+
+/* How much a line shows depends on the room of the list, not on that of the page */
+.main {
+    container: namespaces / inline-size;
+}
+
+.part h2 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 30px;
+    margin: 0;
+    padding: 0 4px;
+    font: var(--t-name);
+    font-weight: 650;
+}
+
+.part h2 > span {
+    font: var(--t-small);
+    color: var(--text-2);
+}
+
+.part h2 > button {
+    margin-left: auto;
+}
+
+.part h2 a:hover {
+    color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+
+.box {
+    overflow: hidden;
+    border-radius: var(--r-xl);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.box li + li {
+    border-top: 1px solid var(--line);
+}
+
+.node {
+    display: grid;
+    gap: 7px;
+    padding: 11px 16px 12px;
+    transition: background-color var(--t-fade) ease-out;
+}
+
+.node:hover {
+    background: var(--hover);
+}
+
+.node:active {
+    background: var(--pressed);
+}
+
+.node:focus-visible {
+    outline-offset: -2px;
+    border-radius: var(--r-xl);
+}
+
+.who {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.who b {
+    font: var(--t-name);
+}
+
+.who > span {
+    font: var(--t-small);
+    color: var(--text-3);
+}
+
+.who em {
+    min-width: 0;
+    margin-left: auto;
+    overflow: hidden;
+    font: var(--t-small);
+    color: var(--text-2);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.who em[data-state="failed"] {
+    color: var(--bad-text);
+}
+
+.who em[data-state="warning"] {
+    color: var(--warn-text);
+}
+
+.small {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+    font: var(--t-small);
+    color: var(--text-3);
+}
+
+.storage {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+    padding: 10px 16px;
+}
+
+.storage b {
+    font: var(--t-name);
+}
+
+.storage span {
+    font: var(--t-small);
+    color: var(--text-2);
+}
+
+.storage code {
+    margin-left: auto;
+    font: var(--t-tag);
+    color: var(--text-3);
+}
+
+/* The way to what stands behind this page where there is no sidebar */
+.ways {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+    gap: 8px;
+}
+
+.ways a {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 46px;
+    padding: 0 12px 0 14px;
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.ways a:hover {
+    background: var(--hover);
+}
+
+.ways span {
+    flex: 1;
+    font: var(--t-name);
+}
+
+.ways svg:last-child {
+    color: var(--disabled);
+}
+
+@container main (min-width: 1080px) {
+    .columns {
+        grid-template-columns: minmax(0, 1fr) minmax(320px, 380px);
+    }
+}
+
+@container main (min-width: 1900px) {
+    .columns {
+        grid-template-columns: minmax(0, 1fr) minmax(460px, 640px);
+    }
+}

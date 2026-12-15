@@ -7,10 +7,7 @@ import type {Form, Keeping} from './model'
  */
 export interface Keep {
     kind: Keeping
-    /**
-     * Where it is. Without one it is chosen in the window
-     */
-    namespace?: string
+    namespace: string
     /**
      * The one that is changed. Without a name a new one is made
      */

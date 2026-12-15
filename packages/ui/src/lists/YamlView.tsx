@@ -9,7 +9,7 @@ import type {KubeObject} from 'shared/health'
 import {pathOfKind, type Kind} from '../data/kinds'
 import {orders, useReachable, useRight} from '../data/store'
 import {useWords, type Words} from '../i18n'
-import {EVERY} from '../lib/address'
+import {OF_NONE} from '../data/model'
 import {copyText} from '../lib/copy'
 import {Push} from '../parts/Push'
 import {textOf} from './text'
@@ -32,7 +32,7 @@ export function YamlView({object, name, above, kind, onSaved}: { object: KubeObj
     const [copied, setCopied] = useState<boolean>(false)
     const has: boolean = 'managedFields' in object.metadata
     const namespace: string | undefined = object.metadata.namespace
-    const may: boolean = useRight(kind ? namespace ?? EVERY : '', `update:${kind?.group ?? ''}/${kind?.resource ?? ''}`) && !!orders().manager
+    const may: boolean = useRight(kind ? namespace ?? OF_NONE : '', `update:${kind?.group ?? ''}/${kind?.resource ?? ''}`) && !!orders().manager
     const off: boolean = !useReachable('cluster')
     const [editing, setEditing] = useState<KubeObject>()
     const [reading, setReading] = useState<boolean>(false)

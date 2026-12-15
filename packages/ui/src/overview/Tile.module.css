@@ -41,27 +41,6 @@
     z-index: 2;
 }
 
-/* Seen from the side, like cards in a stack: the Service behind the workload, and behind it the way in from outside */
-.edge {
-    position: absolute;
-    top: 5px;
-    bottom: 5px;
-    right: -4px;
-    width: 12px;
-    border-radius: 0 6px 6px 0;
-    background: var(--surface);
-    box-shadow: inset 0 0 0 1px var(--line-2);
-}
-
-.entry {
-    top: 10px;
-    bottom: 10px;
-    right: -8px;
-    z-index: -1;
-    background: color-mix(in srgb, var(--line-2) 70%, var(--surface));
-    border-radius: 0 5px 5px 0;
-}
-
 .head,
 .foot,
 .side,
@@ -193,14 +172,6 @@
     color: var(--text-3);
 }
 
-.tile[data-selected]:not([data-state="failed"]) {
-    --body: var(--selected);
-}
-
-.tile[data-selected] .body {
-    box-shadow: inset 0 0 0 1.5px var(--accent-text);
-}
-
 .tile[data-faint] {
     opacity: .3;
 }
@@ -286,16 +257,6 @@
 /* One line */
 .tile[data-form="line"] .body {
     height: 40px;
-}
-
-.tile[data-form="line"] .edge {
-    top: 4px;
-    bottom: 4px;
-}
-
-.tile[data-form="line"] .entry {
-    top: 8px;
-    bottom: 8px;
 }
 
 .side {
@@ -385,14 +346,6 @@
 /* The system chooses the colours: surfaces and shadows are gone, so edges are drawn as borders */
 @media (forced-colors: active) {
     .body {
-        border: 1px solid;
-    }
-
-    .tile[data-selected] .body {
-        border: 3px solid Highlight;
-    }
-
-    .edge {
         border: 1px solid;
     }
 }

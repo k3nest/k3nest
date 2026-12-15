@@ -2,6 +2,7 @@ import type {ClusterData, KubeObject} from 'shared/health'
 import {ApiError} from '../api/http'
 import {KINDS, kindOfKey, type Kind, type TableColumn, type TableRow} from '../data/kinds'
 import type {Followed, ListSpec, ListState} from '../data/list'
+import {testOf} from './selector'
 
 type Cell = (object: KubeObject) => string | number
 
@@ -22,9 +23,9 @@ const tag: Cell = ({spec}: KubeObject) => (spec?.template?.spec?.containers ?? [
 /**
  * Made up beside the sample, which has only what the health of things is judged by
  */
-const CONFIG: readonly [name: string, data: Record<string, string>][] = [
-    ['web-config', {'app.conf': 'workers = 4\nkeepalive = 65\nlog_level = "info"\n', 'features.json': '{\n  "newCheckout": true,\n  "recommendations": false\n}\n'}],
-    ['gateway-routes', {'routes.yaml': 'routes:\n  - host: api.shop.example\n    to: api-gateway\n  - host: shop.example\n    to: web\n'}],
+const CONFIG: readonly [name: string, data: Record<string, string>, labels?: Record<string, string>][] = [
+    ['web-config', {'app.conf': 'workers = 4\nkeepalive = 65\nlog_level = "info"\n', 'features.json': '{\n  "newCheckout": true,\n  "recommendations": false\n}\n'}, {app: 'web', 'app.kubernetes.io/part-of': 'storefront'}],
+    ['gateway-routes', {'routes.yaml': 'routes:\n  - host: api.shop.example\n    to: api-gateway\n  - host: shop.example\n    to: web\n'}, {app: 'api-gateway', 'app.kubernetes.io/part-of': 'storefront', 'app.kubernetes.io/managed-by': 'Helm', team: 'platform'}],
     ['kube-root-ca.crt', {'ca.crt': '-----BEGIN CERTIFICATE-----\nMIIB…\n-----END CERTIFICATE-----\n'}]
 ]
 
@@ -49,11 +50,12 @@ const SHOWN: readonly Shown[] = [
     {kind: KINDS.services, from: (data) => data.services ?? [], cells: {Type: ({spec}) => spec?.type ?? 'ClusterIP', 'Cluster-IP': ({spec}) => spec?.clusterIP ?? '', 'Port(s)': ports}},
     {kind: KINDS.ingresses, from: (data) => data.ingresses ?? [], cells: {Class: ({spec}) => spec?.ingressClassName ?? '', Hosts: ({spec}) => (spec?.rules ?? []).map(({host}: { host?: string }) => host ?? '*').join(',')}},
     {kind: KINDS.claims, from: (data) => data.claims ?? [], cells: {Status: ({status}) => status?.phase ?? '', Capacity: ({status}) => status?.capacity?.storage ?? '', StorageClass: ({spec}) => spec?.storageClassName ?? ''}},
-    {kind: KINDS.configMaps, from: (data) => made(data, 'ConfigMap', CONFIG.map(([name, values]) => ({metadata: {name}, data: values}))), cells: {Data: ({data}) => Object.keys(data ?? {}).length}},
+    {kind: KINDS.configMaps, from: (data) => made(data, 'ConfigMap', CONFIG.map(([name, values, labels]) => ({metadata: {name, ...labels ? {labels} : {}}, data: values}))), cells: {Data: ({data}) => Object.keys(data ?? {}).length}},
     {kind: KINDS.secrets, from: (data) => made(data, 'Secret', SECRETS.map(([name, type, values]) => ({metadata: {name}, type, data: Object.fromEntries(Object.entries(values).map(([key, value]) => [key, btoa(value.replace('…', '...'))]))}))), cells: {Type: ({type}) => type, Data: ({data}) => Object.keys(data ?? {}).length}},
     {kind: KINDS.storageClasses, from: (data) => [{apiVersion: 'storage.k8s.io/v1', kind: 'StorageClass', metadata: {name: 'local-path', creationTimestamp: data.namespaces?.[0]?.metadata.creationTimestamp}, provisioner: 'rancher.io/local-path', reclaimPolicy: 'Delete', volumeBindingMode: 'WaitForFirstConsumer'}],
         cells: {Provisioner: ({provisioner}) => provisioner, ReclaimPolicy: ({reclaimPolicy}) => reclaimPolicy}},
     {kind: KINDS.volumes, from: () => [], cells: {}},
+    {kind: KINDS.definitions, from: () => [], cells: {}},
     {kind: core('events', 'Event', true), from: (data) => data.warnings ?? [], cells: {Type: ({type}) => type ?? 'Warning', Reason: ({reason}) => reason ?? '', Message: ({message}) => message ?? ''}},
     {kind: core('resourcequotas', 'ResourceQuota', true), from: (data) => data.quotas ?? [], cells: {}},
     {kind: core('namespaces', 'Namespace', false), from: (data) => data.namespaces ?? [], cells: {Status: ({status}) => status?.phase ?? 'Active'}},
@@ -88,24 +90,34 @@ function partsOf(path: string): { shown: Shown, namespace?: string, name?: strin
 const whole = ({kind}: Shown, object: KubeObject): KubeObject => ({apiVersion: kind.group ? `${kind.group}/${kind.version}` : kind.version, kind: kind.kind, ...object})
 
 /**
- * Whether an object fits a question, as far as the pages ask: one name in a field, or labels that are equal
+ * The fields the API can select by, beside the name and the namespace
  */
-function fits(object: KubeObject, {fieldSelector = '', labelSelector = ''}: ListSpec): boolean {
-    const at = (path: string): unknown => path.split('.').reduce((value: unknown, name: string) => (value as Record<string, unknown> | undefined)?.[name], object)
-    return fieldSelector.split(',').filter(Boolean).every((term: string) => {
-        const [path, value] = term.split(/!?=/)
-        return (String(at(path) ?? '') === value) !== term.includes('!=')
-    }) && labelSelector.split(',').filter(Boolean).every((term: string) => {
-        const [key, value] = term.split('=')
-        return value === undefined || object.metadata.labels?.[key] === value
-    })
+const FIELDS: Record<string, readonly string[]> = {
+    pods: ['spec.nodeName', 'spec.restartPolicy', 'spec.serviceAccountName', 'status.phase', 'status.podIP'], jobs: ['status.successful'], secrets: ['type'], services: ['spec.clusterIP', 'spec.type'], nodes: ['spec.unschedulable'], namespaces: ['status.phase'],
+    events: ['involvedObject.kind', 'involvedObject.namespace', 'involvedObject.name', 'involvedObject.uid', 'reason', 'type']
+}
+
+/**
+ * Whether an object fits a question. undefined: the question is none the API would take
+ */
+function testFor({kind}: Shown, {fieldSelector = '', labelSelector = ''}: ListSpec): ((object: KubeObject) => boolean) | string {
+    const labels = testOf(labelSelector)
+    if (!labels) return `unable to parse requirement: ${labelSelector}`
+    const terms: [path: string, not: boolean, value: string][] = fieldSelector.split(',').filter(Boolean).map((term: string) => [term.split(/!?==?/)[0].trim(), term.includes('!='), term.split(/!?==?/)[1]?.trim() ?? ''])
+    const unknown = terms.find(([path]) => !['metadata.name', 'metadata.namespace', ...FIELDS[kind.resource] ?? []].includes(path))
+    if (unknown) return `field label not supported: ${unknown[0]}`
+    const at = (object: KubeObject, path: string): unknown => path.split('.').reduce((value: unknown, name: string) => (value as Record<string, unknown> | undefined)?.[name], object)
+    return (object: KubeObject) => labels(object.metadata.labels ?? {}) && terms.every(([path, not, value]) => (String(at(object, path) ?? '') === value) !== not)
 }
 
 export function listIn(data: (namespace: string | undefined) => ClusterData, spec: ListSpec, subscribe: Followed['subscribe']): Followed {
     const {shown, namespace} = partsOf(spec.path)
+    const fits = testFor(shown, spec)
+    const refused: ListState | undefined = typeof fits === 'string' ? {reason: {code: 'K8S_BadRequest', raw: fits}} : undefined
     return {
         get state(): ListState {
-            const objects: KubeObject[] = shown.from(data(namespace)).filter((object: KubeObject) => (!namespace || object.metadata.namespace === namespace) && fits(object, spec))
+            if (typeof fits === 'string') return refused!
+            const objects: KubeObject[] = shown.from(data(namespace)).filter((object: KubeObject) => (!namespace || object.metadata.namespace === namespace) && fits(object))
             if (!spec.table) return {items: objects.map((object: KubeObject) => whole(shown, object))}
             const columns: TableColumn[] = ['Name', ...Object.keys(shown.cells), 'Age'].map((name: string) => ({name, type: 'string', format: name === 'Name' ? 'name' : ''}))
             return {columns, items: objects.map((object: KubeObject): TableRow => ({metadata: object.metadata, cells: [object.metadata.name, ...Object.values(shown.cells).map((cell: Cell) => cell(object)), '']}))}

@@ -1,7 +1,7 @@
 'use client'
 
 import type {ReactNode} from 'react'
-import type {Layout, WorkloadKind} from 'shared/health'
+import {DEFAULT_LAYER, type Layout, type WorkloadKind} from 'shared/health'
 import {useLayout} from '../data/store'
 import {useWords} from '../i18n'
 import {nameOfLayer} from '../overview/layers'
@@ -41,7 +41,7 @@ export function BasicPart({draft, change, wrong, namespace, kind, bundle, scaled
     const layout: Layout = useLayout(namespace)
     const {basic} = draft
     const set = (next: Partial<BasicDraft>): void => change({basic: {...basic, ...next}})
-    const known: string[] = layout.layers.map(({id}) => id)
+    const known: string[] = layout.layers.map(({id}) => id).filter((id: string) => id !== DEFAULT_LAYER)
     const layers: string[] = basic.layer && !known.includes(basic.layer) ? [...known, basic.layer] : known
     const {name, labels, annotations} = bundle.workload.metadata
     const timed: boolean = kind === 'CronJob' || kind === 'Job'
@@ -61,7 +61,7 @@ export function BasicPart({draft, change, wrong, namespace, kind, bundle, scaled
                 <Field label={t.editor.description} value={basic.description} maxLength={50} onChange={(description: string) => set({description})} note={t.editor.descriptionNote} autoComplete="off"/>
                 <div className={s.two}>
                     {kind === 'Deployment' || kind === 'StatefulSet' ? <Stepper label={t.editor.replicas} value={basic.replicas} onChange={(replicas: number) => set({replicas})} min={0} max={500} stacked/> : null}
-                    <Select label={t.editor.layer} value={basic.layer} onChange={(layer: string) => set({layer})} options={[{id: '', text: t.change.noLayer}, ...layers.map((id: string) => ({id, text: nameOfLayer(id, layout.layers, t)}))]}/>
+                    <Select label={t.editor.layer} value={basic.layer} onChange={(layer: string) => set({layer})} options={[{id: '', text: nameOfLayer(DEFAULT_LAYER, layout.layers, t)}, ...layers.map((id: string) => ({id, text: nameOfLayer(id, layout.layers, t)}))]}/>
                 </div>
                 {scaled ? <p className={s.note}>{t.editor.scaled}</p> : null}
             </Group>

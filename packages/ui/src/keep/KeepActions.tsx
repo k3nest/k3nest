@@ -11,14 +11,14 @@ import {keeping, KEPT} from './keeping'
 import type {Form, Keeping} from './model'
 
 /**
- * Whether this person may do something with the ConfigMaps or the Secrets of a namespace; of all of them, an administrator may
+ * Whether this person may do something with the ConfigMaps or the Secrets of a namespace
  */
 export const useKeepRight = (kind: Keeping, namespace: string | undefined, what: 'create' | 'update' | 'delete'): boolean => useKindRight(KEPT[kind], namespace, what)
 
 /**
  * Make a new one
  */
-export function NewKeep({kind, namespace, small, quiet, form, onMade}: { kind: Keeping, namespace: string | undefined, small?: boolean, quiet?: boolean, form?: Form, onMade?: (name: string) => void }) {
+export function NewKeep({kind, namespace, small, quiet, form, onMade}: { kind: Keeping, namespace: string, small?: boolean, quiet?: boolean, form?: Form, onMade?: (name: string) => void }) {
     const {t} = useWords()
     const may: boolean = useKeepRight(kind, namespace, 'create')
     const reachable: boolean = useReachable('cluster')
@@ -33,6 +33,6 @@ export function NewKeep({kind, namespace, small, quiet, form, onMade}: { kind: K
  * Change and delete, on the page of one or in its line of a list
  */
 export function KeepActions({kind, object, fixed, line, onRemoved}: { kind: Keeping, object: Pick<KubeObject, 'metadata'>, fixed?: boolean, line?: boolean, onRemoved?: () => void }) {
-    const {name, namespace} = object.metadata
+    const {name, namespace = ''} = object.metadata
     return <ObjectActs kind={KEPT[kind]} object={object} line={line} onRemoved={onRemoved} edit={fixed ? undefined : () => keeping.set({kind, namespace, name})}/>
 }

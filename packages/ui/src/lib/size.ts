@@ -53,7 +53,7 @@ export function useScreen(): Screen {
 }
 
 /**
- * Whether there is room for the inspector: below, a workload opens on a page of its own
+ * Whether there is room for words on the buttons of the bar
  */
 export function roomy(screen: Screen): boolean {
     return !screen.short && (screen.size === 'regular' || screen.size === 'wide' || screen.size === 'ultra')

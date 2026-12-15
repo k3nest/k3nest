@@ -1,9 +1,10 @@
 'use client'
 
-import {useState, type ReactNode} from 'react'
+import {useEffect, useState, type ReactNode} from 'react'
 import type {Reason} from 'shared'
 import type {ClaimView, NamespaceOverview} from 'shared/health'
 import {reasonOf} from '../api/http'
+import {KINDS, pathOfKind, type Kind} from '../data/kinds'
 import {orders, useKnown} from '../data/store'
 import {useWords, type Words} from '../i18n'
 import {Field} from '../parts/Field'
@@ -19,6 +20,24 @@ interface Standing {
     one: Removal
     state: 'left' | 'going' | 'gone' | 'refused'
     reason?: Reason
+}
+
+/**
+ * How many objects go with the definition of their kind, by the name of the definition. Nothing as long as it is not known
+ */
+function useInstances(all: readonly Removal[]): ReadonlyMap<string, number> {
+    const [counts, setCounts] = useState<ReadonlyMap<string, number>>(new Map())
+    useEffect(() => {
+        const names: string[] = all.filter(({kind}: Removal) => kind.resource === KINDS.definitions.resource).map(({name}: Removal) => name)
+        if (!names.length) return
+        let wanted: boolean = true
+        void orders().kinds().then((kinds: Kind[]) => Promise.all(kinds.filter(({resource, group}: Kind) => names.includes(`${resource}.${group}`)).map((kind: Kind) => orders().count(pathOfKind(kind)).then((count: number) => [`${kind.resource}.${kind.group}`, count] as const))))
+            .then((found) => wanted && setCounts(new Map(found)), () => undefined)
+        return () => {
+            wanted = false
+        }
+    }, [all])
+    return counts
 }
 
 /**
@@ -65,14 +84,15 @@ function RemoveObjects({all, onClose, onDone}: { all: readonly Removal[], onClos
         if (standings.some(({state}: Standing) => state === 'gone')) onDone?.()
     }
     const usedBy = (one: Removal): string => one.kind.kind !== 'PersistentVolumeClaim' || one.namespace !== namespace ? '' : overview?.claims.find((claim: ClaimView) => claim.name === one.name)?.usedBy.join(', ') ?? ''
+    const counts: ReadonlyMap<string, number> = useInstances(all)
     const line = ({one, state, reason}: Standing): ReactNode => (
         <li key={`${one.kind.kind}/${one.namespace}/${one.name}`} data-state={state}>
             {state === 'left' ? null : <StatusMark mark={state === 'gone' ? 'ok' : state === 'refused' ? 'failed' : 'progress'} size={14} silent/>}
-            <span><code>{one.name}</code>{many && isWorkload(one.kind) ? <small>{t.kind[one.kind.kind as 'Deployment']}</small> : null}{one.namespace !== namespace || !namespace ? <small>{one.namespace}</small> : null}{usedBy(one) ? <small>{t.facts.usedBy(usedBy(one))}</small> : null}
+            <span><code>{one.name}</code>{many && isWorkload(one.kind) ? <small>{t.kind[one.kind.kind as 'Deployment']}</small> : null}{one.namespace && one.namespace !== namespace ? <small>{one.namespace}</small> : null}{counts.has(one.name) ? <small>{t.removal.instances(counts.get(one.name)!)}</small> : null}{usedBy(one) ? <small>{t.facts.usedBy(usedBy(one))}</small> : null}
                 {reason ? <em>{reasons.text(reason, words)}</em> : null}</span>
         </li>
     )
-    const shown: boolean = many || refused || !!usedBy(all[0])
+    const shown: boolean = many || refused || !!usedBy(all[0]) || counts.size > 0
     return (
         <Window open firm={busy} onClose={close} title={many ? t.removal.titleAll(called, all.length) : t.removal.title(isWorkload(kind) ? '' : called, name)} alert width={500} foot={(
             <div className={s.foot}><Push onPress={close}>{refused ? t.action.close : t.action.cancel}</Push><Push look="danger" isDisabled={proof !== undefined && typed.trim() !== proof} isPending={busy} onPress={() => void go()}>{refused ? t.create.again : t.editor.drop}</Push></div>

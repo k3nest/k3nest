@@ -8,19 +8,19 @@ import {isTextDropItem, useDragAndDrop} from 'react-aria-components/useDragAndDr
 import {Input} from 'react-aria-components/Input'
 import {TextField} from 'react-aria-components/TextField'
 import type {Reason} from 'shared'
-import {LAYOUT_HOME, type LayerSpec, type NamespaceOverview, type WorkloadGroup, type WorkloadView} from 'shared/health'
+import {columnOf, DEFAULT_LAYER, LAYOUT_HOME, type LayerColumn, type LayerSpec, type NamespaceOverview, type WorkloadGroup, type WorkloadView} from 'shared/health'
 import {reasonOf} from '../api/http'
 import type {Order, Target} from '../change/orders'
 import type {Snapshot} from '../data/model'
 import {orders, useKnown, useMay, useSnapshot} from '../data/store'
-import {cx} from '../lib/cx'
 import {signal} from '../lib/signal'
 import {useWords, type Words} from '../i18n'
 import {Choice} from '../parts/Choice'
 import {MenuPush, Window} from '../parts/Float'
 import {IconPush, Push} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
-import {finished, iconOfLayer, labelOf, nameOfLayer, type Drawn} from './layers'
+import {IconPicker} from '../icons/IconPicker'
+import {finished, nameOfLayer, type Drawn} from './layers'
 import {keyOf} from './layout'
 import s from './LayerEditor.module.css'
 
@@ -30,7 +30,7 @@ import s from './LayerEditor.module.css'
 export const editing = signal()
 
 const DRAGGED: string = 'k3nest-workload'
-const NONE: string = 'other'
+const COLUMNS: readonly LayerColumn[] = ['left', 'middle', 'right']
 
 const isAdministrator = (snapshot: Snapshot): boolean => snapshot.person?.role === 'administrator'
 
@@ -59,7 +59,7 @@ function Shelf({id, name, all, choices, onMove}: { id: string, name: string, all
     return (
         <GridList aria-label={name} items={all.map(({key, one}) => ({id: key, one}))} dependencies={[choices, id]} layout="grid" className={s.shelf} dragAndDropHooks={dragAndDropHooks} renderEmptyState={() => <span className={s.nothing}>{t.layers.nothing}</span>}>
             {({id: key, one}) => (
-                <GridListItem id={key} textValue={one.name} className={s.chip} data-guessed={one.layerGuessed || undefined}>
+                <GridListItem id={key} textValue={one.name} className={s.chip}>
                     <Button slot="drag" className={s.grip} aria-label={t.layers.drag(one.name)}><GripVertical size={14} strokeWidth={1.75} aria-hidden/></Button>
                     <StatusMark mark={one.mark} size={12}/>
                     <span>{one.name}</span>
@@ -81,7 +81,7 @@ function Editor({overview, onClose}: { overview: NamespaceOverview, onClose: () 
     const workloads: { key: string, one: WorkloadView }[] = useMemo(() => overview.groups.flatMap((group: WorkloadGroup) => group.workloads).map((one: WorkloadView) => ({key: keyOf(one), one})), [overview.groups])
     //What was there when it was opened is what is compared with, and what is written over
     const [seen] = useState(layout)
-    const [drawn, setDrawn] = useState<Drawn[]>(() => layout.layers.map(({id}: LayerSpec) => ({id, name: nameOfLayer(id, layout.layers, t)})))
+    const [drawn, setDrawn] = useState<Drawn[]>(() => layout.layers.map((spec: LayerSpec) => ({id: spec.id, name: nameOfLayer(spec.id, layout.layers, t), column: columnOf(spec), icon: spec.icon})))
     const [moved, setMoved] = useState<Record<string, string>>({})
     const [scope, setScope] = useState<Scope>(layout.from === 'cluster' && administrator ? 'cluster' : 'namespace')
     const [pressed, setPressed] = useState<boolean>(false)
@@ -91,26 +91,27 @@ function Editor({overview, onClose}: { overview: NamespaceOverview, onClose: () 
     const list = useRef<HTMLOListElement>(null)
     const there: ReadonlySet<string> = new Set(drawn.map(({id}: Drawn) => id))
     const placeOf = (key: string, one: WorkloadView): string => {
-        const place: string = moved[key] ?? one.layer ?? NONE
-        return there.has(place) ? place : NONE
+        const place: string = moved[key] ?? one.layer ?? DEFAULT_LAYER
+        return there.has(place) ? place : DEFAULT_LAYER
     }
     const names: string[] = drawn.map(({name}: Drawn) => name.trim())
     const wrong = (i: number): string | undefined => !names[i] ? t.create.problem.required : names.indexOf(names[i]) !== i ? t.layers.twice : undefined
     const choices = drawn.map(({id, name}: Drawn) => ({id, text: name.trim() || t.layers.unnamed}))
-    const lost = workloads.filter(({key, one}) => placeOf(key, one) === NONE)
     const {layers, ids} = finished(drawn, t)
     const own: boolean = scope === 'namespace'
     const same: boolean = JSON.stringify(layers) === JSON.stringify(seen.layers) && (seen.from === 'default' || seen.from === scope)
     const written: [Target, Order][] = workloads.flatMap(({key, one}): [Target, Order][] => {
         const place: string = placeOf(key, one)
-        const to: string | undefined = place === NONE || place === 'task' && (one.kind === 'Job' || one.kind === 'CronJob') ? undefined : ids.get(place)
-        return to === labelOf(one) ? [] : [[{namespace, kind: one.kind, name: one.name}, {what: 'layer', to}]]
+        //Who stands in the default layer has no label
+        const to: string | undefined = place === DEFAULT_LAYER ? undefined : ids.get(place)
+        return to === one.layer ? [] : [[{namespace, kind: one.kind, name: one.name}, {what: 'layer', to}]]
     })
     const move = (key: string, to: string): void => setMoved((before: Record<string, string>) => ({...before, [key]: to}))
     const shift = (i: number, by: number): void => setDrawn(drawn.toSpliced(i, 1).toSpliced(i + by, 0, drawn[i]))
     const add = (): void => {
-        setDrawn([...drawn, {id: `layer-${Math.random().toString(36).slice(2, 7)}`, name: '', fresh: true}])
-        requestAnimationFrame(() => list.current?.querySelector<HTMLInputElement>('li:last-child input')?.focus())
+        const at: number = drawn.at(-1)?.id === DEFAULT_LAYER ? drawn.length - 1 : drawn.length
+        setDrawn(drawn.toSpliced(at, 0, {id: `layer-${Math.random().toString(36).slice(2, 7)}`, name: '', column: 'middle', fresh: true}))
+        requestAnimationFrame(() => list.current?.children[at]?.querySelector<HTMLInputElement>('input')?.focus())
     }
 
     /**
@@ -156,23 +157,24 @@ function Editor({overview, onClose}: { overview: NamespaceOverview, onClose: () 
             </div>
         }>
             <div className={s.body} inert={!!busy}>
-                <p className={s.text}>{t.layers.text}{workloads.some(({one}) => one.layerGuessed) ? ` ${t.layers.dashed}` : ''}</p>
+                <p className={s.text}>{t.layers.text}</p>
+                <p className={s.text}>{t.layers.columnNote}</p>
                 <ol className={s.layers} ref={list}>
-                    {drawn.map(({id, name}: Drawn, i: number) => {
-                        const Icon = iconOfLayer(id)
+                    {drawn.map(({id, name, column, icon}: Drawn, i: number) => {
                         const problem: string | undefined = pressed || name.trim() ? wrong(i) : undefined
                         const text: string = name.trim() || t.layers.unnamed
                         return (
                             <li key={id} className={s.layer}>
                                 <div className={s.head}>
-                                    <Icon size={18} strokeWidth={1.6} aria-hidden/>
+                                    <IconPicker label={t.icons.of(text)} value={icon} onChange={(next: string | undefined) => setDrawn(drawn.with(i, {...drawn[i], icon: next}))}/>
                                     <TextField className={s.field} aria-label={t.layers.name} value={name} maxLength={40} isInvalid={!!problem} onChange={(next: string) => setDrawn(drawn.with(i, {...drawn[i], name: next}))}><Input className={s.name} placeholder={t.layers.name}/></TextField>
                                     <span className={s.tools}>
                                         <IconPush icon={ArrowUp} size={16} label={t.layers.up(text)} isDisabled={!i} onPress={() => shift(i, -1)}/>
                                         <IconPush icon={ArrowDown} size={16} label={t.layers.down(text)} isDisabled={i === drawn.length - 1} onPress={() => shift(i, 1)}/>
-                                        <IconPush icon={Trash2} size={16} label={t.layers.drop(text)} isDisabled={drawn.length === 1} onPress={() => setDrawn(drawn.toSpliced(i, 1))}/>
+                                        <IconPush icon={Trash2} size={16} label={t.layers.drop(text)} isDisabled={id === DEFAULT_LAYER} onPress={() => setDrawn(drawn.toSpliced(i, 1))}/>
                                     </span>
                                     {problem ? <p className={s.wrong}>{problem}</p> : null}
+                                    <span className={s.column}><Choice<LayerColumn> label={`${text}: ${t.layers.column}`} value={column} onChange={(next: LayerColumn) => setDrawn(drawn.with(i, {...drawn[i], column: next}))} options={COLUMNS.map((each: LayerColumn) => ({id: each, text: t.layers.columnOf[each]}))}/></span>
                                 </div>
                                 <Shelf id={id} name={text} all={workloads.filter(({key, one}) => placeOf(key, one) === id)} choices={choices} onMove={move}/>
                             </li>
@@ -180,12 +182,6 @@ function Editor({overview, onClose}: { overview: NamespaceOverview, onClose: () 
                     })}
                 </ol>
                 <Push look="plain" icon={Plus} className={s.add} onPress={add}>{t.layers.add}</Push>
-                {lost.length ? (
-                    <section className={cx(s.layer, s.lost)}>
-                        <div className={s.head}><b>{t.layer.other}</b><p className={s.small}>{t.layers.lost}</p></div>
-                        <Shelf id={NONE} name={t.layer.other} all={lost} choices={choices} onMove={move}/>
-                    </section>
-                ) : null}
                 {administrator ? (
                     <div className={s.scope}>
                         <b>{t.layers.scope}</b>
@@ -208,29 +204,4 @@ export function LayerEditor({namespace}: { namespace: string }) {
     //Whatever the page is grouped by
     const overview: NamespaceOverview | undefined | null = useKnown(open ? namespace : '', 'layer')
     return open && overview ? <Editor overview={overview} onClose={() => editing.set(false)}/> : null
-}
-
-/**
- * That some stand where they were put by a guess, with the two ways to settle it. Only for who can
- */
-export function LayerHint({overview}: { overview: NamespaceOverview }) {
-    const words: Words = useWords()
-    const {t, reasons} = words
-    const may: boolean = useMayLayer(overview.namespace)
-    const [done, setDone] = useState<string>()
-    const [failed, setFailed] = useState<Reason>()
-    const guessed: WorkloadView[] = overview.groups.flatMap((group: WorkloadGroup) => group.workloads).filter((one: WorkloadView) => one.layerGuessed)
-    if (!may || !guessed.length || overview.grouping !== 'layer') return null
-    const accept = (): void => {
-        setFailed(undefined)
-        setDone(t.change.layered(0, guessed.length))
-        void orders().changeAll(guessed.map((one: WorkloadView) => [{namespace: overview.namespace, kind: one.kind, name: one.name}, {what: 'layer', to: one.layer}]), (count: number) => setDone(t.change.layered(count, guessed.length)))
-            .then((left) => left.length ? setFailed(reasonOf(left[0].error)) : undefined, (error: unknown) => setFailed(reasonOf(error))).finally(() => setDone(undefined))
-    }
-    return (
-        <div className={s.hint} role="status">
-            <p>{failed ? reasons.text(failed, words) : t.layers.guessed(guessed.length)}</p>
-            <span>{done ? <span className="num">{done}</span> : <Push small look="quiet" onPress={accept}>{t.layers.accept}</Push>}<Push small look="quiet" isDisabled={!!done} onPress={() => editing.set(true)}>{t.layers.adjust}</Push></span>
-        </div>
-    )
 }

@@ -19,14 +19,10 @@ import {StatusMark} from '../parts/StatusMark'
 import {Stepper} from '../parts/Stepper'
 import {notice, tell} from '../shell/notice'
 import {claimObject, claimProblem, isDefaultClass, MODES, servesMode} from './claim'
-import {useNamespaces, usualNamespace} from './where'
 
-function Filling({namespace: given, onClose}: { namespace: string | undefined, onClose: () => void }) {
+function Filling({namespace, onClose}: { namespace: string, onClose: () => void }) {
     const words: Words = useWords()
     const {t, reasons} = words
-    const namespaces: string[] = useNamespaces(false)
-    const [place, setPlace] = useState<string>()
-    const namespace: string = given ?? usualNamespace(place, namespaces)
     const classes: ListState = useList({path: pathOfKind(KINDS.storageClasses)})
     const all: KubeObject[] = classes.items ?? []
     const usual: KubeObject | undefined = all.find(isDefaultClass)
@@ -43,7 +39,7 @@ function Filling({namespace: given, onClose}: { namespace: string | undefined, o
     const typed: boolean = !!name || size !== 10
     const go = (): void => {
         setTried(true)
-        if (problem || !namespace) return
+        if (problem) return
         setBusy(true)
         setReason(undefined)
         const done = (): void => {
@@ -72,7 +68,7 @@ function Filling({namespace: given, onClose}: { namespace: string | undefined, o
                         setName(next)
                         if (taken) setReason(undefined)
                     }} wrong={taken ? t.create.taken : problem && (tried || problem !== 'required') ? t.editor.problem[problem] : undefined} note={t.editor.fixed}/>
-                    {given ? <Field label={t.editor.namespace} code value={given} isReadOnly/> : <Select label={t.editor.namespace} value={namespace} onChange={setPlace} options={namespaces.map((id: string) => ({id, text: id}))}/>}
+                    <Field label={t.editor.namespace} code value={namespace} isReadOnly/>
                     <Select label={t.claim.storageClass} value={storageClass} onChange={setStorageClass} options={[{id: '', text: usual ? t.claim.usual(usual.metadata.name) : t.editor.byDefault}, ...all.map(({metadata}: KubeObject) => ({id: metadata.name, text: metadata.name}))]}/>
                     <Select label={t.claim.mode} value={mode} onChange={setMode} options={MODES.map((id: string) => ({id, text: t.claim.modeOf[id]}))}/>
                     <Stepper label={t.editor.size} value={size} onChange={setSize} min={1} max={10_000} unit="GiB" stacked/>
@@ -89,7 +85,7 @@ function Filling({namespace: given, onClose}: { namespace: string | undefined, o
 /**
  * Make a claim for storage that no workload has asked for yet
  */
-export function NewClaim({namespace, small}: { namespace: string | undefined, small: boolean }) {
+export function NewClaim({namespace, small}: { namespace: string, small: boolean }) {
     const {t} = useWords()
     const may: boolean = useKindRight(KINDS.claims, namespace, 'create')
     const reachable: boolean = useReachable('cluster')
