@@ -1,7 +1,7 @@
 'use client'
 
 import {useMemo, useState, type ReactNode} from 'react'
-import {HardDrive, PackagePlus, Plus, Star} from 'lucide-react'
+import {HardDrive, Plus, Star} from 'lucide-react'
 import type {Reason} from 'shared'
 import type {KubeObject} from 'shared/health'
 import {reasonOf} from '../api/http'
@@ -9,10 +9,10 @@ import {useKindRight} from '../change/rights'
 import {isAdministrator} from '../create/where'
 import {keyOfKind, KINDS, pathOfKind} from '../data/kinds'
 import type {ListState} from '../data/list'
-import {orders, useList, useNodes, useReachable, useSnapshot} from '../data/store'
-import {installHref} from '../helm/model'
+import {orders, useList, useSnapshot} from '../data/store'
+import {addonsHref} from '../addons/catalogue'
 import {useWords, type Words} from '../i18n'
-import {useGo} from '../lib/Link'
+import {Link} from '../lib/Link'
 import {DataTable, type Column, type Row} from '../lists/DataTable'
 import {NotYet} from '../lists/KindList'
 import {Kinds} from '../lists/ListPages'
@@ -34,10 +34,7 @@ import s from './Storage.module.css'
  */
 function Drivers({drivers, classes}: { drivers: ListState, classes: readonly KubeObject[] | undefined }) {
     const {t} = useWords()
-    const go = useGo()
-    const reachable: boolean = useReachable('cluster')
     const may: boolean = useSnapshot(isAdministrator) && !!orders().helm
-    const nodes: number = useNodes().length
     const there: ReadonlySet<string> = useMemo(() => new Set((drivers.items ?? []).map(({metadata}: KubeObject) => metadata.name)), [drivers.items])
     const others: string[] = [...there].filter((name: string) => !DRIVERS.some(({provisioner}: Driver) => provisioner === name)).sort()
     const local: boolean = (classes ?? []).some(({provisioner}: KubeObject) => provisioner === LOCAL_PATH)
@@ -51,9 +48,9 @@ function Drivers({drivers, classes}: { drivers: ListState, classes: readonly Kub
     return (
         <ul className={s.drivers}>
             {local ? card(LOCAL_PATH, t.storage.driverOf.local.name, t.storage.driverOf.local.text, <span className={s.on}><StatusMark mark="ok" size={14} silent/>{t.storage.builtIn}</span>) : null}
-            {DRIVERS.map(({name, provisioner, chart, namespace, values}: Driver) => card(provisioner, t.storage.driverOf[name].name, t.storage.driverOf[name].text,
+            {DRIVERS.map(({name, provisioner}: Driver) => card(provisioner, t.storage.driverOf[name].name, t.storage.driverOf[name].text,
                 there.has(provisioner) ? <span className={s.on}><StatusMark mark="ok" size={14} silent/>{t.storage.installed}</span> : <span className={s.off}>{t.storage.notInstalled}</span>,
-                !there.has(provisioner) && may ? <Push small look="main" icon={PackagePlus} isDisabled={!reachable} onPress={() => go(installHref(chart, {namespace, ...values ? {values: values(nodes)} : {}}))}>{t.storage.install}</Push> : undefined))}
+                !there.has(provisioner) && may ? <Link href={addonsHref('storage')} className={s.link}>{t.addons.go}</Link> : undefined))}
             {others.map((name: string) => card(name, name, t.storage.otherText, <span className={s.on}><StatusMark mark="ok" size={14} silent/>{t.storage.installed}</span>))}
         </ul>
     )

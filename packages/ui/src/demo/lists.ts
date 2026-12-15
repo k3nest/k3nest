@@ -68,6 +68,8 @@ const SHOWN: readonly Shown[] = [
         cells: {Provisioner: ({provisioner}) => provisioner, ReclaimPolicy: ({reclaimPolicy}) => reclaimPolicy}},
     {kind: KINDS.volumes, from: () => [], cells: {}},
     {kind: KINDS.csiDrivers, from: () => [], cells: {}},
+    {kind: KINDS.volumeSnapshots, from: () => [], cells: {}},
+    {kind: KINDS.volumeSnapshotClasses, from: () => [], cells: {}},
     {kind: KINDS.definitions, from: (data) => made(data, 'CustomResourceDefinition', [CLUSTERS]).map(({metadata: {namespace, ...metadata}, ...object}: KubeObject) => (void namespace, {...object, metadata})), cells: {}},
     {kind: {group: 'postgresql.cnpg.io', version: 'v1', resource: 'clusters', kind: 'Cluster', namespaced: true}, from: (data) => data.owners ?? [], cells: {Instances: ({spec}) => spec?.instances ?? 0, Ready: ({status}) => status?.readyInstances ?? 0, Status: ({status}) => status?.phase ?? '', Primary: ({status}) => status?.currentPrimary ?? ''}},
     {kind: KINDS.ingressClasses, from: (data) => data.classes ?? [], cells: {Controller: ({spec}) => spec?.controller ?? ''}},

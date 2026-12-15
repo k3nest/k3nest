@@ -23,14 +23,19 @@ export interface Driver {
      * What its chart is given on a cluster of so many nodes, where its defaults do not fit
      */
     values?: (nodes: number) => string
+    /**
+     * The parameters of its VolumeSnapshotClass, where it takes snapshots: SMB and local-path take none
+     */
+    snapshots?: Record<string, string>
 }
 
 export const DRIVERS: readonly Driver[] = [
-    {name: 'nfs', provisioner: 'nfs.csi.k8s.io', chart: 'csi-driver-nfs/csi-driver-nfs', namespace: 'kube-system'},
+    {name: 'nfs', provisioner: 'nfs.csi.k8s.io', chart: 'csi-driver-nfs/csi-driver-nfs', namespace: 'kube-system', snapshots: {}},
     {name: 'smb', provisioner: 'smb.csi.k8s.io', chart: 'csi-driver-smb/csi-driver-smb', namespace: 'kube-system'},
     //The nodes get what it needs of the system from the supervisor (iSCSI, multipathd). Its defaults are for three nodes and more,
     //and it would make its class the default beside local-path
-    {name: 'longhorn', provisioner: 'driver.longhorn.io', chart: 'longhorn/longhorn', namespace: 'longhorn-system', values: longhornValues}
+    //Its snapshots stay beside the volume; type bak would copy them to a backup target
+    {name: 'longhorn', provisioner: 'driver.longhorn.io', chart: 'longhorn/longhorn', namespace: 'longhorn-system', values: longhornValues, snapshots: {type: 'snap'}}
 ]
 
 /**

@@ -18,6 +18,7 @@ import {NamespaceMenu} from '../carry/NamespaceMenu'
 import {NewWorkload} from '../create/NewWorkload'
 import {creating} from '../create/creating'
 import {NewClaim} from '../create/NewClaim'
+import {NewSnapshot, SnapshotActs} from '../storage/SnapshotWindows'
 import type {Entering} from '../edit/entries'
 import {KeepActions, NewKeep} from '../keep/KeepActions'
 import type {Keeping} from '../keep/model'
@@ -180,7 +181,8 @@ function useKindOf(kinds: readonly Kind[]): Kind {
 
 const NETWORK: readonly Kind[] = [KINDS.services, KINDS.ingresses, KINDS.policies]
 const CONFIG: readonly Kind[] = [KINDS.configMaps, KINDS.secrets]
-const STORAGE: readonly Kind[] = [KINDS.claims]
+//Snapshots where the add-on is there: without it, the list says that there is no such kind
+const STORAGE: readonly Kind[] = [KINDS.claims, KINDS.volumeSnapshots]
 
 const objectIn = ({name, namespace, uid}: Row): Pick<KubeObject, 'metadata'> => ({metadata: {name, namespace, uid}})
 
@@ -192,7 +194,8 @@ const ACTS: Partial<Record<string, (row: Row) => ReactNode>> = {
     [keyOfKind(KINDS.configMaps)]: (row: Row) => <KeepActions kind="ConfigMap" line object={objectIn(row)}/>,
     [keyOfKind(KINDS.secrets)]: (row: Row) => <KeepActions kind="Secret" line object={objectIn(row)}/>,
     [keyOfKind(KINDS.services)]: (row: Row) => <EntryActs kind="Service" line object={objectIn(row)}/>,
-    [keyOfKind(KINDS.ingresses)]: (row: Row) => <EntryActs kind="Ingress" line object={objectIn(row)}/>
+    [keyOfKind(KINDS.ingresses)]: (row: Row) => <EntryActs kind="Ingress" line object={objectIn(row)}/>,
+    [keyOfKind(KINDS.volumeSnapshots)]: (row: Row) => <SnapshotActs object={objectIn(row)}/>
 }
 
 /**
@@ -271,7 +274,8 @@ export function ConfigPage() {
 
 export function StoragePage() {
     const {t} = useWords()
-    return <Frame name={t.place.storage} makes={(namespace, small) => <NewClaim namespace={namespace} small={small}/>}>{(namespace) => <JudgedKinds kinds={STORAGE} namespace={namespace}/>}</Frame>
+    const {kind} = useKindOf(STORAGE)
+    return <Frame name={t.place.storage} makes={(namespace, small) => kind === 'VolumeSnapshot' ? <NewSnapshot namespace={namespace} small={small}/> : <NewClaim namespace={namespace} small={small}/>}>{(namespace) => <JudgedKinds kinds={STORAGE} namespace={namespace}/>}</Frame>
 }
 
 /**

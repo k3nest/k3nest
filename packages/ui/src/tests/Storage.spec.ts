@@ -50,3 +50,35 @@ describe('Longhorn', () => {
         }
     })
 })
+
+describe('snapshots', () => {
+    it('have a class for each driver that takes them, made where there is none', async () => {
+        const {snapshotClassFor, snapshotDriverOf} = await import('../storage/snapshots.ts')
+        assert.equal(snapshotDriverOf('smb.csi.k8s.io'), undefined)
+        assert.equal(snapshotDriverOf('rancher.io/local-path'), undefined)
+        assert.deepEqual(snapshotClassFor(snapshotDriverOf('nfs.csi.k8s.io')!), {apiVersion: 'snapshot.storage.k8s.io/v1', kind: 'VolumeSnapshotClass', metadata: {name: 'nfs-snapshots'}, driver: 'nfs.csi.k8s.io', deletionPolicy: 'Delete'})
+        assert.deepEqual(snapshotClassFor(snapshotDriverOf('driver.longhorn.io')!).parameters, {type: 'snap'})
+    })
+
+    it('are named after their claim and when, and restored into a new claim', async () => {
+        const {restoredClaim, snapshotName, snapshotOf, isSize} = await import('../storage/snapshots.ts')
+        assert.equal(snapshotName('db', new Date(2026, 11, 15, 9, 5)), 'db-20261215-0905')
+        assert.ok(snapshotName('x'.repeat(80), new Date()).length <= 63)
+        const snapshot = snapshotOf('shop', 'db-1', 'db', 'nfs-snapshots')
+        assert.deepEqual(snapshot.spec, {volumeSnapshotClassName: 'nfs-snapshots', source: {persistentVolumeClaimName: 'db'}})
+        const claim = restoredClaim(snapshot, 'db-restored', 'nas', '2Gi', ['ReadWriteMany'])
+        assert.deepEqual(claim.spec, {storageClassName: 'nas', accessModes: ['ReadWriteMany'], resources: {requests: {storage: '2Gi'}}, dataSource: {apiGroup: 'snapshot.storage.k8s.io', kind: 'VolumeSnapshot', name: 'db-1'}})
+        assert.equal(claim.metadata.namespace, 'shop')
+        assert.ok(isSize('1Gi') && isSize('512Mi') && !isSize('1 GB') && !isSize(''))
+    })
+})
+
+describe('the add-ons', () => {
+    it('are known to be there by a sign, whoever installed them', async () => {
+        const {ADDONS, isThere} = await import('../addons/catalogue.ts')
+        const present = {ingressControllers: new Set(['traefik.io/ingress-controller']), csiDrivers: new Set(['nfs.csi.k8s.io']), definitions: new Set<string>()}
+        assert.deepEqual(ADDONS.filter((one) => isThere(one, present)).map(({id}) => id), ['traefik', 'nfs'])
+        assert.deepEqual(ADDONS.map(({id, kind}) => `${kind}/${id}`), ['ingress/traefik', 'storage/nfs', 'storage/smb', 'storage/longhorn', 'snapshots/snapshots'])
+        assert.equal(ADDONS.find(({id}) => id === 'snapshots')!.values!(1), 'keepCRDs: true\n')
+    })
+})

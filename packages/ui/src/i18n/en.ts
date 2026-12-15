@@ -27,7 +27,7 @@ export const en = {
         moreOf: (name: string) => `More for ${name}`
     },
     place: {
-        overview: 'Overview', workloads: 'Workloads', pods: 'Pods', services: 'Services and routes', scalers: 'Autoscaling', config: 'Config', storage: 'Volume claims', events: 'Events', cluster: 'Cluster', volumes: 'Storage', kinds: 'Cluster resources', helm: 'Helm', network: 'Network', customs: 'Custom resources',
+        overview: 'Overview', workloads: 'Workloads', pods: 'Pods', services: 'Services and routes', scalers: 'Autoscaling', config: 'Config', storage: 'Volume claims', events: 'Events', cluster: 'Cluster', volumes: 'Storage', kinds: 'Cluster resources', helm: 'Helm', network: 'Network', customs: 'Custom resources', addons: 'Add-ons',
         nodes: 'Nodes', activity: 'Activity', settings: 'Settings', resources: 'Resources', search: 'Search'
     },
     shell: {
@@ -156,6 +156,26 @@ export const en = {
         expansionLabel: 'Allow expansion', expansionNote: 'Claims can be made larger afterwards.', usualLabel: 'Make it the default', usualNote: 'Claims that name no storage class will use this one.',
         volumes: 'Persistent volumes',
         wrong: {name: 'Lower-case letters, digits, dashes and dots, 63 characters at most', server: 'A host name or an IP address', share: 'A path that begins with /', source: 'An address in the form //server/share', user: 'Give the user name and the password'} as Record<'name' | 'server' | 'share' | 'source' | 'user', string>
+    },
+    addons: {
+        text: 'Components that can be installed in the cluster, by kind. They are installed with Helm, with values filled in for this cluster, which can be seen and changed before anything is done; they are upgraded and uninstalled in Helm.',
+        textOthers: 'Components that can be installed in the cluster, and whether they are. Administrators install them.',
+        kinds: {ingress: 'Ingress controllers', storage: 'Storage drivers', snapshots: 'Volume snapshots'} as Record<'ingress' | 'storage' | 'snapshots', string>,
+        kindText: {
+            ingress: 'Takes HTTP and HTTPS requests from outside the cluster and passes them on as the Ingresses say.',
+            storage: 'Gives storage outside the cluster, or the disks of the nodes, to persistent volume claims.',
+            snapshots: 'Takes snapshots of persistent volume claims, from which new claims can be restored. NFS and Longhorn take them, SMB and the local directory do not. A snapshot stays on the same storage as its data, and is no backup.'
+        } as Record<'ingress' | 'storage' | 'snapshots', string>,
+        of: {traefik: {name: 'Traefik', text: 'Comes with k3s, and is installed without the internet.'}, snapshots: {name: 'Snapshot controller', text: 'The definitions and the controller of volume snapshots. Snapshots stay when it is uninstalled.'}} as Record<'traefik' | 'snapshots', { name: string, text: string }>,
+        manage: 'Manage in Helm', go: 'Install it on the page Add-ons'
+    },
+    snapshots: {
+        take: 'Take a snapshot', takeGo: 'Take', taken: (name: string) => `Snapshot ${name} was taken`, claim: 'Persistent volume claim',
+        missing: 'The add-on Volume snapshots is not installed.', none: 'No claim of this namespace can have a snapshot: it has to be bound, and of a storage class of NFS or Longhorn.',
+        inClass: (name: string) => `It uses the snapshot class ${name}.`, newClass: (name: string) => `Its driver has no snapshot class yet: ${name} is created with it.`,
+        restoreOf: (name: string) => `Restore from ${name}`, restoreGo: 'Restore', restored: (name: string) => `Claim ${name} was created from the snapshot`,
+        restoreText: (source: string) => `A new claim is created with the data ${source} had when the snapshot was taken. The claim itself stays as it is.`, notReady: 'The snapshot is not ready yet, and cannot be restored before it is.',
+        newName: 'Name of the new claim', sizeNote: (size: string) => `At least the ${size} of the snapshot`, wrongSize: 'A size at least that of the snapshot, such as 1Gi'
     },
     helm: {
         parts: {releases: 'Installed', charts: 'Charts', repositories: 'Repositories'}, release: 'Release', chart: 'Chart', version: 'Chart version', appVersion: 'App version', revision: 'Revision', latest: 'Newest version', refresh: 'Refresh', updatedAt: 'Updated',

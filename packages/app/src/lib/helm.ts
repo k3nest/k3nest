@@ -36,7 +36,9 @@ export const OFFERED: readonly HelmRepository[] = [
     //The storage drivers of the page Storage. Their images come through the image cache
     {name: 'csi-driver-nfs', url: 'https://raw.githubusercontent.com/kubernetes-csi/csi-driver-nfs/master/charts'},
     {name: 'csi-driver-smb', url: 'https://raw.githubusercontent.com/kubernetes-csi/csi-driver-smb/master/charts'},
-    {name: 'longhorn', url: 'https://charts.longhorn.io'}
+    {name: 'longhorn', url: 'https://charts.longhorn.io'},
+    //The snapshot controller and its definitions, for the add-on Volume snapshots
+    {name: 'piraeus', url: 'https://piraeus.io/helm-charts/'}
 ]
 
 /**

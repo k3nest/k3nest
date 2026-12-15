@@ -26,7 +26,7 @@ export const zh: Messages = {
         moreOf: (name: string) => `${name} 的更多操作`
     },
     place: {
-        overview: '概要', workloads: '工作负载', pods: '容器组', services: '服务与路由', scalers: '自动伸缩', config: '配置', storage: '存储卷声明', events: '事件', cluster: '集群概览', volumes: '存储', kinds: '集群资源', helm: 'Helm', network: '网络', customs: '自定义资源',
+        overview: '概要', workloads: '工作负载', pods: '容器组', services: '服务与路由', scalers: '自动伸缩', config: '配置', storage: '存储卷声明', events: '事件', cluster: '集群概览', volumes: '存储', kinds: '集群资源', helm: 'Helm', network: '网络', customs: '自定义资源', addons: '扩展组件',
         nodes: '节点', activity: '操作记录', settings: '设置', resources: '资源', search: '搜索'
     },
     shell: {
@@ -155,6 +155,26 @@ export const zh: Messages = {
         expansionLabel: '允许扩容', expansionNote: '创建后可增大存储卷声明的容量。', usualLabel: '设为默认', usualNote: '未指定存储类的存储卷声明将使用此存储类。',
         volumes: '存储卷',
         wrong: {name: '仅支持小写字母、数字、连字符和点，不超过 63 个字符', server: '请输入主机名或 IP 地址', share: '请输入以 / 开头的路径', source: '请输入 //服务器/共享名 形式的地址', user: '请输入用户名和密码'} as Record<'name' | 'server' | 'share' | 'source' | 'user', string>
+    },
+    addons: {
+        text: '可在集群中安装的组件，按类别列出。安装通过 Helm 进行，参数已按本集群填好，确认前可以查看和修改；升级和卸载在 Helm 中进行。',
+        textOthers: '集群中可安装的组件及其状态。组件由管理员安装。',
+        kinds: {ingress: '入口控制器', storage: '存储驱动', snapshots: '卷快照'} as Record<'ingress' | 'storage' | 'snapshots', string>,
+        kindText: {
+            ingress: '接收集群外部的 HTTP 和 HTTPS 请求，按应用路由转发。',
+            storage: '将集群外的存储或节点上的磁盘提供给存储卷声明。',
+            snapshots: '为存储卷声明建立某一时刻的快照，并可从快照恢复为新的存储卷声明。NFS 和 Longhorn 支持，SMB 和本地目录不支持。快照与原数据在同一存储上，不能代替备份。'
+        } as Record<'ingress' | 'storage' | 'snapshots', string>,
+        of: {traefik: {name: 'Traefik', text: '随 k3s 提供，安装时无需访问互联网。'}, snapshots: {name: '快照控制器', text: '卷快照的 CRD 和控制器。卸载后已有的快照保留。'}} as Record<'traefik' | 'snapshots', { name: string, text: string }>,
+        manage: '在 Helm 中管理', go: '前往扩展组件安装'
+    },
+    snapshots: {
+        take: '创建快照', takeGo: '创建', taken: (name: string) => `快照 ${name} 已创建`, claim: '存储卷声明',
+        missing: '尚未安装卷快照组件。', none: '本命名空间没有可以建立快照的存储卷声明：需要已绑定、且存储类使用 NFS 或 Longhorn 驱动。',
+        inClass: (name: string) => `使用快照类 ${name}。`, newClass: (name: string) => `该驱动尚无快照类，将同时创建快照类 ${name}。`,
+        restoreOf: (name: string) => `从快照 ${name} 恢复`, restoreGo: '恢复', restored: (name: string) => `存储卷声明 ${name} 已创建，数据来自快照`,
+        restoreText: (source: string) => `将创建一个新的存储卷声明，内容为快照时 ${source} 的数据。原存储卷声明不受影响。`, notReady: '快照尚未就绪，就绪后才能恢复。',
+        newName: '新存储卷声明的名称', sizeNote: (size: string) => `不小于快照的 ${size}`, wrongSize: '请输入不小于快照的容量，如 1Gi'
     },
     helm: {
         parts: {releases: '已安装', charts: 'Chart', repositories: '仓库'}, release: 'Release 名称', chart: 'Chart', version: 'Chart 版本', appVersion: '应用版本', revision: '修订版本', latest: '最新版本', refresh: '刷新', updatedAt: '更新时间',

@@ -1,24 +1,23 @@
 'use client'
 
 import {useMemo, useState, type ReactNode} from 'react'
-import {Inbox, PackagePlus, Star} from 'lucide-react'
+import {Inbox, Star} from 'lucide-react'
 import type {KubeObject} from 'shared/health'
 import {isDefaultIngressClass} from 'shared/health'
-import {TRAEFIK} from 'shared/helm'
 import {ingressPorts} from '../api/session'
 import {useKindRight} from '../change/rights'
 import {isAdministrator} from '../create/where'
 import {keyOfKind, KINDS, pathOfKind} from '../data/kinds'
 import type {ListState} from '../data/list'
-import {orders, useList, useReachable, useSnapshot} from '../data/store'
-import {installHref} from '../helm/model'
+import {orders, useList, useSnapshot} from '../data/store'
+import {addonsHref} from '../addons/catalogue'
 import {useWords} from '../i18n'
-import {useGo} from '../lib/Link'
+import {Link} from '../lib/Link'
 import {DataTable, type Column, type Row} from '../lists/DataTable'
 import {NotYet} from '../lists/KindList'
 import {ObjectActs} from '../lists/ObjectActs'
 import {EmptyState} from '../overview/Empty'
-import {IconPush, Push} from '../parts/Push'
+import {IconPush} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
 import {objectHref} from '../shell/nav'
 import {saying} from '../shell/notice'
@@ -87,17 +86,15 @@ function Ports({ports}: { ports: OpenPort[] }) {
  */
 export function NetworkPage() {
     const {t} = useWords()
-    const go = useGo()
     const administrator: boolean = useSnapshot(isAdministrator)
-    const reachable: boolean = useReachable('cluster')
     const classes: ListState = useList({path: pathOfKind(KINDS.ingressClasses)})
     const ingresses: ListState = useList({path: pathOfKind(KINDS.ingresses)})
     const services: ListState = useList({path: pathOfKind(KINDS.services), fieldSelector: 'spec.type=LoadBalancer'})
     const ports: OpenPort[] = useMemo(() => portsOf(services.items ?? []), [services.items])
     const none: boolean = classes.items?.length === 0
     const waiting: number = none ? ingresses.items?.length ?? 0 : 0
-    //Its form says what it needs first on a new cluster
-    const install: ReactNode = administrator && orders().helm ? <Push look="main" icon={PackagePlus} isDisabled={!reachable} onPress={() => go(installHref(TRAEFIK))}>{t.network.install}</Push> : null
+    //Installed on the page Add-ons
+    const install: ReactNode = administrator && orders().helm ? <Link href={addonsHref('ingress')} className={s.link}>{t.addons.go}</Link> : null
     return (
         <Page name={t.place.network}>
             <div className={s.page}>
