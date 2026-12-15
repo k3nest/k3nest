@@ -67,7 +67,7 @@ export function Notices() {
     return (
         <>
             {open.length ? <div className={s.notice} role="alert"><StatusMark mark="warning" size={15} silent/><p>{t.link.rights(open.includes('*') ? t.link.everywhere : format.list([...open]))}</p></div> : null}
-            {said ? <div className={s.notice} role="status"><StatusMark mark="ok" size={15} silent/><p>{said}</p></div> : null}
+            {said ? <div className={s.notice} data-done role="status"><StatusMark mark="ok" size={15} silent/><p>{said}</p><button type="button" aria-label={t.action.close} onClick={() => told.set(undefined)}><X size={16} aria-hidden/></button></div> : null}
             {reason ? <div className={s.notice} data-failed role="alert"><StatusMark mark="failed" size={15} silent/><p>{words.reasons.text(reason, words)}</p><button type="button" aria-label={t.action.close} onClick={() => notice.set(undefined)}><X size={16} aria-hidden/></button></div> : null}
         </>
     )

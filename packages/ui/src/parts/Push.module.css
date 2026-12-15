@@ -131,3 +131,26 @@
     font: var(--t-micro);
     opacity: .75;
 }
+
+/* Busy: what it started goes on. It cannot be pressed again meanwhile */
+.push[data-pending],
+.only[data-pending] {
+    cursor: progress;
+}
+
+.turning {
+    animation: turning 0.9s linear infinite;
+}
+
+@keyframes turning {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* Slower, but still moving: it is the only sign that something goes on */
+@media (prefers-reduced-motion: reduce) {
+    .turning {
+        animation-duration: 2.4s;
+    }
+}

@@ -3,7 +3,7 @@
 import type {ReactNode, Ref} from 'react'
 import {Button, type ButtonProps} from 'react-aria-components/Button'
 import {Tooltip, TooltipTrigger} from 'react-aria-components/Tooltip'
-import type {LucideIcon} from 'lucide-react'
+import {LoaderCircle, RefreshCw, RotateCcw, RotateCw, type LucideIcon} from 'lucide-react'
 import {cx} from '../lib/cx'
 import s from './Push.module.css'
 
@@ -22,12 +22,24 @@ export interface PushProps extends Omit<ButtonProps, 'children' | 'className'> {
 }
 
 /**
+ * The pictures that turn themselves while their button is busy; the others give way to a turning circle
+ */
+const TURNING: ReadonlySet<LucideIcon> = new Set([RefreshCw, RotateCw, RotateCcw])
+
+/**
+ * What a button shows while what it started goes on: React Aria only marks it, and the look of a busy button is ours
+ */
+const shownWhile = (Icon: LucideIcon | undefined, pending: boolean | undefined): { Shown?: LucideIcon, turning: boolean } =>
+    pending ? {Shown: Icon && TURNING.has(Icon) ? Icon : LoaderCircle, turning: true} : {Shown: Icon, turning: false}
+
+/**
  * A button with words
  */
-export function Push({look = 'plain', icon: Icon, round, small, className, children, ...rest}: PushProps) {
+export function Push({look = 'plain', icon, round, small, className, children, ...rest}: PushProps) {
+    const {Shown, turning} = shownWhile(icon, rest.isPending)
     return (
         <Button {...rest} className={cx('ctl', s.push, className)} data-look={look} data-round={round || undefined} data-small={small || undefined}>
-            {Icon ? <Icon className={s.icon} size={16} strokeWidth={1.75} aria-hidden/> : null}
+            {Shown ? <Shown className={cx(s.icon, turning && s.turning)} size={16} strokeWidth={1.75} aria-hidden/> : null}
             {children}
         </Button>
     )
@@ -49,11 +61,12 @@ export interface IconPushProps extends Omit<ButtonProps, 'children' | 'className
 /**
  * A button with a picture, for what everybody knows
  */
-export function IconPush({icon: Icon, label, keys, size = 18, className, children, ...rest}: IconPushProps) {
+export function IconPush({icon, label, keys, size = 18, className, children, ...rest}: IconPushProps) {
+    const {Shown = icon, turning} = shownWhile(icon, rest.isPending)
     return (
         <TooltipTrigger delay={500} closeDelay={0}>
             <Button {...rest} aria-label={label} className={cx('ctl', s.only, className)}>
-                <Icon size={size} strokeWidth={1.75} aria-hidden/>
+                <Shown className={turning ? s.turning : undefined} size={size} strokeWidth={1.75} aria-hidden/>
                 {children}
             </Button>
             <Tip>{label}{keys ? <kbd className={s.keys}>{keys}</kbd> : null}</Tip>

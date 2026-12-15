@@ -22,5 +22,6 @@ let timer: ReturnType<typeof setTimeout> | undefined
 export function tell(text: string): void {
     told.set(text)
     clearTimeout(timer)
-    timer = setTimeout(() => told.set(undefined), 2400)
+    //Long enough to be read after a wait
+    timer = setTimeout(() => told.set(undefined), 5000)
 }
