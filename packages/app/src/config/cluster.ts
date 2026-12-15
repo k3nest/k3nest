@@ -1,4 +1,5 @@
 import type {ApplicationOptions} from 'lakutata'
+import {OFFERED} from '../lib/helm.js'
 import {ApiAccess} from '../components/ApiAccess.js'
 import {BaseImages} from '../components/BaseImages.js'
 import {ClusterNodes} from '../components/ClusterNodes.js'
@@ -102,6 +103,6 @@ export function clusterComponents(env: Environment, ownPorts: { UI_PORT: number,
         nodeTopics: {class: NodeTopics},
         nodeTerminals: {class: NodeTerminals},
         //The address of node 1. The one in the kubeconfig is for programs outside of the container
-        ...gatewayComponents({address: `${spec.netPrefix ?? '10.89.0'}.11`, kubeconfig: `${spec.storage ?? '/storage'}/cluster/kubeconfig`}, {directory: `${spec.storage ?? '/storage'}/helm`})
+        ...gatewayComponents({address: `${spec.netPrefix ?? '10.89.0'}.11`, kubeconfig: `${spec.storage ?? '/storage'}/cluster/kubeconfig`}, {directory: `${spec.storage ?? '/storage'}/helm`, offers: OFFERED})
     }
 }

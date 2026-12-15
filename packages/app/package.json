@@ -24,7 +24,8 @@
     "lakutata": "^3.3.0",
     "shared": "^0.0.1",
     "ssh2": "^1.17.0",
-    "ws": "^8.23.2"
+    "ws": "^8.23.2",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",

@@ -1,3 +1,4 @@
+import {isMap, isSeq, parseDocument, type Document} from 'yaml'
 import {chartOf, HELM, type HelmChart, type HelmCode, type HelmRelease, type HelmRepository, type HelmRevision, type HelmStatus, isChart} from 'shared/helm'
 
 /**
@@ -9,6 +10,54 @@ export interface HelmPlaces {
      * The certificate authority of the cluster, in a file
      */
     authority: string
+}
+
+/**
+ * The file in which helm writes down the repositories (helm 4: right in its configuration, not in a directory helm below it)
+ */
+export const repositoriesFileOf = (directory: string): string => `${directory}/config/repositories.yaml`
+
+/**
+ * Where helm keeps the index of a repository, once read
+ */
+export const indexFileOf = (directory: string, repository: string): string => `${directory}/cache/repository/${repository}-index.yaml`
+
+/**
+ * The repositories a new cluster has, as they are wanted in nearly every one (user's wish, 2026-12-15). Each is added once: one that
+ * is removed does not come back
+ */
+export const OFFERED: readonly HelmRepository[] = [
+    {name: 'jetstack', url: 'https://charts.jetstack.io'},
+    {name: 'prometheus-community', url: 'https://prometheus-community.github.io/helm-charts'},
+    //Grafana, Loki and Tempo: those of grafana.github.io are given up
+    {name: 'grafana-community', url: 'https://grafana-community.github.io/helm-charts'},
+    {name: 'cnpg', url: 'https://cloudnative-pg.github.io/charts'},
+    {name: 'valkey', url: 'https://valkey.io/valkey-helm'}
+]
+
+/**
+ * The repositories offered that are not written down yet, written into the file of helm without reading their indexes: that needs
+ * the internet, and goes on later. A name that is there already is left as it is, whatever its address, and so is everything else in
+ * the file, the passwords of private repositories among it
+ * @param text the file of helm, if there is one
+ * @param offers
+ * @param before the names offered before, also those removed since
+ * @returns the new file where something was added, what was, and the names offered from now on
+ */
+export function withOffered(text: string | undefined, offers: readonly HelmRepository[], before: readonly string[]): { text?: string, added: string[], offered: string[] } {
+    const document: Document = parseDocument(text?.trim() ? text : 'apiVersion: ""\ngenerated: "0001-01-01T00:00:00Z"\n')
+    if (document.errors.length) throw new Error(`The repositories of helm cannot be read: ${document.errors[0].message}`)
+    const listed: unknown = document.get('repositories')
+    const there: string[] = isSeq(listed) ? listed.items.map((item: unknown): string => String(isMap(item) ? item.get('name') : '')) : []
+    const added: HelmRepository[] = offers.filter(({name}: HelmRepository): boolean => !before.includes(name) && !there.includes(name))
+    const offered: string[] = [...new Set([...before, ...offers.map(({name}: HelmRepository): string => name)])]
+    if (!added.length) return {added: [], offered: offered}
+    const entries: HelmRepository[] = added.map(({name, url}: HelmRepository): HelmRepository => ({name: name, url: url}))
+    //An empty list stands as [] in the file: a new one is written in lines
+    if (isSeq(listed) && listed.items.length) for (const entry of entries) listed.add(document.createNode(entry))
+    else document.set('repositories', document.createNode(entries))
+    //As helm writes it, so that what was there stays as it was
+    return {text: document.toString({indentSeq: false}), added: added.map(({name}: HelmRepository): string => name), offered: offered}
 }
 
 /**
@@ -165,7 +214,7 @@ export const repositoryArguments = {
     //The password goes to the standard input
     add: (name: string, url: string, user?: string): string[] => ['repo', 'add', checked('repository', name), checked('url', url), ...(user ? [`--username=${user}`, '--password-stdin'] : [])],
     remove: (name: string): string[] => ['repo', 'remove', checked('repository', name)],
-    update: (): string[] => ['repo', 'update']
+    update: (name?: string): string[] => ['repo', 'update', ...(name === undefined ? [] : [checked('repository', name)])]
 }
 
 /**
@@ -220,11 +269,6 @@ export const bundledIn = (listing: string): { name: string, version: string, pat
     const {chart, version} = chartOf(decodeURIComponent(encoded))
     return HELM.release.test(chart) && HELM.version.test(version) ? [{name: chart, version: version, path: `/static/charts/${encodeURIComponent(`${chart}-${version}`)}.tgz`}] : []
 })
-
-/**
- * The charts of k3s that another one of them needs first
- */
-export const NEEDED: Readonly<Record<string, readonly string[]>> = {traefik: ['traefik-crd']}
 
 /**
  * What a chart of k3s has to be told so that it runs with what is on the nodes. The chart of Traefik names another image than the one

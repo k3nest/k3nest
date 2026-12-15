@@ -38,6 +38,10 @@ export interface HelmReleaseDetail {
 export interface HelmRepository {
     name: string
     url: string
+    /**
+     * Whether its index was read. Without one its charts cannot be found, and installing one of them fails until it is updated
+     */
+    indexed?: boolean
 }
 
 export interface HelmChart {
@@ -113,14 +117,23 @@ export const OF_K3S: string = 'k3s'
 export const TRAEFIK: string = `${OF_K3S}/traefik`
 
 /**
- * The definitions Traefik needs, a chart of their own: its chart refuses to be installed without them. k3s installs both, or neither
+ * The charts of k3s that another one of them needs first, by name without the repository, and one of the definitions each brings, by
+ * which it is known to be there. Installing the one installs the other before it, but the trial before cannot: the chart of Traefik
+ * checks for its definitions, which k3s leaves out with Traefik itself
  */
-export const TRAEFIK_CRD: string = `${OF_K3S}/traefik-crd`
+export const NEEDED: Readonly<Record<string, { chart: string, sign: string }>> = {traefik: {chart: 'traefik-crd', sign: 'ingressroutes.traefik.io'}}
 
 /**
- * One of those definitions, as the sign that they are there
+ * What a chart needs installed first, where it is one of k3s
+ * @param chart such as k3s/traefik
+ * @returns such as k3s/traefik-crd
  */
-export const TRAEFIK_KINDS: string = 'ingressroutes.traefik.io'
+export function neededBy(chart: string): { chart: string, sign: string } | undefined {
+    const name: string = chart.slice(OF_K3S.length + 1)
+    //Not what every object has, such as constructor
+    const needed: { chart: string, sign: string } | undefined = chart.startsWith(`${OF_K3S}/`) && Object.hasOwn(NEEDED, name) ? NEEDED[name] : undefined
+    return needed && {chart: `${OF_K3S}/${needed.chart}`, sign: needed.sign}
+}
 
 /**
  * Everything that becomes an argument of helm has to look like what it is. None of these can begin with a dash, be a file of the

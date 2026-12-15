@@ -1,4 +1,5 @@
 import type {ApplicationOptions} from 'lakutata'
+import type {HelmRepository} from 'shared/helm'
 import {buildEntrypoints, httpServiceEntrypoint} from 'lakutata/com/entrypoint'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
@@ -53,6 +54,10 @@ export interface SupervisorOptions {
      */
     helm?: string
     /**
+     * The repositories helm begins with where the supervisor does not run the cluster: none unless they are given
+     */
+    helmOffers?: readonly HelmRepository[]
+    /**
      * Stand-ins for the components of the nodes where the supervisor does not run the cluster, for the tests: with them, the
      * actions on nodes and operations are there
      */
@@ -73,6 +78,7 @@ export function config(options: SupervisorOptions = {}): ApplicationOptions {
         run = cluster ? RUN_DIRECTORY : storage,
         kube,
         helm,
+        helmOffers,
         nodes
     } = options
     const withNodes: boolean = cluster || !!nodes
@@ -86,7 +92,7 @@ export function config(options: SupervisorOptions = {}): ApplicationOptions {
             log: {level: 'info'},
             shutdown: {class: Shutdown},
             controlToken: {class: ControlToken, file: controlTokenFile},
-            ...(cluster ? clusterComponents(process.env, {UI_PORT: port, CONTROL_PORT: controlPort}) : {...(kube ? gatewayComponents(kube, {directory: path.join(storage, 'helm'), ...(helm ? {program: helm} : {})}) : {}), ...nodes}),
+            ...(cluster ? clusterComponents(process.env, {UI_PORT: port, CONTROL_PORT: controlPort}) : {...(kube ? gatewayComponents(kube, {directory: path.join(storage, 'helm'), ...(helm ? {program: helm} : {}), ...(helmOffers ? {offers: helmOffers} : {})}) : {}), ...nodes}),
             ...webComponents({port: port, storage: storage, run: run, cluster: cluster, netPrefix: process.env.NET_PREFIX || '10.89.0'}, process.env),
             entrypoint: buildEntrypoints({
                 controllers: [HealthController, withNodes ? ClusterController : StatusController, ...(withNodes ? [NodeController, OperationController] : []), ...(cluster || kube ? [HelmController] : []), ...webControllers],
@@ -105,7 +111,8 @@ export function config(options: SupervisorOptions = {}): ApplicationOptions {
             ...(cluster ? ['network'] : []),
             'controlToken',
             ...(cluster ? ['seedServer'] : []),
-            ...(cluster || kube ? ['gateway'] : []),
+            //helm offers its repositories once it is there: before anybody opens a page of it
+            ...(cluster || kube ? ['gateway', 'helm'] : []),
             ...(cluster ? ['nodeTopics', 'nodeTerminals'] : []),
             'entrypoint',
             ...(cluster ? ['reconciler'] : [])

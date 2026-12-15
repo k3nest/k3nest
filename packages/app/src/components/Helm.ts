@@ -2,15 +2,18 @@ import {Component, DTO, type ILogger} from 'lakutata'
 import {Configurable, Inject} from 'lakutata/decorator/di'
 import {type ChildProcess, spawn} from 'node:child_process'
 import {randomUUID} from 'node:crypto'
-import {mkdir, writeFile} from 'node:fs/promises'
+import {existsSync} from 'node:fs'
+import {mkdir, readFile, writeFile} from 'node:fs/promises'
+import path from 'node:path'
 import {get} from 'node:https'
-import {OF_K3S} from 'shared/helm'
+import {HELM, NEEDED, neededBy, OF_K3S} from 'shared/helm'
 import type {HelmAct, HelmChart, HelmChartDetail, HelmCode, HelmRelease, HelmReleaseDetail, HelmRepository, HelmRevision, HelmRun} from 'shared/helm'
 import {HelmException} from '../exceptions/HelmException.js'
 import {
-    aboutArguments, beforeArguments, bundledIn, type BundledFile, bundledValues, causeOf, chartPartArguments, chartsIn, type HelmAccess, helmEnvironment, type HelmOrder, type HelmPlaces, type HelmTarget, historyIn, installArguments, listArguments, NEEDED, releasesIn, repositoriesIn, repositoryArguments,
-    rollbackArguments, saidBy, searchArguments, uninstallArguments, upgradeArguments
+    aboutArguments, beforeArguments, bundledIn, type BundledFile, bundledValues, causeOf, chartPartArguments, chartsIn, type HelmAccess, helmEnvironment, type HelmOrder, type HelmPlaces, type HelmTarget, historyIn, indexFileOf, installArguments, listArguments, repositoriesFileOf, releasesIn, repositoriesIn, repositoryArguments,
+    rollbackArguments, saidBy, searchArguments, uninstallArguments, upgradeArguments, withOffered
 } from '../lib/helm.js'
+import {writeDurably} from '../lib/durableFile.js'
 import type {Person} from '../lib/kube/headers.js'
 import type {ApiPass} from './ClusterApi.js'
 import type {Shutdown} from './Shutdown.js'
@@ -97,7 +100,16 @@ export class Helm extends Component {
     @Configurable(DTO.Number().integer().min(1))
     protected readonly fetchTimeout: number = 180000
 
+    /**
+     * The repositories a cluster begins with (OFFERED in the container), added once after the start: one that is removed does not
+     * come back
+     */
+    @Configurable(DTO.Array(DTO.Object({name: DTO.String().pattern(HELM.repository).required(), url: DTO.String().pattern(HELM.url).required()})))
+    protected readonly offers: readonly HelmRepository[] = []
+
     readonly #children: Set<ChildProcess> = new Set()
+
+    #offering: Promise<void> = Promise.resolve()
 
     #runs: HelmRun[] = []
 
@@ -107,6 +119,55 @@ export class Helm extends Component {
             await Promise.all(open.map((child: ChildProcess): Promise<void> => this.end(child)))
             return true
         })
+    }
+
+    /**
+     * The repositories offered are written down at once, which needs no internet; their indexes are read after, one by one
+     */
+    protected async launched(): Promise<void> {
+        this.#offering = this.offer().catch((error: Error): void => {
+            if (!this.shutdown.stopping) this.log.warn('Helm: the repositories could not be offered: %s', error.message)
+        })
+    }
+
+    /**
+     * Resolves once the repositories offered are written down and their indexes were read, or could not be
+     */
+    public get offering(): Promise<void> {
+        return this.#offering
+    }
+
+    protected async offer(): Promise<void> {
+        const record: string = path.join(this.directory, 'offered.json')
+        const file: string = repositoriesFileOf(this.directory)
+        //Unreadable, it is as if nothing was offered: what is there already is left alone all the same
+        const before: string[] = await readFile(record, 'utf8').then((text: string): string[] => {
+            try {
+                const names: unknown = JSON.parse(text)
+                return Array.isArray(names) ? names.filter((name: unknown): name is string => typeof name === 'string') : []
+            } catch {
+                return []
+            }
+        }, (): string[] => [])
+        const text: string | undefined = await readFile(file, 'utf8').catch((error: NodeJS.ErrnoException): undefined => {
+            if (error.code === 'ENOENT') return undefined
+            throw error
+        })
+        const {text: next, added, offered} = withOffered(text, this.offers, before)
+        await mkdir(path.dirname(file), {recursive: true, mode: 0o700})
+        if (next !== undefined) await writeDurably(file, next)
+        if (offered.length !== before.length) await writeDurably(record, JSON.stringify(offered))
+        for (const name of added) this.log.info('Helm: the repository %s was added', name)
+        //Also those whose index could not be read the last time, when there was no internet
+        for (const {name} of await this.repositories()) {
+            if (existsSync(indexFileOf(this.directory, name)) || this.shutdown.stopping) continue
+            await this.helm(repositoryArguments.update(name), {timeout: this.fetchTimeout}, 'E_HELM_REPOSITORY').then(
+                (): void => this.log.info('Helm: the index of the repository %s was read', name),
+                (error: Error): void => {
+                    if (!this.shutdown.stopping) this.log.warn('Helm: the index of the repository %s could not be read, it is tried again at the next start: %s', name, error instanceof HelmException ? String(error.params.said ?? error.message) : error.message)
+                }
+            )
+        }
     }
 
     protected async destroy(): Promise<void> {
@@ -145,10 +206,11 @@ export class Helm extends Component {
     }
 
     public async repositories(): Promise<HelmRepository[]> {
-        return this.helm(repositoryArguments.list(), {timeout: this.answerTimeout}).then(repositoriesIn, (error: unknown): HelmRepository[] => {
+        const listed: HelmRepository[] = await this.helm(repositoryArguments.list(), {timeout: this.answerTimeout}).then(repositoriesIn, (error: unknown): HelmRepository[] => {
             if (error instanceof HelmException && /no repositories/.test(String(error.params.said))) return []
             throw error
         })
+        return listed.map((one: HelmRepository): HelmRepository => ({...one, indexed: existsSync(indexFileOf(this.directory, one.name))}))
     }
 
     /**
@@ -175,7 +237,7 @@ export class Helm extends Component {
      */
     public async charts(person: Asker): Promise<HelmChart[]> {
         //Those of the repositories are there also without them
-        const bundled: HelmChart[] = (await this.bundled(person).catch((): HelmChart[] => [])).filter(({name}: HelmChart): boolean => !Object.values(NEEDED).some((needed: readonly string[]): boolean => needed.some((one: string): boolean => name === `${OF_K3S}/${one}`)))
+        const bundled: HelmChart[] = (await this.bundled(person).catch((): HelmChart[] => [])).filter(({name}: HelmChart): boolean => !Object.values(NEEDED).some(({chart}): boolean => name === `${OF_K3S}/${chart}`))
         if (!(await this.repositories()).length) return bundled
         return [...bundled, ...chartsIn(await this.helm(searchArguments(), {timeout: this.answerTimeout, signal: person.signal}, 'E_HELM_REPOSITORY'))]
     }
@@ -298,9 +360,10 @@ export class Helm extends Component {
         const most: number = order.timeout * 60000 * 3 + 60000
         const work = async (): Promise<void> => {
             const chart: string = typeof order.chart === 'string' ? order.chart : ''
-            if (isBundled(chart)) for (const needed of NEEDED[chart.slice(OF_K3S.length + 1)] ?? []) {
-                const {file} = await this.resolved(person, `${OF_K3S}/${needed}`) as BundledFile
-                await this.helm(beforeArguments(needed, file, order), {timeout: most, access: access})
+            const needed: { chart: string } | undefined = neededBy(chart)
+            if (needed) {
+                const {file} = await this.resolved(person, needed.chart) as BundledFile
+                await this.helm(beforeArguments(needed.chart.slice(OF_K3S.length + 1), file, order), {timeout: most, access: access})
             }
             await this.helm(args(await this.resolved(person, chart)), {timeout: most, access: access, ...(input === undefined ? {} : {input: input})})
         }

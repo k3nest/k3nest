@@ -1,4 +1,5 @@
 import type {ApplicationOptions} from 'lakutata'
+import type {HelmRepository} from 'shared/helm'
 import {ClusterApi} from '../components/ClusterApi.js'
 import {ClusterRoles} from '../components/ClusterRoles.js'
 import {Helm} from '../components/Helm.js'
@@ -23,6 +24,10 @@ export interface KubeLocation {
 export interface HelmPlace {
     directory: string
     program?: string
+    /**
+     * The repositories a cluster begins with: OFFERED in the container, none in the tests unless they say so
+     */
+    offers?: readonly HelmRepository[]
 }
 
 /**

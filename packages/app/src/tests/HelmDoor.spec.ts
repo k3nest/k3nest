@@ -27,6 +27,9 @@ describe('Helm behind the door', {timeout: 60000}, (): void => {
     let alice: Browser
     let olga: Browser
     let helm: Helm
+    //What helm was asked while the repositories offered were written down, before the first test
+    let offering: Call[] = []
+    let offeredFirst: boolean = false
 
     //Without the one that goes on beside the others
     const called = (): Call[] => existsSync(calls) ? readFileSync(calls, 'utf8').trim().split('\n').map((line: string): Call => JSON.parse(line) as Call).filter(({args}: Call): boolean => args[1] !== 'slow') : []
@@ -40,9 +43,17 @@ describe('Helm behind the door', {timeout: 60000}, (): void => {
         kube = await new FakeKube().start()
         fillSmall(kube)
         writeFileSync(`${storage}/kubeconfig`, kube.kubeconfig)
-        ui = await UI.launch({storage: storage, run: `${storage}/run`, helm: program, kube: {address: '127.0.0.1', port: kube.port, kubeconfig: `${storage}/kubeconfig`}})
+        ui = await UI.launch({
+            storage: storage, run: `${storage}/run`, helm: program, kube: {address: '127.0.0.1', port: kube.port, kubeconfig: `${storage}/kubeconfig`},
+            helmOffers: [{name: 'jetstack', url: 'https://charts.example'}, {name: 'cnpg', url: 'https://cnpg.example'}, {name: 'gone', url: 'https://gone.example'}]
+        })
         await (await ui.object<ClusterApi>('clusterApi')).ready(AbortSignal.timeout(5000))
+        //Before anybody asks for helm: it begins with the supervisor
+        for (let i: number = 0; i < 100 && !existsSync(`${storage}/helm/offered.json`); i++) await sleep(50)
+        offeredFirst = existsSync(`${storage}/helm/offered.json`)
         helm = await ui.object<Helm>('helm')
+        await helm.offering
+        offering = called()
         alice = await ui.administrator()
         olga = await ui.person('olga', 'operator')
     })
@@ -52,6 +63,31 @@ describe('Helm behind the door', {timeout: 60000}, (): void => {
     after(async (): Promise<void> => {
         await ui.stop()
         await kube.stop()
+    })
+
+    it('begins with the repositories offered, and reads their indexes without the cluster', async (): Promise<void> => {
+        assert.ok(offeredFirst, 'offered at the start, before anybody asked for helm')
+        assert.deepStrictEqual(JSON.parse(readFileSync(`${storage}/helm/offered.json`, 'utf8')), ['jetstack', 'cnpg', 'gone'])
+        assert.match(readFileSync(`${storage}/helm/config/repositories.yaml`, 'utf8'), /^repositories:\n- name: jetstack\n {2}url: https:\/\/charts\.example\n- name: cnpg\n/m)
+        assert.deepStrictEqual(offering.map(({args}: Call): string => args.join(' ')), ['repo list --output json', 'repo update jetstack', 'repo update cnpg', 'repo update gone'])
+        assert.ok(offering.every(({env}: Call): boolean => !env.HELM_KUBETOKEN && !env.HELM_KUBEASUSER))
+        assert.deepStrictEqual((await alice.send('/api/helm/repositories')).body.data, [
+            {name: 'jetstack', url: 'https://charts.example', indexed: true}, {name: 'cnpg', url: 'https://cnpg.example', indexed: true}, {name: 'gone', url: 'https://gone.example', indexed: false}
+        ])
+    })
+
+    it('offers a repository once: one that was removed stays away, one without an index is read again', async (): Promise<void> => {
+        const file: string = `${storage}/helm/config/repositories.yaml`
+        const before: string = readFileSync(file, 'utf8')
+        try {
+            writeFileSync(file, before.replace(/- name: cnpg\n {2}url: \S+\n/, ''))
+            //As at the next start
+            await (helm as unknown as { offer(): Promise<void> }).offer()
+            assert.doesNotMatch(readFileSync(file, 'utf8'), /cnpg/)
+            assert.deepStrictEqual(called().map(({args}: Call): string => args.join(' ')), ['repo list --output json', 'repo update gone'])
+        } finally {
+            writeFileSync(file, before)
+        }
     })
 
     it('lists the releases as the person who asks', async (): Promise<void> => {

@@ -1,8 +1,9 @@
 import {describe, it} from 'node:test'
 import assert from 'node:assert'
+import {parse} from 'yaml'
 import type {HelmCode} from 'shared/helm'
 import {
-    aboutArguments, beforeArguments, bundledIn, bundledValues, causeOf, chartPartArguments, helmEnvironment, type HelmOrder, historyIn, installArguments, listArguments, releasesIn, repositoryArguments, rollbackArguments, saidBy, searchArguments, uninstallArguments, upgradeArguments
+    aboutArguments, beforeArguments, bundledIn, bundledValues, causeOf, chartPartArguments, helmEnvironment, type HelmOrder, historyIn, installArguments, listArguments, OFFERED, releasesIn, repositoryArguments, withOffered, rollbackArguments, saidBy, searchArguments, uninstallArguments, upgradeArguments
 } from '../lib/helm.js'
 
 const ORDER: HelmOrder = {release: 'web', namespace: 'shop', chart: 'jetstack/cert-manager', version: 'v1.19.0', timeout: 10}
@@ -37,6 +38,35 @@ describe('What helm is called with', (): void => {
         assert.ok(!('SECRET_OF_THE_SUPERVISOR' in env))
         //What does not touch the cluster has no way to it
         assert.ok(!Object.keys(helmEnvironment({directory: '/a', authority: '/b'}, undefined)).some((name: string): boolean => name.startsWith('HELM_KUBE')))
+    })
+})
+
+describe('The repositories a cluster begins with', (): void => {
+    const names = (text: string): string[] => ((parse(text) as { repositories: { name: string }[] }).repositories).map(({name}): string => name)
+
+    it('are written down without the internet, in the file of helm 4', (): void => {
+        const {text, added, offered} = withOffered(undefined, OFFERED, [])
+        assert.deepStrictEqual(names(text!), ['jetstack', 'prometheus-community', 'grafana-community', 'cnpg', 'valkey'])
+        assert.deepStrictEqual(added, names(text!))
+        assert.deepStrictEqual(offered, names(text!))
+        assert.match(text!, /^repositories:\n- name: jetstack\n {2}url: https:\/\/charts\.jetstack\.io\n/m)
+        assert.deepStrictEqual(repositoryArguments.update('cnpg'), ['repo', 'update', 'cnpg'])
+        assert.throws((): string[] => repositoryArguments.update('-x'))
+    })
+
+    it('leave alone what is there, and add one only once', (): void => {
+        //As helm 4.3.3 writes it, with a private repository
+        const before: string = 'apiVersion: ""\ngenerated: "0001-01-01T00:00:00Z"\nrepositories:\n- caFile: ""\n  name: mine\n  password: pa55word\n  url: https://charts.example\n  username: me\n- name: jetstack\n  url: https://elsewhere.example\n'
+        const {text, added, offered} = withOffered(before, OFFERED, ['cnpg'])
+        //cnpg was removed after it had been added
+        assert.deepStrictEqual(added, ['prometheus-community', 'grafana-community', 'valkey'])
+        assert.deepStrictEqual(names(text!), ['mine', 'jetstack', 'prometheus-community', 'grafana-community', 'valkey'])
+        assert.ok(text!.startsWith(before), 'what was there stays as it was')
+        assert.deepStrictEqual(offered, ['cnpg', 'jetstack', 'prometheus-community', 'grafana-community', 'valkey'])
+        assert.deepStrictEqual(withOffered(text, OFFERED, offered), {added: [], offered: offered})
+        //The file of helm after the last repository was removed
+        assert.deepStrictEqual(names(withOffered('apiVersion: ""\nrepositories: []\n', [OFFERED[0]], []).text!), ['jetstack'])
+        assert.throws((): unknown => withOffered('repositories: [', OFFERED, []), /cannot be read/)
     })
 })
 

@@ -104,7 +104,8 @@ function Repositories({asked, onAdd}: { asked: Asked<HelmRepository[]>, onAdd: (
     const [busy, setBusy] = useState<'update' | 'remove'>()
     const [reason, setReason] = useState<Reason>()
     const columns: Column[] = useMemo(() => [{name: t.helm.url, code: true}], [t])
-    const rows: Row[] = useMemo(() => (asked.value ?? []).map(({name, url}: HelmRepository): Row => ({key: name, name, cells: [url]})), [asked.value])
+    //Without an index its charts cannot be found: updating reads it
+    const rows: Row[] = useMemo(() => (asked.value ?? []).map(({name, url, indexed}: HelmRepository): Row => ({key: name, name, cells: [url], ...indexed === false ? {mark: 'warning', why: t.helm.noIndex} : {}})), [asked.value, t])
     const acts = useMemo(() => (row: Row): ReactNode => <IconPush icon={Trash2} size={15} label={t.helm.removeRepository(row.name)} onPress={() => setRemoving(row.name)}/>, [t])
     const act = (what: 'update' | 'remove', order: Promise<void>, done: string): void => {
         setBusy(what)

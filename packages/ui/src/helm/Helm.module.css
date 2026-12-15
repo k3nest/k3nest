@@ -59,6 +59,15 @@
     font: var(--t-name);
 }
 
+.needs {
+    display: grid;
+    gap: 10px;
+    justify-items: start;
+    padding: 12px 14px;
+    border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--warn) var(--tint), var(--surface));
+}
+
 .failed {
     padding: 12px 14px;
     border-radius: var(--r-md);

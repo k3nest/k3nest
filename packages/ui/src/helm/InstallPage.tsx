@@ -3,10 +3,12 @@
 import {lazy, Suspense, useEffect, useMemo, useRef, useState} from 'react'
 import {ChevronLeft} from 'lucide-react'
 import type {Reason} from 'shared'
-import {HELM, isChart, type HelmChart, type HelmChartDetail, type HelmReleaseDetail} from 'shared/helm'
+import {HELM, isChart, neededBy, type HelmChart, type HelmChartDetail, type HelmReleaseDetail} from 'shared/helm'
 import {reasonOf} from '../api/http'
 import {isAdministrator, useNamespaces} from '../create/where'
-import {useReachable, useSnapshot} from '../data/store'
+import {KINDS, pathOfKind} from '../data/kinds'
+import type {ListState} from '../data/list'
+import {useList, useReachable, useSnapshot} from '../data/store'
 import {Cell, Group, Wrong} from '../edit/parts'
 import {useWords, type Words} from '../i18n'
 import {useQuery} from '../lib/address'
@@ -84,6 +86,10 @@ function Form({charts, former, first, where, then}: { charts: readonly HelmChart
     const release: string = former?.target.release ?? (name.trim() || (fits ? calledAfter(given) : ''))
     const place: string = former?.target.namespace ?? (namespace.trim() || release)
     const fresh: boolean = !former && !namespaces.includes(place)
+    //A chart of k3s that needs another one: installing it brings that along, but the trial before fails without its definitions
+    const needed: { chart: string, sign: string } | undefined = former ? undefined : neededBy(given)
+    const definitions: ListState = useList(needed ? {path: pathOfKind(KINDS.definitions), fieldSelector: `metadata.name=${needed.sign}`} : undefined)
+    const missing: boolean = !!needed && definitions.items?.length === 0
     const bad: string | undefined = useMemo(() => wrongValues(values), [values])
     const wrong = {chart: !fits, release: !HELM.release.test(release), namespace: !HELM.namespace.test(place), version: !!wanted && !HELM.version.test(wanted), values: !!bad}
     const faults: number = Object.values(wrong).filter(Boolean).length
@@ -106,7 +112,7 @@ function Form({charts, former, first, where, then}: { charts: readonly HelmChart
     }
     return (
         <Page back={<button type="button" className={cx('ctl', e.back)} onClick={() => changed ? setLeaving(true) : go(from)}><ChevronLeft size={18} aria-hidden/>{former ? former.target.release : t.place.helm}</button>} name={title} title={null}
-            actions={<><Push onPress={() => changed ? setLeaving(true) : go(from)}>{t.action.cancel}</Push><Push look="main" isPending={busy} isDisabled={!reachable} onPress={next}>{t.edit.next}</Push></>}>
+            actions={<><Push onPress={() => changed ? setLeaving(true) : go(from)}>{t.action.cancel}</Push><Push look="main" isPending={busy} isDisabled={!reachable || missing} onPress={next}>{t.edit.next}</Push></>}>
             <div className={e.page}>
                 <header className={e.title}>
                     <h1>{title}</h1>
@@ -121,6 +127,7 @@ function Form({charts, former, first, where, then}: { charts: readonly HelmChart
                         }}/></div>
                         <Wrong>{tried && wrong.chart ? t.helm.wrong.chart : undefined}</Wrong>
                         {former && !former.chart ? <p className={s.text}>{t.helm.whichChart(former.detail.release.chart)}</p> : null}
+                        {missing ? <div className={s.needs} role="status"><p>{t.helm.needs(given, needed!.chart)}</p><Push onPress={() => go(installHref(needed!.chart, {namespace: place, then: given}))}>{t.helm.needsGo(needed!.chart)}</Push></div> : null}
                         {listed ? versions.reason ? <p className={s.bad} role="alert">{reasons.text(versions.reason, words)}</p>
                             : <Select label={t.helm.version} value={wanted ?? ''} onChange={setVersion} disabled={!known.length} options={[...wanted && !known.includes(wanted) ? [{id: wanted, text: wanted}] : [], ...(versions.value ?? []).map(({version: id, appVersion}: HelmChart) => ({id, text: id, ...appVersion && appVersion !== id ? {note: t.helm.appOf(appVersion)} : {}}))]}/>
                             : <Field label={t.helm.version} code value={version ?? ''} onChange={setVersion} placeholder={t.helm.newest} wrong={tried && wrong.version ? t.helm.wrong.version : undefined}/>}
