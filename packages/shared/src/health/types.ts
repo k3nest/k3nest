@@ -21,6 +21,10 @@ export type WorkloadKind = 'Deployment' | 'StatefulSet' | 'DaemonSet' | 'CronJob
 
 export interface PodView {
     name: string
+    /**
+     * Tells it from another one of the same name
+     */
+    uid?: string
     node?: string
     mark: Mark
     reason?: Reason
@@ -49,6 +53,10 @@ export interface WorkloadView {
     kind: WorkloadKind
     namespace: string
     name: string
+    /**
+     * Tells it from another one of the same name
+     */
+    uid?: string
     /**
      * What people call it, from the annotation k3nest.dev/description
      */

@@ -12,7 +12,8 @@ import type {Option} from '../parts/Options'
 import {IconPush, Push} from '../parts/Push'
 import {Select} from '../parts/Select'
 import {TextCell, type TextCellProps} from '../parts/TextCell'
-import type {Draft, Pair, Part, Problems} from './model'
+import type {Draft} from './model'
+import type {Pair, Part, Problems} from './objects'
 import s from './EditPage.module.css'
 
 /**

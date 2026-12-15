@@ -2,6 +2,7 @@ import type {NodeView, Operation, Plan, Reason, Role} from 'shared'
 import type {Permission} from 'shared/access'
 import type {Choice} from 'shared/samples'
 import type {Order, Subject, Target} from '../change/orders'
+import type {Removal} from '../change/removal'
 import type {Difference} from '../change/patch'
 import type {ScalerDraft} from '../change/scaler'
 import type {Bundle, SaveStep} from '../edit/model'
@@ -186,12 +187,12 @@ export interface Manager {
      */
     open(target: Target): Promise<Bundle>
     /**
-     * Do one step of what the editor has to save
+     * Do one step of what an editor has to save: a workload, or what stands beside it
      * @param trial only find out what would become of it
      * @returns what is different afterwards
      * @throws Conflict when somebody else has changed the same place since
      */
-    save(target: Target, step: SaveStep, trial: boolean): Promise<Difference[]>
+    save(namespace: string, step: SaveStep, trial: boolean): Promise<Difference[]>
     /**
      * Make one object. One of the same name is never touched
      */
@@ -210,9 +211,10 @@ export interface Manager {
      */
     alterSecret(secret: KubeObject, set: Record<string, string>, drop: string[], fixed: boolean): Promise<void>
     /**
-     * Delete one object. With its uid, one of the same name that came in the meantime is left alone
+     * Delete objects of any kind, a few at a time. One that is refused does not stop the others
+     * @param tell is called for each: with what went wrong, or without
      */
-    remove(kind: Kind, object: Pick<KubeObject, 'metadata'>): Promise<void>
+    removeEach(all: readonly Removal[], tell: (index: number, error?: unknown) => void): Promise<void>
 }
 
 export interface Creator {

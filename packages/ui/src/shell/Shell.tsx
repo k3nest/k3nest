@@ -4,6 +4,7 @@ import {lazy, Suspense, useEffect, useState, type ReactNode} from 'react'
 import {usePathname} from 'next/navigation'
 import {I18nProvider} from 'react-aria-components/I18nProvider'
 import {asked} from '../change/asked'
+import {removing} from '../change/removing'
 import {creating} from '../create/creating'
 import {keeping} from '../keep/keeping'
 import {useSnapshot} from '../data/store'
@@ -22,6 +23,7 @@ import s from './Shell.module.css'
  * Loaded when somebody wants to change something for the first time
  */
 const ChangeWindow = lazy(() => import('../change/ChangeWindow'))
+const RemovingWindow = lazy(() => import('../change/RemoveObjects'))
 const CreateWindow = lazy(() => import('../create/CreateWindow'))
 const KeepWindow = lazy(() => import('../keep/KeepWindow'))
 
@@ -40,6 +42,7 @@ export function Shell({children}: { children: ReactNode }) {
     const {size, short} = useScreen()
     const path: string = usePathname()
     const changing: boolean = !!asked.use()
+    const removes: boolean = !!removing.use()
     const making: boolean = !!creating.use()
     const keeps: boolean = !!keeping.use()
     const link: string = useSnapshot(stateOf)
@@ -73,6 +76,7 @@ export function Shell({children}: { children: ReactNode }) {
             <CommandPalette/>
             <Keys/>
             {changing ? <Safe><Suspense><ChangeWindow/></Suspense></Safe> : null}
+            {removes ? <Safe><Suspense><RemovingWindow/></Suspense></Safe> : null}
             {making ? <Safe><Suspense><CreateWindow/></Suspense></Safe> : null}
             {keeps ? <Safe><Suspense><KeepWindow/></Suspense></Safe> : null}
         </I18nProvider>

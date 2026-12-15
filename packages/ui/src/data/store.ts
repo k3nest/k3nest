@@ -144,12 +144,17 @@ export function useMay(...namespaces: (string | undefined)[]): (namespace: strin
  * Whether this person may do something in a namespace. Until that is known: no
  * @param namespace nothing is asked without one; * for what belongs to none
  */
-export function useRight(namespace: string, what: Doing): boolean {
+export const useRight = (namespace: string, what: Doing): boolean => useAnswer(namespace, what) === true
+
+/**
+ * The same, with undefined until it is known: for a page that would say no in the meantime
+ */
+export function useAnswer(namespace: string, what: Doing): boolean | undefined {
     const rights: Record<string, boolean> = useSnapshot(rightsOf)
     useEffect(() => {
         if (namespace) source.askRight(namespace, what)
     }, [namespace, what])
-    return rights[`${namespace}/${what}`] === true
+    return rights[`${namespace}/${what}`]
 }
 
 /**

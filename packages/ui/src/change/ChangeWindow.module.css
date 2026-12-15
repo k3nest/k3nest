@@ -217,6 +217,7 @@
 
 .halves {
     display: grid;
+    align-items: start;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px;
 }
@@ -251,4 +252,48 @@
 /* The text is what the window is for */
 .yaml > div {
     max-height: calc(100dvh - 260px);
+}
+
+/* Everything that goes is in sight, or can be reached by scrolling */
+.removals {
+    display: grid;
+    gap: 5px;
+    max-height: min(300px, 40dvh);
+    padding: 10px 12px;
+    overflow-y: auto;
+    border-radius: var(--r-md);
+    box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.removals li {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+}
+
+.removals li > svg {
+    flex: none;
+    transform: translateY(2px);
+}
+
+.removals li > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.removals code {
+    font: var(--t-code);
+}
+
+.removals small {
+    margin-left: 8px;
+    font: var(--t-small);
+    color: var(--text-2);
+}
+
+.removals em {
+    display: block;
+    font: var(--t-small);
+    color: var(--bad-text);
 }

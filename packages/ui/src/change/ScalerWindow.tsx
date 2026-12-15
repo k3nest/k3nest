@@ -2,6 +2,7 @@
 
 import {useEffect, useState, type ReactNode} from 'react'
 import type {Reason} from 'shared'
+import type {KubeObject} from 'shared/health'
 import {reasonOf} from '../api/http'
 import {orders, useRight} from '../data/store'
 import {useWords, type Words} from '../i18n'
@@ -94,19 +95,20 @@ function Form({target, subject, onClose}: { target: Target, subject: Subject, on
 
 /**
  * Who sets the number of replicas: a person, or an autoscaler within bounds that a person sets here
+ * @param scaler the one that is meant. Without it, the one the workload has
  */
-export function ScalerWindow({target, onClose}: { target: Target, onClose: () => void }) {
+export function ScalerWindow({target, scaler, onClose}: { target: Target, scaler?: KubeObject, onClose: () => void }) {
     const words: Words = useWords()
     const {t} = words
     const [subject, setSubject] = useState<Subject>()
     const [reason, setReason] = useState<Reason>()
     useEffect(() => {
         let wanted: boolean = true
-        orders().look(target, 'scale').then((found: Subject) => wanted && setSubject(found), (error: unknown) => wanted && setReason(reasonOf(error)))
+        orders().look(target, 'scale').then((found: Subject) => wanted && setSubject(scaler ? {...found, scaler} : found), (error: unknown) => wanted && setReason(reasonOf(error)))
         return () => {
             wanted = false
         }
-    }, [target])
+    }, [target]) // eslint-disable-line react-hooks/exhaustive-deps
     if (subject) return <Form target={target} subject={subject} onClose={onClose}/>
-    return <Window open onClose={onClose} title={t.change.autoscale(target.name)} width={540}><p className={s.text} role={reason ? 'alert' : 'status'}>{reason ? words.reasons.text(reason, words) : t.change.reading}</p></Window>
+    return <Window open onClose={onClose} title={t.change.autoscale(target.name)} width={540}><p className={s.text} role={reason ? 'alert' : 'status'}>{reason ? words.reasons.text(reason, words) : t.change.reading}{reason && scaler ? <><br/>{t.scalers.lost}</> : null}</p></Window>
 }

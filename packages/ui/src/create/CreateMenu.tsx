@@ -1,6 +1,6 @@
 'use client'
 
-import {Box, FileCode, FileSliders, FolderPlus, KeyRound, Plus} from 'lucide-react'
+import {Box, FileCode, FileSliders, FileUp, FolderPlus, KeyRound, Plus} from 'lucide-react'
 import {orders, useMay, useReachable, useSnapshot} from '../data/store'
 import {useWords} from '../i18n'
 import {useGo} from '../lib/Link'
@@ -29,6 +29,7 @@ export function useCreations(namespace: string | undefined): Item[] {
         ...maps ? [{id: 'configMap', text: t.keep.title.ConfigMap, note: t.keep.about.ConfigMap, icon: FileSliders, act: () => keeping.set({kind: 'ConfigMap', namespace})}] : [],
         ...secrets ? [{id: 'secret', text: t.keep.title.Secret, note: t.keep.about.Secret, icon: KeyRound, act: () => keeping.set({kind: 'Secret', namespace})}] : [],
         {id: 'yaml', text: t.create.title.yaml, note: t.create.about.yaml, icon: FileCode, act: () => creating.set({what: 'yaml', namespace})},
+        {id: 'import', text: t.create.title.import, note: t.create.about.import, icon: FileUp, act: () => creating.set({what: 'import', namespace})},
         ...administrator ? [{id: 'namespace', text: t.create.title.namespace, note: t.create.about.namespace, icon: FolderPlus, act: () => creating.set({what: 'namespace'})}] : []
     ]
 }

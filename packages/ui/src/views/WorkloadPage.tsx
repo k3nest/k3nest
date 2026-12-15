@@ -6,6 +6,7 @@ import {ChevronLeft, Ellipsis, Pencil, SearchX} from 'lucide-react'
 import type {KubeObject, NamespaceOverview, PodView, WarningView, WorkloadGroup, WorkloadKind, WorkloadView} from 'shared/health'
 import {templateOf} from '../change/orders'
 import {valueAt} from '../change/patch'
+import {KIND_OF} from '../change/removal'
 import {KINDS, pathOfKind, type Kind} from '../data/kinds'
 import type {ListSpec, ListState} from '../data/list'
 import {orders, useList, useMay, useNamespace} from '../data/store'
@@ -43,9 +44,7 @@ import s from './WorkloadPage.module.css'
 const ContainerTerminal = lazy(() => import('../terminal/ContainerTerminal'))
 const LogView = lazy(() => import('../logs/LogView').then(({LogView: view}) => ({default: view})))
 
-const KIND: Record<WorkloadKind, Kind> = {Deployment: KINDS.deployments, StatefulSet: KINDS.statefulSets, DaemonSet: KINDS.daemonSets, CronJob: KINDS.cronJobs, Job: KINDS.jobs}
-
-const itselfIn = (one: WorkloadView): ListSpec => ({path: pathOfKind(KIND[one.kind], one.namespace), fieldSelector: `metadata.name=${one.name}`})
+const itselfIn = (one: WorkloadView): ListSpec => ({path: pathOfKind(KIND_OF[one.kind], one.namespace), fieldSelector: `metadata.name=${one.name}`})
 
 /**
  * The workload as Kubernetes has it, whole
@@ -188,7 +187,7 @@ function Workload({namespace, kind, name}: { namespace: string, kind: string, na
                     ...terminals ? [{id: 'terminal', text: t.workload.tab.terminal, stays: true as const, body: <Suspense fallback={null}><Shells workload={one}/></Suspense>}] : [],
                     {id: 'config', text: t.workload.tab.config, body: <Config workload={one}/>},
                     {id: 'events', text: t.workload.tab.events, body: <Events namespace={namespace} about={isAbout}/>},
-                    {id: 'yaml', text: t.workload.tab.yaml, body: <YamlOf kind={KIND[one.kind]} namespace={namespace} name={one.name}/>}
+                    {id: 'yaml', text: t.workload.tab.yaml, body: <YamlOf kind={KIND_OF[one.kind]} namespace={namespace} name={one.name}/>}
                 ]}/>
             </div>
         </Page>

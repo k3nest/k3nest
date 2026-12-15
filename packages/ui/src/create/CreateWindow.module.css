@@ -12,6 +12,29 @@
 }
 
 
+.file {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+}
+
+.homes {
+    display: grid;
+    gap: 8px;
+    justify-items: start;
+    padding: 10px 12px;
+    border-radius: var(--r-md);
+    box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.homes > [role] {
+    max-width: 100%;
+    overflow-x: auto;
+}
+
 .text {
     font: var(--t-ui);
     color: var(--text-2);

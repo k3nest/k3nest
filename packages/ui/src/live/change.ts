@@ -16,7 +16,7 @@ const PLACES: Record<WorkloadKind, [group: string, resource: string]> = {
 /**
  * k3nest answers forty requests of a session at a time, and the lists need some of them
  */
-const writing: Turns = new Turns(4)
+export const writing: Turns = new Turns(4)
 
 /**
  * Where all workloads of a kind are, whatever their namespace

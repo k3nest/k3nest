@@ -1,7 +1,7 @@
 'use client'
 
 import {useMemo, type RefObject} from 'react'
-import {AppWindow, ArrowUpRight, CirclePause, CirclePlay, Copy, Gauge, Image, Layers, Pencil, Play, RotateCcw, RotateCw, ScrollText, SlidersVertical, Trash2} from 'lucide-react'
+import {AppWindow, ArrowUpRight, CirclePause, CirclePlay, Copy, CopyPlus, FileDown, Gauge, Image, Layers, Pencil, Play, RotateCcw, RotateCw, ScrollText, SlidersVertical, Trash2} from 'lucide-react'
 import type {EntryView, WorkloadView} from 'shared/health'
 import {ingressPorts} from '../api/session'
 import {askFor, type Asked} from '../change/asked'
@@ -13,7 +13,7 @@ import {useGo} from '../lib/Link'
 import {useWords, type Words} from '../i18n'
 import {Items, Pop, Window, type Item} from '../parts/Float'
 import {StatusMark} from '../parts/StatusMark'
-import {editHref, workloadHref} from '../shell/nav'
+import {copyHref, editHref, severalHref, workloadHref} from '../shell/nav'
 import {tell} from '../shell/notice'
 import {serving} from './Tile'
 import s from './Actions.module.css'
@@ -43,6 +43,7 @@ export function useChanges(one: WorkloadView | undefined): Item[] {
         ...running ? [item('rollBack', t.action.rollback, RotateCcw)] : [],
         ...one.kind === 'Deployment' ? [one.paused ? item('resume', t.action.resume, CirclePlay) : item('pause', t.action.pause, CirclePause)] : [],
         item('layer', t.action.layer, Layers),
+        ...managed ? [{id: 'duplicate', text: t.action.copy, icon: CopyPlus, off, act: () => go(copyHref(one))}] : [],
         ...removes && managed ? [{...item('remove', t.action.remove, Trash2), bad: true}] : []
     ]
 }
@@ -64,6 +65,7 @@ export function Actions({target, entries, onClose}: { target: { workload: Worklo
         {items: [
             {id: 'open', text: t.action.open, icon: AppWindow, act: () => go(workloadHref(one))},
             {id: 'logs', text: t.action.logs, icon: ScrollText, act: () => go(`${workloadHref(one)}&tab=logs`)},
+            {id: 'export', text: t.action.export, icon: FileDown, act: () => go(severalHref('export', one.namespace, [one]))},
             ...entry ? [{id: 'visit', text: entry.host, icon: ArrowUpRight, act: () => void window.open(hrefOf(entry, ports), '_blank', 'noreferrer')}] : [],
             {id: 'copy', text: t.action.copyName, icon: Copy, act: () => void copyText(one.name).then((done: boolean) => done && tell(t.action.copied))}
         ]},

@@ -1,14 +1,19 @@
 'use client'
 
-import {lazy, Suspense, useEffect, useRef, useState, type ReactNode} from 'react'
+import {lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode} from 'react'
+import {FileUp} from 'lucide-react'
+import {FileTrigger} from 'react-aria-components/FileTrigger'
 import type {Reason} from 'shared'
 import type {Mark, WorkloadKind} from 'shared/health'
 import {reasonOf} from '../api/http'
+import c from '../change/ChangeWindow.module.css'
 import {keyOfKind} from '../data/kinds'
 import type {Creator, Trial} from '../data/model'
 import {orders, useSnapshot} from '../data/store'
+import {useClashes} from '../edit/clash'
 import {useWords, type Words} from '../i18n'
 import {Link, useGo} from '../lib/Link'
+import {Choice} from '../parts/Choice'
 import {Field} from '../parts/Field'
 import {Window} from '../parts/Float'
 import {Push} from '../parts/Push'
@@ -17,7 +22,7 @@ import {StatusMark} from '../parts/StatusMark'
 import {objectHref, overviewHref, workloadHref} from '../shell/nav'
 import {creating, drafts, type Creating} from './creating'
 import {namespaceObject, NAMESPACE} from './namespace'
-import {pieceFrom, piecesOf, type Fault, type Piece} from './pieces'
+import {namespacesIn, pieceFrom, piecesOf, type Fault, type Piece} from './pieces'
 import {isAdministrator, useNamespaces, usualNamespace} from './where'
 import s from './CreateWindow.module.css'
 
@@ -25,6 +30,11 @@ import s from './CreateWindow.module.css'
 const YamlEditor = lazy(() => import('./YamlEditor').then(({YamlEditor: all}) => ({default: all})))
 
 const WORKLOADS: ReadonlySet<string> = new Set<WorkloadKind>(['Deployment', 'StatefulSet', 'DaemonSet', 'CronJob', 'Job'])
+
+/**
+ * More than this is no set of manifests: ConfigMaps and Secrets end at 1 MiB each
+ */
+const LARGEST: number = 8 * 1024 * 1024
 
 type Step = { at: 'fill' } | { at: 'trying' } | { at: 'review', trials: Trial[] } | { at: 'making', trials: Trial[], busy: number } | { at: 'after', trials: Trial[] }
 
@@ -66,8 +76,11 @@ function Making({asked, creator, onClose}: { asked: Creating, creator: Creator, 
     const go = useGo()
     const {what} = asked
     const administrator: boolean = useSnapshot(isAdministrator)
-    const namespaces: string[] = useNamespaces(what === 'yaml' && administrator)
-    const [yaml, setYaml] = useState<string>(() => drafts.yaml ?? '')
+    const written: 'yaml' | 'import' | undefined = what === 'namespace' ? undefined : what
+    const namespaces: string[] = useNamespaces(!!written && administrator)
+    const [yaml, setYaml] = useState<string>(() => written && drafts[written] || '')
+    const [file, setFile] = useState<{ names: string, round: number }>()
+    const [moved, setMoved] = useState<boolean>(true)
     const [target, setTarget] = useState<string>(asked.namespace ?? '')
     const [fresh, setFresh] = useState<string>('')
     const [pressed, setPressed] = useState<boolean>(false)
@@ -102,7 +115,7 @@ function Making({asked, creator, onClose}: { asked: Creating, creator: Creator, 
             all = all.with(i, made)
             if (bad(made)) break
         }
-        if (what === 'yaml' && !all.some((trial: Trial) => bad(trial) || open(trial))) delete drafts.yaml
+        if (written && !all.some((trial: Trial) => bad(trial) || open(trial))) delete drafts[written]
         step1({at: 'after', trials: all})
         return all
     }
@@ -117,8 +130,8 @@ function Making({asked, creator, onClose}: { asked: Creating, creator: Creator, 
     }
     const next = (): void => {
         setPressed(true)
-        if (what === 'yaml') {
-            const found = piecesOf(yaml)
+        if (written) {
+            const found = piecesOf(yaml, what === 'import' && moved)
             setFaults(found.faults)
             if (!found.faults.length) attempt(found.pieces)
             return
@@ -137,6 +150,8 @@ function Making({asked, creator, onClose}: { asked: Creating, creator: Creator, 
         })
     }
     const trials: Trial[] = 'trials' in step ? step.trials : []
+    const clashes = useClashes()
+    const notes: string[] = step.at === 'review' ? clashes(trials.filter(open).map(({piece: {object}, namespace: at}: Trial) => ({...object, metadata: {...object.metadata, namespace: at}}))) : []
     const count: number = trials.filter(open).length
     const stuck: boolean = trials.some(bad)
     const left: boolean = step.at === 'after' && trials.some((trial: Trial) => bad(trial) || open(trial))
@@ -153,10 +168,29 @@ function Making({asked, creator, onClose}: { asked: Creating, creator: Creator, 
                 return <>{left ? <Push onPress={() => setStep({at: 'fill'})}>{t.create.back}</Push> : null}{left ? <Push onPress={() => void make(trials)}>{t.create.again}</Push> : null}<Push look="main" onPress={onClose}>{t.action.close}</Push></>
         }
     }
-    const picker: ReactNode = <div className={s.form}><Select label={t.create.defaultNamespace} value={chosen} onChange={setTarget} note={t.create.defaultNamespaceNote} options={namespaces.map((name: string) => ({id: name, text: name}))}/></div>
+    const single: boolean = what === 'import' && moved
+    const picker: ReactNode = <div className={s.form}><Select label={single ? t.editor.namespace : t.create.defaultNamespace} value={chosen} onChange={setTarget} note={single ? undefined : t.create.defaultNamespaceNote} options={namespaces.map((name: string) => ({id: name, text: name}))}/></div>
+    const type = (text: string): void => {
+        setYaml(text)
+        if (written) drafts[written] = text
+        if (faults.length) setFaults([])
+    }
+    const load = (files: FileList | null): void => {
+        const all: File[] = [...files ?? []]
+        if (!all.length) return
+        if (all.reduce((sum: number, {size}: File) => sum + size, 0) > LARGEST) return setFaults([{what: 'large'}])
+        Promise.all(all.map((each: File) => each.text())).then((texts: string[]) => {
+            if (!there.current) return
+            setFile((before) => ({names: all.map(({name}: File) => name).join(', '), round: (before?.round ?? 0) + 1}))
+            type(texts.map((text: string) => text.replace(/\s*$/, '\n')).join('---\n'))
+        }, () => there.current && setFaults([{what: 'unread'}]))
+    }
+    //Only when the file says where its objects belong there is something to choose
+    const settled: string = useDeferredValue(yaml)
+    const homes: string[] = useMemo(() => what === 'import' ? namespacesIn(piecesOf(settled).pieces) : [], [what, settled])
     const filling: boolean = step.at === 'fill' || step.at === 'trying' || what === 'namespace'
     return (
-        <Window open onClose={onClose} title={t.create.title[what]} width={what === 'yaml' ? 820 : 440} tall={what === 'yaml'} foot={<div className={s.foot}>{foot()}</div>}>
+        <Window open onClose={onClose} title={t.create.title[what]} width={written ? 820 : 440} tall={!!written} foot={<div className={s.foot}>{foot()}</div>}>
             {/* Enter in a field goes on, as in any form */}
             <form className={s.body} noValidate onSubmit={(event) => {
                 event.preventDefault()
@@ -165,14 +199,12 @@ function Making({asked, creator, onClose}: { asked: Creating, creator: Creator, 
                 <button type="submit" hidden aria-hidden tabIndex={-1}/>
                 {filling ? (
                     <div className={s.fill} inert={step.at === 'trying' || step.at === 'making'}>
-                        {what === 'yaml' ? (
+                        {written ? (
                             <>
+                                {what === 'import' ? <div className={s.file}><FileTrigger allowsMultiple acceptedFileTypes={['.yaml', '.yml', '.json']} onSelect={load}><Push icon={FileUp} look={yaml ? 'plain' : 'main'}>{t.create.choose}</Push></FileTrigger><p>{file?.names ?? t.create.chooseNote}</p></div> : null}
                                 {picker}
-                                <Suspense fallback={<div className={s.editor}/>}><YamlEditor value={yaml} label={t.create.title.yaml} onChange={(text: string) => {
-                                    setYaml(text)
-                                    drafts.yaml = text
-                                    if (faults.length) setFaults([])
-                                }}/></Suspense>
+                                {homes.length && (homes.length > 1 || homes[0] !== chosen) ? <div className={s.homes}><p>{t.create.homes(homes.join(', '))}</p><Choice label={t.create.homes(homes.join(', '))} value={moved ? 'here' : 'own'} onChange={(next: 'here' | 'own') => setMoved(next === 'here')} options={[{id: 'here', text: t.create.here(chosen)}, {id: 'own', text: t.create.own}]}/></div> : null}
+                                {what === 'yaml' || yaml ? <Suspense fallback={<div className={s.editor}/>}><YamlEditor key={file?.round} value={yaml} label={t.create.title[written]} onChange={type}/></Suspense> : null}
                                 {faults.length ? <ul className={s.faults} role="alert">{faults.slice(0, 5).map(({line, what: fault, text}: Fault, i: number) => <li key={i}><StatusMark mark="failed" size={14} silent/><span>{line ? t.create.line(line) : ''}{t.create.fault[fault]}{text && fault === 'syntax' ? <small>{text}</small> : null}</span></li>)}</ul> : null}
                             </>
                         ) : <Field label={t.create.namespaceName} code autoFocus autoComplete="off" value={fresh} onChange={(text: string) => {
@@ -184,6 +216,7 @@ function Making({asked, creator, onClose}: { asked: Creating, creator: Creator, 
                 ) : (
                     <>
                         {step.at === 'review' ? <p className={s.text}>{stuck ? t.create.stuck : count ? t.create.reviewed : t.create.nothingNew}</p> : left ? <p className={s.text}>{t.create.partly}</p> : null}
+                        {notes.map((note: string) => <p key={note} className={c.warn}><StatusMark mark="warning" size={15} silent/>{note}</p>)}
                         <ul className={s.lines}>{trials.map((trial: Trial, i: number) => <Line key={`${i}/${trial.piece.name}`} trial={trial} busy={step.at === 'making' && step.busy === i} over={step.at === 'after'}/>)}</ul>
                     </>
                 )}

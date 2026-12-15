@@ -26,7 +26,11 @@
     border-radius: 8px;
     background: light-dark(#FFFFFF, #3A4150);
     box-shadow: 0 0 0 .5px rgb(0 0 0 / .06), 0 1px 3px rgb(0 0 0 / .12);
-    transition: transform var(--t-press) var(--ease-spring);
+    transition: background-color var(--t-fade) ease-out, transform var(--t-press) var(--ease-spring);
+}
+
+.button[data-hovered] {
+    background: light-dark(#EEF1F8, #465064);
 }
 
 .button[data-pressed] {

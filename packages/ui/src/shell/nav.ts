@@ -1,5 +1,5 @@
 import {
-    Activity, Boxes, Cable, Container, Cpu, FileSliders, HardDrive, Layers, LayoutGrid, Library, Search, Settings, TriangleAlert,
+    Activity, Boxes, Cable, Container, Cpu, FileSliders, Gauge, HardDrive, Layers, LayoutGrid, Library, Search, Settings, TriangleAlert,
     type LucideIcon
 } from 'lucide-react'
 import type {WorkloadKind} from 'shared/health'
@@ -31,6 +31,7 @@ export const CLUSTER: readonly Place[] = [
     place('workloads', '/workloads/', Layers, true),
     place('pods', '/pods/', Boxes, true),
     place('services', '/services/', Cable, true),
+    place('scalers', '/scalers/', Gauge, true),
     place('config', '/config/', FileSliders, true),
     place('storage', '/storage/', HardDrive, true),
     place('events', '/events/', TriangleAlert, true),
@@ -54,12 +55,12 @@ export const FIVE: readonly Place[] = [
     place('search', '/search/', Search, true)
 ]
 
-const UNDER: Record<string, PlaceName> = {'/': 'overview', '/workload/': 'overview', '/edit/': 'workloads', '/create/': 'workloads', '/node/': 'nodes', '/licences/': 'settings'}
+const UNDER: Record<string, PlaceName> = {'/': 'overview', '/workload/': 'overview', '/edit/': 'workloads', '/create/': 'workloads', '/entry/': 'services', '/images/': 'workloads', '/export/': 'workloads', '/node/': 'nodes', '/licences/': 'settings'}
 
 /**
  * The kinds that stand in a list of the navigation. All others are found under the resources of the cluster
  */
-const LISTS: Record<string, PlaceName> = Object.fromEntries((Object.entries({pods: ['pods'], services: ['services', 'ingresses'], config: ['configMaps', 'secrets'], storage: ['claims', 'volumes', 'storageClasses']}) as [PlaceName, (keyof typeof KINDS)[]][])
+const LISTS: Record<string, PlaceName> = Object.fromEntries((Object.entries({pods: ['pods'], services: ['services', 'ingresses'], scalers: ['scalers'], config: ['configMaps', 'secrets'], storage: ['claims', 'volumes', 'storageClasses']}) as [PlaceName, (keyof typeof KINDS)[]][])
     .flatMap(([name, kinds]) => kinds.map((kind) => [keyOfKind(KINDS[kind]), name])))
 
 /**
@@ -108,6 +109,30 @@ export function editHref(one: { namespace: string, kind: WorkloadKind, name: str
  */
 export function createHref(namespace: string | undefined): string {
     return namespace ? `/create/?ns=${encodeURIComponent(namespace)}` : '/create/'
+}
+
+/**
+ * The same page, beginning as another workload
+ */
+export function copyHref({namespace, kind, name}: { namespace: string, kind: WorkloadKind, name: string }): string {
+    return `/create/?ns=${encodeURIComponent(namespace)}&of=${encodeURIComponent(namespace)}&from=${encodeURIComponent(`${kind}/${name}`)}`
+}
+
+export const listOfWorkloads = (namespace: string | undefined): string => namespace ? `/workloads/?ns=${encodeURIComponent(namespace)}` : '/workloads/'
+
+/**
+ * A page about some workloads of a namespace: to change their images, or to take them along as a file. Without any, all of them
+ */
+export function severalHref(page: 'images' | 'export', namespace: string | undefined, some: readonly { kind: WorkloadKind, name: string }[] = []): string {
+    const query: URLSearchParams = new URLSearchParams({...namespace ? {ns: namespace} : {}, ...some.length ? {pick: some.map(({kind, name}) => `${kind}/${name}`).join(',')} : {}})
+    return `/${page}/${query.size ? `?${query}` : ''}`
+}
+
+/**
+ * The page for a Service or an Ingress: a new one, or the one of this name
+ */
+export function entryHref(kind: 'Service' | 'Ingress', namespace: string | undefined, name?: string): string {
+    return `/entry/?kind=${kind}${namespace ? `&ns=${encodeURIComponent(namespace)}` : ''}${name ? `&name=${encodeURIComponent(name)}` : ''}`
 }
 
 export function nodeTerminalHref(node: string): string {

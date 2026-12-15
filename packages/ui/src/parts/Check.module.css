@@ -29,7 +29,7 @@
     transform: scale(.9);
 }
 
-.check[data-selected] .box {
+.check:is([data-selected], [data-indeterminate]) .box {
     background: var(--accent);
     box-shadow: none;
     color: var(--on-accent);
@@ -50,6 +50,20 @@
 .check[data-focus-visible] .box {
     outline: 2px solid var(--accent-text);
     outline-offset: 2px;
+}
+
+/* As large as the cell it stands in, which says how large that is */
+.alone {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    min-height: 28px;
+    padding: 0;
+}
+
+.alone .box {
+    margin: 0;
 }
 
 .check small {

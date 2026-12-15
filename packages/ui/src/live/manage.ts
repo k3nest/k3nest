@@ -1,4 +1,4 @@
-import type {KubeObject} from 'shared/health'
+import type {KubeObject, WorkloadKind} from 'shared/health'
 import {goJson} from 'shared/live'
 import {ApiError, kubeJson, pause} from '../api/http'
 import {Conflict, type Target} from '../change/orders'
@@ -6,7 +6,8 @@ import {changesBetween, differences, patchFor, type Change, type Difference, typ
 import {newScaler, scalerPatch, type ScalerDraft} from '../change/scaler'
 import {KINDS, pathOfKind, type Kind} from '../data/kinds'
 import type {Bundle, SaveStep} from '../edit/model'
-import {everywhere, listPath, pathOf} from './change'
+import type {Removal} from '../change/removal'
+import {everywhere, listPath, pathOf, writing} from './change'
 import {takeEverywhere} from './kept'
 
 const TRIAL: string = '&dryRun=All'
@@ -57,20 +58,22 @@ export async function open(target: Target): Promise<Bundle> {
 
 /**
  * Do one step of what an editor has to save
- * @param target the workload that is edited
+ * @param namespace
  * @param step
  * @param trial only find out what would become of it
  * @returns what is different afterwards
  * @throws Conflict when somebody else has changed the same place since it was read
  */
-export async function save(target: Target, step: SaveStep, trial: boolean): Promise<Difference[]> {
-    const list: string | undefined = listOf(target.namespace)[step.kind]
-    const path: string = `${list ?? listPath(target)}/${encodeURIComponent(step.name)}`
+export async function save(namespace: string, step: SaveStep, trial: boolean): Promise<Difference[]> {
+    const beside: string | undefined = listOf(namespace)[step.kind]
+    const kind = step.kind as WorkloadKind
+    const list: string = beside ?? listPath({kind, namespace})
+    const path: string = `${list}/${encodeURIComponent(step.name)}`
     const query: string = `?fieldManager=k3nest&fieldValidation=Strict${trial ? TRIAL : ''}`
     if (step.what === 'create') {
-        const made: KubeObject = await kubeJson<KubeObject>(`${list ?? listPath(target)}${query}`, {method: 'POST', body: step.object})
+        const made: KubeObject = await kubeJson<KubeObject>(`${list}${query}`, {method: 'POST', body: step.object})
         //Its own page is the next one, and shall not say that there is no such workload
-        if (!trial && !list) takeEverywhere(everywhere(target.kind), made)
+        if (!trial && !beside) takeEverywhere(everywhere(kind), made)
         return []
     }
     if (step.what === 'remove') {
@@ -139,6 +142,14 @@ export async function alterSecret({metadata}: KubeObject, set: Record<string, st
  */
 export async function remove(kind: Kind, {metadata: {namespace, name, uid}}: Pick<KubeObject, 'metadata'>): Promise<void> {
     await kubeJson(pathOfKind(kind, namespace, name), {method: 'DELETE', body: {apiVersion: 'v1', kind: 'DeleteOptions', propagationPolicy: 'Background', ...uid ? {preconditions: {uid}} : {}}})
+}
+
+/**
+ * Delete many, a few at a time. One that is refused does not stop the others
+ * @param tell is called for each: with what went wrong, or without
+ */
+export async function removeEach(all: readonly Removal[], tell: (index: number, error?: unknown) => void): Promise<void> {
+    await Promise.all(all.map(({kind, name, namespace, uid}: Removal, i: number) => writing.take(0, () => remove(kind, {metadata: {name, namespace, uid}})).then(() => tell(i), (error: unknown) => tell(i, error))))
 }
 
 /**

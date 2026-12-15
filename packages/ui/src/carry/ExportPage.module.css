@@ -1,0 +1,44 @@
+.list {
+    display: grid;
+    gap: 2px;
+}
+
+.list label {
+    width: 100%;
+    margin: 0 -8px;
+    padding: 5px 8px;
+    border-radius: var(--r-md);
+    box-sizing: content-box;
+    overflow-wrap: anywhere;
+}
+
+.list label:hover {
+    background: var(--hover);
+}
+
+.list small {
+    display: inline;
+    margin-left: 8px;
+}
+
+.notes {
+    display: grid;
+    gap: 10px;
+    color: var(--text-2);
+}
+
+.notes li {
+    display: flex;
+    gap: 8px;
+}
+
+.notes svg {
+    flex: none;
+    margin-top: 3px;
+}
+
+.notes code {
+    font: var(--t-code);
+    color: var(--text);
+    overflow-wrap: anywhere;
+}

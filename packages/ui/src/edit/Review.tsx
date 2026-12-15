@@ -4,7 +4,7 @@ import {lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode
 import type {Reason} from 'shared'
 import {reasonOf} from '../api/http'
 import {Changes} from '../change/Changes'
-import {Conflict, type Target} from '../change/orders'
+import {Conflict} from '../change/orders'
 import {changesBetween, type Difference} from '../change/patch'
 import {orders} from '../data/store'
 import {useWords, type Words} from '../i18n'
@@ -35,10 +35,12 @@ const asksFor = (step: SaveStep, port: unknown): boolean => step.what === 'chang
 /**
  * What saving comes to: each object with its changes, tried by Kubernetes before anything is written. There is no
  * transaction: the first refusal ends it, and what was saved stays
+ * @param main the kind that all of it is about
  * @param fresh everything is made anew: what was made already is not made again when the rest is tried once more
  */
-export function Review({target, steps, notes, onBack, onSaved, onAgain, fresh}: {
-    target: Target
+export function Review({namespace, main, steps, notes, onBack, onSaved, onAgain, fresh}: {
+    namespace: string
+    main: string
     steps: SaveStep[]
     notes: string[]
     onBack: () => void
@@ -60,7 +62,7 @@ export function Review({target, steps, notes, onBack, onSaved, onAgain, fresh}: 
             const put = (next: Partial<Standing>): void => setAll((before: Standing[]) => before.map((each: Standing, n: number) => n === i ? {...each, ...next} : each))
             if (!trial) put({state: 'saving'})
             try {
-                const differences: Difference[] = await orders().manager!.save(target, step, trial)
+                const differences: Difference[] = await orders().manager!.save(namespace, step, trial)
                 if (!trial) {
                     done.current.add(step)
                     onMade.current?.(step)
@@ -78,7 +80,7 @@ export function Review({target, steps, notes, onBack, onSaved, onAgain, fresh}: 
             }
         }
         return good
-    }, [steps, target])
+    }, [steps, namespace])
     useEffect(() => {
         let gone: boolean = false
         void run(true, () => gone)
@@ -90,7 +92,7 @@ export function Review({target, steps, notes, onBack, onSaved, onAgain, fresh}: 
     const written: boolean = is('saved')
     const bad: boolean = is('refused', 'conflict')
     const save = (): void => void run(false, () => false).then((good: boolean) => good && onSaved())
-    const opens: boolean = !!fresh && all.some(({step, state}: Standing) => state === 'saved' && step.kind === target.kind)
+    const opens: boolean = !!fresh && all.some(({step, state}: Standing) => state === 'saved' && step.kind === main)
     const foot: ReactNode = fresh && written && bad ? <><Push onPress={onBack}>{t.editor.back}</Push>{opens ? <Push onPress={fresh.onOpen}>{t.creation.open}</Push> : null}<Push look="main" onPress={save}>{t.create.again}</Push></>
         : written && bad || is('conflict') ? <Push look="main" onPress={onAgain}>{t.editor.reload}</Push>
         : <><Push isDisabled={is('saving')} onPress={onBack}>{t.editor.back}</Push><Push look="main" isDisabled={is('trying') || bad} isPending={is('saving')} onPress={save}>{fresh ? t.create.go : t.editor.save}</Push></>

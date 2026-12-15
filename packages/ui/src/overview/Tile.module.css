@@ -82,15 +82,21 @@
     color: var(--text);
 }
 
-/* What people call it gives way before the name does */
+/* What people call it is the title. The name of the object, which logs and events go by, follows it and gives way first */
 .called {
-    flex: 0 100 auto;
+    flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
-    font: var(--t-small);
-    color: var(--text-2);
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.name small {
+    display: flex;
+    flex: 0 4 auto;
+    min-width: 0;
+    font: var(--t-small);
+    color: var(--text-3);
 }
 
 .kind {

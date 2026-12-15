@@ -10,7 +10,8 @@ import {Choice} from '../parts/Choice'
 import {Field} from '../parts/Field'
 import {Select} from '../parts/Select'
 import {Stepper} from '../parts/Stepper'
-import {CREATABLE, kept, NAMED, type BasicDraft, type Bundle} from './model'
+import {CREATABLE, NAMED, type BasicDraft, type Bundle} from './model'
+import {kept} from './objects'
 import {Group, Pairs, type PartProps} from './parts'
 import s from './EditPage.module.css'
 
@@ -23,6 +24,10 @@ export interface Making {
      * Where this person may make something
      */
     namespaces: string[]
+    /**
+     * A copy is of the kind of its original
+     */
+    copied?: boolean
     onKind: (kind: WorkloadKind) => void
     onName: (name: string) => void
     onNamespace: (namespace: string) => void
@@ -46,7 +51,7 @@ export function BasicPart({draft, change, wrong, namespace, kind, bundle, scaled
             <Group title={t.editor.parts.basic}>
                 {making ? (
                     <>
-                        <div className={s.kinds}><p className={s.label}>{t.editor.kind}</p><Choice<WorkloadKind> label={t.editor.kind} value={kind} onChange={making.onKind} options={CREATABLE.map((id: WorkloadKind) => ({id, text: t.kind[id]}))}/><p className={s.note}>{t.creation.kindNote[kind]}</p></div>
+                        {making.copied ? <dl className={s.fixed}><dt>{t.editor.kind}</dt><dd>{t.kind[kind]} <small>{kind}</small></dd></dl> : <div className={s.kinds}><p className={s.label}>{t.editor.kind}</p><Choice<WorkloadKind> label={t.editor.kind} value={kind} onChange={making.onKind} options={CREATABLE.map((id: WorkloadKind) => ({id, text: t.kind[id]}))}/><p className={s.note}>{t.creation.kindNote[kind]}</p></div>}
                         <div className={s.two}>
                             <Field label={t.editor.name} code autoFocus autoComplete="off" value={making.name} onChange={making.onName} wrong={wrong('name', '')} note={t.editor.fixed}/>
                             <Select label={t.editor.namespace} value={namespace} onChange={making.onNamespace} wrong={wrong('namespace', '')} options={[...namespace && making.namespaces.includes(namespace) ? [] : [{id: namespace, text: namespace || t.editor.none}], ...making.namespaces.map((id: string) => ({id, text: id}))]}/>

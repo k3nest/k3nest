@@ -164,6 +164,7 @@ export function judgeWorkload(kind: WorkloadKind, object: KubeObject, belongs: B
             .sort((a: { name: string }, b: { name: string }): number => byName(a.name, b.name))
     }
     const description: string | undefined = object.metadata.annotations?.[DESCRIPTION]?.trim()
+    if (object.metadata.uid) view.uid = object.metadata.uid
     if (description) view.description = description
     if (judgement.reason) view.reason = judgement.reason
     if (judgement.since) view.since = judgement.since

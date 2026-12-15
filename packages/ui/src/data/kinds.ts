@@ -35,6 +35,7 @@ const kind = (group: string, version: string, resource: string, name: string, na
 export const KINDS = {
     services: kind('', 'v1', 'services', 'Service'),
     ingresses: kind('networking.k8s.io', 'v1', 'ingresses', 'Ingress'),
+    scalers: kind('autoscaling', 'v2', 'horizontalpodautoscalers', 'HorizontalPodAutoscaler'),
     configMaps: kind('', 'v1', 'configmaps', 'ConfigMap'),
     secrets: kind('', 'v1', 'secrets', 'Secret'),
     claims: kind('', 'v1', 'persistentvolumeclaims', 'PersistentVolumeClaim'),

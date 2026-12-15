@@ -29,7 +29,7 @@ export interface Piece {
  */
 export interface Fault {
     line?: number
-    what: 'syntax' | 'noKind' | 'noName' | 'empty'
+    what: 'syntax' | 'noKind' | 'noName' | 'empty' | 'large' | 'unread'
     text?: string
 }
 
@@ -51,12 +51,27 @@ function pieceOf(object: unknown, line: number | undefined, text: string | undef
     }
 }
 
+function homeless(object: unknown): unknown {
+    const {metadata, ...rest} = (object ?? {}) as Partial<KubeObject>
+    if (!metadata || typeof metadata !== 'object') return object
+    const {namespace, ...left} = metadata
+    void namespace
+    return {...rest, metadata: left}
+}
+
+/**
+ * The namespaces that objects say they belong to
+ */
+export const namespacesIn = (pieces: readonly Piece[]): string[] => [...new Set(pieces.flatMap(({namespace}: Piece) => namespace ?? []))].sort()
+
 /**
  * The objects in a text, each with its own part of it. That part is sent as it was typed, and Kubernetes reads it: here it is
  * read only to know what it is. The objects of a List are sent one by one
  * @param text
+ * @param moved whether the namespaces it names are left out, so that everything goes where the person says. The namespaces
+ * themselves are left out then, too
  */
-export function piecesOf(text: string): { pieces: Piece[], faults: Fault[] } {
+export function piecesOf(text: string, moved: boolean = false): { pieces: Piece[], faults: Fault[] } {
     const counter: LineCounter = new LineCounter()
     const documents = parseAllDocuments(text, {...OPTIONS, lineCounter: counter}) as Document[]
     const found: (Piece | Fault)[] = (Array.isArray(documents) ? documents : []).flatMap((document: Document): (Piece | Fault)[] => {
@@ -74,10 +89,15 @@ export function piecesOf(text: string): { pieces: Piece[], faults: Fault[] } {
         //Between two marks there may be nothing, or only a comment
         if (object === null || object === undefined) return []
         const {kind, items} = (object ?? {}) as { kind?: unknown, items?: unknown }
-        if (typeof kind === 'string' && kind.endsWith('List') && Array.isArray(items)) return items.map((item: unknown) => pieceOf(item, line, undefined))
+        if (typeof kind === 'string' && kind.endsWith('List') && Array.isArray(items)) return items.map((item: unknown) => pieceOf(moved ? homeless(item) : item, line, undefined))
+        if (moved && (object as KubeObject).metadata?.namespace !== undefined) {
+            //Only this line goes: everything else stays as it was typed, also what YAML reads in its own way
+            document.deleteIn(['metadata', 'namespace'])
+            return [pieceOf(homeless(object), line, document.toString({lineWidth: 0}))]
+        }
         return [pieceOf(object, line, text.slice(start, end))]
     })
-    const pieces: Piece[] = found.filter((one): one is Piece => 'body' in one)
+    const pieces: Piece[] = found.filter((one): one is Piece => 'body' in one && !(moved && one.kind === 'Namespace'))
     const faults: Fault[] = found.filter((one): one is Fault => 'what' in one)
     return {pieces, faults: faults.length || pieces.length ? faults : [{what: 'empty'}]}
 }

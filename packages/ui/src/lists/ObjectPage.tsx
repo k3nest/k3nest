@@ -28,6 +28,8 @@ import {PodLog} from '../pod/PodLog'
 import {logOf, readLog} from '../pod/steps'
 import {shellOf, useTerminals, type Shell} from '../terminal/choice'
 import {Page} from '../shell/Page'
+import {EntryActs, ObjectActs} from './ObjectActs'
+import {ScalerActs} from './Scalers'
 import {Events} from './Events'
 import {NotYet} from './KindList'
 import s from './ObjectPage.module.css'
@@ -227,6 +229,7 @@ function One({res, name, given}: { res: string, name: string, given: string | un
         : title === 'ConfigMap' ? <section className={s.box}><h2>{t.object.data}</h2><Values data={object.data ?? {}} binary={object.binaryData}/></section>
             : title === 'Pod' ? <PodDetail object={object} view={pod} onLogs={(container: string, previous: boolean) => setQuery({...large ? {} : {tab: 'logs'}, log: logOf({pod: name, container, previous})})} onEvents={() => setQuery({tab: 'events'})}
                 onTerminal={terminals ? (container: string) => setQuery({tab: 'terminal', shell: `${name}/${container}`}) : undefined}/> : null
+    const away = (): void => go(query ? `${href}${href.includes('?') ? '&' : '?'}res=${encodeURIComponent(query)}` : href)
     const yaml: ReactNode = <Suspense fallback={<p className={s.none}>{t.lists.reading}</p>}><YamlView object={object} name={name} kind={title === 'Pod' ? undefined : {...kind, kind: title, namespaced: !!given}}/></Suspense>
     const owner: string | undefined = workload && `${t.kind[workload.kind]} ${workload.name}`
     const tabs: TabView[] = [
@@ -244,7 +247,9 @@ function One({res, name, given}: { res: string, name: string, given: string | un
         ...secret ? [] : [{id: 'yaml', text: t.object.yaml, body: yaml}]
     ]
     return (
-        <Page back={back} name={name} title={null} actions={title === 'Pod' ? <>{workload && may && workload.kind !== 'Job' ? <Push icon={Pencil} onPress={() => go(editHref(workload))}>{t.action.edit}</Push> : null}<RemovePod object={object} owner={owner}/></> : title === 'ConfigMap' || title === 'Secret' && secret ? <KeepActions kind={title} object={object} fixed={!!object.immutable} onRemoved={() => go(query ? `${href}${href.includes('?') ? '&' : '?'}res=${encodeURIComponent(query)}` : href)}/> : null}>
+        <Page back={back} name={name} title={null} actions={title === 'Pod' ? <>{workload && may && workload.kind !== 'Job' ? <Push icon={Pencil} onPress={() => go(editHref(workload))}>{t.action.edit}</Push> : null}<RemovePod object={object} owner={owner}/></> : title === 'ConfigMap' || title === 'Secret' && secret ? <KeepActions kind={title} object={object} fixed={!!object.immutable} onRemoved={away}/>
+            : res === keyOfKind(KINDS.services) || res === keyOfKind(KINDS.ingresses) ? <EntryActs kind={res === keyOfKind(KINDS.services) ? 'Service' : 'Ingress'} object={object} onRemoved={away}/>
+                : res === keyOfKind(KINDS.claims) ? <ObjectActs kind={KINDS.claims} object={object} onRemoved={away}/> : res === keyOfKind(KINDS.scalers) ? <ScalerActs object={object} onRemoved={away}/> : null}>
             <div className={s.page}>
                 <header className={s.head}>
                     <span className={s.name}>{pod ? <StatusMark mark={pod.mark} size={22}/> : null}<h1><MiddleText text={name}/></h1></span>

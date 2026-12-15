@@ -499,6 +499,7 @@ export function podView(pod: KubeObject, around: Surroundings, judgement: Judgem
         created: createdOf(pod) ?? ''
     }
     const ended: string | undefined = lastEnd(pod)?.at
+    if (pod.metadata.uid) view.uid = pod.metadata.uid
     if (pod.spec?.nodeName) view.node = pod.spec.nodeName
     if (pod.status?.podIP) view.address = pod.status.podIP
     if (judgement.reason) view.reason = judgement.reason

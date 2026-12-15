@@ -18,13 +18,13 @@ export const zh: Messages = {
     },
     role: {viewer: '只读用户', operator: '操作员', administrator: '管理员'},
     action: {
-        change: '更改', logs: '日志', rollback: '回滚', restart: '重启', events: '事件', node: '节点', storage: '存储', open: '查看详情', more: '更多', close: '关闭', cancel: '取消', done: '完成',
+        change: '更改', copy: '复制工作负载', export: '导出', logs: '日志', rollback: '回滚', restart: '重启', events: '事件', node: '节点', storage: '存储', open: '查看详情', more: '更多', close: '关闭', cancel: '取消', done: '完成',
         less: '收起', copyName: '复制名称', copied: '名称已复制', edit: '编辑', pause: '暂停更新', resume: '恢复更新', autoscale: '自动伸缩', remove: '删除', image: '调整镜像版本', scale: '调整副本数', start: '启动', layer: '调整分层',
         logsOf: (name: string) => `${name} 的日志`,
         moreOf: (name: string) => `${name} 的更多操作`
     },
     place: {
-        overview: '概要', workloads: '工作负载', pods: '容器组', services: '服务与路由', config: '配置', storage: '存储', events: '事件', cluster: '集群资源',
+        overview: '概要', workloads: '工作负载', pods: '容器组', services: '服务与路由', scalers: '自动伸缩', config: '配置', storage: '存储', events: '事件', cluster: '集群资源',
         nodes: '节点', activity: '操作记录', settings: '设置', resources: '资源', search: '搜索'
     },
     shell: {
@@ -259,8 +259,8 @@ export const zh: Messages = {
     },
     create: {
         menu: '新建',
-        title: {yaml: '通过 YAML 创建', namespace: '创建命名空间'},
-        about: {yaml: '支持同时创建多个资源', namespace: '用于隔离不同的应用或团队'},
+        title: {yaml: '通过 YAML 创建', import: '导入', namespace: '创建命名空间'},
+        about: {yaml: '支持同时创建多个资源', import: '从 YAML 文件创建，例如其他命名空间导出的工作负载', namespace: '用于隔离不同的应用或团队'},
         variable: '变量名', value: '值', addVariable: '添加环境变量', drop: (name: string) => name ? `删除 ${name}` : '删除该变量',
         resources: '资源配置', cpuRequest: 'CPU 请求', cpuLimit: 'CPU 限制', memoryRequest: '内存请求', memoryLimit: '内存限制', resourcesNote: '请求用于调度，限制为可使用的上限。留空表示不设置。',
         namespaceName: '命名空间名称', defaultNamespace: '默认命名空间', defaultNamespaceNote: '用于未在 YAML 中指定命名空间的资源',
@@ -268,7 +268,8 @@ export const zh: Messages = {
         next: '下一步', back: '上一步', checking: '正在校验', go: '创建', goAll: (count: number) => `创建 ${count} 个资源`, again: '重试', making: '正在创建',
         reviewed: 'Kubernetes 校验已通过，确认后将创建以下资源。', stuck: '以下资源存在问题，请返回修改。', nothingNew: '以下资源均已存在，无需创建。', partly: '部分资源未创建，已创建的资源予以保留。',
         state: {new: '将创建', later: '依赖同批创建的其他资源，将在创建时校验', made: '已创建', exists: '已存在，不作修改'}, notMade: '未创建', taken: '同名资源已存在，请更换名称', unknownKind: (kind: string) => `集群中不存在资源类型 ${kind}`,
-        line: (line: number) => `第 ${line} 行：`, fault: {syntax: 'YAML 语法错误', noKind: '缺少 apiVersion 或 kind', noName: '缺少 metadata.name', empty: '请输入 YAML 内容'},
+        line: (line: number) => `第 ${line} 行：`, fault: {syntax: 'YAML 语法错误', noKind: '缺少 apiVersion 或 kind', noName: '缺少 metadata.name', empty: '请输入 YAML 内容', large: '文件不能超过 8 MiB', unread: '文件读取失败'},
+        choose: '选择文件', chooseNote: '支持 .yaml、.yml 和 .json，可同时选择多个文件。', homes: (names: string) => `文件中的资源属于以下命名空间：${names}`, here: (name: string) => `全部创建到 ${name}`, own: '保留原命名空间',
         problem: {required: '必填项', name: '仅支持小写字母、数字和连字符，不超过 63 个字符'}
     },
     creation: {
@@ -286,8 +287,52 @@ export const zh: Messages = {
         server: '仓库地址', serverNote: '与镜像名称中的仓库地址一致。', user: '用户名', password: '密码', certificate: '证书（tls.crt）', secretKey: '私钥（tls.key）',
         fixed: '创建后不可修改', fix: '设为不可修改', fixedNote: '启用后无法修改内容，也无法取消此设置，只能删除后重新创建。', isFixed: '该资源已设置为不可修改，只能删除后重新创建。', seen: '以下显示该 Secret 的实际值，本次查看已记入审计日志。', same: '内容未发生变化',
         leave: '填写的内容尚未提交，关闭后将丢失。', clash: '该资源在编辑期间已被修改，本次内容未保存。请关闭后重新打开。',
-        remove: (kind: string, name: string) => `删除 ${kind} ${name}`, removeText: (namespace: string) => `将从命名空间 ${namespace} 中删除，且无法恢复。引用该资源的容器组在重新创建时将无法启动。`, removed: (name: string) => `${name} 已删除`,
         problem: {required: '必填项', name: '仅支持小写字母、数字、连字符和点，且以字母或数字开头和结尾', key: '键仅支持字母、数字、连字符、下划线和点', twice: '键重复', server: '仓库地址不能包含空格', pem: '内容须为 PEM 格式', large: '数据总量不能超过 1 MiB'}
+    },
+    entry: {
+        title: {Service: '创建 Service', Ingress: '创建应用路由'}, text: {Service: '为一组容器组提供稳定的访问地址。', Ingress: '将集群外部的 HTTP 请求按域名和路径转发到 Service。'},
+        selector: '选择算符', selectorNote: '请求将转发到具有以下全部标签的容器组。', from: '从工作负载带入', fromNote: '自动填写所选工作负载的标签和端口。',
+        matches: (count: number) => `当前匹配 ${count} 个容器组`, matchesNone: '没有匹配的容器组，该 Service 将无法访问。', early: '包含未就绪的容器组', earlyNote: '容器组就绪之前即可通过域名访问，常用于集群成员相互发现。',
+        rules: '转发规则', rulesNote: '按域名和路径将请求转发到对应的 Service。', clash: (address: string, by: string) => `${address} 已由应用路由 ${by} 使用，重复配置后请求将转发到哪一个不确定。`, anyAddress: '“所有域名”', other: '默认后端', otherNote: '未匹配任何规则的请求将转发到此处，可不设置。'
+    },
+    copying: {
+        title: (name: string) => `复制 ${name}`, text: (source: string) => `以 ${source} 为模板创建新的工作负载，修改内容不影响原工作负载。`,
+        labels: (pairs: string, name: string) => `用于选择容器组的标签 ${pairs} 已移除，改用 app.kubernetes.io/name=${name}，原有的 Service 不会将请求转发到新的工作负载。`,
+        claims: (names: string) => `存储卷声明 ${names} 不与原工作负载共用，将以相同设置新建，不包含原有数据。`, ingresses: (names: string) => `应用路由 ${names} 未复制，同一域名和路径不能指向两个工作负载。如有需要，可在“服务/应用路由”中添加。`,
+        volume: {newClaim: '以相同的存储类和访问模式新建存储卷声明，不包含原有数据。', newTemplate: '以相同的存储类和访问模式，为每个容器组分别创建存储卷声明。创建后不可修改。'} as Record<string, string>,
+        size: (size: string) => `实际容量与原声明相同，为 ${size}。修改后以填写的数值为准。`,
+        missing: (what: string) => `命名空间中不存在以下被引用的资源，容器组可能无法启动：${what}`
+    },
+    carry: {
+        about: '保存为 YAML 文件', title: '导出工作负载', text: '将所选的工作负载及其关联资源保存为 YAML 文件，可通过“导入”在其他命名空间或集群中重新创建。', beside: '关联资源', besideNote: '所选工作负载使用的配置和存储，以及访问入口和自动伸缩。', nothing: '所选工作负载没有关联资源。',
+        kinds: {Service: 'Service', Ingress: '应用路由', HorizontalPodAutoscaler: '自动伸缩', PersistentVolumeClaim: '存储卷声明'} as Record<string, string>,
+        left: '不包含的内容', secrets: 'Secret 不会写入文件，请在目标命名空间中另行创建：', accounts: '服务账号及其权限不会写入文件：', given: '命名空间、集群 IP 和节点端口不会写入文件，由目标集群重新分配。', data: '存储卷声明仅导出其设置，不包含存储卷中的数据。',
+        go: (count: number) => `导出 ${count} 个资源`, saved: (count: number) => `已导出 ${count} 个资源`, lost: (names: string) => `以下资源被引用但不存在，未能导出：${names}`,
+        head: (namespace: string, time: string) => `由 k3nest 导出，原命名空间：${namespace}，时间：${time}`, noSecrets: (names: string) => `未包含的 Secret：${names}`, noAccounts: (names: string) => `未包含的服务账号：${names}`
+    },
+    images: {
+        about: '同时修改多个工作负载', title: '调整镜像版本', text: '同时修改多个工作负载的镜像，确认后统一提交。', none: '该命名空间中没有可调整镜像的工作负载', where: '请先在上方选择命名空间', find: '筛选', findHint: '名称、容器或镜像', picked: '仅显示所选的工作负载。', all: '显示全部',
+        same: (count: number) => `应用到其余 ${count} 个使用相同镜像的容器`, undo: '撤销', changed: (count: number, of: number) => `已修改 ${of} 个工作负载中的 ${count} 个镜像`, reset: '全部撤销', go: '下一步', review: (count: number) => `调整 ${count} 个工作负载的镜像`, apply: '执行变更',
+        wrong: '镜像名称不能包含空格，请返回修改。', paused: (names: string) => `以下工作负载的更新已暂停，恢复更新后变更方可生效：${names}`
+    },
+    scalers: {
+        title: '创建自动伸缩', target: '伸缩目标', measures: '指标（当前 / 目标）', now: '当前副本', and: '，', others: (count: number) => `其他 ${count} 项`, lost: '伸缩目标可能已被删除。可删除该自动伸缩，或通过 YAML 修改其目标。', none: '为工作负载启用自动伸缩后，将在此处显示。',
+        choose: '请选择需要自动伸缩的工作负载。', allHave: '该命名空间中没有可选的部署或有状态副本集，或均已启用自动伸缩。'
+    },
+    claim: {
+        title: '创建存储卷声明', storageClass: '存储类', usual: (name: string) => `默认（${name}）`, mode: '访问模式', modeOf: {ReadWriteOnce: '单节点读写', ReadWriteMany: '多节点读写', ReadOnlyMany: '多节点只读', ReadWriteOncePod: '单容器组读写'} as Record<string, string>,
+        onlyOne: (name: string) => `存储类 ${name} 将数据保存在单个节点上，不支持多节点访问。`, noClass: '集群没有默认存储类，未指定存储类的声明将一直处于等待状态。', later: '首次被容器组使用时才会分配存储卷，在此之前处于等待状态。'
+    },
+    removal: {
+        title: (kind: string, name: string) => `删除${/^[A-Za-z]/.test(kind) ? ' ' : ''}${kind} ${name}`, titleAll: (kind: string, count: number) => `删除 ${count} 个${/^[A-Za-z]/.test(kind) ? ' ' : ''}${kind}`, list: '将删除的资源', typeCount: (count: string) => `请输入数量 ${count} 以确认删除`,
+        done: (name: string) => `${name} 已删除`, doneAll: (count: number) => `${count} 个资源已删除`, plain: '删除后无法恢复。', workloads: '所选工作负载及其容器组将被删除，且无法恢复。',
+        kinds: {Service: 'Service', Ingress: '应用路由', HorizontalPodAutoscaler: '自动伸缩', PersistentVolumeClaim: '存储卷声明', Pod: '容器组'} as Record<string, string>,
+        text: {
+            Service: '删除后无法恢复。通过其名称或地址的访问将立即中断，引用它的应用路由将失效。', Ingress: '删除后无法恢复。通过其中域名和路径的外部访问将立即中断。', HorizontalPodAutoscaler: '删除后副本数保持当前值，不再自动调整。',
+            ConfigMap: '删除后无法恢复。引用该资源的容器组在重新创建时将无法启动。', Secret: '删除后无法恢复。引用该资源的容器组在重新创建时将无法启动。',
+            PersistentVolumeClaim: '存储卷中的数据可能随之永久丢失：回收策略为 Delete 的存储类会同时删除数据。正在使用的声明将在相关容器组停止后删除。',
+            Pod: '由工作负载管理的容器组将自动重新创建，独立的容器组不会。容器内未写入存储卷的数据将丢失，正在处理的请求可能中断。'
+        } as Record<string, string>
     },
     logs: {
         which: '选择容器组', all: (count: number) => count === 1 ? '1 个容器组' : `全部 ${count} 个容器组`, container: '容器', previous: '上次运行的日志', find: '搜索日志', before: '上一处', next: '下一处', only: '仅显示匹配行',
@@ -322,7 +367,7 @@ export const zh: Messages = {
         } as Record<string, string>,
         kinds: '资源类型', ofCluster: '集群级资源', ofNamespaces: '命名空间级资源', allKinds: (count: number) => `该集群共有 ${count} 种资源类型`,
         owner: '所属工作负载', image: '镜像', node: '节点', wanted: '期望副本', serving: '就绪副本', readyContainers: '就绪容器', address: 'IP 地址', description: '描述', restarts: '重启次数', layer: '分层', state: '状态',
-        acts: '操作', events: {all: '全部', warnings: '告警', last: '最近发生', object: '对象', what: '内容', count: '次数', none: '最近 1 小时内没有事件', noneText: 'Kubernetes 默认仅保留 1 小时内的事件。'}
+        acts: '操作', chooseAll: '选择全部', chosen: (count: number) => `已选择 ${count} 项`, unchoose: '取消选择', events: {all: '全部', warnings: '告警', last: '最近发生', object: '对象', what: '内容', count: '次数', none: '最近 1 小时内没有事件', noneText: 'Kubernetes 默认仅保留 1 小时内的事件。'}
     },
     object: {
         about: '基本信息', data: '数据', events: '事件', yaml: 'YAML', made: '创建时间', labels: '标签', annotations: '注解', namespace: '命名空间', kind: '类型', conditions: '状态条件', containers: '容器',

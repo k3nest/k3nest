@@ -36,11 +36,13 @@ const isShown = ({name, format, priority}: TableColumn): boolean => !priority &&
 /**
  * All objects of a kind, with the columns the API has for it, whatever kind it is
  */
-export function KindList({kind, namespace, judged, tools, acts}: { kind: Kind, namespace: string | undefined, judged?: Judged, tools?: ReactNode, acts?: (row: Row) => ReactNode }) {
+export function KindList({kind, namespace, judged, tools, acts, choice}: { kind: Kind, namespace: string | undefined, judged?: Judged, tools?: ReactNode, acts?: (row: Row) => ReactNode, choice?: (rows: Row[], clear: () => void) => ReactNode }) {
     const {t} = useWords()
     const apart: boolean = isSecrets(kind) && !namespace
     const state: ListState = useList(apart ? undefined : {path: pathOfKind(kind, namespace), table: true, ...isSecrets(kind) ? {fieldSelector: 'type!=helm.sh/release.v1'} : {}})
-    const chosen: number[] = useMemo(() => (state.columns ?? []).flatMap((column: TableColumn, i: number) => isShown(column) ? [i] : []), [state.columns])
+    //A column that nobody uses, such as the class of attributes of a claim, would only take room
+    const unset: string = (state.columns ?? []).flatMap((_: TableColumn, i: number) => state.items?.length && state.items.every((item) => (item as TableRow).cells?.[i] === '<unset>') ? [i] : []).join()
+    const chosen: number[] = useMemo(() => (state.columns ?? []).flatMap((column: TableColumn, i: number) => isShown(column) && !unset.split(',').includes(String(i)) ? [i] : []), [state.columns, unset])
     const columns: Column[] = useMemo(() => chosen.map((i: number) => ({name: state.columns![i].name, code: state.columns![i].type === 'string' && /IP|Port|Host|Image|Address/.test(state.columns![i].name)})), [chosen, state.columns])
     const rows: Row[] = useMemo(() => (state.items ?? []).map((item): Row => {
         const {name, namespace: place, creationTimestamp} = item.metadata
@@ -54,5 +56,5 @@ export function KindList({kind, namespace, judged, tools, acts}: { kind: Kind, n
     if (apart) return <><div className={s.tools}>{tools}</div><EmptyState icon={Lock} title={t.lists.secretsApart}><p>{t.lists.secretsApartText}</p></EmptyState></>
     if (!state.items) return <><div className={s.tools}>{tools}</div><NotYet state={state}/></>
     const aged: boolean = rows.some((row: Row) => row.at)
-    return <DataTable label={kind.kind} columns={columns} rows={rows} spaced={kind.namespaced && !namespace} aged={aged} tools={tools} acts={acts} empty={<EmptyState icon={Inbox} title={t.lists.none(kind.kind)}><p>{kind.namespaced && namespace ? t.lists.noneText : t.lists.noneAll}</p></EmptyState>}/>
+    return <DataTable label={kind.kind} columns={columns} rows={rows} spaced={kind.namespaced && !namespace} aged={aged} tools={tools} acts={acts} choice={choice} empty={<EmptyState icon={Inbox} title={t.lists.none(kind.kind)}><p>{kind.namespaced && namespace ? t.lists.noneText : t.lists.noneAll}</p></EmptyState>}/>
 }

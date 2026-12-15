@@ -1,0 +1,142 @@
+'use client'
+
+import type {KubeObject} from 'shared/health'
+import {KINDS} from '../data/kinds'
+import {useWords} from '../i18n'
+import {Check} from '../parts/Check'
+import {Field} from '../parts/Field'
+import {Select} from '../parts/Select'
+import {emptyPort, type IngressEntry, type PathEntry, type RuleEntry, type ServiceEntry, type ServicePort} from './entries'
+import {Add, Cell, Drop, Pick, Table, useNames, Wrong} from './parts'
+import s from './EditPage.module.css'
+
+/*
+ * The fields of a Service and of an Ingress: beside the workload they lead to, and on their own pages
+ */
+
+interface Of<T> {
+    entry: T
+    put: (next: Partial<T>) => void
+    /**
+     * What is said of a field of it
+     */
+    wrong: (field: string) => string | undefined
+}
+
+const TYPES: readonly string[] = ['ClusterIP', 'NodePort', 'LoadBalancer']
+
+const CLASSES = {group: 'networking.k8s.io', version: 'v1', resource: 'ingressclasses', kind: 'IngressClass', namespaced: false} as const
+
+export const isOutside = ({type}: ServiceEntry): boolean => type === 'NodePort' || type === 'LoadBalancer'
+
+export function ServiceType({entry: {type}, put}: Omit<Of<ServiceEntry>, 'wrong'>) {
+    const {t} = useWords()
+    return <Select label={t.editor.serviceKind} value={type} onChange={(next: string) => put({type: next, ...next === 'ClusterIP' ? {} : {headless: false}})} options={[...TYPES, ...TYPES.includes(type) ? [] : [type]].map((id: string) => ({id, text: t.editor.serviceOf[id] ?? id}))}/>
+}
+
+/**
+ * @param targets the ports the containers listen on, by name and by number
+ */
+export function ServicePorts({entry, put, wrong, targets}: Of<ServiceEntry> & { targets: readonly string[] }) {
+    const {t} = useWords()
+    const {ports} = entry
+    const outside: boolean = isOutside(entry)
+    return (
+        <>
+            <Table>{ports.map((port: ServicePort, i: number) => {
+                const set = (next: Partial<ServicePort>): void => put({ports: ports.with(i, {...port, ...next})})
+                const said: string | undefined = wrong(`port.${i}`)
+                return (
+                    <div key={i} className={s.servicePort} data-outside={outside || undefined}>
+                        <Cell label={t.editor.portName} value={port.name} onChange={(name: string) => set({name})}/>
+                        <Pick label={t.editor.protocol} value={port.protocol} options={['TCP', 'UDP', 'SCTP'].map((id: string) => ({id, text: id}))} onChange={(protocol: string) => set({protocol})}/>
+                        <Cell label={t.editor.port} numeric value={port.port} wrong={!!said} onChange={(next: string) => set({port: next})}/>
+                        <Cell label={t.editor.target} value={port.target} options={targets} onChange={(target: string) => set({target})}/>
+                        {outside ? <Cell label={t.editor.nodePort} placeholder={t.editor.automatic} numeric value={port.nodePort} onChange={(nodePort: string) => set({nodePort})}/> : null}
+                        <Drop label={t.edit.dropPort} onPress={() => put({ports: ports.toSpliced(i, 1)})}/>
+                        <Wrong>{said}</Wrong>
+                    </div>
+                )
+            })}</Table>
+            {ports.length ? null : <Wrong>{wrong('port.0')}</Wrong>}
+            <Add onPress={() => put({ports: [...ports, emptyPort()]})}>{t.editor.addPort}</Add>
+        </>
+    )
+}
+
+export function ServiceWays({entry: {type, headless, sticky, origin}, put}: Omit<Of<ServiceEntry>, 'wrong'>) {
+    const {t} = useWords()
+    return (
+        <>
+            {type === 'ClusterIP' && (!origin || headless) ? <Check label={t.editor.headless} note={origin ? t.editor.fixed : t.editor.headlessNote} value={headless} disabled={!!origin} onChange={(next: boolean) => put({headless: next})}/> : null}
+            <Check label={t.editor.sticky} note={t.editor.stickyNote} value={sticky} onChange={(next: boolean) => put({sticky: next})}/>
+        </>
+    )
+}
+
+export function IngressClass({entry: {className}, put}: Omit<Of<IngressEntry>, 'wrong'>) {
+    const {t} = useWords()
+    const classes: string[] = useNames(CLASSES, undefined)
+    return <Select label={t.editor.className} value={className} onChange={(next: string) => put({className: next})} options={[{id: '', text: t.editor.byDefault}, ...[...new Set([...classes, ...className ? [className] : []])].map((id: string) => ({id, text: id}))]}/>
+}
+
+/**
+ * The ports of a Service that is known, as an Ingress can name them
+ */
+export const portsOfService = (services: readonly KubeObject[], name: string): string[] =>
+    ((services.find(({metadata}: KubeObject) => metadata.name === name.trim())?.spec?.ports ?? []) as { name?: string, port?: number }[]).flatMap(({name: called, port}) => [String(port ?? ''), called ?? '']).filter(Boolean)
+
+/**
+ * @param services the names to choose from
+ * @param usual the Service that is meant when none is named
+ * @param first a new path
+ */
+export function IngressRules({entry, put, wrong, services, usual = '', first, portsOf}: Of<IngressEntry> & { services: readonly string[], usual?: string, first: () => PathEntry, portsOf: (service: string) => string[] }) {
+    const {t} = useWords()
+    const {rules} = entry
+    const putRule = (r: number, next: Partial<RuleEntry>): void => put({rules: rules.with(r, {...rules[r], ...next})})
+    return (
+        <>
+            {rules.map((rule: RuleEntry, r: number) => (
+                <div key={r} className={s.inner}>
+                    <div className={s.row}><Field label={t.editor.host} code value={rule.host} placeholder={t.editor.anyHost} onChange={(host: string) => putRule(r, {host})} wrong={wrong(`host.${r}`)}/>{rules.length > 1 ? <Drop label={t.editor.dropHost} onPress={() => put({rules: rules.toSpliced(r, 1)})}/> : null}</div>
+                    <Table>{rule.paths.map((path: PathEntry, p: number) => {
+                        const set = (next: Partial<PathEntry>): void => putRule(r, {paths: rule.paths.with(p, {...path, ...next})})
+                        const said: string | undefined = wrong(`path.${r}.${p}`)
+                        if (path.origin?.backend?.resource) return <p key={p} className={s.note}><code>{path.path}</code> {t.editor.otherBackend}</p>
+                        return (
+                            <div key={p} className={s.path}>
+                                <Cell label={t.editor.route} value={path.path} wrong={!!said} onChange={(next: string) => set({path: next})}/>
+                                <Pick label={t.editor.match} value={path.type} options={Object.entries(t.editor.matchOf).map(([id, text]) => ({id, text}))} onChange={(type: string) => set({type})}/>
+                                <Cell label={t.editor.services} value={path.service} placeholder={usual || t.editor.services} options={services} onChange={(service: string) => set({service})}/>
+                                <Cell label={t.editor.port} value={path.port} options={portsOf(path.service.trim() || usual)} onChange={(port: string) => set({port})}/>
+                                <Drop label={t.editor.drop} onPress={() => putRule(r, {paths: rule.paths.toSpliced(p, 1)})}/>
+                                <Wrong>{said}</Wrong>
+                            </div>
+                        )
+                    })}</Table>
+                    <Add onPress={() => putRule(r, {paths: [...rule.paths, first()]})}>{t.editor.addPath}</Add>
+                </div>
+            ))}
+            <Wrong>{wrong('rules')}</Wrong>
+            <Add onPress={() => put({rules: [...rules, {host: '', paths: [first()]}]})}>{t.editor.addHost}</Add>
+        </>
+    )
+}
+
+export function IngressTls({entry: {rules, tls}, put, namespace}: Omit<Of<IngressEntry>, 'wrong'> & { namespace: string }) {
+    const {t} = useWords()
+    const secrets: string[] = useNames(KINDS.secrets, namespace, 'type=kubernetes.io/tls')
+    return (
+        <>
+            <Table>{tls.map((each, i: number) => (
+                <div key={i} className={s.pair}>
+                    <Cell label={t.editor.tlsHosts} value={each.hosts} onChange={(hosts: string) => put({tls: tls.with(i, {...each, hosts})})}/>
+                    <Cell label={t.editor.tlsSecret} value={each.secret} options={secrets} onChange={(secret: string) => put({tls: tls.with(i, {...each, secret})})}/>
+                    <Drop label={t.editor.dropRow(i + 1)} onPress={() => put({tls: tls.toSpliced(i, 1)})}/>
+                </div>
+            ))}</Table>
+            <Add onPress={() => put({tls: [...tls, {hosts: rules.map(({host}: RuleEntry) => host.trim()).filter(Boolean).join(', '), secret: ''}]})}>{t.editor.addTls}</Add>
+        </>
+    )
+}

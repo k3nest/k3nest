@@ -11,7 +11,8 @@ import {MenuPush} from '../parts/Float'
 import {IconPush, Push} from '../parts/Push'
 import {Select} from '../parts/Select'
 import {Stepper} from '../parts/Stepper'
-import {claimName, newKey, type ContainerEntry, type MountEntry, type VolumeEntry, type VolumeKind} from './model'
+import {claimName, sizeOf, storageOf, type ContainerEntry, type MountEntry, type VolumeEntry, type VolumeKind} from './model'
+import {newKey} from './objects'
 import {Add, Cell, Drop, Group, Pick, Table, useNames, Wrong, type PartProps} from './parts'
 import s from './EditPage.module.css'
 
@@ -55,20 +56,21 @@ export function StoragePart({draft, change, wrong, namespace, workload, fresh}: 
             {volumes.length ? null : <p className={s.empty}>{t.editor.noVolumes}</p>}
             <div className={s.groups}>
                 {volumes.map((volume: VolumeEntry) => {
-                    const {key, name, kind, source, size, origin} = volume
+                    const {key, name, kind, source, size, origin, claim} = volume
                     const fixed: boolean = kind === 'template' || kind === 'other'
                     const mine: number[] = mounts.flatMap((mount: MountEntry, i: number) => mount.volume === key ? [i] : [])
                     return (
-                        <Group key={key} title={name || '—'} note={t.editor.volumeNote[kind]} aside={kind === 'template' ? null : <IconPush icon={Trash2} size={16} label={t.editor.dropVolume(name)} onPress={() => change({volumes: volumes.filter((other: VolumeEntry) => other.key !== key), mounts: mounts.filter((mount: MountEntry) => mount.volume !== key)})}/>}>
+                        <Group key={key} title={name || '—'} note={claim ? t.copying.volume[kind] : t.editor.volumeNote[kind]} aside={kind === 'template' ? null : <IconPush icon={Trash2} size={16} label={t.editor.dropVolume(name)} onPress={() => change({volumes: volumes.filter((other: VolumeEntry) => other.key !== key), mounts: mounts.filter((mount: MountEntry) => mount.volume !== key)})}/>}>
                             <div className={s.two}>
                                 <Field label={t.editor.name} code value={name} isReadOnly={!!origin || fixed} onChange={(next: string) => put(key, {name: next})} wrong={wrong(key, 'name')}/>
-                                {fixed ? <Field label={t.editor.kind} value={t.editor.volumeOf[kind]} isReadOnly/> : <Select label={t.editor.kind} value={kind} onChange={(next: string) => put(key, {kind: next as VolumeKind, source: next === 'newClaim' ? nameOfClaim(name) : ''})} options={KINDS_OF.map((id: VolumeKind) => ({id, text: t.editor.volumeOf[id]}))}/>}
+                                {fixed ? <Field label={t.editor.kind} value={t.editor.volumeOf[kind]} isReadOnly/> : <Select label={t.editor.kind} value={kind} onChange={(next: string) => put(key, {kind: next as VolumeKind, claim: undefined, source: next === 'newClaim' ? nameOfClaim(name) : ''})} options={KINDS_OF.map((id: VolumeKind) => ({id, text: t.editor.volumeOf[id]}))}/>}
                                 {kind === 'newClaim' ? <><Field label={t.editor.claim} code value={source} placeholder={claimName(workload.name, name)} onChange={(next: string) => put(key, {source: next})} wrong={wrong(key, 'source')}/><Stepper label={t.editor.size} value={size} onChange={(next: number) => put(key, {size: next})} min={1} max={10_000} unit="GiB" stacked/></>
                                     : kind === 'newTemplate' ? <Stepper label={t.editor.size} value={size} onChange={(next: number) => put(key, {size: next})} min={1} max={10_000} unit="GiB" stacked/>
                                         : kind === 'hostPath' ? <Field label={t.editor.path} code value={source} placeholder="/var/lib/data" onChange={(next: string) => put(key, {source: next})} wrong={wrong(key, 'source')}/>
                                         : kind === 'template' ? <Field label={t.editor.size} code value={source} isReadOnly/>
                                             : names[kind] ? <Select wrong={wrong(key, 'source')} label={kind === 'claim' ? t.editor.claim : t.editor.volumeOf[kind]} value={source} onChange={(next: string) => put(key, {source: next})} options={[...source && names[kind]!.includes(source) ? [] : [{id: source, text: source || t.editor.none}], ...names[kind]!.map((id: string) => ({id, text: id}))]}/> : null}
                             </div>
+                            {claim && size === sizeOf(claim) && storageOf(claim) !== `${size}Gi` ? <p className={s.note}>{t.copying.size(storageOf(claim) ?? '')}</p> : null}
                             {kind === 'configMap' || kind === 'secret' ? <div><NewKeep kind={kind === 'secret' ? 'Secret' : 'ConfigMap'} namespace={namespace} quiet onMade={(name: string) => put(key, {source: name})}/></div> : null}
                             <div className={s.inner}>
                                 <h4>{t.editor.mounts}</h4>

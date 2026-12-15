@@ -20,7 +20,9 @@ import {Push} from '../parts/Push'
 import {workloadHref} from '../shell/nav'
 import {tell} from '../shell/notice'
 import {Page} from '../shell/Page'
-import {draftFrom, problemsIn, restarts, stepsOf, type Bundle, type Draft, type Problems, type SaveStep} from './model'
+import {useClashes} from './clash'
+import {draftFrom, problemsIn, restarts, stepsOf, type Bundle, type Draft, type SaveStep} from './model'
+import type {Problems} from './objects'
 import {Review} from './Review'
 import {Sections} from './Sections'
 import s from './EditPage.module.css'
@@ -58,12 +60,14 @@ function Editor({target, bundle, onAgain}: { target: Target, bundle: Bundle, onA
         if (faults.length) return setQuery({part: faults[0].split('|')[0]})
         if (steps.length) setReviewing(steps)
     }
+    const clashes = useClashes()
     const keeper: Keeper | undefined = keeperOf(bundle.workload)
     const anew: boolean = !!reviewing?.some((step: SaveStep) => restarts(step, kind))
     const notes: string[] = [
         ...anew ? [draft.advanced.strategy === 'Recreate' && kind === 'Deployment' ? t.editor.recreates : t.editor.restarts] : [],
         ...anew && bundle.workload.spec?.paused ? [t.change.paused] : [],
-        ...keeper ? [t.change.keeper[keeper.by](keeper.name)] : []
+        ...keeper ? [t.change.keeper[keeper.by](keeper.name)] : [],
+        ...clashes((reviewing ?? []).flatMap((step: SaveStep) => step.what === 'remove' ? [] : [{...step.what === 'create' ? step.object : step.to, kind: step.kind}]))
     ]
     return (
         <Page back={<button type="button" className={cx('ctl', s.back)} onClick={leave}><ChevronLeft size={18} aria-hidden/>{name}</button>} name={t.editor.title(name)} title={null} actions={<><Push onPress={leave}>{t.editor.cancel}</Push><Push look="main" isDisabled={!changed || !reachable} onPress={save}>{t.editor.save}</Push></>}>
@@ -74,7 +78,7 @@ function Editor({target, bundle, onAgain}: { target: Target, bundle: Bundle, onA
                 </header>
                 <Sections first="containers" target={target} bundle={bundle} draft={draft} change={change} problems={problems} tried={tried} scaled={!!scalerOf(scalers.items, target)} reached={before.services.length > 0}/>
             </div>
-            {reviewing ? <Review target={target} steps={reviewing} notes={notes} onBack={() => setReviewing(undefined)} onAgain={onAgain} onSaved={() => {
+            {reviewing ? <Review namespace={namespace} main={kind} steps={reviewing} notes={notes} onBack={() => setReviewing(undefined)} onAgain={onAgain} onSaved={() => {
                 tell(t.editor.saved)
                 //Nothing is left to ask for
                 setDraft(before)

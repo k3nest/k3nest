@@ -1,16 +1,18 @@
 'use client'
 
-import {memo, useCallback, useDeferredValue, useMemo, useRef, useState, type ReactNode} from 'react'
+import {memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode} from 'react'
 import {Link} from '../lib/Link'
 import {ArrowDown, ArrowUp, Search, X} from 'lucide-react'
 import {Input} from 'react-aria-components/Input'
 import {SearchField} from 'react-aria-components/SearchField'
-import type {Mark} from 'shared/health'
+import type {Mark, WorkloadKind} from 'shared/health'
 import {useKey} from '../lib/keys'
 import {useScreen} from '../lib/size'
+import {cx} from '../lib/cx'
 import {useWords} from '../i18n'
 import {Age} from '../parts/Age'
-import {IconPush} from '../parts/Push'
+import {IconPush, Push} from '../parts/Push'
+import {Box} from '../parts/Check'
 import {MiddleText} from '../parts/MiddleText'
 import {StatusMark} from '../parts/StatusMark'
 import s from './DataTable.module.css'
@@ -34,6 +36,10 @@ export interface Row {
      * To delete this one, and not another one of the same name
      */
     uid?: string
+    /**
+     * Where a list has workloads of several kinds
+     */
+    kind?: WorkloadKind
 }
 
 export interface Column {
@@ -63,6 +69,8 @@ const LETTER: number = 8.2
 const NAME: number = -2
 const AGE: number = -1
 
+const NONE: ReadonlySet<string> = new Set()
+
 const natural: Intl.Collator = new Intl.Collator('en', {numeric: true, sensitivity: 'base'})
 
 /**
@@ -80,10 +88,11 @@ function widthOf(rows: Row[], text: (row: Row) => string, title: string): number
  */
 const lengthOf = (text: string): number => text.length + (text.match(/[\u2e80-\u9fff\uff00-\uff60]/g)?.length ?? 0)
 
-const Line = memo(function Line({row, columns, spaced, aged, marked, acts}: { row: Row, columns: Column[], spaced: boolean, aged: boolean, marked: boolean, acts?: (row: Row) => ReactNode }) {
+const Line = memo(function Line({row, columns, spaced, aged, marked, acts, chosen, onChoose}: { row: Row, columns: Column[], spaced: boolean, aged: boolean, marked: boolean, acts?: (row: Row) => ReactNode, chosen?: boolean, onChoose?: (key: string, chosen: boolean) => void }) {
     const name: ReactNode = <span className={s.name}>{row.mark ? <StatusMark mark={row.mark} size={14}/> : marked ? <i aria-hidden/> : null}<span>{row.href ? <Link href={row.href}><MiddleText text={row.name}/></Link> : <MiddleText text={row.name}/>}{row.why ? <small data-mark={row.mark}>{row.why}</small> : null}</span></span>
     return (
-        <div role="row" className={s.row}>
+        <div role="row" className={s.row} data-chosen={chosen || undefined}>
+            {onChoose ? <span role="cell" className={s.choose}><Box label={row.name} value={!!chosen} onChange={(next: boolean) => onChoose(row.key, next)}/></span> : null}
             <span role="rowheader">{name}</span>
             {spaced ? <span role="cell" className={s.space} data-name="">{row.namespace}</span> : null}
             {columns.map(({name: title, code}: Column, i: number) => <span key={title} role="cell" data-name={title} data-code={code || undefined} title={row.cells[i]?.length > 24 ? row.cells[i] : undefined}>{row.cells[i]}</span>)}
@@ -96,7 +105,7 @@ const Line = memo(function Line({row, columns, spaced, aged, marked, acts}: { ro
 /**
  * Many things of one kind, one line each: to look through, to sort, to find one by any of its words
  */
-export function DataTable({label, columns, rows, spaced = false, aged = true, latest = false, title, tools, acts, empty}: {
+export function DataTable({label, columns, rows, spaced = false, aged = true, latest = false, title, tools, acts, choice, empty}: {
     label: string
     columns: Column[]
     rows: Row[]
@@ -118,6 +127,11 @@ export function DataTable({label, columns, rows, spaced = false, aged = true, la
      * What can be done with one, at the end of its line. It has to stay the same function
      */
     acts?: (row: Row) => ReactNode
+    /**
+     * What can be done with several at once. With it each line has a box
+     * @param clear forget which were chosen, once it is done
+     */
+    choice?: (rows: Row[], clear: () => void) => ReactNode
     empty: ReactNode
 }) {
     const {t} = useWords()
@@ -138,7 +152,7 @@ export function DataTable({label, columns, rows, spaced = false, aged = true, la
     const widths: number[] = useMemo(() => columns.map(({name}: Column, i: number) => widthOf(rows, (row: Row) => row.cells[i] ?? '', titleOf(name, t.lists.columns))), [columns, rows.length > 0, t]) // eslint-disable-line react-hooks/exhaustive-deps
     const shown: number[] = columns.flatMap(({wide}: Column, i: number) => wide && (size === 'compact' || size === 'medium' || spaced && size === 'regular') ? [] : [i])
     //The last columns say least: they go where there is no room for all
-    const needed = (): number => LETTER * ((aged ? 9 : 0) + (spaced ? 12 : 0) + LEAST_NAME + shown.reduce((sum: number, i: number) => sum + Math.min(widths[i], LEAST), 0)) + 14 * (shown.length + 2) + 32
+    const needed = (): number => (choice ? 38 : 0) + LETTER * ((aged ? 9 : 0) + (spaced ? 12 : 0) + LEAST_NAME + shown.reduce((sum: number, i: number) => sum + Math.min(widths[i], LEAST), 0)) + 14 * (shown.length + 2) + 32
     while (!narrow && shown.length > 1 && needed() > room) shown.pop()
     const used: Column[] = useMemo(() => shown.map((i: number) => ({...columns[i], name: titleOf(columns[i].name, t.lists.columns)})), [columns, shown.join(), t]) // eslint-disable-line react-hooks/exhaustive-deps
     const found: Row[] = useMemo(() => {
@@ -156,12 +170,34 @@ export function DataTable({label, columns, rows, spaced = false, aged = true, la
     const template: string = useMemo(() => {
         const part = (chars: number, least: number): string => `minmax(${Math.min(chars, least)}ch, ${chars}fr)`
         return [
-            part(Math.max(20, widthOf(rows, (row: Row) => row.name, '')) + 4, LEAST_NAME), ...spaced ? [part(widthOf(rows, (row: Row) => row.namespace ?? '', t.namespaces.title), 12)] : [],
+            ...choice ? ['24px'] : [], part(Math.max(20, widthOf(rows, (row: Row) => row.name, '')) + 4, LEAST_NAME), ...spaced ? [part(widthOf(rows, (row: Row) => row.namespace ?? '', t.namespaces.title), 12)] : [],
             ...shown.map((i: number) => part(widths[i], LEAST)), ...aged ? ['9ch'] : [], ...acts ? ['72px'] : []
         ].join(' ')
         // Once for the first rows there are: the columns do not move while one reads
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [columns, spaced, rows.length > 0, shown.join(), !acts, t])
+    }, [columns, spaced, rows.length > 0, shown.join(), !acts, !choice, t])
+    const [chosen, setChosen] = useState<ReadonlySet<string>>(NONE)
+    const choose = useCallback((key: string, next: boolean): void => setChosen((before: ReadonlySet<string>) => {
+        const all: Set<string> = new Set(before)
+        if (next) all.add(key)
+        else all.delete(key)
+        return all
+    }), [])
+    //What is gone cannot be chosen any more, also when another one of its name comes
+    useEffect(() => setChosen((before: ReadonlySet<string>) => {
+        if (!before.size) return before
+        const there: ReadonlySet<string> = new Set(rows.map(({key}: Row) => key))
+        const left: string[] = [...before].filter((key: string) => there.has(key))
+        return left.length === before.size ? before : new Set(left)
+    }), [rows])
+    const picked: Row[] = useMemo(() => choice && chosen.size ? rows.filter(({key}: Row) => chosen.has(key)) : [], [rows, chosen, !choice]) // eslint-disable-line react-hooks/exhaustive-deps
+    const clear = useCallback(() => setChosen(NONE), [])
+    const all: boolean = found.length > 0 && found.every(({key}: Row) => chosen.has(key))
+    //Those that are looked for: what the filter hides is neither chosen nor left out
+    const chooseAll = (next: boolean): void => setChosen((before: ReadonlySet<string>) => {
+        const keys: ReadonlySet<string> = new Set(found.map(({key}: Row) => key))
+        return next ? new Set([...before, ...keys]) : new Set([...before].filter((key: string) => !keys.has(key)))
+    })
     const marked: boolean = rows.some(({mark}: Row) => mark)
     const head = (by: number, name: string): ReactNode => (
         <span key={name} role="columnheader" aria-sort={sort.by === by ? sort.down ? 'descending' : 'ascending' : undefined}>
@@ -181,10 +217,12 @@ export function DataTable({label, columns, rows, spaced = false, aged = true, la
             </div>
             {!rows.length ? empty : !found.length ? <p className={s.nothing}>{t.overview.nothingFits}</p> : (
                 <div role="table" aria-label={label} aria-rowcount={found.length + 1} className={s.table} data-narrow={narrow || undefined} style={{'--columns': template} as object}>
-                    {narrow ? null : <div role="row" className={s.head}>{head(NAME, title ?? t.lists.name)}{spaced ? <span role="columnheader">{t.namespaces.title}</span> : null}{used.map(({name}: Column, i: number) => head(shown[i], name))}{aged ? head(AGE, t.lists.age) : null}{acts ? <span role="columnheader"><span className="only-read">{t.lists.acts}</span></span> : null}</div>}
-                    {given.map((row: Row) => <Line key={row.key} row={row} columns={used} spaced={spaced} aged={aged} marked={marked} acts={acts}/>)}
+                    {narrow ? null : <div role="row" className={s.head}>{choice ? <span role="columnheader" className={s.choose}><Box label={t.lists.chooseAll} value={all} some={!all && found.some(({key}: Row) => chosen.has(key))} onChange={chooseAll}/></span> : null}{head(NAME, title ?? t.lists.name)}{spaced ? <span role="columnheader">{t.namespaces.title}</span> : null}{used.map(({name}: Column, i: number) => head(shown[i], name))}{aged ? head(AGE, t.lists.age) : null}{acts ? <span role="columnheader"><span className="only-read">{t.lists.acts}</span></span> : null}</div>}
+                    {given.map((row: Row) => <Line key={row.key} row={row} columns={used} spaced={spaced} aged={aged} marked={marked} acts={acts} {...choice ? {chosen: chosen.has(row.key), onChoose: choose} : {}}/>)}
                 </div>
             )}
+            {/* Below the lines, so that none of them moves away under the pointer when the first one is chosen */}
+            {choice && picked.length ? <div className={cx('glass-over', s.picked)} role="group" aria-label={t.lists.chosen(picked.length)}><b role="status">{t.lists.chosen(picked.length)}</b>{choice(picked, clear)}{narrow && !all ? <Push look="quiet" onPress={() => chooseAll(true)}>{t.lists.chooseAll}</Push> : null}<Push look="quiet" onPress={clear}>{t.lists.unchoose}</Push></div> : null}
         </div>
     )
 }

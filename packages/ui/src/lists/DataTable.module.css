@@ -89,11 +89,12 @@
     border-radius: var(--r-lg) var(--r-lg) 0 0;
     border-bottom: 1px solid var(--line);
     background: var(--surface);
-    font: var(--t-small);
     color: var(--text-2);
 }
 
+/* The columns are as wide as so many letters: the font of the line itself has to be the one of the others */
 .head > span {
+    font: var(--t-small);
     display: flex;
     align-items: center;
     min-width: 0;
@@ -236,6 +237,51 @@
     overflow: visible;
 }
 
+/*
+ * The box stands above the link of the line, and the whole corner around it belongs to it: nobody opens the line by missing it.
+ * The cell alone says how large that is. The box fills it, and has no size of its own: two sheets that say something of the same
+ * element depend on which one was loaded last
+ */
+.row > .choose,
+.head > .choose {
+    position: relative;
+    z-index: 1;
+    align-self: stretch;
+    height: auto;
+    margin: 0 -12px 0 -16px;
+    padding-left: 8px;
+    overflow: visible;
+}
+
+.row > .choose {
+    margin-top: -5px;
+    margin-bottom: -5px;
+}
+
+.row[data-chosen] {
+    background: var(--selected);
+}
+
+.picked {
+    position: sticky;
+    z-index: 6;
+    bottom: 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    width: fit-content;
+    max-width: 100%;
+    margin: 0 auto;
+    padding: 7px 8px 7px 16px;
+    border-radius: 22px;
+}
+
+.picked > b {
+    margin-right: 6px;
+    font: var(--t-name);
+}
+
 .nothing {
     padding: 28px 4px;
     color: var(--text-2);
@@ -255,11 +301,21 @@
     flex: 1 1 calc(100% - 70px);
 }
 
+.table[data-narrow] .row:has(> .choose) > [role="rowheader"] {
+    flex-basis: calc(100% - 116px);
+}
+
+.table[data-narrow] .row > .choose {
+    flex: none;
+    width: 46px;
+    margin: -9px -10px -6px -14px;
+}
+
 .table[data-narrow] .age {
     order: 2;
 }
 
-.table[data-narrow] .row > [role="cell"]:not(.age, .acts) {
+.table[data-narrow] .row > [role="cell"]:not(.age, .acts, .choose) {
     order: 3;
     flex: 0 1 auto;
     max-width: 100%;
@@ -310,5 +366,10 @@
 @media (max-width: 640px) {
     .filter {
         flex: 1 1 100%;
+    }
+
+    /* Above the tab bar and the line beside it */
+    .picked {
+        bottom: calc(var(--tabs, 0px) + 8px);
     }
 }

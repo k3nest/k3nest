@@ -1,32 +1,42 @@
 'use client'
 
-import {useEffect, useMemo, useState, type ReactNode} from 'react'
-import {Link} from '../lib/Link'
-import {ChevronLeft, Inbox} from 'lucide-react'
+import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 'react'
+import {Link, useGo} from '../lib/Link'
+import {ChevronLeft, Ellipsis, FileDown, Image, Inbox, Plus} from 'lucide-react'
 import type {Reason} from 'shared'
-import type {ClaimView, ClusterOverview, EntryView, NamespaceOverview, NamespaceSummary, PodView, WorkloadGroup, WorkloadKind, WorkloadView} from 'shared/health'
+import type {ClaimView, ClusterOverview, EntryView, KubeObject, NamespaceOverview, NamespaceSummary, PodView, WorkloadGroup, WorkloadKind, WorkloadView} from 'shared/health'
 import {reasonOf} from '../api/http'
+import {KIND_OF} from '../change/removal'
+import {useKindActs, useKindRight} from '../change/rights'
 import {KINDS, keyOfKind, type Kind} from '../data/kinds'
 import type {Snapshot, Trouble} from '../data/model'
-import {orders, useNamespace, useOverviews, useSnapshot, useTrouble, useWanted} from '../data/store'
+import {orders, useNamespace, useOverviews, useReachable, useSnapshot, useTrouble, useWanted} from '../data/store'
 import {setQuery, useNamespaceName, useQuery, useRemember} from '../lib/address'
 import {cx} from '../lib/cx'
+import {NamespaceMenu} from '../carry/NamespaceMenu'
 import {CreateMenu} from '../create/CreateMenu'
-import {KeepActions, NewKeep, useKeepActs} from '../keep/KeepActions'
+import {NewClaim} from '../create/NewClaim'
+import type {Entering} from '../edit/entries'
+import {KeepActions, NewKeep} from '../keep/KeepActions'
 import type {Keeping} from '../keep/model'
 import {roomy, useScreen} from '../lib/size'
 import {useWords, type Words} from '../i18n'
+import {Actions} from '../overview/Actions'
 import {EmptyState, Refused, Waiting} from '../overview/Empty'
 import {Missing} from '../overview/Header'
 import {Choice} from '../parts/Choice'
 import {Field} from '../parts/Field'
+import {IconPush, Push} from '../parts/Push'
 import {NamespacePicker} from '../shell/NamespacePicker'
-import {objectHref, workloadHref} from '../shell/nav'
+import {entryHref, objectHref, severalHref, workloadHref} from '../shell/nav'
 import {Page} from '../shell/Page'
 import {ReadOnly} from '../views/ReadOnly'
 import {DataTable, type Column, type Row} from './DataTable'
 import {Events} from './Events'
 import {judgedKey, KindList, NotYet, type Judged} from './KindList'
+import {EntryActs, ObjectActs} from './ObjectActs'
+import {RemoveChosen} from './RemoveChosen'
+import {NewScaler, Scalers} from './Scalers'
 import back from '../views/NodePages.module.css'
 import s from './Lists.module.css'
 
@@ -65,7 +75,30 @@ const workloadsIn = (overviews: NamespaceOverview[]): WorkloadView[] => overview
 
 type KindFilter = 'all' | WorkloadKind
 
+/**
+ * What can be done with several workloads. Pages about images and files are about one namespace
+ */
+function Several({rows, clear, may, removes}: { rows: Row[], clear: () => void, may: boolean, removes: boolean }) {
+    const {t} = useWords()
+    const go = useGo()
+    const some = rows.map(({kind, name}: Row) => ({kind: kind!, name}))
+    const namespace: string | undefined = rows[0].namespace
+    const together: boolean = rows.every((row: Row) => row.namespace === namespace)
+    const changeable = some.filter(({kind}) => kind !== 'Job')
+    return (
+        <>
+            {may && together && changeable.length ? <Push icon={Image} onPress={() => go(severalHref('images', namespace, changeable))}>{t.action.image}</Push> : null}
+            {together ? <Push icon={FileDown} onPress={() => go(severalHref('export', namespace, some))}>{t.action.export}</Push> : null}
+            {removes ? <RemoveChosen rows={rows} kind={(row: Row) => KIND_OF[row.kind!]} clear={clear}/> : null}
+        </>
+    )
+}
+
 function Workloads({overviews, spaced}: { overviews: NamespaceOverview[], spaced: boolean }) {
+    const [acting, setActing] = useState<{ workload: WorkloadView, at: Element }>()
+    const namespace: string | undefined = spaced ? undefined : overviews[0]?.namespace
+    const may: boolean = useKindRight(KINDS.deployments, namespace, 'update')
+    const removes: boolean = useKindRight(KINDS.deployments, namespace, 'delete')
     const words: Words = useWords()
     const {t, reasons} = words
     const kind: KindFilter = (useQuery('kind') as WorkloadKind | undefined) ?? 'all'
@@ -73,17 +106,25 @@ function Workloads({overviews, spaced}: { overviews: NamespaceOverview[], spaced
     const described: boolean = all.some((one: WorkloadView) => one.description)
     const columns: Column[] = useMemo(() => [{name: t.object.kind}, {name: t.lists.wanted}, {name: t.lists.serving}, {name: t.lists.image, code: true}, ...described ? [{name: t.lists.description}] : [], {name: t.lists.node, wide: true}, {name: t.lists.layer, wide: true}], [t, described])
     const rows: Row[] = useMemo(() => all.filter((one: WorkloadView) => kind === 'all' || one.kind === kind).map((one: WorkloadView): Row => ({
-        key: `${one.namespace}/${one.kind}/${one.name}`, name: one.name, namespace: one.namespace, href: workloadHref(one), mark: one.mark, ...one.reason && one.mark !== 'ok' ? {why: reasons.text(one.reason, words)} : {}, at: one.changedAt,
+        key: `${one.namespace}/${one.kind}/${one.name}`, name: one.name, kind: one.kind, uid: one.uid, namespace: one.namespace, href: workloadHref(one), mark: one.mark, ...one.reason && one.mark !== 'ok' ? {why: reasons.text(one.reason, words)} : {}, at: one.changedAt,
         cells: [t.kind[one.kind], ...one.kind === 'CronJob' ? ['', ''] : [String(one.wanted), String(one.ready)], one.tag, ...described ? [one.description ?? ''] : [], one.nodes.join(', '), one.layer ? (t.layer as Record<string, string>)[one.layer] ?? one.layer : '']
     })), [all, kind, described, reasons, words, t])
+    const known = useRef<WorkloadView[]>(all)
+    known.current = all
+    //The same function for as long as the page is open: thousands of lines hang on it
+    const acts = useCallback((row: Row): ReactNode => <IconPush icon={Ellipsis} size={16} label={t.action.moreOf(row.name)} onPress={({target}) => {
+        const workload: WorkloadView | undefined = known.current.find((one: WorkloadView) => one.kind === row.kind && one.name === row.name && one.namespace === row.namespace)
+        if (workload) setActing({workload, at: target})
+    }}/>, [t])
+    const entries: EntryView[] = useMemo(() => overviews.flatMap((one: NamespaceOverview) => one.entries ?? []), [overviews])
     const kinds: WorkloadKind[] = (['Deployment', 'StatefulSet', 'DaemonSet', 'CronJob', 'Job'] as const).filter((each: WorkloadKind) => all.some((one: WorkloadView) => one.kind === each))
-    return <DataTable label={t.place.workloads} columns={columns} rows={rows} spaced={spaced} empty={<EmptyState icon={Inbox} title={t.lists.none(t.place.workloads)}/>}
-        tools={kinds.length > 1 ? <Choice<KindFilter> label={t.object.kind} value={kind} onChange={(next: KindFilter) => setQuery({kind: next === 'all' ? undefined : next})} options={[{id: 'all', text: t.overview.all}, ...kinds.map((each: WorkloadKind) => ({id: each, text: t.kindShort[each]}))]}/> : null}/>
+    return <><Actions target={acting} entries={spaced ? [] : entries} onClose={() => setActing(undefined)}/><DataTable label={t.place.workloads} columns={columns} rows={rows} spaced={spaced} acts={acts} choice={!spaced || removes ? (chosen: Row[], clear: () => void) => <Several rows={chosen} clear={clear} may={may} removes={removes}/> : undefined} empty={<EmptyState icon={Inbox} title={t.lists.none(t.place.workloads)}/>}
+        tools={kinds.length > 1 ? <Choice<KindFilter> label={t.object.kind} value={kind} onChange={(next: KindFilter) => setQuery({kind: next === 'all' ? undefined : next})} options={[{id: 'all', text: t.overview.all}, ...kinds.map((each: WorkloadKind) => ({id: each, text: t.kindShort[each]}))]}/> : null}/></>
 }
 
 export function WorkloadsPage() {
     const {t} = useWords()
-    return <Frame name={t.place.workloads} makes={(namespace, small) => <CreateMenu namespace={namespace} small={small}/>}>{(namespace) => <Judge namespace={namespace}>{(overviews) => <Workloads overviews={overviews} spaced={!namespace}/>}</Judge>}</Frame>
+    return <Frame name={t.place.workloads} makes={(namespace, small) => <><NamespaceMenu namespace={namespace}/><CreateMenu namespace={namespace} small={small}/></>}>{(namespace) => <Judge namespace={namespace}>{(overviews) => <Workloads overviews={overviews} spaced={!namespace}/>}</Judge>}</Frame>
 }
 
 function Pods({overviews, spaced}: { overviews: NamespaceOverview[], spaced: boolean }) {
@@ -93,13 +134,14 @@ function Pods({overviews, spaced}: { overviews: NamespaceOverview[], spaced: boo
     const columns: Column[] = useMemo(() => [{name: t.lists.readyContainers}, {name: t.lists.restarts}, {name: t.lists.owner}, {name: t.lists.node}, {name: t.lists.address, code: true}], [t])
     const rows: Row[] = useMemo(() => {
         const row = (pod: PodView, namespace: string, owner: string): Row => ({
-            key: `${namespace}/${pod.name}`, name: pod.name, namespace, href: objectHref(keyOfKind(KINDS.pods), namespace, pod.name), mark: pod.mark, ...pod.reason && pod.mark !== 'ok' ? {why: reasons.text(pod.reason, words)} : {},
+            key: `${namespace}/${pod.name}`, name: pod.name, uid: pod.uid, namespace, href: objectHref(keyOfKind(KINDS.pods), namespace, pod.name), mark: pod.mark, ...pod.reason && pod.mark !== 'ok' ? {why: reasons.text(pod.reason, words)} : {},
             at: pod.created, cells: [`${pod.containers.ready}/${pod.containers.total}`, String(pod.restarts), owner, pod.node ?? '', pod.address ?? '']
         })
         return overviews.flatMap((one: NamespaceOverview) => [...workloadsIn([one]).flatMap((workload: WorkloadView) => workload.pods.map((pod: PodView) => row(pod, one.namespace, workload.name))), ...(one.loosePods ?? []).map((pod: PodView) => row(pod, one.namespace, ''))])
     }, [overviews, reasons, words])
+    const removes: boolean = useKindRight(KINDS.pods, spaced ? undefined : overviews[0]?.namespace, 'delete')
     if (!rows.length && overviews.some((one: NamespaceOverview) => one.missing?.includes('pods'))) return trouble.pods ? null : <NotYet state={{}}/>
-    return <DataTable label={t.place.pods} columns={columns} rows={rows} spaced={spaced} empty={<EmptyState icon={Inbox} title={t.lists.none(t.place.pods)}/>}/>
+    return <DataTable label={t.place.pods} columns={columns} rows={rows} spaced={spaced} choice={removes ? (chosen: Row[], clear: () => void) => <RemoveChosen rows={chosen} kind={KINDS.pods} clear={clear}/> : undefined} empty={<EmptyState icon={Inbox} title={t.lists.none(t.place.pods)}/>}/>
 }
 
 export function PodsPage() {
@@ -108,19 +150,42 @@ export function PodsPage() {
 }
 
 /**
- * Pages of two or three kinds that belong together
+ * Pages of two or three kinds that belong together. Those a person looks after can be changed and deleted from here
  */
-function Kinds({kinds, namespace, judged, acts}: { kinds: readonly Kind[], namespace: string | undefined, judged?: Partial<Record<string, Judged>>, acts?: Partial<Record<string, (row: Row) => ReactNode>> }) {
+function Kinds({kinds, namespace, judged}: { kinds: readonly Kind[], namespace: string | undefined, judged?: Partial<Record<string, Judged>> }) {
     const {t} = useWords()
-    const wanted: string | undefined = useQuery('res')
-    const kind: Kind = kinds.find((each: Kind) => keyOfKind(each) === wanted) ?? kinds[0]
-    return <KindList key={keyOfKind(kind)} kind={kind} namespace={namespace} judged={judged?.[kind.kind]} acts={acts?.[kind.kind]}
+    const kind: Kind = useKindOf(kinds)
+    const acts = ACTS[kind.kind]
+    const some: boolean = useKindActs(kind, namespace)
+    const removes: boolean = useKindRight(kind, namespace, 'delete')
+    return <KindList key={keyOfKind(kind)} kind={kind} namespace={namespace} judged={judged?.[kind.kind]} acts={some ? acts : undefined} choice={acts && removes ? (rows: Row[], clear: () => void) => <RemoveChosen rows={rows} kind={kind} clear={clear}/> : undefined}
         tools={<Choice label={t.object.kind} value={keyOfKind(kind)} onChange={(res: string) => setQuery({res: res === keyOfKind(kinds[0]) ? undefined : res})} options={kinds.map((each: Kind) => ({id: keyOfKind(each), text: each.kind}))}/>}/>
+}
+
+/**
+ * The kind of a page that its address names, or the first one
+ */
+function useKindOf(kinds: readonly Kind[]): Kind {
+    const wanted: string | undefined = useQuery('res')
+    return kinds.find((each: Kind) => keyOfKind(each) === wanted) ?? kinds[0]
 }
 
 const NETWORK: readonly Kind[] = [KINDS.services, KINDS.ingresses]
 const CONFIG: readonly Kind[] = [KINDS.configMaps, KINDS.secrets]
 const STORAGE: readonly Kind[] = [KINDS.claims, KINDS.volumes, KINDS.storageClasses]
+
+const objectIn = ({name, namespace, uid}: Row): Pick<KubeObject, 'metadata'> => ({metadata: {name, namespace, uid}})
+
+/**
+ * What can be done with one line, for each kind that can be made here. The others belong to the cluster, and are only shown
+ */
+const ACTS: Partial<Record<string, (row: Row) => ReactNode>> = {
+    ConfigMap: (row: Row) => <KeepActions kind="ConfigMap" line object={objectIn(row)}/>,
+    Secret: (row: Row) => <KeepActions kind="Secret" line object={objectIn(row)}/>,
+    Service: (row: Row) => <EntryActs kind="Service" line object={objectIn(row)}/>,
+    Ingress: (row: Row) => <EntryActs kind="Ingress" line object={objectIn(row)}/>,
+    PersistentVolumeClaim: (row: Row) => <ObjectActs kind={KINDS.claims} line object={objectIn(row)}/>
+}
 
 /**
  * What is known of the Services and the claims of the namespace: the rules of their health need more than one object
@@ -141,28 +206,37 @@ function JudgedKinds({kinds, namespace}: { kinds: readonly Kind[], namespace: st
     return <Kinds kinds={kinds} namespace={namespace} judged={judged}/>
 }
 
-export function ServicesPage() {
+function NewEntry({kind, namespace, small}: { kind: Entering, namespace: string | undefined, small: boolean }) {
     const {t} = useWords()
-    return <Frame name={t.place.services}>{(namespace) => <JudgedKinds kinds={NETWORK} namespace={namespace}/>}</Frame>
+    const go = useGo()
+    const may: boolean = useKindRight(kind === 'Service' ? KINDS.services : KINDS.ingresses, namespace, 'create')
+    const reachable: boolean = useReachable('cluster')
+    const open = (): void => go(entryHref(kind, namespace))
+    if (!may) return null
+    return small ? <IconPush icon={Plus} size={20} label={t.entry.title[kind]} isDisabled={!reachable} onPress={open}/> : <Push look="main" icon={Plus} isDisabled={!reachable} onPress={open}>{t.entry.title[kind]}</Push>
 }
 
-const actsOn = (kind: Keeping) => (row: Row): ReactNode => <KeepActions kind={kind} line object={{metadata: {name: row.name, namespace: row.namespace, uid: row.uid}}}/>
+export function ServicesPage() {
+    const {t} = useWords()
+    const kind = useKindOf(NETWORK).kind as Entering
+    return <Frame name={t.place.services} makes={(namespace, small) => <NewEntry kind={kind} namespace={namespace} small={small}/>}>{(namespace) => <JudgedKinds kinds={NETWORK} namespace={namespace}/>}</Frame>
+}
 
-const KEEP_ACTS: Record<Keeping, (row: Row) => ReactNode> = {ConfigMap: actsOn('ConfigMap'), Secret: actsOn('Secret')}
-
-function Keeps({kind, namespace}: { kind: Keeping, namespace: string | undefined }) {
-    return <Kinds kinds={CONFIG} namespace={namespace} acts={useKeepActs(kind, namespace) ? KEEP_ACTS : undefined}/>
+export function ScalersPage() {
+    const {t} = useWords()
+    return <Frame name={t.place.scalers} makes={(namespace, small) => <NewScaler namespace={namespace} small={small}/>}>{(namespace) => <Scalers key={namespace} namespace={namespace}/>}</Frame>
 }
 
 export function ConfigPage() {
     const {t} = useWords()
-    const kind: Keeping = useQuery('res') === keyOfKind(KINDS.secrets) ? 'Secret' : 'ConfigMap'
-    return <Frame name={t.place.config} makes={(namespace, small) => <NewKeep kind={kind} namespace={namespace} small={small}/>}>{(namespace) => <Keeps kind={kind} namespace={namespace}/>}</Frame>
+    const kind = useKindOf(CONFIG).kind as Keeping
+    return <Frame name={t.place.config} makes={(namespace, small) => <NewKeep kind={kind} namespace={namespace} small={small}/>}>{(namespace) => <Kinds kinds={CONFIG} namespace={namespace}/>}</Frame>
 }
 
 export function StoragePage() {
     const {t} = useWords()
-    return <Frame name={t.place.storage}>{(namespace) => <JudgedKinds kinds={STORAGE} namespace={namespace}/>}</Frame>
+    const claims: boolean = useKindOf(STORAGE) === KINDS.claims
+    return <Frame name={t.place.storage} makes={(namespace, small) => claims ? <NewClaim namespace={namespace} small={small}/> : null}>{(namespace) => <JudgedKinds kinds={STORAGE} namespace={namespace}/>}</Frame>
 }
 
 export function EventsPage() {
