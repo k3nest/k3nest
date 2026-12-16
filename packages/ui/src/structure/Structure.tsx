@@ -5,7 +5,7 @@ import {Cloud, Ellipsis, GripVertical, Link2, Plus, Server, SlidersHorizontal, T
 import {Button} from 'react-aria-components/Button'
 import {GridList, GridListItem} from 'react-aria-components/GridList'
 import {isTextDropItem, useDragAndDrop} from 'react-aria-components/useDragAndDrop'
-import type {NodeRole, NodeView, Operation, StructureChange} from 'shared'
+import type {NodeRole, NodeView, Operation, Permitted, StructureChange} from 'shared'
 import {MARKS, type Mark} from 'shared/health'
 import {outcomeOf} from 'shared/structure'
 import type {NodeLoad, Snapshot} from '../data/model'
@@ -14,16 +14,15 @@ import {useOutside} from '../api/session'
 import {useWords, type Words} from '../i18n'
 import {setQuery, useQuery} from '../lib/address'
 import {cx} from '../lib/cx'
-import {Link} from '../lib/Link'
 import {useScreen} from '../lib/size'
 import {NodeCard, useNodeItems, type NodeProps} from '../nodes/NodeCard'
 import {stateOf, summaryOf, type NodeState} from '../nodes/state'
+import {NodeMarksWindow} from '../nodes/NodeMarksWindow'
 import {NodeOrder, type OneOrder} from '../nodes/NodeOrder'
 import {MenuPush, type Item} from '../parts/Float'
 import {IconPush, Push} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
-import {tell} from '../shell/notice'
-import {OperationLine} from '../views/ActivityPage'
+import {notice, tell} from '../shell/notice'
 import {AddPiece, Resize, type WantedPiece} from './AddPiece'
 import {Apply} from './Apply'
 import {Connect} from './Connect'
@@ -31,11 +30,6 @@ import {Ranges} from './Ranges'
 import {busyOf, changesOf, isNew, piecesOf, settled, sizeOf, undone, withRole, withSize, without, type Draft, type Piece, type Size} from './draft'
 import {newId, plan} from './plan'
 import s from './Structure.module.css'
-
-/**
- * So many operations stand below the nodes on a wide page
- */
-const RECORD: number = 8
 
 const DRAGGED: string = 'application/x-k3nest-node'
 
@@ -101,6 +95,8 @@ interface Doing {
     undo(id: string): void
     rebuild(node: NodeView): void
     recover(node: NodeView): void
+    drain(node: NodeView): void
+    marks(node: NodeView): void
 }
 
 /**
@@ -109,26 +105,26 @@ interface Doing {
 function usePieceMenu({piece, doing, may}: { piece: Piece, doing: Doing, may: boolean }): { title?: string, items: Item[] }[] {
     const words: Words = useWords()
     const {t, reasons} = words
-    const {id, node, draft, role} = piece
-    const direct: Item[] = useNodeItems({node: node ?? NO_NODE, onRemove: () => undefined, onRebuild: doing.rebuild, onRecover: doing.recover})
-    const why = (what: 'role' | 'resize' | 'remove'): string | undefined => {
+    const {id, node, draft} = piece
+    const direct: Item[] = useNodeItems({node: node ?? NO_NODE, onRemove: () => undefined, onRebuild: doing.rebuild, onRecover: doing.recover, onDrain: doing.drain, onMarks: doing.marks})
+    const why = (what: 'resize' | 'remove'): string | undefined => {
         const permitted = node?.can[what]
         return !permitted || permitted.allowed || !permitted.reason ? undefined : reasons.text(permitted.reason, words)
     }
-    const planned = (what: 'role' | 'resize' | 'remove', item: Item): Item => ({...item, off: !!why(what), note: why(what)})
+    const planned = (what: 'resize' | 'remove', item: Item): Item => ({...item, off: !!why(what), note: why(what)})
     //While the cluster stands still nothing else here can be carried out
     const sections: { title?: string, items: Item[] }[] = node ? [{items: direct.filter((item: Item) => item.id === 'recover')}] : []
     if (may) {
         const back: Item[] = draft && !isNew(draft) ? [{id: 'undo', text: t.structure.undo, icon: Undo2, act: () => doing.undo(id)}] : []
         if (draft?.do === 'remove') return [...sections, {items: back}].filter(({items}) => items.length)
-        const other: NodeRole = role === 'server' ? 'agent' : 'server'
         const vm: boolean = node ? node.kind === 'vm' : draft?.do === 'add'
         sections.push({items: [
             ...back,
-            planned('role', {id: 'role', text: t.structure.toRole(other), act: () => doing.role(id, other)}),
             ...vm ? [planned('resize', {id: 'size', text: t.structure.resize, icon: SlidersHorizontal, act: () => doing.size(id)})] : []
         ]})
     }
+    //At once, and not planned: nothing of the structure changes
+    if (node) sections.push({items: direct.filter((item: Item) => ['schedule', 'drain', 'marks'].includes(item.id))})
     if (node) sections.push({items: direct.filter((item: Item) => item.id === 'power' && !item.off)})
     sections.push({items: [
         ...node ? direct.filter((item: Item) => item.id === 'rebuild') : [],
@@ -142,12 +138,12 @@ function usePieceMenu({piece, doing, may}: { piece: Piece, doing: Doing, may: bo
  */
 const NO_NODE: NodeView = {
     name: '', kind: 'vm', role: 'agent', architecture: 'x86_64', address: '', installation: 'waiting', machine: null, kubernetes: null, operation: null,
-    can: {console: {allowed: false}, power: {allowed: false}, rebuild: {allowed: false}, remove: {allowed: true}, role: {allowed: true}, resize: {allowed: true}, recover: {allowed: false}}
+    can: {console: {allowed: false}, power: {allowed: false}, rebuild: {allowed: false}, remove: {allowed: true}, drain: {allowed: false}, role: {allowed: true}, resize: {allowed: true}, recover: {allowed: false}}
 }
 
 const nameOf = ({node, draft, number}: Piece, {t}: Words): string => node?.name ?? (draft?.do === 'join' ? draft.machine.name : t.structure.newVm(number))
 
-function Card({piece, doing, may, propsOf}: { piece: Piece, doing: Doing, may: boolean, propsOf: (node: NodeView) => Omit<NodeProps, 'onRemove' | 'onRebuild' | 'onRecover'> }) {
+function Card({piece, doing, may, propsOf}: { piece: Piece, doing: Doing, may: boolean, propsOf: (node: NodeView) => Omit<NodeProps, 'onRemove' | 'onRebuild' | 'onRecover' | 'onDrain' | 'onMarks'> }) {
     const words: Words = useWords()
     const {t} = words
     const {node, draft} = piece
@@ -161,7 +157,7 @@ function Card({piece, doing, may, propsOf}: { piece: Piece, doing: Doing, may: b
     ) : null
     const menu: ReactNode = sections.length ? <MenuPush label={t.action.moreOf(name)} placement="bottom end" trigger={<IconPush icon={Ellipsis} label={t.action.moreOf(name)} className={s.more}/>} sections={sections}/> : null
     if (node) return (
-        <NodeCard {...propsOf(node)} onRemove={() => doing.leave(node.name)} onRebuild={doing.rebuild} onRecover={doing.recover} grip={grip} menu={menu} change={draft?.do} tag={draft ? <Tag draft={draft}/> : null}
+        <NodeCard {...propsOf(node)} onRemove={() => doing.leave(node.name)} onRebuild={doing.rebuild} onRecover={doing.recover} onDrain={doing.drain} onMarks={doing.marks} grip={grip} menu={menu} change={draft?.do} tag={draft ? <Tag draft={draft}/> : null}
             planned={draft?.do === 'resize' ? sizeText(draft.size, words) : undefined}/>
     )
     const Icon = draft?.do === 'join' ? Cloud : Server
@@ -173,7 +169,7 @@ function Card({piece, doing, may, propsOf}: { piece: Piece, doing: Doing, may: b
     )
 }
 
-function Band({role, pieces, all, doing, may, propsOf, onAdd}: { role: NodeRole, pieces: readonly Piece[], all: readonly Piece[], doing: Doing, may: boolean, propsOf: (node: NodeView) => Omit<NodeProps, 'onRemove' | 'onRebuild' | 'onRecover'>, onAdd: () => void }) {
+function Band({role, pieces, all, doing, may, propsOf, onAdd}: { role: NodeRole, pieces: readonly Piece[], all: readonly Piece[], doing: Doing, may: boolean, propsOf: (node: NodeView) => Omit<NodeProps, 'onRemove' | 'onRebuild' | 'onRecover' | 'onDrain' | 'onMarks'>, onAdd: () => void }) {
     const words: Words = useWords()
     const {t} = words
     const {dragAndDropHooks} = useDragAndDrop({
@@ -226,6 +222,7 @@ export function Structure() {
     const [sizing, setSizing] = useState<string>()
     const [looking, setLooking] = useState<boolean>(false)
     const [ordering, setOrdering] = useState<OneOrder>()
+    const [marking, setMarking] = useState<NodeView>()
     const [ranging, setRanging] = useState<boolean>(false)
     const [connecting, setConnecting] = useState<boolean>(false)
     const lingering = useLingering(nodes)
@@ -249,14 +246,21 @@ export function Structure() {
         tell(t.structure.dropped(gone.join(t.structure.comma)))
     }, [known, made, drafts, t])
     const doing: Doing = useMemo(() => ({
-        role: (id, role) => nodes.find(({name}: NodeView) => name === id)?.can.role.allowed === false || change(id, (all) => withRole(all, id, role, nodes)),
+        role: (id, role) => {
+            const refused: Permitted | undefined = nodes.find(({name}: NodeView) => name === id)?.can.role
+            //It was dropped, and stays where it was: that needs a word
+            if (refused?.allowed === false) notice.set(refused.reason)
+            else change(id, (all) => withRole(all, id, role, nodes))
+        },
         size: setSizing,
         leave: (id) => change(id, (all) => without(all, id)),
         undo: (id) => change(id, (all) => undone(all, id)),
         rebuild: (node) => setOrdering({what: 'rebuild', node}),
-        recover: (node) => setOrdering({what: 'recover', node})
+        recover: (node) => setOrdering({what: 'recover', node}),
+        drain: (node) => setOrdering({what: 'drain', node}),
+        marks: setMarking
     }), [change, nodes])
-    const propsOf = useCallback((node: NodeView): Omit<NodeProps, 'onRemove' | 'onRebuild' | 'onRecover'> => ({
+    const propsOf = useCallback((node: NodeView): Omit<NodeProps, 'onRemove' | 'onRebuild' | 'onRecover' | 'onDrain' | 'onMarks'> => ({
         node, leaving: lingering.gone.has(node.name), state: states.get(node.name) ?? stateOf(node, undefined), load: load[node.name], fresh: !!before.current && !before.current.has(node.name),
         operation: operations.find((each: Operation) => each.id === node.operation) ?? (node.installation === 'failed' ? operations.find((each: Operation) => each.node === node.name && each.state === 'failed') : undefined)
     }), [lingering, states, load, operations])
@@ -284,12 +288,6 @@ export function Structure() {
             <div className={s.map}>
                 {(['server', 'agent'] as const).map((role: NodeRole) => <Band key={role} role={role} pieces={pieces.filter((piece: Piece) => piece.role === role)} all={pieces} doing={doing} may={may} propsOf={propsOf} onAdd={() => setAdding({role})}/>)}
             </div>
-            {size === 'ultra' && !short && operations.length && !drafts.length ? (
-                <section className={s.record}>
-                    <h2>{t.place.activity}<Link href="/activity/">{t.nodes.allHistory}</Link></h2>
-                    <ul>{operations.toSorted((one: Operation, other: Operation) => other.createdAt.localeCompare(one.createdAt)).slice(0, RECORD).map((each: Operation) => <OperationLine key={each.id} operation={each}/>)}</ul>
-                </section>
-            ) : null}
             {drafts.length ? (
                 <div className={cx(s.bar)} role="region" aria-label={t.structure.changes(drafts.length)}>
                     <span className={s.sum}><b className="num">{t.structure.changes(drafts.length)}</b>{left && !servers ? <span data-bad>{words.reasons.text({code: 'NO_SERVER_LEFT'}, words)}</span> : busy.length ? <span data-bad>{t.structure.busy(busy.join(t.structure.comma))}</span> : <span>{changes.map((one: StructureChange) => summed(one, words)).join(t.structure.comma)}</span>}</span>
@@ -316,6 +314,7 @@ export function Structure() {
             {ranging ? <Ranges onClose={() => setRanging(false)}/> : null}
             {connecting ? <Connect onClose={() => setConnecting(false)}/> : null}
             <NodeOrder order={ordering} onClose={() => setOrdering(undefined)}/>
+            {marking ? <NodeMarksWindow node={marking} onClose={() => setMarking(undefined)}/> : null}
         </div>
     )
 }

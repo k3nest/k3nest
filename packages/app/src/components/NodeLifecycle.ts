@@ -12,7 +12,7 @@ import {ClusterDownException, type Eviction, isReadySince, type KubernetesAccess
 import {forgetJoin} from '../lib/k3s.js'
 import {isVm, type MachineSize, type NodeRecord} from '../lib/nodes.js'
 import {isPastLimit, type OperationRecord, type Procedure, type StepContext} from '../lib/operations.js'
-import {type ChangeFacts, finish, installationSteps, planRemoval, planResize, planRole} from '../lib/plan.js'
+import {type ChangeFacts, finish, installationSteps, planDrain, planRemoval, planResize, planRole} from '../lib/plan.js'
 import {abortable} from '../lib/signals.js'
 import type {BaseImages} from './BaseImages.js'
 import type {ClusterNodes} from './ClusterNodes.js'
@@ -290,6 +290,22 @@ export class NodeLifecycle extends Component {
             onFailure: async (): Promise<'ask'> => 'ask',
             onRestart: async (): Promise<'ask'> => 'ask'
         })
+        this.operations.define('node.drain', {
+            steps: {
+                //The node is not leaving: it stays what it is to k3nest, the only server too
+                cordon: async (context: StepContext): Promise<void> => {
+                    const node: KubeObject | undefined = await this.ask(context, (signal: AbortSignal): Promise<KubeObject | undefined> => this.kubernetes.get(`${NODES}/${context.node}`, signal))
+                    if (context.memory.closed === undefined) await context.remember({closed: !!node?.spec?.unschedulable})
+                    await this.setSchedulable(context, false)
+                },
+                drain: leave.drain
+            },
+            undo: async (context: StepContext): Promise<void> => {
+                if (context.memory.closed === false) await this.setSchedulable(context, true)
+            },
+            onFailure: async (): Promise<'ask'> => 'ask',
+            onRestart: async (): Promise<'ask'> => 'ask'
+        })
         this.operations.define('node.start', {
             steps: {
                 start: install.start,
@@ -437,6 +453,33 @@ export class NodeLifecycle extends Component {
     public async planResize(name: string, size: MachineSize, signal: AbortSignal): Promise<Plan> {
         const facts: ChangeFacts = await this.changeFacts(name, signal)
         return planResize(facts, size, isVm(facts.node) ? await this.capacity.assessResize(name, facts.node.vm, size) : [])
+    }
+
+    /**
+     * What draining a node would do
+     * @param name
+     * @param signal
+     */
+    public async planDrain(name: string, signal: AbortSignal): Promise<Plan> {
+        const facts: ChangeFacts = await this.changeFacts(name, signal)
+        if (facts.kubernetes) facts.kubernetes.volumes = await this.kubernetes.list('/api/v1/persistentvolumes', signal)
+        return planDrain(facts)
+    }
+
+    /**
+     * Drain a node, as a person ordered it after having seen the plan. It takes no new pods until somebody lets them
+     * @param name
+     * @param confirmation
+     * @param signal
+     */
+    public async drainNode(name: string, confirmation: Confirmation, signal: AbortSignal): Promise<Operation> {
+        const plan: Plan = await this.planDrain(name, signal)
+        const blocker: Finding | undefined = plan.findings.find(({level}: Finding): boolean => level === 'blocker')
+        if (blocker?.code === 'NODE_BUSY') throw new BusyException('{node} has an operation that is not over: {kind} ({operation})', {...blocker.params})
+        if (blocker) throw new RefusedException('{node} cannot be drained: {code}', {node: name, code: blocker.code})
+        checkConfirmation(plan, name, confirmation)
+        this.log.warn('%s is being drained, as ordered', name)
+        return this.operations.start({kind: plan.kind, node: name, by: confirmation.by, steps: plan.steps, input: {accepted: lossesOf(plan)}, lane: 'room'})
     }
 
     protected async changeFacts(name: string, signal: AbortSignal): Promise<ChangeFacts> {
@@ -738,6 +781,10 @@ export class NodeLifecycle extends Component {
         }, signal))
     }
 
+    protected async setSchedulable(context: StepContext, schedulable: boolean): Promise<void> {
+        await this.ask(context, (signal: AbortSignal): Promise<void> => this.kubernetes.patch(`${NODES}/${context.node}`, {spec: {unschedulable: schedulable ? null : true}}, signal))
+    }
+
     /**
      * Move the pods of the node away, with the rules of "kubectl drain". A budget that does not allow it is waited for, and
      * after a while the person is asked
@@ -757,8 +804,9 @@ export class NodeLifecycle extends Component {
         //From here on no pod comes: what has come since the plan was made is seen now
         const node: NodeRecord = this.registry.get(name)
         if (!comesBack) await accept(lossesOf(await this.ask(context, async (): Promise<Plan> => {
-            const plan: Plan = await this.planNow(node, context.operation.kind as 'node.remove' | 'node.rebuild', signal)
-            if (plan.findings.some(({code}: Finding): boolean => ['API_DOWN', 'SERVER_API_SILENT'].includes(code))) throw new ClusterDownException('The Kubernetes API does not answer')
+            const {kind} = context.operation
+            const plan: Plan = kind === 'node.drain' ? await this.planDrain(name, signal) : await this.planNow(node, kind as 'node.remove' | 'node.rebuild', signal)
+            if (plan.findings.some(({code}: Finding): boolean => ['API_DOWN', 'SERVER_API_SILENT', 'API_SILENT'].includes(code))) throw new ClusterDownException('The Kubernetes API does not answer')
             return plan
         })))
         let most: number = 0

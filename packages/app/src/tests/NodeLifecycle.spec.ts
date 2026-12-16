@@ -616,6 +616,56 @@ describe('The life of nodes', {timeout: 60000}, (): void => {
         })
     })
 
+    describe('draining', (): void => {
+        beforeEach(async (): Promise<void> => {
+            await up()
+            world.calls.length = 0
+        })
+
+        const fill = (...pods: KubeObject[]): void => void world.kubernetes.pods.push(...pods)
+
+        const drain = async (name: string, changes: Partial<Confirmation> = {}): Promise<Operation> => {
+            const plan: Plan = await supervisor.lifecycle.planDrain(name, signal)
+            return supervisor.lifecycle.drainNode(name, {by: BY, plan: plan.hash, allow: plan.findings.flatMap(({allow}: Finding): string[] => allow ? [allow] : []), confirm: name, ...changes}, signal)
+        }
+
+        const marksOf = (name: string): unknown[] => [world.kubernetes.nodes.get(name)!.spec?.unschedulable ?? false, supervisor.registry.get(name).leaving]
+
+        it('moves the pods of the only server away, which stays the server and takes no new ones', async (): Promise<void> => {
+            fill(pod({name: 'web-1', node: 'node1', owner: 'ReplicaSet/web'}), pod({name: 'svclb', node: 'node1', owner: 'DaemonSet/svclb'}))
+            const operation: Operation = await settled(await drain('node1'))
+            assert.deepStrictEqual([operation.state, operation.steps.map(({code}: OperationStep): string => code)], ['succeeded', ['cordon', 'drain']])
+            assert.deepStrictEqual([world.kubernetes.podsOf('node1'), world.kubernetes.podsOf('node2')], [['svclb'], ['web-1-again']])
+            assert.deepStrictEqual([marksOf('node1'), supervisor.registry.server?.name, world.calls], [[true, undefined], 'node1', []])
+        })
+
+        it('deletes a pod that nothing makes again only when a person has agreed', async (): Promise<void> => {
+            fill(pod({name: 'lonely', node: 'node2'}))
+            await assert.rejects(drain('node2', {allow: []}), {errno: 'E_NOT_CONFIRMED', message: /unmanaged/})
+            assert.deepStrictEqual([world.kubernetes.podsOf('node2'), marksOf('node2')], [['lonely'], [false, undefined]])
+            assert.strictEqual((await settled(await drain('node2'))).state, 'succeeded')
+            assert.deepStrictEqual(world.kubernetes.podsOf('node2'), [])
+        })
+
+        for (const closed of [false, true]) it(`is taken back: the node ${closed ? 'was closed before, and stays so' : 'takes pods again'}`, async (): Promise<void> => {
+            if (closed) world.kubernetes.nodes.get('node2')!.spec = {unschedulable: true}
+            fill(pod({name: 'web-1', node: 'node2', owner: 'ReplicaSet/web', labels: {app: 'web'}}))
+            world.kubernetes.budgets.push(budget('web', 'web', 0))
+            const operation: Operation = await drain('node2')
+            await until((): boolean => operation.state === 'waiting')
+            assert.deepStrictEqual(marksOf('node2'), [true, undefined])
+            await supervisor.operations.decide(operation.id, 'cancel')
+            assert.strictEqual((await settled(operation)).state, 'cancelled')
+            assert.deepStrictEqual([marksOf('node2'), world.kubernetes.podsOf('node2')], [[closed, undefined], ['web-1']])
+        })
+
+        it('is refused while the node does not answer', async (): Promise<void> => {
+            world.kubernetes.down = true
+            const plan: Plan = await supervisor.lifecycle.planDrain('node2', signal)
+            assert.deepStrictEqual([plan.startable, plan.findings.map(({code}: Finding): string => code)], [false, ['API_SILENT']])
+        })
+    })
+
     describe('removing', (): void => {
         beforeEach(async (): Promise<void> => {
             await up()

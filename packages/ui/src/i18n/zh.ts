@@ -242,7 +242,7 @@ export const zh: Messages = {
     keys: {title: '键盘快捷键', palette: '打开搜索', filter: '筛选当前页面', move: '在概要图中移动', open: '打开详情页', actions: '打开操作菜单', close: '关闭窗口或清除筛选条件', keys: '显示快捷键列表'},
     node: {
         rebuilding: '正在重建', ready: '就绪', cordoned: '不可调度', notReady: '未就绪', silent: '无响应', off: '虚拟机已停止', working: '正在安装', leaving: '正在移除', failed: '安装失败',
-        failedButReady: '安装失败，但节点已加入集群并接收调度', unfinished: '安装失败，虚拟机未启动', apiGone: '状态未知，虚拟机运行中', unsure: '状态未知', external: '外部节点', pressed: '就绪，存在告警', asking: '等待确认', unknown: '未加入集群', starting: '正在启动', changing: '正在更改', recovering: '正在恢复集群', leftOut: '已不属于集群'
+        failedButReady: '安装失败，但节点已加入集群并接收调度', unfinished: '安装失败，虚拟机未启动', apiGone: '状态未知，虚拟机运行中', unsure: '状态未知', external: '外部节点', pressed: '就绪，存在告警', asking: '等待确认', unknown: '未加入集群', starting: '正在启动', changing: '正在更改', draining: '正在排空', recovering: '正在恢复集群', leftOut: '已不属于集群'
     },
     connect: {
         title: '连接已有集群', go: '连接',
@@ -274,13 +274,13 @@ export const zh: Messages = {
         label: (name: string, at: number, of: number) => `第 ${at} 步，共 ${of} 步：${name}`
     },
     operation: {
-        'node.add': '添加节点', 'node.join': '添加外部节点', 'node.remove': '移除节点', 'node.rebuild': '重建节点', 'node.role': '更改角色', 'node.resize': '调整资源', 'node.start': '启动节点', 'cluster.recover': '恢复集群', 'headscale.install': '安装 headscale'
+        'node.add': '添加节点', 'node.join': '添加外部节点', 'node.remove': '移除节点', 'node.rebuild': '重建节点', 'node.role': '更改角色', 'node.resize': '调整资源', 'node.start': '启动节点', 'node.drain': '排空节点', 'cluster.recover': '恢复集群', 'headscale.install': '安装 headscale'
     },
     operationDone: {
-        'node.add': '已就绪', 'node.join': '已加入集群', 'node.remove': '已移除', 'node.rebuild': '已重建', 'node.role': '角色已更改', 'node.resize': '资源已调整', 'node.start': '已启动', 'cluster.recover': '集群已恢复', 'headscale.install': 'headscale 已安装'
+        'node.add': '已就绪', 'node.join': '已加入集群', 'node.remove': '已移除', 'node.rebuild': '已重建', 'node.role': '角色已更改', 'node.resize': '资源已调整', 'node.start': '已启动', 'node.drain': '已排空', 'cluster.recover': '集群已恢复', 'headscale.install': 'headscale 已安装'
     },
     operationFailed: {
-        'node.add': '添加失败', 'node.join': '添加失败', 'node.remove': '移除失败', 'node.rebuild': '重建失败', 'node.role': '角色更改失败', 'node.resize': '资源调整失败', 'node.start': '启动失败', 'cluster.recover': '集群恢复失败', 'headscale.install': 'headscale 安装失败'
+        'node.add': '添加失败', 'node.join': '添加失败', 'node.remove': '移除失败', 'node.rebuild': '重建失败', 'node.role': '角色更改失败', 'node.resize': '资源调整失败', 'node.start': '启动失败', 'node.drain': '排空失败', 'cluster.recover': '集群恢复失败', 'headscale.install': 'headscale 安装失败'
     },
     operationState: {queued: '排队中', running: '执行中', waiting: '等待确认', interrupted: '已中断', cancelling: '正在取消', succeeded: '已完成', failed: '失败', cancelled: '已取消'},
     nodes: {
@@ -289,12 +289,13 @@ export const zh: Messages = {
         cpus: (count: number) => `${count} 核`,
         pods: (count: number) => `${count} 个容器组`,
         addresses: {public: '公网 IP', lan: '局域网 IP', host: '主机名', cluster: '集群内 IP'}, version: 'k3s 版本', disk: '磁盘', role: '角色', machine: '规格',
+        close: '停止调度', open: '恢复调度', closed: (name: string) => `${name} 已停止调度，现有容器组继续运行`, opened: (name: string) => `${name} 已恢复调度`, drain: '排空节点…', marks: '标签和污点…',
         remove: '移除', rebuild: '销毁并重建…', recover: '以该 server 恢复集群…',
         stopped: (step: string) => `停止于“${step}”`,
         started: (time: string) => `开始时间：${time}`,
         machineOn: '虚拟机仍在运行，磁盘未改动', machineOff: '虚拟机未启动',
         lastLines: 'k3s 日志末尾', noRetry: '系统不会自动重试，须由管理员处理。', lastLine: '串口最新输出',
-        allHistory: '查看全部', podsHere: '该节点上的容器组', noPods: '该节点上没有容器组', carries: '该节点上的工作负载', gone: '节点不存在', goneText: '该节点可能已被移除，相关信息见“操作记录”。', back: '返回集群结构'
+        podsHere: '该节点上的容器组', noPods: '该节点上没有容器组', carries: '该节点上的工作负载', gone: '节点不存在', goneText: '该节点可能已被移除，相关信息见“操作记录”。', back: '返回集群结构'
     },
     lan: {
         set: '设置', change: '更改', save: '保存', none: '未设置', title: (name: string) => `${name} 的局域网 IP`,
@@ -350,7 +351,7 @@ export const zh: Messages = {
         rangesWill: (pods: string, services: string) => `集群网段：容器组 ${pods}，Service ${services}。集群创建后无法更改。`, end: '删除集群', applyAndRemove: (what: string) => `应用并移除 ${what}`, countOf: (count: number) => `${count} 个节点`, machines: (count: number) => `添加 ${count} 台虚拟机`, busy: (names: string) => `${names} 正在执行其他操作，完成后方可应用`, dropped: (names: string) => `${names} 的更改已不适用，已从待应用的更改中去除`, replaced: (name: string, was: string) => `${name} 原有的更改（${was}）已被取代`, addServer: '添加 server', begin: {server: '至少需要一个 server', agent: '可选，也可稍后添加'}, about: {server: '运行控制面和 etcd，也运行工作负载', agent: '仅运行工作负载'},
         empty: '集群尚未创建', emptyText: '添加节点并指定至少一个 server 后即可创建集群。', none: '没有节点', dropHere: '将节点拖到此处，或点击“添加节点”',
         newVm: (number?: number) => number ? `新虚拟机 ${number}` : '新虚拟机',
-        drag: (name: string) => `拖动 ${name}`, toRole: (role: string) => `改为 ${role}`, resize: '调整资源…', resizeTitle: (name: string) => `调整 ${name} 的资源`, diskGrows: '磁盘只能增大。',
+        drag: (name: string) => `拖动 ${name}`, resize: '调整资源…', resizeTitle: (name: string) => `调整 ${name} 的资源`, diskGrows: '磁盘只能增大。',
         leave: '移除', drop: '取消添加', undo: '撤销此更改', undoAll: '全部撤销', plan: '加入规划', becomes: (size: string) => `改为 ${size}`,
         tag: {new: '待添加', role: (role: string) => `待改为 ${role}`, size: '待调整资源', leaving: '待移除'},
         changes: (count: number) => `${count} 项更改尚未应用`, comma: '、', look: '查看并应用', lookNew: '查看并创建',
@@ -384,6 +385,20 @@ export const zh: Messages = {
         text: (_name: string) => '该节点的磁盘将被删除，随后以相同的名称和规格重新创建。',
         submit: (name: string) => `销毁并重建 ${name}`, looking: '正在检查该节点上的资源'
     },
+    draining: {
+        title: (name: string) => `排空 ${name}`,
+        lossText: (name: string) => `${name} 将停止调度，其上的容器组将被驱逐，由控制器在其他节点上重新创建。没有控制器管理的容器组将被删除，且不会重新创建。完成后节点保持不可调度，直至恢复调度。`,
+        text: (name: string) => `${name} 将停止调度，其上的容器组将被驱逐，由控制器在其他节点上重新创建。完成后节点保持不可调度，直至恢复调度。`,
+        submit: (name: string) => `排空 ${name}`, looking: '正在检查该节点上的容器组'
+    },
+    marks: {
+        title: (name: string) => `${name} 的标签和污点`, taints: '污点', addTaint: '添加污点', save: '保存', saveAndEvict: (count: number) => `保存并驱逐 ${count} 个容器组`,
+        labelsNote: '工作负载可通过“节点选择”仅调度到具有指定标签的节点。', taintsNote: '未设置相应容忍的容器组不会调度到该节点。',
+        effectOf: {NoSchedule: '禁止调度', PreferNoSchedule: '尽量避免调度', NoExecute: '禁止调度并驱逐'} as Record<string, string>,
+        system: (count: number) => `系统标签（${count}）`, systemTaints: (names: string) => `由系统管理的污点：${names}`,
+        evicts: (count: number) => `保存后，以下 ${count} 个容器组将立即被驱逐：`, saved: (name: string) => `${name} 的标签和污点已保存`,
+        wrong: {invalid: '键或值的格式不正确', system: '该名称由系统管理，不可使用', twice: '重复'} as Record<string, string>
+    },
     recovering: {
         title: (name: string) => `以 ${name} 恢复集群`,
         lossText: (name: string) => `etcd 的在线成员未过半数，集群已停止响应。仅在确定其他 server 无法重新上线时执行此操作。执行后，集群将以 ${name} 上的 etcd 数据继续运行。`,
@@ -392,7 +407,7 @@ export const zh: Messages = {
     },
     activity: {anyway: (what: string) => `仍然${what}`, title: '操作记录', running: '正在执行', past: '历史记录', none: '当前没有正在执行的操作', noneText: '添加、移除、重建和启动节点等耗时操作将在此处显示进度，并保留历史记录。', by: (name: string) => `操作人：${name}`, supervisor: 'k3nest', command: 'k3nest 命令行', cancel: '撤销', steps: '步骤', log: '日志', noLog: '暂无日志', stopped: '操作已停止，请选择后续处理方式。',
         choice: {continue: '继续', retry: '重试', restore: '恢复原状', force: '强制继续', cancel: '取消操作'},
-        restoreText: '已执行的步骤将被撤销。', forceText: {WAIT_BUDGET: '忽略干扰预算（PodDisruptionBudget），直接删除上述容器组。', WAIT_PODS: '不再等待容器组终止，容器组将随节点一同停止。', WAIT_NEW_LOSSES: '上述数据将永久丢失。', other: '跳过等待，直接执行后续步骤。'}},
+        restoreText: '已执行的步骤将被撤销。', forceText: {WAIT_BUDGET: '忽略干扰预算（PodDisruptionBudget），直接删除上述容器组。', WAIT_PODS: '不再等待容器组终止，直接执行后续步骤。', WAIT_NEW_LOSSES: '上述数据将永久丢失。', other: '跳过等待，直接执行后续步骤。'}},
     settings: {
         look: '外观', theme: '主题', system: '跟随系统', light: '浅色', dark: '深色', language: '语言', transparency: '透明效果', transparencyNote: '导航栏和菜单以半透明方式显示', keys: '单键快捷键',
         k3s: 'k3s 下载源', k3sGithub: 'GitHub', k3sMirror: '国内镜像站', k3sCustom: '自定义地址', k3sUrl: '下载地址', k3sUrlNote: '文件须与 k3s 在 GitHub 发布的文件相同，并位于“下载地址/版本/文件名”。', k3sUrlWrong: '请输入以 http:// 或 https:// 开头的地址，不含用户名和密码',

@@ -14,7 +14,8 @@ import {useScreen} from '../lib/size'
 import {useWords, type Words} from '../i18n'
 import {addressesOf, type NodeAddress} from '../nodes/addresses'
 import {LanAddress} from '../nodes/LanAddress'
-import {Failure, Progress, UsageBars, useNodeItems} from '../nodes/NodeCard'
+import {Failure, Progress, UsageBars, useNodeItems, type NodeProps} from '../nodes/NodeCard'
+import {NodeMarksWindow} from '../nodes/NodeMarksWindow'
 import {NodePods} from '../nodes/NodePods'
 import {without} from '../structure/draft'
 import {plan} from '../structure/plan'
@@ -97,6 +98,7 @@ function One({name}: { name: string }) {
         go('/nodes/')
     }
     const [ordering, setOrdering] = useState<OneOrder>()
+    const [marking, setMarking] = useState<boolean>(false)
     const rebuild = (one: NodeView): void => setOrdering({what: 'rebuild', node: one})
     const [tab, setTab] = useState<string>('run')
     const there: boolean = !!orders().terminals
@@ -113,7 +115,7 @@ function One({name}: { name: string }) {
     const broken: boolean = node.installation === 'failed' && !running
     const history: ReactNode = operations.length ? <ul className={s.history}>{operations.map((each: Operation) => <OperationLine key={each.id} operation={each}/>)}</ul> : <p className={s.none}>{t.nodes.noHistory}</p>
     return (
-        <Page back={back} name={name} title={null} actions={<Menu node={node} onRemove={remove} onRebuild={rebuild} onRecover={(one: NodeView) => setOrdering({what: 'recover', node: one})}/>}>
+        <Page back={back} name={name} title={null} actions={<Menu node={node} onRemove={remove} onRebuild={rebuild} onRecover={(one: NodeView) => setOrdering({what: 'recover', node: one})} onDrain={(one: NodeView) => setOrdering({what: 'drain', node: one})} onMarks={() => setMarking(true)}/>}>
             <div className={s.page}>
                 <header className={s.head}>
                     <span className={s.name}><StatusMark mark={state.mark} size={22} silent/><h1>{node.name}</h1></span>
@@ -163,11 +165,12 @@ function One({name}: { name: string }) {
                 ]}/>
             </div>
             <NodeOrder order={ordering} onClose={() => setOrdering(undefined)}/>
+            {marking ? <NodeMarksWindow node={node} onClose={() => setMarking(false)}/> : null}
         </Page>
     )
 }
 
-function Menu(props: { node: NodeView, onRemove: (node: NodeView) => void, onRebuild: (node: NodeView) => void, onRecover: (node: NodeView) => void }) {
+function Menu(props: Pick<NodeProps, 'node' | 'onRemove' | 'onRebuild' | 'onRecover' | 'onDrain' | 'onMarks'>) {
     const {t} = useWords()
     const items: Item[] = useNodeItems(props)
     const label: string = t.action.moreOf(props.node.name)

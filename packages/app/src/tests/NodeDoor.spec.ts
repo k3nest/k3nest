@@ -70,6 +70,14 @@ class PlayedLifecycle extends Component {
         return operation('removing02', name, kind)
     }
 
+    public async planDrain(): Promise<Plan> {
+        return planOf('node.drain', false)
+    }
+
+    public async drainNode(name: string, confirmation: Confirmation): Promise<Operation> {
+        return this.remove(name, 'node.drain', confirmation)
+    }
+
     public async start(name: string, by: Operation['by']): Promise<Operation> {
         ordered.push(['start', name, by])
         return operation('starting02', name, 'node.start')
@@ -243,6 +251,8 @@ describe('Nodes behind the door', {timeout: 60000}, (): void => {
             '/api/machines/plan nodes.add',
             '/api/nodes cluster.view',
             '/api/nodes/:name cluster.view',
+            '/api/nodes/:name/drain nodes.change',
+            '/api/nodes/:name/drain/plan nodes.rebuild',
             '/api/nodes/:name/power nodes.power',
             '/api/nodes/:name/rebuild nodes.rebuild',
             '/api/nodes/:name/rebuild/plan nodes.rebuild',
@@ -265,6 +275,7 @@ describe('Nodes behind the door', {timeout: 60000}, (): void => {
         const cases: [string, Request, string][] = [
             ['/api/nodes/node2/rebuild', rebuild('node2'), '403 E_CONFIRM'],
             ['/api/nodes/node2/recover', rebuild('node2'), '403 E_CONFIRM'],
+            ['/api/nodes/node2/drain', rebuild('node2'), '403 E_CONFIRM'],
             ['/api/structure', change({do: 'add', role: 'agent'}, {do: 'role', node: 'node2', role: 'server'}), '403 E_CONFIRM'],
             ['/api/structure', change({do: 'remove', node: 'node2'}), '403 E_CONFIRM'],
             ['/api/operations/removing01/decide', post({choice: 'force'}), '403 E_CONFIRM'],

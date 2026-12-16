@@ -280,6 +280,11 @@ export interface Source {
      * @param confirm the name of the node, as it was typed
      */
     recover(node: string, plan: string, allow: string[], confirm: string): Promise<void>
+    /**
+     * Move the pods of a node to the others. Not there where nothing can be moved
+     */
+    planDrain?(node: string): Promise<Plan>
+    drainNode?(node: string, plan: string, allow: string[], confirm: string): Promise<void>
     startNode(node: string): Promise<void>
     /**
      * Answer an operation: it was interrupted, has failed, waits for something, or shall be cancelled

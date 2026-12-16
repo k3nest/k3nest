@@ -81,12 +81,12 @@ export interface NodeView {
      * The operation running on it
      */
     operation: string | null
-    can: Record<'console' | 'power' | 'rebuild' | 'remove' | 'role' | 'resize' | 'recover', Permitted>
+    can: Record<'console' | 'power' | 'rebuild' | 'remove' | 'role' | 'resize' | 'drain' | 'recover', Permitted>
 }
 
 // ------------------------------------------------------------------------------------------------------- operations
 
-export type OperationKind = 'node.add' | 'node.join' | 'node.remove' | 'node.rebuild' | 'node.role' | 'node.resize' | 'node.start' | 'cluster.recover' | 'headscale.install'
+export type OperationKind = 'node.add' | 'node.join' | 'node.remove' | 'node.rebuild' | 'node.role' | 'node.resize' | 'node.start' | 'node.drain' | 'cluster.recover' | 'headscale.install'
 
 export type OperationState = 'queued' | 'running' | 'waiting' | 'interrupted' | 'cancelling' | 'succeeded' | 'failed' | 'cancelled'
 

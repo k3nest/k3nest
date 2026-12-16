@@ -225,6 +225,32 @@ export class NodeController extends Controller {
         return Result.status(202, {operation: id})
     }
 
+    /**
+     * What draining a node would do
+     */
+    @GET('/nodes/:name/drain/plan', NodeNameDTO, requires('nodes.rebuild'))
+    public async planDrain({name}: NodeNameDTO): Promise<Plan> {
+        return this.limited((): Promise<Plan> => this.lifecycle.planDrain(name, this.requestSignal))
+    }
+
+    /**
+     * Move the pods of a node to the others. It takes no new ones until somebody lets them
+     * @param input
+     */
+    @POST('/nodes/:name/drain', ConfirmedDTO, requires('nodes.change'))
+    public async drain({name, plan, allow, confirm}: ConfirmedDTO): Promise<StatusResult> {
+        const session: Session = this.current.session
+        const {id} = await this.limited((): Promise<Operation> => this.lifecycle.drainNode(name, {
+            by: this.by,
+            plan: plan,
+            allow: allow,
+            ...(confirm === undefined ? {} : {confirm: confirm}),
+            vouch: (): void => this.vouch('nodes.change')
+        }, NEVER))
+        this.audit.record({action: 'node.drain', result: 'done', session: session, target: name, operation: id, params: allow.length ? {lost: allow.join(', ')} : {}})
+        return Result.status(202, {operation: id})
+    }
+
     @POST('/nodes/:name/power', PowerDTO, requires('nodes.power'))
     public async power({name}: PowerDTO): Promise<StatusResult> {
         const session: Session = this.current.session

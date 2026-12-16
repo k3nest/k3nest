@@ -47,6 +47,10 @@ export const planRecovery = (node: string): Promise<Plan> => api<Plan>(`${pathOf
 
 export const recover = (node: string, plan: string, allow: string[], confirm: string): Promise<void> => api(`${pathOf(node)}/recover`, {method: 'POST', body: {plan, allow, confirm}})
 
+export const planDrain = (node: string): Promise<Plan> => api<Plan>(`${pathOf(node)}/drain/plan`)
+
+export const drainNode = (node: string, plan: string, allow: string[], confirm: string): Promise<void> => api(`${pathOf(node)}/drain`, {method: 'POST', body: {plan, allow, confirm}})
+
 export const startNode = (node: string): Promise<void> => api(`${pathOf(node)}/power`, {method: 'POST', body: {action: 'start'}})
 
 export const decide = (operation: string, choice: Choice): Promise<void> => api(`/api/operations/${encodeURIComponent(operation)}/decide`, {method: 'POST', body: {choice}})

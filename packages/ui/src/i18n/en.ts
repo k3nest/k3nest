@@ -243,7 +243,7 @@ export const en = {
     keys: {title: 'Keyboard shortcuts', palette: 'Open search', filter: 'Filter this page', move: 'Move in the overview', open: 'Open the details', actions: 'Open the actions menu', close: 'Close, or clear the filter', keys: 'Show this list'},
     node: {
         rebuilding: 'Rebuilding', ready: 'Ready', cordoned: 'Takes no new pods', notReady: 'Not ready', silent: 'Not responding', off: 'Virtual machine stopped', working: 'Installing', leaving: 'Removing', failed: 'Installation failed',
-        failedButReady: 'Installation failed, but the node has joined the cluster and accepts pods', unfinished: 'Installation failed, virtual machine not started', apiGone: 'Status unknown, virtual machine running', unsure: 'Status unknown', external: 'External node', pressed: 'Ready, with warnings', asking: 'Awaiting confirmation', unknown: 'Not in the cluster', starting: 'Starting', changing: 'Changing', recovering: 'Recovering the cluster', leftOut: 'No longer in the cluster'
+        failedButReady: 'Installation failed, but the node has joined the cluster and accepts pods', unfinished: 'Installation failed, virtual machine not started', apiGone: 'Status unknown, virtual machine running', unsure: 'Status unknown', external: 'External node', pressed: 'Ready, with warnings', asking: 'Awaiting confirmation', unknown: 'Not in the cluster', starting: 'Starting', changing: 'Changing', draining: 'Being drained', recovering: 'Recovering the cluster', leftOut: 'No longer in the cluster'
     },
     connect: {
         title: 'Connect a cluster', go: 'Connect',
@@ -275,13 +275,13 @@ export const en = {
         label: (name: string, at: number, of: number) => `Step ${at} of ${of}: ${name}`
     },
     operation: {
-        'node.add': 'Add node', 'node.join': 'Add external node', 'node.remove': 'Remove node', 'node.rebuild': 'Rebuild node', 'node.role': 'Change role', 'node.resize': 'Change size', 'node.start': 'Start node', 'cluster.recover': 'Recover cluster', 'headscale.install': 'Install headscale'
+        'node.add': 'Add node', 'node.join': 'Add external node', 'node.remove': 'Remove node', 'node.rebuild': 'Rebuild node', 'node.role': 'Change role', 'node.resize': 'Change size', 'node.start': 'Start node', 'node.drain': 'Drain node', 'cluster.recover': 'Recover cluster', 'headscale.install': 'Install headscale'
     },
     operationDone: {
-        'node.add': 'is ready', 'node.join': 'has joined', 'node.remove': 'is removed', 'node.rebuild': 'is rebuilt', 'node.role': 'has its new role', 'node.resize': 'has its new size', 'node.start': 'is started', 'cluster.recover': 'has the cluster running again', 'headscale.install': 'headscale is installed'
+        'node.add': 'is ready', 'node.join': 'has joined', 'node.remove': 'is removed', 'node.rebuild': 'is rebuilt', 'node.role': 'has its new role', 'node.resize': 'has its new size', 'node.start': 'is started', 'node.drain': 'is drained', 'cluster.recover': 'has the cluster running again', 'headscale.install': 'headscale is installed'
     },
     operationFailed: {
-        'node.add': 'could not be added', 'node.join': 'could not be added', 'node.remove': 'could not be removed', 'node.rebuild': 'could not be rebuilt', 'node.role': 'could not change its role', 'node.resize': 'could not change its size', 'node.start': 'could not be started', 'cluster.recover': 'could not recover the cluster', 'headscale.install': 'headscale could not be installed'
+        'node.add': 'could not be added', 'node.join': 'could not be added', 'node.remove': 'could not be removed', 'node.rebuild': 'could not be rebuilt', 'node.role': 'could not change its role', 'node.resize': 'could not change its size', 'node.start': 'could not be started', 'node.drain': 'could not be drained', 'cluster.recover': 'could not recover the cluster', 'headscale.install': 'headscale could not be installed'
     },
     operationState: {queued: 'queued', running: 'running', waiting: 'awaiting confirmation', interrupted: 'interrupted', cancelling: 'cancelling', succeeded: 'completed', failed: 'failed', cancelled: 'cancelled'},
     nodes: {
@@ -290,12 +290,13 @@ export const en = {
         cpus: (count: number) => s(count, 'core'),
         pods: (count: number) => s(count, 'pod'),
         addresses: {public: 'Public IP', lan: 'LAN IP', host: 'Host name', cluster: 'Internal IP'}, version: 'k3s version', disk: 'Disk', role: 'Role', machine: 'Size',
+        close: 'Stop scheduling', open: 'Resume scheduling', closed: (name: string) => `${name} takes no new pods; those it has go on`, opened: (name: string) => `${name} takes new pods again`, drain: 'Drain…', marks: 'Labels and taints…',
         remove: 'Remove', rebuild: 'Destroy and rebuild…', recover: 'Recover the cluster on this server…',
         stopped: (step: string) => `Stopped at “${step}”`,
         started: (time: string) => `started ${time}`,
         machineOn: 'virtual machine running, disk unchanged', machineOff: 'virtual machine not started',
         lastLines: 'End of the k3s log', noRetry: 'Nothing is tried again by itself: an administrator decides what is next.', lastLine: 'Latest console output',
-        allHistory: 'Show all', podsHere: 'Pods on this node', noPods: 'No pods on this node', carries: 'Workloads on this node', gone: 'Node not found', goneText: 'The node may have been removed. See Activity for its history.', back: 'Back to the structure'
+        podsHere: 'Pods on this node', noPods: 'No pods on this node', carries: 'Workloads on this node', gone: 'Node not found', goneText: 'The node may have been removed. See Activity for its history.', back: 'Back to the structure'
     },
     lan: {
         set: 'Set', change: 'Change', save: 'Save', none: 'Not set', title: (name: string) => `LAN IP of ${name}`,
@@ -351,7 +352,7 @@ export const en = {
         rangesWill: (pods: string, services: string) => `Addresses: pods ${pods}, services ${services}. They cannot be changed once the cluster is created.`, end: 'Delete the cluster', applyAndRemove: (what: string) => `Apply and remove ${what}`, countOf: (count: number) => s(count, 'node'), machines: (count: number) => `Add ${s(count, 'virtual machine')}`, busy: (names: string) => `Something else is being done with ${names}: the changes can be applied after it`, dropped: (names: string) => `The change of ${names} means nothing any more and was dropped`, replaced: (name: string, was: string) => `The former change of ${name} (${was}) was replaced`, addServer: 'Add a server', begin: {server: 'At least one server is needed', agent: 'Optional, also later'}, about: {server: 'Run the control plane and etcd, and workloads too', agent: 'Run workloads only'},
         empty: 'There is no cluster yet', emptyText: 'Add nodes, at least one of them a server, to create the cluster.', none: 'No nodes', dropHere: 'Drop a node here, or press “Add node”',
         newVm: (number?: number) => number ? `New virtual machine ${number}` : 'New virtual machine',
-        drag: (name: string) => `Drag ${name}`, toRole: (role: string) => `Make it ${role === 'agent' ? 'an agent' : 'a server'}`, resize: 'Change its size…', resizeTitle: (name: string) => `Change the size of ${name}`, diskGrows: 'A disk can only grow.',
+        drag: (name: string) => `Drag ${name}`, resize: 'Change its size…', resizeTitle: (name: string) => `Change the size of ${name}`, diskGrows: 'A disk can only grow.',
         leave: 'Remove', drop: 'Do not add it', undo: 'Undo this change', undoAll: 'Undo all', plan: 'Add to the plan', becomes: (size: string) => `becomes ${size}`,
         tag: {new: 'new', role: (role: string) => `becomes ${role === 'agent' ? 'an agent' : 'a server'}`, size: 'new size', leaving: 'to be removed'},
         changes: (count: number) => `${s(count, 'change')} not applied yet`, comma: ', ', look: 'Review and apply', lookNew: 'Review and create',
@@ -385,6 +386,20 @@ export const en = {
         text: (_name: string) => 'The disk of the node is deleted, then it is made again with the same name and size.',
         submit: (name: string) => `Destroy and rebuild ${name}`, looking: 'Checking the resources on this node'
     },
+    draining: {
+        title: (name: string) => `Drain ${name}`,
+        lossText: (name: string) => `${name} takes no new pods. Its pods are evicted, and their controllers make them again on other nodes. Pods without a controller are deleted and not made again. The node takes no new pods until scheduling is resumed.`,
+        text: (name: string) => `${name} takes no new pods. Its pods are evicted, and their controllers make them again on other nodes. The node takes no new pods until scheduling is resumed.`,
+        submit: (name: string) => `Drain ${name}`, looking: 'Looking at the pods of the node'
+    },
+    marks: {
+        title: (name: string) => `Labels and taints of ${name}`, taints: 'Taints', addTaint: 'Add a taint', save: 'Save', saveAndEvict: (count: number) => `Save and evict ${count} ${count === 1 ? 'pod' : 'pods'}`,
+        labelsNote: 'A workload can ask for nodes with certain labels.', taintsNote: 'Pods that do not tolerate a taint are not scheduled here.',
+        effectOf: {NoSchedule: 'No scheduling', PreferNoSchedule: 'Avoid scheduling', NoExecute: 'No scheduling, and evict'} as Record<string, string>,
+        system: (count: number) => `System labels (${count})`, systemTaints: (names: string) => `Taints of the system: ${names}`,
+        evicts: (count: number) => `${count === 1 ? 'This pod is' : `These ${count} pods are`} evicted at once when you save:`, saved: (name: string) => `The labels and taints of ${name} are saved`,
+        wrong: {invalid: 'The key or the value has a wrong form', system: 'This name belongs to the system', twice: 'More than once'} as Record<string, string>
+    },
     recovering: {
         title: (name: string) => `Recover the cluster on ${name}`,
         lossText: (name: string) => `etcd has lost its majority, and the cluster has stopped responding. Do this only if no other server can come back. The cluster then goes on with the etcd data on ${name}.`,
@@ -393,7 +408,7 @@ export const en = {
     },
     activity: {anyway: (what: string) => `${what} all the same`, title: 'Activity', running: 'Running', past: 'History', none: 'No operation is running', noneText: 'Operations that take time, such as adding, removing, rebuilding and starting nodes, show their progress here and are kept as history.', by: (name: string) => `by ${name}`, supervisor: 'k3nest', command: 'the k3nest command', cancel: 'Undo', steps: 'Steps', log: 'Log', noLog: 'No log', stopped: 'The operation is paused and continues only once confirmed.',
         choice: {continue: 'Continue', retry: 'Retry', restore: 'Restore', force: 'Force', cancel: 'Undo'},
-        restoreText: 'The steps completed so far are undone.', forceText: {WAIT_BUDGET: 'Ignores the PodDisruptionBudgets and deletes the pods above.', WAIT_PODS: 'Stops waiting for the pods; they end with the node.', WAIT_NEW_LOSSES: 'The data above is permanently lost.', other: 'Skips the wait and continues with the next steps.'}},
+        restoreText: 'The steps completed so far are undone.', forceText: {WAIT_BUDGET: 'Ignores the PodDisruptionBudgets and deletes the pods above.', WAIT_PODS: 'Stops waiting for the pods and goes on with the next step.', WAIT_NEW_LOSSES: 'The data above is permanently lost.', other: 'Skips the wait and continues with the next steps.'}},
     settings: {
         look: 'Appearance', theme: 'Theme', system: 'System', light: 'Light', dark: 'Dark', language: 'Language', transparency: 'Transparency', transparencyNote: 'Navigation bars and menus are translucent', keys: 'Single-key shortcuts',
         k3s: 'Downloads of k3s', k3sGithub: 'GitHub', k3sMirror: 'Mirror in China', k3sCustom: 'Other address', k3sUrl: 'Address', k3sUrlNote: 'It needs the same files as the releases of k3s at GitHub, at <address>/<version>/<file>.', k3sUrlWrong: 'Enter an address that begins with http:// or https://, without a name and password',

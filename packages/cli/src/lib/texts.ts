@@ -67,6 +67,7 @@ export const KINDS: Record<OperationKind, string> = {
     'node.rebuild': 'rebuild',
     'node.role': 'change the role',
     'node.resize': 'change the size',
+    'node.drain': 'drain',
     'node.start': 'start',
     'cluster.recover': 'recover the cluster on this server',
     'headscale.install': 'install headscale'

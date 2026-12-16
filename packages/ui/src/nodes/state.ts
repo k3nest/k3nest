@@ -2,7 +2,7 @@ import {LEFT_OUT, type NodeView, type Operation, type OperationKind, type Operat
 import type {Attention, Mark} from 'shared/health'
 import type {Words} from '../i18n'
 
-export type NodeWord = 'ready' | 'cordoned' | 'notReady' | 'silent' | 'off' | 'working' | 'leaving' | 'failed' | 'failedButReady' | 'unfinished' | 'apiGone' | 'unsure' | 'external' | 'pressed' | 'asking' | 'unknown' | 'starting' | 'changing' | 'rebuilding' | 'recovering' | 'leftOut'
+export type NodeWord = 'ready' | 'cordoned' | 'notReady' | 'silent' | 'off' | 'working' | 'leaving' | 'draining' | 'failed' | 'failedButReady' | 'unfinished' | 'apiGone' | 'unsure' | 'external' | 'pressed' | 'asking' | 'unknown' | 'starting' | 'changing' | 'rebuilding' | 'recovering' | 'leftOut'
 
 export interface NodeState {
     mark: Mark
@@ -14,7 +14,7 @@ export interface NodeState {
     since?: string
 }
 
-const WORDS: Partial<Record<OperationKind, NodeWord>> = {'node.remove': 'leaving', 'node.start': 'starting', 'node.role': 'changing', 'node.resize': 'changing', 'node.rebuild': 'rebuilding', 'cluster.recover': 'recovering'}
+const WORDS: Partial<Record<OperationKind, NodeWord>> = {'node.remove': 'leaving', 'node.start': 'starting', 'node.role': 'changing', 'node.resize': 'changing', 'node.rebuild': 'rebuilding', 'node.drain': 'draining', 'cluster.recover': 'recovering'}
 
 /**
  * What a node is, from what the supervisor and Kubernetes say together. Where the two disagree, the words say so

@@ -82,6 +82,7 @@ const ORDERS: Readonly<Record<OperationKind, Permission>> = {
     'node.remove': 'nodes.remove',
     'node.role': 'nodes.change',
     'node.resize': 'nodes.change',
+    'node.drain': 'nodes.change',
     'cluster.recover': 'nodes.change',
     'headscale.install': 'settings.network'
 }

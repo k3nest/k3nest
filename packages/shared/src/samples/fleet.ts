@@ -169,7 +169,7 @@ export class Fleet {
             machine: {state: 'running', cpus: 2, memory: index === 1 ? 4096 : 3072, disk: '20G'},
             kubernetes: {ready: true, schedulable: true, version: VERSION},
             operation: null,
-            can: {console: {allowed: true}, power: refused('E_RUNNING'), rebuild: {allowed: true}, remove: {allowed: true}, role: {allowed: true}, resize: {allowed: true}, recover: refused('E_REFUSED')},
+            can: {console: {allowed: true}, power: refused('E_RUNNING'), rebuild: {allowed: true}, remove: {allowed: true}, role: {allowed: true}, resize: {allowed: true}, drain: refused('E_REFUSED'), recover: refused('E_REFUSED')},
             ...changes
         }
     }
@@ -209,6 +209,8 @@ export class Fleet {
                     remove: busy ?? {allowed: true},
                     role: installed ? busy ?? {allowed: true} : refused('E_NOT_INSTALLED'),
                     resize: node.kind === 'external' ? refused('E_EXTERNAL') : installed ? busy ?? {allowed: true} : refused('E_NOT_INSTALLED'),
+                    //Not played
+                    drain: refused('E_REFUSED'),
                     //The sample cluster always answers
                     recover: refused('E_REFUSED')
                 }

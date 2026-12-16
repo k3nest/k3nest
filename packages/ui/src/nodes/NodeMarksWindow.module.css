@@ -1,0 +1,76 @@
+.form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 26px;
+}
+
+.form section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    gap: 10px;
+}
+
+.form section > * {
+    max-width: 100%;
+}
+
+.form section > div {
+    width: 100%;
+}
+
+.form h3 {
+    font: var(--t-name);
+}
+
+.form p {
+    color: var(--text-2);
+}
+
+.taint {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(150px, 1fr) auto;
+    gap: 8px;
+    align-items: end;
+}
+
+.system {
+    display: grid;
+    gap: 5px;
+    font: var(--t-small);
+}
+
+.system > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    overflow-wrap: anywhere;
+}
+
+.system dd {
+    color: var(--text-2);
+}
+
+.form .evicted p {
+    color: var(--bad-text);
+}
+
+.evicted ul {
+    display: grid;
+    gap: 3px;
+    max-height: 160px;
+    margin-top: 6px;
+    overflow: auto;
+}
+
+.foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+@container (max-width: 520px) {
+    .taint {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+}

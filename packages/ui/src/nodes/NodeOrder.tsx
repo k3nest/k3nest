@@ -23,18 +23,19 @@ import {segmentOf} from './state'
 import s from './NodeOrder.module.css'
 
 /**
- * What is ordered for one node at once, and may lose something: to build it again, or to go on with this server alone
+ * What is ordered for one node at once, and may lose something: to build it again, to go on with this server alone, or to move its pods
+ * away
  */
 export interface OneOrder {
-    what: 'rebuild' | 'recover'
+    what: 'rebuild' | 'recover' | 'drain'
     node: NodeView
 }
 
-const KIND = {rebuild: 'node.rebuild', recover: 'cluster.recover'} as const
-
-const planOf = ({what, node}: OneOrder): Promise<Plan> => what === 'rebuild' ? orders().planRebuild(node.name) : orders().planRecovery(node.name)
-
-const send = ({what, node}: OneOrder, plan: string, allow: string[], confirm: string): Promise<void> => what === 'rebuild' ? orders().rebuildNode(node.name, plan, allow, confirm) : orders().recover(node.name, plan, allow, confirm)
+const ORDERS = {
+    rebuild: {kind: 'node.rebuild', words: 'rebuilding', permission: 'nodes.rebuild', plan: (node: string) => orders().planRebuild(node), send: (...order: [string, string, string[], string]) => orders().rebuildNode(...order)},
+    recover: {kind: 'cluster.recover', words: 'recovering', permission: 'nodes.change', plan: (node: string) => orders().planRecovery(node), send: (...order: [string, string, string[], string]) => orders().recover(...order)},
+    drain: {kind: 'node.drain', words: 'draining', permission: 'nodes.change', plan: (node: string) => orders().planDrain!(node), send: (...order: [string, string, string[], string]) => orders().drainNode!(...order)}
+} as const
 
 function Loss({finding, ticked, onTick}: { finding: Finding, ticked: boolean, onTick: (ticked: boolean) => void }) {
     const words: Words = useWords()
@@ -65,8 +66,9 @@ function Deciding({order, plan, changed, onAgain, onClose}: { order: OneOrder, p
     const [busy, setBusy] = useState<boolean>(false)
     const [reason, setReason] = useState<Reason>()
     const {what, node} = order
-    const text = what === 'rebuild' ? t.rebuilding : t.recovering
-    const again: Again = useAgain(what === 'rebuild' ? 'nodes.rebuild' : 'nodes.change')
+    const {kind, words: section, permission, send} = ORDERS[what]
+    const text = t[section]
+    const again: Again = useAgain(permission)
     const losses: Finding[] = plan.startable ? plan.findings.filter(({level}: Finding) => level === 'loss') : []
     const others: Finding[] = plan.findings.filter(({level}: Finding) => plan.startable ? level !== 'loss' : level === 'blocker')
     const open: number = losses.filter(({allow}: Finding) => allow && !ticked.has(allow)).length
@@ -75,13 +77,13 @@ function Deciding({order, plan, changed, onAgain, onClose}: { order: OneOrder, p
     const ready: boolean = plan.startable && !open && named && !again.missing
     const limit: StepCode | undefined = limitOf(plan.steps)
     const preview: Operation = useMemo(() => ({
-        id: 'preview', kind: KIND[what], node: node.name, by: {kind: 'supervisor'}, state: 'queued', cancellable: true, createdAt: '',
+        id: 'preview', kind, node: node.name, by: {kind: 'supervisor'}, state: 'queued', cancellable: true, createdAt: '',
         steps: plan.steps.map((code: StepCode) => ({code, state: 'pending' as const, ...(code === limit ? {limit: true as const} : {})}))
-    }), [plan, limit, node.name, what])
+    }), [plan, limit, node.name, kind])
     const go = (): void => {
         setBusy(true)
         setReason(undefined)
-        again.send(() => send(order, plan.hash, [...ticked], typed.trim())).then(onClose, (error: unknown) => {
+        again.send(() => send(node.name, plan.hash, [...ticked], typed.trim())).then(onClose, (error: unknown) => {
             setBusy(false)
             if (error instanceof Refusal) return
             const why: Reason = reasonOf(error)
@@ -104,7 +106,7 @@ function Deciding({order, plan, changed, onAgain, onClose}: { order: OneOrder, p
                 <Refused reason={reason}/>
                 <div className={s.buttons}>
                     <Push onPress={onClose}>{plan.startable ? t.action.cancel : t.action.close}</Push>
-                    {plan.startable ? <Push look="danger" type="submit" isDisabled={!ready} isPending={busy}>{label}</Push> : null}
+                    {plan.startable ? <Push look={what === 'drain' && !losses.length ? 'main' : 'danger'} type="submit" isDisabled={!ready} isPending={busy}>{label}</Push> : null}
                 </div>
             </form>
         }>
@@ -145,7 +147,7 @@ export function NodeOrder({order, onClose}: { order: OneOrder | undefined, onClo
     useEffect(() => {
         if (!asked) return setTurn(0)
         let wanted: boolean = true
-        planOf(latest.current!).then((found: Plan) => wanted && setPlan({key, plan: found}), (error: unknown) => wanted && setPlan({key, reason: reasonOf(error)}))
+        ORDERS[latest.current!.what].plan(latest.current!.node.name).then((found: Plan) => wanted && setPlan({key, plan: found}), (error: unknown) => wanted && setPlan({key, reason: reasonOf(error)}))
         return () => {
             wanted = false
         }
@@ -157,7 +159,7 @@ export function NodeOrder({order, onClose}: { order: OneOrder | undefined, onClo
     }
     const found = plan?.key === key ? plan : undefined
     if (found?.plan) return <Deciding key={key} order={order} plan={found.plan} changed={turn > 0} onAgain={() => setTurn(turn + 1)} onClose={close}/>
-    const text = order.what === 'rebuild' ? t.rebuilding : t.recovering
+    const text = t[ORDERS[order.what].words]
     return (
         <Window open alert onClose={close} title={text.title(order.node.name)} width={560}>
             {found?.reason ? <Refused reason={found.reason}/> : <p className={s.text} role="status">{text.looking}</p>}

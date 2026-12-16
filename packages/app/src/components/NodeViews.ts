@@ -102,7 +102,7 @@ export class NodeViews extends Component {
             machine: null,
             kubernetes: this.clusterNodes.of(name) ?? null,
             operation: null,
-            can: {console: refused, power: refused, rebuild: refused, remove: refused, role: refused, resize: refused, recover: refused}
+            can: {console: refused, power: refused, rebuild: refused, remove: refused, role: refused, resize: refused, drain: refused, recover: refused}
         }
     }
 
@@ -147,6 +147,7 @@ export class NodeViews extends Component {
                 remove: permitted(busy),
                 role: permitted(installation === 'complete' ? busy : this.notInstalled(node)),
                 resize: permitted({code: 'E_EXTERNAL'}),
+                drain: permitted(this.noDrain(node, busy)),
                 recover: permitted(this.noRecovery(node, operation))
             }
         }
@@ -183,6 +184,7 @@ export class NodeViews extends Component {
                 remove: permitted(busy),
                 role: permitted(installation === 'complete' ? busy : this.notInstalled(node)),
                 resize: permitted(installation === 'complete' ? busy : this.notInstalled(node)),
+                drain: permitted(this.noDrain(node, busy)),
                 recover: permitted(this.noRecovery(node, operation) ?? (running ? undefined : {code: 'E_STOPPED'}))
             }
         }
@@ -193,6 +195,14 @@ export class NodeViews extends Component {
      */
     protected notInstalled(node: NodeRecord): Reason {
         return isLeftOut(node) ? node.failure! : {code: 'E_NOT_INSTALLED'}
+    }
+
+    /**
+     * Why the pods of a node cannot be moved away now
+     */
+    protected noDrain(node: NodeRecord, busy: Reason | undefined): Reason | undefined {
+        if (node.installation !== 'complete') return this.notInstalled(node)
+        return busy ?? (this.clusterNodes.of(node.name)?.ready ? undefined : {code: 'NODE_NOT_ANSWERING', params: {node: node.name}})
     }
 
     /**

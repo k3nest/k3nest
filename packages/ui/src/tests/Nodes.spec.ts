@@ -9,7 +9,7 @@ function node(extra: Partial<NodeView> = {}): NodeView {
     const allowed = {allowed: true}
     return {
         name: 'node2', kind: 'vm', role: 'agent', architecture: 'aarch64', address: '10.89.0.12', installation: 'installed', machine: {state: 'running', cpus: 2, memory: 2048, disk: '20G'},
-        kubernetes: {ready: true, schedulable: true, version: 'v1'}, operation: null, can: {console: allowed, power: allowed, rebuild: allowed, remove: allowed, role: allowed, resize: allowed, recover: allowed}, ...extra
+        kubernetes: {ready: true, schedulable: true, version: 'v1'}, operation: null, can: {console: allowed, drain: allowed, power: allowed, rebuild: allowed, remove: allowed, role: allowed, resize: allowed, recover: allowed}, ...extra
     }
 }
 

@@ -214,6 +214,22 @@ export function planResize({node, busy, kubernetes, alive, servers}: ChangeFacts
 }
 
 /**
+ * What draining a node would do: its pods go to the other nodes, and no new ones come until somebody lets them. The node stays as it is,
+ * and so does what is kept on its disk: a pod that needs it waits for the node
+ * @param facts with the volumes
+ */
+export function planDrain({node, busy, kubernetes, alive}: ChangeFacts): Plan {
+    const findings: Finding[] = busy ? [busy] : []
+    const blocker = (code: string): void => void findings.push({code: code, level: 'blocker', group: 'cluster', params: {node: node.name}})
+    if (node.installation !== 'complete') blocker('NODE_NOT_INSTALLED')
+    else if (!kubernetes) blocker('API_SILENT')
+    else if (!alive) blocker('NODE_NOT_ANSWERING')
+    if (kubernetes) findings.push(...contentOf({node: node} as RemovalFacts, kubernetes).map(({allow, ...finding}: Finding): Finding =>
+        finding.code === 'VOLUMES_LOST' ? {...finding, code: 'VOLUMES_WAIT', level: 'warning'} : {...finding, ...(allow ? {allow: allow} : {})}))
+    return finish('node.drain', node.name, findings, ['cordon', 'drain'])
+}
+
+/**
  * Whether etcd may count a node among its members: it is a server, or becomes one at this moment. One that has only a place in
  * the list, or has left, is none
  * @param node

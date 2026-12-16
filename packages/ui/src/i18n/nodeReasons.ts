@@ -11,9 +11,9 @@ const room = (available: string | number | undefined, promised: string | number 
 
 const gib = (value: string | number | undefined): string => `${value ?? '?'} GiB`
 
-const KINDS_EN: Record<string, string> = {'node.add': 'being added', 'node.join': 'being added', 'node.remove': 'being removed', 'node.rebuild': 'being rebuilt', 'node.role': 'its role is being changed', 'node.resize': 'its size is being changed', 'node.start': 'being started', 'cluster.recover': 'the cluster is being recovered', 'headscale.install': 'headscale is being installed'}
+const KINDS_EN: Record<string, string> = {'node.add': 'being added', 'node.join': 'being added', 'node.remove': 'being removed', 'node.rebuild': 'being rebuilt', 'node.role': 'its role is being changed', 'node.resize': 'its size is being changed', 'node.start': 'being started', 'node.drain': 'being drained', 'cluster.recover': 'the cluster is being recovered', 'headscale.install': 'headscale is being installed'}
 
-const KINDS_ZH: Record<string, string> = {'node.add': '添加', 'node.join': '添加', 'node.remove': '移除', 'node.rebuild': '重建', 'node.role': '更改角色', 'node.resize': '调整资源', 'node.start': '启动', 'cluster.recover': '恢复集群', 'headscale.install': '安装 headscale'}
+const KINDS_ZH: Record<string, string> = {'node.add': '添加', 'node.join': '添加', 'node.remove': '移除', 'node.rebuild': '重建', 'node.role': '更改角色', 'node.resize': '调整资源', 'node.start': '启动', 'node.drain': '排空', 'cluster.recover': '恢复集群', 'headscale.install': '安装 headscale'}
 
 /**
  * Why a kubeconfig cannot be used
@@ -86,6 +86,7 @@ export const NODE_REASONS_EN = {
     PODS_UNMANAGED: ({count}) => `${count} ${Number(count) === 1 ? 'pod that nothing makes again is' : 'pods that nothing makes again are'} deleted`,
     PODS_SCRATCH: ({count}) => `The temporary data of ${count} pods is cleared`,
     PODS_WITHOUT_ROOM: ({count}) => `${count} pods fit on no other node and will wait`,
+    VOLUMES_WAIT: ({count}) => `${count} local ${Number(count) === 1 ? 'volume stays' : 'volumes stay'} on this node. Pods that use ${Number(count) === 1 ? 'it' : 'them'} wait until scheduling is resumed`,
     VOLUMES_LOST: ({count}) => `${count} local ${Number(count) === 1 ? 'volume is' : 'volumes are'} lost for good, with the data on them`,
     VOLUME: ({size, usedBy}) => `${size}${usedBy ? `, used by ${usedBy}` : ''}`,
     BUDGET_BLOCKS: ({count}) => `${count} disruption budgets do not allow it now`,
@@ -274,6 +275,7 @@ export const NODE_REASONS_ZH: Record<keyof typeof NODE_REASONS_EN, Say> = {
     PODS_UNMANAGED: ({count}) => `${count} 个独立容器组将被删除，且不会自动重新创建`,
     PODS_SCRATCH: ({count}) => `${count} 个容器组的临时数据将被清除`,
     PODS_WITHOUT_ROOM: ({count}) => `${count} 个容器组无法调度到其他节点，将处于等待状态`,
+    VOLUMES_WAIT: ({count}) => `${count} 个本地存储卷保留在该节点上，使用这些存储卷的容器组将等待，直至节点恢复调度`,
     VOLUMES_LOST: ({count}) => `${count} 个本地存储卷及其中的数据将永久丢失`,
     VOLUME: ({size, usedBy}) => `${size}${usedBy ? ` · 由 ${usedBy} 使用` : ''}`,
     BUDGET_BLOCKS: ({count}) => `${count} 个干扰预算（PodDisruptionBudget）当前不允许驱逐容器组`,

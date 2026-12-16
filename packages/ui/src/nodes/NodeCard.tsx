@@ -2,8 +2,9 @@
 
 import {useEffect, useState, type ReactNode} from 'react'
 import {Link} from '../lib/Link'
-import {Ellipsis, Hammer, LifeBuoy, Power, Trash2} from 'lucide-react'
+import {CirclePause, CirclePlay, Ellipsis, Hammer, LifeBuoy, LogOut, Power, Tags, Trash2} from 'lucide-react'
 import {LEFT_OUT, type NodeView, type Operation} from 'shared'
+import type {KubeObject} from 'shared/health'
 import type {NodeLoad} from '../data/model'
 import {orders, usePermission, useReachable} from '../data/store'
 import {cx} from '../lib/cx'
@@ -16,9 +17,10 @@ import {IconPush, Push} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
 import {nodeHref} from '../shell/nav'
 import {gibibytesOf} from '../structure/draft'
-import {saying} from '../shell/notice'
+import {saying, tell} from '../shell/notice'
 import {addressesOf, type NodeAddress} from './addresses'
 import {Decide} from './Decide'
+import {nodePath, NODES, withScheduling} from './marks'
 import {besideName, isAsking, isOver, segmentsOf, type NodeState, type Segment} from './state'
 import s from './NodeCard.module.css'
 
@@ -33,6 +35,14 @@ export interface NodeProps {
      * The cluster goes on with this server alone
      */
     onRecover: (node: NodeView) => void
+    /**
+     * Its pods go to the other nodes
+     */
+    onDrain: (node: NodeView) => void
+    /**
+     * Its labels and taints
+     */
+    onMarks: (node: NodeView) => void
     leaving?: boolean
     /**
      * Just added by this person: it is shown where it is
@@ -87,7 +97,7 @@ export function UsageBars({node: {machine, kubernetes}, load}: { node: NodeView,
 /**
  * What can be done with a node. What its state forbids is there, off, with the reason
  */
-export function useNodeItems({node, onRemove, onRebuild, onRecover}: Pick<NodeProps, 'node' | 'onRemove' | 'onRebuild' | 'onRecover'>): Item[] {
+export function useNodeItems({node, onRemove, onRebuild, onRecover, onDrain, onMarks}: Pick<NodeProps, 'node' | 'onRemove' | 'onRebuild' | 'onRecover' | 'onDrain' | 'onMarks'>): Item[] {
     const words: Words = useWords()
     const {t, reasons} = words
     const reachable: boolean = useReachable('nodes')
@@ -102,7 +112,18 @@ export function useNodeItems({node, onRemove, onRebuild, onRecover}: Pick<NodePr
     }
     //A machine of a cluster that k3nest did not make: there is nothing to do with it here
     if (node.can.remove.reason?.code === 'E_OUTSIDE') return []
+    //What is said to Kubernetes about the node itself: only while it answers, and not in the middle of something else
+    const {manager, planDrain} = orders()
+    const marks: boolean = mayChange && !!manager && node.installation === 'installed' && !!node.kubernetes?.version
+    const open: boolean = !!node.kubernetes?.schedulable
+    const schedule = (): void => {
+        const read: Promise<KubeObject> = orders().read(nodePath(node.name))
+        saying(read.then((object: KubeObject) => manager!.alter(NODES, object, withScheduling(object, !open))).then(() => tell(open ? t.nodes.closed(node.name) : t.nodes.opened(node.name))))
+    }
     return [
+        ...marks ? [{id: 'schedule', text: open ? t.nodes.close : t.nodes.open, icon: open ? CirclePause : CirclePlay, off: !reachable || !!node.operation, act: schedule}] : [],
+        ...mayChange && planDrain ? [{id: 'drain', text: t.nodes.drain, icon: LogOut, off: !reachable || !node.can.drain.allowed, note: why('drain'), act: () => onDrain(node)}] : [],
+        ...marks ? [{id: 'marks', text: t.nodes.marks, icon: Tags, off: !reachable || !!node.operation, act: () => onMarks(node)}] : [],
         ...power ? [{id: 'power', text: t.operation['node.start'], icon: Power, off: !reachable || !node.can.power.allowed, note: why('power'), act: () => saying(orders().startNode(node.name))}] : [],
         ...recover ? [{id: 'recover', text: t.nodes.recover, icon: LifeBuoy, off: !reachable || !node.can.recover.allowed, note: why('recover'), act: () => onRecover(node)}] : [],
         ...rebuild ? [{id: 'rebuild', text: t.nodes.rebuild, icon: Hammer, bad: true, off: !reachable || !node.can.rebuild.allowed, note: why('rebuild'), act: () => onRebuild(node)}] : [],
