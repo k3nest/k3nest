@@ -6,6 +6,7 @@ import {isIPv4} from 'node:net'
 import {SetupException} from '../exceptions/SetupException.js'
 import {BRIDGE} from '../lib/constants.js'
 import {hostInterface} from '../lib/interfaces.js'
+import {CHAINS, externalRules, type Passage, type Rule, RULE_PLACES, ruledRanges, TAILNET_TABLE, tailnetRules, tailnetRules6} from '../lib/tailnet.js'
 import {run, succeeds} from '../lib/process.js'
 import type {ClusterSpec} from './ClusterSpec.js'
 
@@ -25,6 +26,11 @@ const DNS_PORT: number = 53
 export class Network extends Component {
     @Inject('log')
     protected readonly log: ILogger
+
+    /**
+     * The routes to the pods of the virtual machines that were made, by range
+     */
+    readonly #podRoutes: Map<string, string> = new Map()
 
     @Inject('spec')
     protected readonly spec: ClusterSpec
@@ -115,6 +121,88 @@ export class Network extends Component {
      */
     public async removeTap(slot: number): Promise<void> {
         await succeeds('ip', ['link', 'del', this.spec.nodeTap(slot)])
+    }
+
+    /**
+     * Let the network of the external nodes in, as far as it may come: see tailnetRules. Again and again is the same
+     */
+    public async openTailnet(): Promise<void> {
+        const iptables: string = await this.findIPTables()
+        for (const chain of Object.values(CHAINS)) await succeeds(iptables, ['-N', chain])
+        await this.apply(iptables, tailnetRules(`${this.spec.netPrefix}.0/24`))
+        //The routes of the network are for its external nodes only: everything else is looked up as before
+        for (const family of ['-4', '-6']) if (!(await run('ip', [family, 'rule', 'show', 'pref', RULE_PLACES.rest]).catch((): string => 'none')).trim()) {
+            await run('ip', [family, 'rule', 'add', 'pref', RULE_PLACES.rest, 'lookup', 'main'])
+        }
+        if (!existsSync('/proc/net/if_inet6')) return
+        const ip6tables: string = iptables.replace('iptables', 'ip6tables')
+        await succeeds(ip6tables, ['-N', CHAINS.input])
+        await this.apply(ip6tables, tailnetRules6()).catch((error: Error): void => {
+            this.log.warn('The container cannot be closed to the network over IPv6, as %s does not work here: %s', ip6tables, error.message)
+        })
+    }
+
+    /**
+     * Take the rules of the network away again
+     */
+    public async closeTailnet(): Promise<void> {
+        const iptables: string = await this.findIPTables()
+        const ip6tables: string = iptables.replace('iptables', 'ip6tables')
+        for (const [command, rules] of [[iptables, tailnetRules(`${this.spec.netPrefix}.0/24`)], [ip6tables, tailnetRules6()]] as const) {
+            for (const {table, chain, rule} of rules) if (!(Object.values(CHAINS) as string[]).includes(chain)) await succeeds(command, ['-t', table, '-D', chain, ...rule])
+            for (const chain of Object.values(CHAINS)) {
+                await succeeds(command, ['-F', chain])
+                await succeeds(command, ['-X', chain])
+            }
+        }
+        for (const route of this.#podRoutes.keys()) await succeeds('ip', ['route', 'del', route])
+        this.#podRoutes.clear()
+        for (const family of ['-4', '-6']) for (const place of Object.values(RULE_PLACES)) await this.dropRules(family, place)
+    }
+
+    /**
+     * Delete the rules of routing at a place, all of them
+     */
+    protected async dropRules(family: string, place: string): Promise<void> {
+        for (let count: number = 0; count < 1000 && await succeeds('ip', [family, 'rule', 'del', 'pref', place]); count++) {
+            //One at a time
+        }
+    }
+
+    /**
+     * Let exactly these external nodes pass. What is there is replaced: a new connection may be refused in between, those
+     * that run are not
+     * @param passages
+     */
+    public async allowExternal(passages: readonly Passage[]): Promise<void> {
+        const iptables: string = await this.findIPTables()
+        await run(iptables, ['-F', CHAINS.external])
+        for (const rule of externalRules(passages, BRIDGE)) await run(iptables, ['-A', CHAINS.external, ...rule])
+        await this.dropRules('-4', RULE_PLACES.external)
+        for (const range of ruledRanges(passages)) await run('ip', ['-4', 'rule', 'add', 'pref', RULE_PLACES.external, 'to', range, 'lookup', TAILNET_TABLE])
+    }
+
+    /**
+     * Send what comes from the network for the pods of a virtual machine to that machine
+     * @param routes the range of the pods, and the address of its machine
+     */
+    public async routePods(routes: ReadonlyMap<string, string>): Promise<void> {
+        for (const [range, address] of routes) {
+            if (this.#podRoutes.get(range) === address) continue
+            await run('ip', ['route', 'replace', range, 'via', address, 'dev', BRIDGE])
+            this.#podRoutes.set(range, address)
+        }
+        for (const range of [...this.#podRoutes.keys()]) if (!routes.has(range)) {
+            await succeeds('ip', ['route', 'del', range])
+            this.#podRoutes.delete(range)
+        }
+    }
+
+    protected async apply(iptables: string, rules: readonly Rule[]): Promise<void> {
+        for (const {table, chain, rule, first} of rules) {
+            if (await succeeds(iptables, ['-t', table, '-C', chain, ...rule])) continue
+            await run(iptables, ['-t', table, ...first ? ['-I', chain, '1'] : ['-A', chain], ...rule])
+        }
     }
 
     /**

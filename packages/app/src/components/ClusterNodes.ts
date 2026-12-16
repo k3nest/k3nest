@@ -46,6 +46,16 @@ export class ClusterNodes extends Component {
     #failure: Reason | undefined = {code: 'E_STARTING'}
 
     /**
+     * When the supervisor started
+     */
+    readonly #since: Date = new Date()
+
+    /**
+     * The range of the pods of each node that has one, and its address, by its name
+     */
+    #ranges: Map<string, { pods: string, address?: string }> = new Map()
+
+    /**
      * The number of the last question, and of the last one whose answer counts
      */
     #asked: number = 0
@@ -67,6 +77,13 @@ export class ClusterNodes extends Component {
     }
 
     /**
+     * The range of the pods of each node, as Kubernetes gave it, and its internal address: kept while the API does not answer
+     */
+    public get ranges(): ReadonlyMap<string, { pods: string, address?: string }> {
+        return this.#ranges
+    }
+
+    /**
      * What Kubernetes says of a node: null while it does not answer, undefined when it does not know the node
      * @param name
      */
@@ -74,7 +91,7 @@ export class ClusterNodes extends Component {
         if (!this.#nodes) return null
         const node: NodeView['kubernetes'] | undefined = this.#nodes.get(name)
         //Kubernetes goes on saying that a node is ready for a while after it has gone, and after its own restart
-        return node && this.registry.find(name) && !this.machines.isRunning(name) ? {...node, ready: false} : node
+        return node && this.registry.find(name)?.kind === 'vm' && !this.machines.isRunning(name) ? {...node, ready: false} : node
     }
 
     /**
@@ -85,11 +102,17 @@ export class ClusterNodes extends Component {
         const number: number = ++this.#asked
         const before: string = this.fingerprint()
         let nodes: Map<string, NonNullable<NodeView['kubernetes']>> | undefined
+        let ranges: Map<string, { pods: string, address?: string }> = this.#ranges
         let failure: Reason | undefined
         try {
             const [objects, leases]: KubeObject[][] = [await this.kubernetes.list(NODES, signal), await this.kubernetes.list(LEASES, signal)]
+            ranges = new Map(objects.filter((node: KubeObject): boolean => typeof node.spec?.podCIDR === 'string').map((node: KubeObject): [string, { pods: string, address?: string }] => {
+                const address: unknown = (node.status?.addresses as { type?: string, address?: string }[] | undefined)?.find(({type}): boolean => type === 'InternalIP')?.address
+                return [node.metadata.name, {pods: String(node.spec!.podCIDR), ...typeof address === 'string' ? {address: address} : {}}]
+            }))
             nodes = new Map(objects.map((node: KubeObject): [string, NonNullable<NodeView['kubernetes']>] => [node.metadata.name, {
-                ready: isReadySince(node, leases, this.machines.startedAt(node.metadata.name)),
+                //An external machine runs without the supervisor: what counts is a lease renewed since it started
+                ready: isReadySince(node, leases, this.registry.find(node.metadata.name)?.kind === 'external' ? this.#since : this.machines.startedAt(node.metadata.name)),
                 schedulable: !node.spec?.unschedulable,
                 version: String(node.status?.nodeInfo?.kubeletVersion ?? '')
             }]))
@@ -100,6 +123,7 @@ export class ClusterNodes extends Component {
         if (number < this.#answered) return
         this.#answered = number
         this.#nodes = nodes
+        this.#ranges = ranges
         this.#failure = failure
         if (this.fingerprint() !== before) this.events.emit('changed')
     }
@@ -130,6 +154,6 @@ export class ClusterNodes extends Component {
     }
 
     protected fingerprint(): string {
-        return JSON.stringify([this.#failure?.code, [...this.#nodes ?? []]])
+        return JSON.stringify([this.#failure?.code, [...this.#nodes ?? []], [...this.#ranges]])
     }
 }

@@ -72,6 +72,7 @@ export const PERMISSIONS: Readonly<Record<Permission, PermissionRule>> = {
  */
 const ORDERS: Readonly<Partial<Record<OperationKind, Permission>>> = {
     'node.add': 'nodes.add',
+    'node.join': 'nodes.add.external',
     'node.start': 'nodes.power',
     'node.drain': 'nodes.power',
     'node.rebuild': 'nodes.rebuild',

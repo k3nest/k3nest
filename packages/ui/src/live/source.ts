@@ -15,6 +15,8 @@ import {creator} from './create'
 import {apiState, channel, doing, followTopics, isAway, isLive, nodeViews, operations, tooOpen} from './line'
 import {count, kinds} from './discovery'
 import {helmApi} from './helm'
+import {tailnetApi} from './tailnet'
+import {machinesApi} from './machines'
 import {saveLayout} from './layouts'
 import {blocked} from './channel'
 import {download, logs} from './logs'
@@ -230,6 +232,10 @@ class Live implements Source {
     public count = count
 
     public helm = helmApi
+
+    public tailnet = tailnetApi
+
+    public machines = machinesApi
 
     public layout = (namespace: string): Layout => {
         const layout: Layout = share(this.#layouts.get(namespace), layoutOf(this.#cluster.layouts?.state.items, namespace))

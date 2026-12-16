@@ -8,7 +8,7 @@ import {setTimeout as sleep} from 'node:timers/promises'
 import {stripVTControlCharacters} from 'node:util'
 import {syncDirectory} from '../lib/durableFile.js'
 import {ARCHITECTURES, qemuArguments} from '../lib/machine.js'
-import type {NodeRecord} from '../lib/nodes.js'
+import type {NodeRecord, VmNode} from '../lib/nodes.js'
 import {follow, run} from '../lib/process.js'
 import {qmp} from '../lib/qmp.js'
 import type {BaseImages} from './BaseImages.js'
@@ -147,7 +147,7 @@ export class Machines extends Component {
      * @param name
      */
     public async createDisk(name: string): Promise<void> {
-        const node: NodeRecord = this.registry.get(name)
+        const node: VmNode = this.registry.vm(name)
         const directory: string = this.spec.nodeDirectory(name)
         const disk: string = `${directory}/disk.qcow2`
         if (this.hasDisk(name)) throw new Error(`${name} has a disk already`)
@@ -176,7 +176,7 @@ export class Machines extends Component {
      * Forget what belongs to a node that is gone: its tap and the log of its serial line
      * @param node
      */
-    public async forget({name, vm}: NodeRecord): Promise<void> {
+    public async forget({name, vm}: VmNode): Promise<void> {
         this.#unfollow.get(name)?.()
         this.#unfollow.delete(name)
         await this.network.removeTap(vm.slot)
@@ -189,7 +189,7 @@ export class Machines extends Component {
      * @param name
      */
     public async start(name: string): Promise<void> {
-        const node: NodeRecord = this.registry.get(name)
+        const node: VmNode = this.registry.vm(name)
         if (this.#running.has(name)) throw new Error(`${name} is running already`)
         const serialLog: string = this.spec.serialLog(name)
         await this.network.createTap(node.vm.slot)

@@ -3,7 +3,7 @@ import assert from 'node:assert'
 import {Component, Container} from 'lakutata'
 import {Logger} from 'lakutata/com/logger'
 import {EventEmitter} from 'node:events'
-import {mkdtempSync, rmSync} from 'node:fs'
+import {existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 import {setTimeout as sleep} from 'node:timers/promises'
@@ -19,7 +19,7 @@ import {Reconciler} from '../components/Reconciler.js'
 import {StepException} from '../exceptions/StepException.js'
 import type {MachinePlan} from '../lib/machine.js'
 import type {NodeRecord} from '../lib/nodes.js'
-import type {Choice} from '../lib/operations.js'
+import type {Choice, StepContext} from '../lib/operations.js'
 import {budget, FakeKubernetes, localVolume, pod} from './fixtures/FakeKubernetes.js'
 
 const signal: AbortSignal = new AbortController().signal
@@ -237,6 +237,8 @@ class Supervisor {
 
             public update = async (): Promise<void> => undefined
 
+            public resume = (): void => undefined
+
             public write = async (): Promise<void> => undefined
 
             public remove = async (): Promise<void> => undefined
@@ -244,6 +246,8 @@ class Supervisor {
             public disconnect = (): void => undefined
 
             public run = async (name: string, command: string): Promise<void> => world.at(`${name}:${command}`)
+
+            public leaveTailnet = ({node, signal: stop}: StepContext): Promise<void> => world.at(`${node}:leaveTailnet`, stop)
 
             public export = async (): Promise<boolean> => true
 
@@ -291,7 +295,7 @@ class Supervisor {
         await container.registerNamed('provisioner', Provisioner)
         await container.registerNamed('k3sReleases', Releases)
         await container.registerNamed('capacity', Capacity)
-        for (const name of ['secrets', 'baseImages', 'seeds', 'dnsmasq', 'nodeAccess', 'network', 'kubeconfig']) await container.registerNamed(name, Quiet)
+        for (const name of ['secrets', 'baseImages', 'seeds', 'dnsmasq', 'nodeAccess', 'network', 'kubeconfig', 'tailnet', 'tailnetRouter', 'externalMachines']) await container.registerNamed(name, Quiet)
         await container.registerNamed('shutdown', Shutdown)
         await container.registerNamed('clusterApi', class extends Component {
         })
@@ -762,7 +766,7 @@ describe('The life of nodes', {timeout: 60000}, (): void => {
             assert.deepStrictEqual(world.kubernetes.podsOf('node1'), ['web-1-again'])
             const {metadata, spec} = world.kubernetes.nodes.get('node2')!
             assert.deepStrictEqual([metadata.labels?.disk, spec?.unschedulable], ['ssd', undefined])
-            assert.strictEqual(supervisor.registry.get('node2').vm.index, 2)
+            assert.strictEqual(supervisor.registry.vm('node2').vm.index, 2)
         })
 
         it('touches nothing when the files cannot be had', async (): Promise<void> => {
@@ -799,6 +803,65 @@ describe('The life of nodes', {timeout: 60000}, (): void => {
             await restart()
             assert.deepStrictEqual([supervisor.operations.get(operation.id).state, supervisor.view('node2').failure?.code], ['failed', 'E_INTERRUPTED'])
             assert.ok(!world.calls.includes('node2:start'))
+        })
+    })
+
+    describe('a machine of somebody', (): void => {
+        const NAME: string = 'lan-box'
+
+        /**
+         * In the cluster, or added by half, as its record and its key say
+         */
+        const join = async (complete: boolean = true): Promise<void> => {
+            await supervisor.registry.addExternal({name: NAME, architecture: 'aarch64', external: {host: '192.168.1.20', port: 22, machineId: 'bbbb', os: 'Ubuntu', tailnet: {address: '100.64.0.3', nodeKey: 'nodekey:x'}}}, BY)
+            mkdirSync(`${storage}/nodes/${NAME}`, {recursive: true})
+            writeFileSync(`${storage}/nodes/${NAME}/ssh_key`, 'a key')
+            if (!complete) return
+            world.kubernetes.register(NAME)
+            await supervisor.registry.recordInstallation(NAME, 'complete')
+        }
+
+        it('is left alone by a restart: it has no machine to start and no disk to miss', async (): Promise<void> => {
+            await up()
+            await join()
+            await restart()
+            await until((): boolean => supervisor.view(NAME).kubernetes?.ready === true)
+            const {installation, failure, machine, can} = supervisor.view(NAME)
+            assert.deepStrictEqual([installation, failure, machine], ['installed', undefined, null])
+            assert.deepStrictEqual([can.power.allowed, can.rebuild.allowed, can.remove.allowed, can.console.allowed], [false, false, true, true])
+            assert.deepStrictEqual(world.calls.filter((call: string): boolean => call.startsWith(NAME)), [])
+        })
+
+        it('is never started nor rebuilt', async (): Promise<void> => {
+            await up()
+            await join()
+            await assert.rejects(supervisor.lifecycle.start(NAME, BY), {errno: 'E_EXTERNAL'})
+            await assert.rejects(supervisor.lifecycle.install(NAME, BY), {errno: 'E_EXTERNAL'})
+            await assert.rejects(supervisor.order(NAME, 'node.rebuild'), {errno: 'E_EXTERNAL'})
+            assert.strictEqual(supervisor.operations.of(NAME), undefined)
+        })
+
+        it('is removed by unregistering it, also when the supervisor ends in the middle', async (): Promise<void> => {
+            await up()
+            await join()
+            world.stuck.add(`${NAME}:leaveTailnet`)
+            const operation: Operation = await supervisor.order(NAME)
+            await until((): boolean => world.calls.includes(`${NAME}:leaveTailnet`))
+            assert.ok(!world.kubernetes.nodes.has(NAME))
+            assert.strictEqual(supervisor.operations.get(operation.id).cancellable, false, 'no way back once it is unregistered')
+            await restart()
+            assert.strictEqual((await settled(operation)).state, 'succeeded', 'its record was read, and what had begun is finished')
+            assert.ok(!names().includes(NAME))
+            assert.ok(!existsSync(`${storage}/nodes/${NAME}`), 'its key is gone')
+            assert.deepStrictEqual(world.calls.filter((call: string): boolean => call.startsWith(NAME)), [`${NAME}:leaveTailnet`], 'nothing is done on the machine')
+        })
+
+        it('is reported when adding it was cut off', async (): Promise<void> => {
+            await up()
+            await join(false)
+            await restart()
+            assert.deepStrictEqual([supervisor.view(NAME).installation, supervisor.view(NAME).failure?.code], ['failed', 'E_INTERRUPTED'])
+            assert.strictEqual(supervisor.view(NAME).can.remove.allowed, true)
         })
     })
 

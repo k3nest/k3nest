@@ -54,6 +54,7 @@ const itemOf = ({metadata: {name, namespace}}: KubeObject): { name: string, name
  * @param facts
  */
 export function planRemoval(facts: RemovalFacts): Plan {
+    if (facts.node.kind === 'external') return planExternalRemoval(facts)
     const {kind, node, kubernetes, busy} = facts
     const findings: Finding[] = busy ? [busy] : []
     const rebuilt: StepCode[] = kind === 'node.rebuild' ? installationSteps(node) : ['forget']
@@ -82,6 +83,32 @@ export function planRemoval(facts: RemovalFacts): Plan {
 /**
  * What runs on a node and what is kept there
  */
+/**
+ * An external node is removed by unregistering it, in the cluster and in the network. The machine is not ours and is not
+ * touched: what k3nest put there stays, and adding it again is refused until somebody has taken that away
+ */
+function planExternalRemoval(facts: RemovalFacts): Plan {
+    const {kind, node, kubernetes, busy} = facts
+    const findings: Finding[] = busy ? [busy] : []
+    if (kind === 'node.rebuild') {
+        findings.push({code: 'EXTERNAL_NO_REBUILD', level: 'blocker', group: 'cluster', params: {node: node.name}})
+        return finish(kind, node.name, findings, [])
+    }
+    const end: StepCode[] = ['leaveTailnet', 'forget']
+    findings.push({code: 'MACHINE_KEEPS', level: 'note', group: 'machine', params: {node: node.name}})
+    if (!facts.cluster || kubernetes && !kubernetes.nodes.some(({metadata}: KubeObject): boolean => metadata.name === node.name)) {
+        findings.push({code: 'NOT_IN_CLUSTER', level: 'ok', group: 'cluster', params: {node: node.name}})
+        return finish(kind, node.name, findings, end)
+    }
+    if (!kubernetes) {
+        findings.push({code: 'API_DOWN', level: 'loss', group: 'cluster', allow: 'clusterDown', params: {node: node.name}})
+        return finish(kind, node.name, findings, ['leaveCluster', ...end])
+    }
+    findings.push(...contentOf(facts, kubernetes))
+    if (!facts.alive) findings.push({code: 'NODE_SILENT', level: 'loss', group: 'cluster', allow: 'unreachable', params: {node: node.name}})
+    return finish(kind, node.name, findings, ['cordon', ...(facts.alive ? ['drain' as const] : []), 'leaveCluster', ...end])
+}
+
 function contentOf({node: {name}}: RemovalFacts, {nodes, pods, volumes, budgets}: NonNullable<RemovalFacts['kubernetes']>): Finding[] {
     const findings: Finding[] = []
     const {move, unmanaged, stay} = sortPods(pods.filter((pod: KubeObject): boolean => pod.spec?.nodeName === name))

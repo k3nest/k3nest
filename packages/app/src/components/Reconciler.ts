@@ -17,6 +17,8 @@ import type {K3sReleases} from './K3sReleases.js'
 import type {Kubeconfig} from './Kubeconfig.js'
 import type {Machines} from './Machines.js'
 import type {Network} from './Network.js'
+import type {Tailnet} from './Tailnet.js'
+import type {TailnetRouter} from './TailnetRouter.js'
 import type {NodeLifecycle} from './NodeLifecycle.js'
 import type {NodeRegistry} from './NodeRegistry.js'
 import type {Operations} from './Operations.js'
@@ -59,6 +61,15 @@ export class Reconciler extends Component {
 
     @Inject('network')
     protected readonly network: Network
+
+    @Inject('tailnet')
+    protected readonly tailnet: Tailnet
+
+    /**
+     * Made here: it takes its place in the network once the network of the container is there
+     */
+    @Inject('tailnetRouter')
+    protected readonly tailnetRouter: TailnetRouter
 
     @Inject('dnsmasq')
     protected readonly dnsmasq: Dnsmasq
@@ -163,13 +174,15 @@ export class Reconciler extends Component {
         const existed: boolean = this.registry.exists
         await (existed ? this.prepare(signal) : this.create(signal))
         signal.throwIfAborted()
+        //Before the nodes: the external ones find their way back through it while the virtual machines start
+        this.tailnet.resume()
         this.lifecycle.open()
         this.enter('starting')
         const started: string[] = await this.startNodes(signal)
         //From here on the operations of before may go on, and what they start runs beside what follows
         await this.operations.resume()
         const installations: Operation[] = []
-        for (const node of this.registry.nodes) {
+        for (const node of this.registry.vms) {
             if (node.installation === 'complete' || node.failure || this.machines.hasDisk(node.name) || this.operations.of(node.name)) continue
             installations.push(await this.lifecycle.install(node.name))
         }
@@ -234,7 +247,7 @@ export class Reconciler extends Component {
             'The disk of {node}, the server, is gone, and the cluster with it. Restore it, or delete {nodes} and {cluster} to make a new cluster',
             {node: server.name, nodes: `${this.spec.storage}/nodes`, cluster: this.spec.clusterDirectory}
         )
-        for (const {name, installation, failure} of this.registry.nodes) {
+        for (const {name, installation, failure} of this.registry.vms) {
             signal.throwIfAborted()
             const operation: Operation | undefined = this.operations.of(name)
             const disk: boolean = this.machines.hasDisk(name)
@@ -248,6 +261,12 @@ export class Reconciler extends Component {
                 }
             } else if (failure) this.log.error('%s is not installed: %s', name, failure.raw ?? failure.code)
             else if (disk && !operation) await this.lifecycle.reportFailure(name, {code: 'E_INTERRUPTED', raw: 'its installation was interrupted'})
+        }
+        //A machine of somebody runs without the supervisor: there is nothing to start, and no disk to look for
+        for (const {name, installation, failure} of this.registry.externals) {
+            if (installation === 'complete') continue
+            if (failure) this.log.error('%s is not installed: %s', name, failure.raw ?? failure.code)
+            else if (!this.operations.of(name)) await this.lifecycle.reportFailure(name, {code: 'E_INTERRUPTED', raw: 'adding the machine was interrupted'})
         }
         return started
     }
@@ -268,7 +287,8 @@ export class Reconciler extends Component {
      * made before something was added to what a node gets. One that cannot be reached is said so, and tried again at the next start
      */
     protected async prepareNodes(signal: AbortSignal): Promise<void> {
-        for (const {name, installation} of this.registry.nodes) {
+        //Only the virtual machines: a machine of somebody gets nothing k3s does not need, no image cache, no iscsid
+        for (const {name, installation} of this.registry.vms) {
             if (signal.aborted) return
             if (installation !== 'complete' || this.#prepared.has(name) || !this.clusterNodes.of(name)?.ready) continue
             this.#prepared.add(name)
@@ -296,7 +316,8 @@ export class Reconciler extends Component {
         let ready: string[] = []
         for (const deadline: number = Date.now() + READY_TIMEOUT; Date.now() < deadline; await sleep(3000, undefined, {signal: signal})) {
             await this.clusterNodes.refresh(signal)
-            const nodes: readonly NodeRecord[] = this.registry.nodes
+            //The external nodes come back by themselves, or not: the cluster does not wait for them
+            const nodes: readonly NodeRecord[] = this.registry.vms
             const now: string[] = nodes.map(({name}: NodeRecord): string => name).filter((name: string): boolean => !!this.clusterNodes.of(name)?.ready)
             if (now.join() !== ready.join()) this.log.info('Nodes ready: %s', now.join(', ') || 'none')
             ready = now

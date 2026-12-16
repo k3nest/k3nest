@@ -1,7 +1,7 @@
 import type {NodeView, Operation, OperationKind, OperationStep, Reason, StepCode, StepState} from 'shared'
 import type {Attention, Mark} from 'shared/health'
 
-export type NodeWord = 'ready' | 'cordoned' | 'notReady' | 'silent' | 'off' | 'working' | 'leaving' | 'failed' | 'failedButReady' | 'unfinished' | 'apiGone' | 'external' | 'pressed' | 'asking' | 'unknown' | 'starting'
+export type NodeWord = 'ready' | 'cordoned' | 'notReady' | 'silent' | 'off' | 'working' | 'leaving' | 'failed' | 'failedButReady' | 'unfinished' | 'apiGone' | 'unsure' | 'external' | 'pressed' | 'asking' | 'unknown' | 'starting'
 
 export interface NodeState {
     mark: Mark
@@ -30,7 +30,8 @@ export function stateOf(node: NodeView, operation: Operation | undefined, said?:
     }
     if (node.installation !== 'installed') return {mark: 'progress', word: 'working'}
     if (node.machine?.state === 'stopped') return {mark: 'failed', word: 'off'}
-    if (!node.kubernetes) return {mark: 'unknown', word: 'apiGone'}
+    //Of a virtual machine this much is known: it runs. Of an external one nothing is
+    if (!node.kubernetes) return {mark: 'unknown', word: node.kind === 'external' ? 'unsure' : 'apiGone'}
     //It answers, and has no node of this name
     if (!node.kubernetes.version) return {mark: 'failed', word: 'unknown', reason: node.failure}
     if (!node.kubernetes.ready) return {mark: 'failed', word: 'notReady', reason: said?.reason ?? node.failure, since: said?.since}
@@ -39,11 +40,13 @@ export function stateOf(node: NodeView, operation: Operation | undefined, said?:
 }
 
 export type SegmentCode = 'image' | 'files' | 'network' | 'prepare' | 'power' | 'copy' | 'wait' | 'install' | 'ready' | 'move' | 'off' | 'leave' | 'erase'
+    | 'access' | 'tailnet' | 'test' | 'leaveTailnet'
 
 const SEGMENTS: Record<StepCode, SegmentCode> = {
     baseImage: 'image', k3sFiles: 'files', network: 'network',
     prepare: 'prepare', start: 'power', reach: 'power', copy: 'copy', waitServer: 'wait', install: 'install', waitReady: 'ready', sync: 'ready',
-    cordon: 'move', drain: 'move', powerOff: 'off', leaveCluster: 'leave', deleteDisk: 'erase', forget: 'erase'
+    cordon: 'move', drain: 'move', powerOff: 'off', leaveCluster: 'leave', deleteDisk: 'erase', forget: 'erase',
+    access: 'access', tailnet: 'tailnet', podTest: 'test', leaveTailnet: 'leaveTailnet'
 }
 
 export interface Segment {
@@ -73,8 +76,9 @@ export function segmentOf(code: StepCode): SegmentCode | string {
 export function segmentsOf(steps: OperationStep[]): Segment[] {
     const segments: Segment[] = []
     for (const step of steps) {
-        const code: string = segmentOf(step.code)
         const last: Segment | undefined = segments.at(-1)
+        //Forgetting is a moment: it belongs to what came before, a disk or an account
+        const code: string = step.code === 'forget' && last ? last.code : segmentOf(step.code)
         if (last?.code === code) last.steps.push(step)
         else segments.push({code, state: 'pending', steps: [step], limit: false})
     }

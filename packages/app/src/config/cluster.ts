@@ -23,6 +23,9 @@ import {Secrets} from '../components/Secrets.js'
 import {Seeds} from '../components/Seeds.js'
 import {ImageCache} from '../components/ImageCache.js'
 import {SeedServer} from '../components/SeedServer.js'
+import {ExternalMachines} from '../components/ExternalMachines.js'
+import {Tailnet} from '../components/Tailnet.js'
+import {TailnetRouter} from '../components/TailnetRouter.js'
 import {BRIDGE, RUN_DIRECTORY} from '../lib/constants.js'
 import {NodeTerminals} from '../web/NodeTerminals.js'
 import {NodeTopics} from '../web/NodeTopics.js'
@@ -95,6 +98,10 @@ export function clusterComponents(env: Environment, ownPorts: { UI_PORT: number,
         lifecycle: {class: NodeLifecycle},
         nodeViews: {class: NodeViews},
         kubeconfig: {class: Kubeconfig},
+        //The network of the external nodes: the settings, and the container as the router of the virtual machines in it
+        tailnet: {class: Tailnet, directory: `${spec.storage ?? '/storage'}/cluster/tailnet`},
+        tailnetRouter: {class: TailnetRouter},
+        externalMachines: {class: ExternalMachines},
         //Not an adapter of the entrypoint: every HTTP adapter serves all the HTTP actions, so the bridge would serve the
         //API of the UI to the guests and their pods
         seedServer: {

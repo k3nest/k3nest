@@ -2,7 +2,7 @@ import {Component, DTO} from 'lakutata'
 import {Configurable, Inject} from 'lakutata/decorator/di'
 import {EventEmitter} from 'node:events'
 import type {InstallState, NodeView, Operation, OperationStep, Permitted, Reason, StepCode} from 'shared'
-import type {NodeRecord} from '../lib/nodes.js'
+import {type ExternalNode, isVm, type NodeRecord, type VmNode} from '../lib/nodes.js'
 import type {ClusterNodes} from './ClusterNodes.js'
 import type {ClusterSpec} from './ClusterSpec.js'
 import type {Machines} from './Machines.js'
@@ -13,7 +13,10 @@ import type {Provisioner} from './Provisioner.js'
 /**
  * How far a node being installed is, by the step of its operation
  */
-const PROGRESS: Partial<Record<StepCode, InstallState>> = {copy: 'copying', waitServer: 'waitingForServer', install: 'installing', waitReady: 'installing', sync: 'installing'}
+const PROGRESS: Partial<Record<StepCode, InstallState>> = {
+    access: 'copying', copy: 'copying', waitServer: 'waitingForServer',
+    tailnet: 'installing', install: 'installing', waitReady: 'installing', podTest: 'installing', sync: 'installing'
+}
 
 /**
  * The nodes as they are shown: what the list, the machines, the operations and Kubernetes know of them, together
@@ -84,6 +87,43 @@ export class NodeViews extends Component {
     }
 
     protected view(node: NodeRecord): NodeView {
+        return isVm(node) ? this.vmView(node) : this.externalView(node)
+    }
+
+    /**
+     * A machine of somebody: k3nest neither powers nor rebuilds it, and enters it over SSH
+     */
+    protected externalView(node: ExternalNode): NodeView {
+        const {name, kind, role, architecture, installation, external} = node
+        const operation: Operation | undefined = this.operations.of(name)
+        const state: InstallState = installation === 'complete' ? 'installed' : this.progressOf(node, operation)
+        const failure: Reason | undefined = state === 'installed' ? this.provisioner.silence(name) : state === 'failed' ? node.failure ?? operation?.error : undefined
+        const kubernetes: NodeView['kubernetes'] | undefined = this.clusterNodes.of(name)
+        const busy: Reason | undefined = operation && {code: 'E_BUSY', params: {operation: operation.id, kind: operation.kind}}
+        const permitted = (refused: Reason | undefined): Permitted => refused ? {allowed: false, reason: refused} : {allowed: true}
+        return {
+            name: name,
+            kind: kind,
+            role: role,
+            architecture: architecture,
+            address: external.tailnet?.address ?? external.host,
+            installation: state,
+            ...(failure ? {failure: failure} : {}),
+            machine: null,
+            external: {host: external.host, port: external.port, os: external.os, ...external.tailnet ? {tailnet: external.tailnet.address} : {}},
+            kubernetes: kubernetes === undefined ? {ready: false, schedulable: false, version: ''} : kubernetes,
+            operation: operation?.id ?? null,
+            can: {
+                console: permitted(installation === 'complete' ? undefined : {code: 'E_NOT_INSTALLED'}),
+                power: permitted({code: 'E_EXTERNAL'}),
+                rebuild: permitted({code: 'E_EXTERNAL'}),
+                remove: permitted(busy),
+                drain: permitted({code: 'E_NOT_YET'})
+            }
+        }
+    }
+
+    protected vmView(node: VmNode): NodeView {
         const {name, kind, role, architecture, installation, vm} = node
         const operation: Operation | undefined = this.operations.of(name)
         const running: boolean = this.machines.isRunning(name)

@@ -1,16 +1,19 @@
 'use client'
 
-import {useEffect, useState} from 'react'
+import {useEffect, useState, type ReactNode} from 'react'
 import type {Plan, Reason} from 'shared'
 import {reasonOf} from '../api/http'
 import type {NewNodes, Sizes} from '../data/model'
-import {orders} from '../data/store'
+import {orders, usePermission} from '../data/store'
 import {useWords} from '../i18n'
 import {Push} from '../parts/Push'
+import {Choice} from '../parts/Choice'
 import {Window} from '../parts/Float'
 import {Stepper} from '../parts/Stepper'
 import {Refused} from '../session/Card'
+import {AddMachine} from './AddMachine'
 import {Findings} from './Findings'
+import type {MachinesApi} from './machines'
 import s from './AddNodes.module.css'
 
 const sameOrder = (one: NewNodes | undefined, other: NewNodes): boolean => !!one && one.count === other.count && one.cpus === other.cpus && one.memory === other.memory && one.disk === other.disk
@@ -19,7 +22,7 @@ const sameOrder = (one: NewNodes | undefined, other: NewNodes): boolean => !!one
  * Adding nodes: what they are made of, and what the host has left then. The k3s version is told, not asked: it is the one of
  * the server
  */
-function Form({onDone}: { onDone: (added: boolean) => void }) {
+function Form({onDone, switcher}: { onDone: (added: boolean) => void, switcher: ReactNode }) {
     const {t} = useWords()
     const [sizes, setSizes] = useState<Sizes>()
     const [wanted, setWanted] = useState<NewNodes>()
@@ -76,6 +79,7 @@ function Form({onDone}: { onDone: (added: boolean) => void }) {
                 <Push look="main" isDisabled={!current || !found?.plan.startable} isPending={busy} onPress={go}>{t.adding.submit(wanted?.count ?? 1)}</Push>
             </div>
         }>
+            {switcher}
             {sizes && wanted ? (
                 <div className={s.sizes}>
                     <Stepper label={t.adding.count} value={wanted.count} onChange={set('count')} min={1} max={sizes.most.count}/>
@@ -90,6 +94,16 @@ function Form({onDone}: { onDone: (added: boolean) => void }) {
     )
 }
 
+type Kind = 'vm' | 'external'
+
 export function AddNodes({open, onClose}: { open: boolean, onClose: (added: boolean) => void }) {
-    return open ? <Form onDone={onClose}/> : null
+    const {t} = useWords()
+    const [kind, setKind] = useState<Kind>('vm')
+    const machines: MachinesApi | undefined = orders().machines
+    const may: boolean = usePermission('nodes.add.external')
+    if (!open) return null
+    const switcher: ReactNode = machines && may ? (
+        <Choice<Kind> label={t.machine.kind} value={kind} onChange={setKind} wide options={[{id: 'vm', text: t.machine.vm}, {id: 'external', text: t.machine.external}]}/>
+    ) : null
+    return kind === 'external' && machines ? <AddMachine api={machines} switcher={switcher} onDone={onClose}/> : <Form onDone={onClose} switcher={switcher}/>
 }

@@ -4,11 +4,11 @@ import type {Finding, Plan} from 'shared'
 import type {KubeObject} from 'shared/health'
 import {assessCapacity, bytesOf, type HostFacts} from '../lib/capacity.js'
 import {livesOn, quantity, selects, sortPods, withoutRoom} from '../lib/drain.js'
-import type {NodeRecord} from '../lib/nodes.js'
+import type {NodeRecord, VmNode} from '../lib/nodes.js'
 import {planRemoval, type RemovalFacts} from '../lib/plan.js'
 import {budget, localVolume, pod} from './fixtures/FakeKubernetes.js'
 
-const record = (name: string, changes: Partial<NodeRecord> = {}): NodeRecord => ({
+const record = (name: string, changes: Partial<VmNode> = {}): VmNode => ({
     name: name,
     kind: 'vm',
     role: 'agent',

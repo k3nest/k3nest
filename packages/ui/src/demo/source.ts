@@ -15,6 +15,8 @@ import {DEMO_KINDS, listIn, objectIn} from './lists'
 import {demoLogs} from './logs'
 import {onSetting, setting, type Setting} from './setting'
 import {demoHelm} from './helm'
+import {demoTailnet} from './tailnet'
+import {demoMachines} from './machines'
 
 /**
  * A change of the cluster every few seconds: what comes within 300 ms is drawn at once, and no more than that comes
@@ -161,6 +163,10 @@ class Demonstration implements Source {
     public count = async (path: string): Promise<number> => this.list({path}).state.items?.length ?? 0
 
     public helm = demoHelm
+
+    public tailnet = demoTailnet
+
+    public machines = demoMachines
 
     public layout = (namespace: string): Layout => {
         const layout: Layout = share(this.#known.get(namespace), layoutOf(this.#layouts, namespace))

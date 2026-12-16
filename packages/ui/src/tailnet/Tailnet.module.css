@@ -1,0 +1,147 @@
+.page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+    align-content: start;
+    padding: 4px var(--margin) 40px;
+    max-width: 880px;
+}
+
+.part {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+}
+
+.part h2 {
+    font: var(--t-title);
+}
+
+.part > p {
+    color: var(--text-2);
+}
+
+.head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.state {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.facts {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 10px 18px;
+    padding: 14px 16px;
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--line);
+}
+
+.facts dt {
+    color: var(--text-2);
+}
+
+.facts dd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.facts small {
+    color: var(--text-2);
+}
+
+.routes {
+    display: grid;
+    gap: 4px;
+}
+
+.routes li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.online {
+    color: var(--text-2);
+}
+
+.online[data-on] {
+    color: var(--ok-text);
+}
+
+.good,
+.wait,
+.bad {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font: var(--t-small);
+}
+
+.good {
+    color: var(--ok-text);
+}
+
+.wait {
+    color: var(--text-2);
+}
+
+.bad {
+    color: var(--bad-text);
+}
+
+.dim {
+    color: var(--text-2);
+}
+
+.failure {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: var(--r-lg);
+    background: color-mix(in srgb, var(--bad) var(--tint), transparent);
+    color: var(--bad-text);
+}
+
+.failure small {
+    display: block;
+    margin-top: 4px;
+    color: var(--text-2);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.form {
+    display: grid;
+    gap: 14px;
+}
+
+.tested {
+    display: grid;
+    gap: 8px;
+}
+
+.tested h3 {
+    font: var(--t-name);
+}
+
+.foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}

@@ -7,16 +7,19 @@ import type {Operation, OperationKind, OperationStep, Reason, StepCode} from 'sh
 import {BusyException, ChoiceException, NotCancellableException, NotNowException, OperationUnknownException} from '../exceptions/RefusedException.js'
 import {throttled} from '../lib/download.js'
 import {writeDurably} from '../lib/durableFile.js'
-import {NODE_NAME} from '../lib/nodes.js'
+import {EXTERNAL_NAME, NODE_NAME} from '../lib/nodes.js'
 import {type Choice, hasReached, isOpen, isPastLimit, type Lane, type OperationRecord, type Procedure, type Procedures, type StepContext} from '../lib/operations.js'
 import {reasonOf} from '../lib/reasons.js'
 import type {ClusterSpec} from './ClusterSpec.js'
 import type {Secrets} from './Secrets.js'
 
 /**
- * The step after which there is no way back
+ * Whether there is no way back from a step on: the disk is deleted, or, of a machine that is not ours and has none here, its
+ * node is unregistered
+ * @param code
+ * @param steps all of the operation
  */
-const LIMIT: StepCode = 'deleteDisk'
+const isLimit = (code: StepCode, steps: readonly StepCode[]): boolean => code === 'deleteDisk' || code === 'leaveCluster' && !steps.includes('deleteDisk')
 
 /**
  * How many operations are kept once they are over
@@ -175,7 +178,7 @@ export class Operations extends Component {
                 const record = JSON.parse(await readFile(`${this.directory}/${file}`, 'utf8')) as OperationRecord
                 const {id, node, steps} = record.operation
                 //The name leads to the directory that is deleted with a node
-                if (file !== `${id}.json` || !Array.isArray(steps) || (node !== undefined && node !== null && !NODE_NAME.test(node))) throw new Error('it is not an operation')
+                if (file !== `${id}.json` || !Array.isArray(steps) || (node !== undefined && node !== null && !NODE_NAME.test(node) && !EXTERNAL_NAME.test(node))) throw new Error('it is not an operation')
                 const entry: Running = this.enter(record)
                 if (!isOpen(record.operation)) continue
                 if (record.operation.state === 'cancelling') continue
@@ -241,7 +244,7 @@ export class Operations extends Component {
             state: 'queued',
             steps: order.steps.map((code: StepCode): OperationStep => {
                 const usual: number | undefined = this.usual(order.kind, code)
-                return {code: code, state: 'pending', ...(usual === undefined ? {} : {usualMs: usual}), ...(code === LIMIT ? {limit: true} : {})}
+                return {code: code, state: 'pending', ...(usual === undefined ? {} : {usualMs: usual}), ...(isLimit(code, order.steps) ? {limit: true} : {})}
             }),
             cancellable: !!this.#procedures[order.kind]?.undo,
             createdAt: new Date().toISOString()

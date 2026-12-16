@@ -20,23 +20,36 @@ import {isOver, stateOf, type NodeState} from '../nodes/state'
 import {EmptyState} from '../overview/Empty'
 import {Age} from '../parts/Age'
 import {BuildTrack, Elapsed, StepList} from '../parts/BuildTrack'
+import {Choice} from '../parts/Choice'
 import {MenuPush, type Item} from '../parts/Float'
 import {IconPush, Push} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
 import {Tabs} from '../parts/Tabs'
 import {Page} from '../shell/Page'
 import {runningHref} from '../shell/nav'
+import {TailnetPart} from '../tailnet/TailnetPart'
 import {OperationLine} from './ActivityPage'
 import s from './NodePages.module.css'
 
 const NodeShell = lazy(() => import('../terminal/NodeTerminal').then(({NodeShell: view}) => ({default: view})))
 const SerialLog = lazy(() => import('../terminal/NodeTerminal').then(({SerialLog: view}) => ({default: view})))
 
+type NodesPart = 'list' | 'tailnet'
+
+const NODE_PARTS: Record<NodesPart, 'nodeList' | 'tailnet'> = {list: 'nodeList', tailnet: 'tailnet'}
+
 export function NodesPage() {
     const {t} = useWords()
     const {size, short} = useScreen()
     const addable: boolean = useCanAdd()
-    return <Page name={t.place.nodes} actions={size === 'compact' && !short && addable ? <IconPush icon={Plus} label={t.nodes.add} size={22} onPress={() => setQuery({add: '1'})}/> : null}><Nodes/></Page>
+    //One part at a time: the sidebar names them, or the switch where there is no sidebar
+    const part: NodesPart = useQuery('part') === 'tailnet' ? 'tailnet' : 'list'
+    return (
+        <Page name={part === 'tailnet' ? t.sub.tailnet : t.place.nodes} actions={part === 'list' && size === 'compact' && !short && addable ? <IconPush icon={Plus} label={t.nodes.add} size={22} onPress={() => setQuery({add: '1'})}/> : null}>
+            <div data-in-menu className={s.parts}><Choice<NodesPart> label={t.place.nodes} value={part} onChange={(next: NodesPart) => setQuery({part: next === 'list' ? undefined : next})} options={(Object.keys(NODE_PARTS) as NodesPart[]).map((id: NodesPart) => ({id, text: t.sub[NODE_PARTS[id]]}))}/></div>
+            {part === 'tailnet' ? <TailnetPart/> : <Nodes/>}
+        </Page>
+    )
 }
 
 const loadOf = (snapshot: Snapshot): Record<string, NodeLoad> => snapshot.load
@@ -77,7 +90,8 @@ function One({name}: { name: string }) {
     const [tab, setTab] = useState<string>('run')
     const there: boolean = !!orders().terminals
     const shells: boolean = usePermission('nodes.console') && there
-    const logs: boolean = usePermission('nodes.logs') && there
+    //A machine of somebody has no serial line here
+    const logs: boolean = usePermission('nodes.logs') && there && node?.kind !== 'external'
     const {size, short} = useScreen()
     const large: boolean = size === 'ultra' && !short
     const back: ReactNode = <Link href="/nodes/" className={cx('ctl', s.back)}><ChevronLeft size={18} aria-hidden/>{t.place.nodes}</Link>
@@ -93,7 +107,7 @@ function One({name}: { name: string }) {
                 <header className={s.head}>
                     <span className={s.name}><StatusMark mark={state.mark} size={22} silent/><h1>{node.name}</h1></span>
                     <span className={s.word} data-state={state.mark}>{t.node[state.word]}</span>
-                    <span className={s.role}>{node.role}</span>
+                    <span className={s.role}>{node.kind === 'external' ? t.machine.externalKind : node.role}</span>
                 </header>
                 {state.reason ? <p className={s.said} data-state={state.mark}>{words.reasons.text(state.reason, words)}{state.since ? <> · <Age at={state.since}/></> : null}</p> : null}
                 {broken ? <section className={s.box} data-state="failed"><Failure node={node} operation={failed} onRemove={setRemoving} onRebuild={setRebuilding}/></section> : null}
@@ -120,8 +134,14 @@ function One({name}: { name: string }) {
                                         </div>
                                     ) : null}
                                     <dl className={s.facts}>
-                                        <dt>{t.nodes.disk}</dt><dd className="num">{node.machine?.disk ?? '—'}</dd>
-                                        <dt>{t.nodes.address}</dt><dd><code>{node.address}</code></dd>
+                                        {node.external ? <>
+                                            <dt>{t.machine.reached}</dt><dd><code>{node.external.host}:{node.external.port}</code></dd>
+                                            <dt>{t.machine.system}</dt><dd>{node.external.os || '—'}</dd>
+                                            <dt>{t.machine.tailnet}</dt><dd><code>{node.external.tailnet ?? '—'}</code></dd>
+                                        </> : <>
+                                            <dt>{t.nodes.disk}</dt><dd className="num">{node.machine?.disk ?? '—'}</dd>
+                                            <dt>{t.nodes.address}</dt><dd><code>{node.address}</code></dd>
+                                        </>}
                                         <dt>{t.nodes.version}</dt><dd><code>{node.kubernetes?.version || '—'}</code></dd>
                                         <dt>{t.place.pods}</dt><dd className="num">{load?.pods ?? '—'}</dd>
                                     </dl>

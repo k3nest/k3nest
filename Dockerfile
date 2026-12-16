@@ -34,6 +34,23 @@ RUN set -e; arch="$(dpkg --print-architecture)"; \
     echo "$sum  /tmp/helm.tar.gz" | sha256sum -c -; \
     tar -xzf /tmp/helm.tar.gz -C /usr/local/bin --strip-components=1 "linux-$arch/helm"
 
+# Tailscale, of both architectures: the container is the router of the virtual machines in the network of the external
+# nodes, and the external nodes get it from here. The sums are those of pkgs.tailscale.com
+FROM node:24-trixie-slim AS tailscale
+ARG TAILSCALE_VERSION=1.106.6
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl \
+ && rm -rf /var/lib/apt/lists/*
+RUN set -e; for pair in amd64:x86_64:c5913f5e0ffe507759df6bdc318c6668b808dd798dd48ccdb085403c3b702eb7 \
+                       arm64:aarch64:76acc25127c51ea02241030e996e986144d8b9e1097140bba84bd37853ed0c28; do \
+      arch="${pair%%:*}"; rest="${pair#*:}"; name="${rest%%:*}"; sum="${rest#*:}"; \
+      curl -fsSLo /tmp/tailscale.tgz "https://pkgs.tailscale.com/stable/tailscale_${TAILSCALE_VERSION}_$arch.tgz"; \
+      echo "$sum  /tmp/tailscale.tgz" | sha256sum -c -; \
+      mkdir -p "/opt/tailscale/$name"; \
+      tar -xzf /tmp/tailscale.tgz -C "/opt/tailscale/$name" --strip-components=1; \
+      echo "$TAILSCALE_VERSION" > "/opt/tailscale/$name/VERSION"; \
+    done
+
 # The image. Both QEMUs are installed so that the guests of either architecture can be tried on one machine; a release
 # image needs only the QEMU and the firmware of its own architecture
 FROM node:24-trixie-slim
@@ -48,9 +65,11 @@ ENV NODE_ENV=production K3NEST_CLUSTER=1
 WORKDIR /opt/k3nest
 COPY --from=build /opt/k3nest ./
 COPY --from=helm /usr/local/bin/helm /usr/local/bin/helm
+COPY --from=tailscale /opt/tailscale /opt/tailscale
 RUN chmod +x packages/cli/build/App.js packages/app/resources/k3nest-ssh \
  && ln -s /opt/k3nest/packages/cli/build/App.js /usr/local/bin/k3nest \
- && ln -s /opt/k3nest/packages/app/resources/k3nest-ssh /usr/local/bin/k3nest-ssh
+ && ln -s /opt/k3nest/packages/app/resources/k3nest-ssh /usr/local/bin/k3nest-ssh \
+ && own="$(uname -m)" && ln -s "/opt/tailscale/$own/tailscale" /usr/local/bin/tailscale && ln -s "/opt/tailscale/$own/tailscaled" /usr/local/sbin/tailscaled
 VOLUME /storage
 STOPSIGNAL SIGTERM
 # The supervisor runs as root: it creates the bridge, the taps and the firewall rules, and opens /dev/kvm.

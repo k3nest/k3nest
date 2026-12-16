@@ -19,6 +19,20 @@ export class NodeUnknownException extends RefusedException {
 }
 
 /**
+ * It is a machine of somebody: k3nest neither starts nor rebuilds it, and it has no serial line here
+ */
+export class ExternalMachineException extends RefusedException {
+    public errno: string = 'E_EXTERNAL'
+}
+
+/**
+ * External nodes are members of the network: without it they are cut off
+ */
+export class TailnetInUseException extends RefusedException {
+    public errno: string = 'E_TAILNET_IN_USE'
+}
+
+/**
  * There is no such operation
  */
 export class OperationUnknownException extends RefusedException {
@@ -85,4 +99,25 @@ export class NotNowException extends RefusedException {
     public errno: string = 'E_STARTING'
 
     public readonly statusCode: number = 503
+}
+
+/**
+ * The control server gives the relays of Tailscale itself, which k3nest never uses
+ */
+export class OfficialRelaysException extends RefusedException {
+    public errno: string = 'E_OFFICIAL_RELAYS'
+}
+
+/**
+ * tailscale did not join the network, or tailscaled does not answer
+ */
+export class TailnetJoinException extends RefusedException {
+    public errno: string = 'E_TAILNET_JOIN'
+}
+
+/**
+ * The network of the external nodes is not set, or cannot be used here
+ */
+export class TailnetUnsetException extends RefusedException {
+    public errno: string = 'E_TAILNET_UNSET'
 }

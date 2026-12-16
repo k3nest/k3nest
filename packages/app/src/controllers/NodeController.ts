@@ -1,13 +1,14 @@
 import {Controller, type HTTPContext, Result, type StatusResult} from 'lakutata/com/entrypoint'
 import {DELETE, GET, POST, Prefix} from 'lakutata/decorator/ctrl'
 import {Inject} from 'lakutata/decorator/di'
-import type {NodeView, Operation, Plan} from 'shared'
+import type {MachineIntroduction, MachineOrder, NodeView, Operation, Plan} from 'shared'
 import type {Permission} from 'shared/access'
 import type {Audit} from '../components/Audit.js'
+import type {ExternalMachines} from '../components/ExternalMachines.js'
 import type {HostCapacity} from '../components/HostCapacity.js'
 import type {NodeLifecycle} from '../components/NodeLifecycle.js'
 import type {NodeViews} from '../components/NodeViews.js'
-import {AddNodesDTO, ConfirmedDTO, NewNodesDTO, NodeNameDTO, NodePlanDTO, PowerDTO} from '../dtos/NodeDTOs.js'
+import {AddMachineDTO, AddNodesDTO, ConfirmedDTO, MachineAddressDTO, MachineOrderDTO, NewNodesDTO, NodeNameDTO, NodePlanDTO, PowerDTO} from '../dtos/NodeDTOs.js'
 import type {HostFacts} from '../lib/capacity.js'
 import {requires} from '../web/access.js'
 import {CurrentSession} from '../web/CurrentSession.js'
@@ -39,6 +40,9 @@ export class NodeController extends Controller {
 
     @Inject('capacity')
     protected readonly capacity: HostCapacity
+
+    @Inject('externalMachines')
+    protected readonly externalMachines: ExternalMachines
 
     @Inject('guard')
     protected readonly guard: Guard
@@ -81,6 +85,35 @@ export class NodeController extends Controller {
         }, NEVER))
         for (const {id, node} of operations) this.audit.record({action: 'node.add', result: 'done', session: session, target: node, operation: id, params: {...size}})
         return Result.status(202, {operations: operations.map(({id}: Operation): string => id)})
+    }
+
+    /**
+     * The host key of a machine to add, before anything is sent to it
+     */
+    @POST('/machines/introduce', MachineAddressDTO, requires('nodes.add'))
+    public async introduce({host, port}: MachineAddressDTO): Promise<MachineIntroduction> {
+        return this.limited((): Promise<MachineIntroduction> => this.externalMachines.introduce(host, port, this.requestSignal))
+    }
+
+    /**
+     * What adding a machine would do: it is entered with what was given, read and left as it was
+     */
+    @POST('/machines/plan', MachineOrderDTO, requires('nodes.add'))
+    public async planMachine(order: MachineOrderDTO): Promise<Plan> {
+        return this.limited((): Promise<Plan> => this.externalMachines.plan(orderOf(order), this.requestSignal))
+    }
+
+    /**
+     * Add a machine. Whoever administers the cluster can then do anything on it: the password has to have been typed in
+     * the last minutes
+     */
+    @POST('/machines', AddMachineDTO, requires('nodes.add.external'))
+    public async addMachine({plan, ...order}: AddMachineDTO): Promise<StatusResult> {
+        const session: Session = this.current.session
+        const {id} = await this.limited((): Promise<Operation> => this.externalMachines.join(orderOf(order), this.by, plan, (): void => this.vouch('nodes.add.external'), NEVER))
+        //Who, where and as whom: never with what entered it
+        this.audit.record({action: 'node.join', result: 'done', session: session, target: order.name, operation: id, params: {host: order.host, port: order.port, user: order.user}})
+        return Result.status(202, {operation: id})
     }
 
     /**
@@ -160,5 +193,21 @@ export class NodeController extends Controller {
      */
     protected get requestSignal(): AbortSignal {
         return this.signal ?? NEVER
+    }
+}
+
+/**
+ * The order as the components take it: only what was given
+ */
+function orderOf({host, port, hostKey, name, user, password, privateKey, passphrase}: MachineOrderDTO): MachineOrder {
+    return {
+        host: host,
+        port: port,
+        hostKey: hostKey,
+        name: name,
+        user: user,
+        ...password ? {password: password} : {},
+        ...privateKey ? {privateKey: privateKey} : {},
+        ...passphrase ? {passphrase: passphrase} : {}
     }
 }

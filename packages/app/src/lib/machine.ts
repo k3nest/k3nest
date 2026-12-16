@@ -1,7 +1,7 @@
 import type {Architecture} from 'shared'
 import type {ClusterSpec} from '../components/ClusterSpec.js'
 import {BRIDGE} from './constants.js'
-import type {NodeRecord} from './nodes.js'
+import type {VmNode} from './nodes.js'
 
 /**
  * Everything that depends on the architecture of the guests. Adding one means adding an entry here
@@ -80,7 +80,7 @@ export function planMachines(spec: ClusterSpec, facts: HostFacts): MachinePlan {
  * @param plan
  * @param node
  */
-export function qemuArguments(spec: ClusterSpec, plan: MachinePlan, {name, vm}: NodeRecord): string[] {
+export function qemuArguments(spec: ClusterSpec, plan: MachinePlan, {name, vm}: VmNode): string[] {
     const {machine, firmware} = ARCHITECTURES[plan.architecture]
     const directory: string = spec.nodeDirectory(name)
     return [
@@ -134,6 +134,6 @@ export function dnsmasqHostsFile(spec: ClusterSpec): string {
  * @param spec
  * @param nodes
  */
-export function dnsmasqHosts(spec: ClusterSpec, nodes: readonly NodeRecord[]): string {
-    return nodes.map(({name, vm}: NodeRecord): string => `${spec.nodeMac(vm.slot)},${name},${spec.nodeAddress(vm.slot)},infinite\n`).join('')
+export function dnsmasqHosts(spec: ClusterSpec, nodes: readonly VmNode[]): string {
+    return nodes.map(({name, vm}: VmNode): string => `${spec.nodeMac(vm.slot)},${name},${spec.nodeAddress(vm.slot)},infinite\n`).join('')
 }

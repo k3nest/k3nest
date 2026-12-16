@@ -1,6 +1,6 @@
 import type {Architecture} from 'shared'
 import type {ClusterSpec} from '../components/ClusterSpec.js'
-import type {NodeRecord} from './nodes.js'
+import type {VmNode} from './nodes.js'
 
 /**
  * The names of the files of a k3s release, by architecture. The images are the ones k3s itself runs (CoreDNS…) and
@@ -33,7 +33,7 @@ export interface ClusterTokens {
  * @param server the node the agents join
  * @param tokens
  */
-export function k3sConfiguration(spec: ClusterSpec, node: NodeRecord, server: NodeRecord, tokens: ClusterTokens): string {
+export function k3sConfiguration(spec: ClusterSpec, node: VmNode, server: VmNode, tokens: ClusterTokens): string {
     const lines: string[] = [
         `node-ip: "${spec.nodeAddress(node.vm.slot)}"`,
         'node-label:',

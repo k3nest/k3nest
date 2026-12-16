@@ -4,10 +4,10 @@ import {EventEmitter} from 'node:events'
 import {existsSync} from 'node:fs'
 import {copyFile, mkdir, readdir, readFile} from 'node:fs/promises'
 import type {Architecture, Operation, Reason} from 'shared'
-import {CapacityException, NodeUnknownException} from '../exceptions/RefusedException.js'
+import {CapacityException, ExternalMachineException, NodeUnknownException, RefusedException} from '../exceptions/RefusedException.js'
 import {SetupException} from '../exceptions/SetupException.js'
 import {writeDurably} from '../lib/durableFile.js'
-import {type ClusterRecord, type FixedNetwork, freeSlot, LAST_SLOT, type MachineSize, NODE_NAME, type NodeRecord} from '../lib/nodes.js'
+import {type ClusterRecord, EXTERNAL_NAME, type ExternalNode, type FixedNetwork, freeSlot, isExternal, isVm, LAST_SLOT, type MachineSize, NODE_NAME, type NodeRecord, type VmNode} from '../lib/nodes.js'
 import type {ClusterSpec} from './ClusterSpec.js'
 
 /**
@@ -46,6 +46,13 @@ export class NodeRegistry extends Component {
     /**
      * Whether there is a cluster
      */
+    /**
+     * The machines of somebody that joined from outside
+     */
+    public get externals(): readonly ExternalNode[] {
+        return this.nodes.filter(isExternal)
+    }
+
     public get exists(): boolean {
         return !!this.#cluster
     }
@@ -57,6 +64,23 @@ export class NodeRegistry extends Component {
     /**
      * What the cluster was made with
      */
+    /**
+     * The virtual machines: what the machines, the seeds, the DHCP server and the capacity of the host are about
+     */
+    public get vms(): readonly VmNode[] {
+        return this.nodes.filter(isVm)
+    }
+
+    /**
+     * A node that is a virtual machine
+     * @param name
+     */
+    public vm(name: string): VmNode {
+        const node: NodeRecord = this.get(name)
+        if (!isVm(node)) throw new ExternalMachineException('{node} is not a virtual machine of k3nest', {node: name})
+        return node
+    }
+
     public get created(): ClusterRecord['created'] {
         return this.cluster.created
     }
@@ -64,8 +88,11 @@ export class NodeRegistry extends Component {
     /**
      * The k3s server. It is made with the cluster, and never removed
      */
-    public get server(): NodeRecord {
-        return this.cluster.nodes.find(({role}: NodeRecord): boolean => role === 'server')!
+    /**
+     * The server, which is always a virtual machine
+     */
+    public get server(): VmNode {
+        return this.cluster.nodes.filter(isVm).find(({role}: VmNode): boolean => role === 'server')!
     }
 
     public find(name: string): NodeRecord | undefined {
@@ -160,8 +187,8 @@ export class NodeRegistry extends Component {
      * @param by
      * @param known the names that Kubernetes knows, which are passed over
      */
-    public async add(size: MachineSize, architecture: Architecture, by: Operation['by'], known: ReadonlySet<string>): Promise<NodeRecord> {
-        let added: NodeRecord
+    public async add(size: MachineSize, architecture: Architecture, by: Operation['by'], known: ReadonlySet<string>): Promise<VmNode> {
+        let added: VmNode
         await this.change((cluster: ClusterRecord): ClusterRecord => {
             const index: number = nextIndex(cluster.nextIndex, known)
             const slot: number | undefined = freeSlot(index, cluster.nodes)
@@ -185,6 +212,35 @@ export class NodeRegistry extends Component {
      * @param count
      * @param known
      */
+    /**
+     * Put an external machine in the list, as not installed: from before anything is changed on it
+     * @param node
+     */
+    public async addExternal(node: Omit<ExternalNode, 'kind' | 'role' | 'installation' | 'added'>, by: Operation['by']): Promise<ExternalNode> {
+        const added: ExternalNode = {...node, kind: 'external', role: 'agent', installation: 'pending', added: {at: new Date().toISOString(), by: by}}
+        await this.change((cluster: ClusterRecord): ClusterRecord => {
+            if (cluster.nodes.some(({name}: NodeRecord): boolean => name === node.name)) throw new RefusedException('There is a node {name} already', {name: node.name})
+            return {...cluster, nodes: [...cluster.nodes, added]}
+        })
+        return added
+    }
+
+    /**
+     * Where an external machine is in the network of the external nodes
+     * @param name
+     * @param tailnet
+     */
+    public async recordTailnet(name: string, tailnet: NonNullable<ExternalNode['external']['tailnet']> | undefined): Promise<void> {
+        await this.change((cluster: ClusterRecord): ClusterRecord => ({
+            ...cluster,
+            nodes: cluster.nodes.map((node: NodeRecord): NodeRecord => {
+                if (node.name !== name || !isExternal(node)) return node
+                const {tailnet: _former, ...external} = node.external
+                return {...node, external: tailnet ? {...external, tailnet: tailnet} : external}
+            })
+        }))
+    }
+
     public nextNames(count: number, known: ReadonlySet<string>): string[] {
         const names: string[] = []
         for (let index: number = this.cluster.nextIndex; names.length < count; index++) names.push(`node${index = nextIndex(index, known)}`)
@@ -237,8 +293,9 @@ export class NodeRegistry extends Component {
             const cluster = JSON.parse(content) as ClusterRecord
             if (cluster.version !== 1) throw new Error(`its version is ${cluster.version}`)
             if (!Number.isInteger(cluster.nextIndex) || !cluster.created || !cluster.network || !Array.isArray(cluster.nodes)) throw new Error('something is missing in it')
-            for (const {name, vm, installation} of cluster.nodes) {
-                if (!NODE_NAME.test(name) || !Number.isInteger(vm?.slot) || !['pending', 'complete'].includes(installation)) throw new Error(`${name} is not a node`)
+            for (const node of cluster.nodes) {
+                const machine: boolean = isVm(node) ? NODE_NAME.test(node.name) && Number.isInteger(node.vm?.slot) : node.kind === 'external' && EXTERNAL_NAME.test(node.name) && node.role === 'agent' && typeof node.external?.host === 'string'
+                if (!machine || !['pending', 'complete'].includes(node.installation)) throw new Error(`${node.name} is not a node`)
             }
             if (cluster.nodes.filter(({role}: NodeRecord): boolean => role === 'server').length !== 1) throw new Error('it has to have one server')
             return cluster

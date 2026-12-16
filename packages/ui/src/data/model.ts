@@ -13,6 +13,8 @@ import type {Followed, ListSpec} from './list'
 import type {LogReader, LogSource} from '../logs/follow'
 import type {ClusterData, ClusterOverview, Grouping, KubeObject, LayerSpec, Layout, NamespaceOverview} from 'shared/health'
 import type {HelmApi} from '../helm/model'
+import type {TailnetApi} from '../tailnet/model'
+import type {MachinesApi} from '../nodes/machines'
 
 /**
  * Where the connection is broken: between the browser and k3nest, or between k3nest and the API of the cluster. The third
@@ -303,6 +305,14 @@ export interface Source {
      * Helm, where the supervisor runs it
      */
     readonly helm?: HelmApi
+    /**
+     * The network of the external nodes, where the supervisor has nodes
+     */
+    readonly tailnet?: TailnetApi
+    /**
+     * External machines, where the supervisor has nodes
+     */
+    readonly machines?: MachinesApi
     /**
      * Save the log of a container as a file. Not there where nothing can be saved
      */

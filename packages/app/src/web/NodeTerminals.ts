@@ -215,8 +215,9 @@ export class NodeTerminals extends Component {
         this.tickets.accept<NodeTarget>('nodeShell', {
             permission: 'nodes.console',
             check: ({node}: Target, session: Session): NodeTarget => {
-                const {name} = this.registry.get(String(node))
-                if (!this.machines.isRunning(name)) throw new MachineStoppedException('{node} is not running', {node: name})
+                const {name, kind} = this.registry.get(String(node))
+                //Whether a machine of somebody runs shows when it is entered
+                if (kind === 'vm' && !this.machines.isRunning(name)) throw new MachineStoppedException('{node} is not running', {node: name})
                 this.shells.check(session)
                 return {type: 'nodeShell', node: name}
             },
@@ -225,7 +226,8 @@ export class NodeTerminals extends Component {
         this.tickets.accept<NodeTarget>('nodeLog', {
             permission: 'nodes.logs',
             check: ({node}: Target, session: Session): NodeTarget => {
-                const {name} = this.registry.get(String(node))
+                //Only a virtual machine has a serial line here
+                const {name} = this.registry.vm(String(node))
                 this.logs.check(session)
                 return {type: 'nodeLog', node: name}
             },

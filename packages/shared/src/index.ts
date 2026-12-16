@@ -51,6 +51,11 @@ export interface NodeView {
      */
     machine: { state: 'running' | 'stopped', cpus: number, memory: number, disk: string } | null
     /**
+     * A machine of somebody that joined from outside: where it was reached, its system, and its address in the network of
+     * the external nodes
+     */
+    external?: { host: string, port: number, os: string, tailnet?: string }
+    /**
      * null while the Kubernetes API does not answer
      */
     kubernetes: { ready: boolean, schedulable: boolean, version: string } | null
@@ -63,7 +68,7 @@ export interface NodeView {
 
 // ------------------------------------------------------------------------------------------------------- operations
 
-export type OperationKind = 'node.add' | 'node.remove' | 'node.rebuild' | 'node.drain' | 'node.start' | 'cluster.create'
+export type OperationKind = 'node.add' | 'node.join' | 'node.remove' | 'node.rebuild' | 'node.drain' | 'node.start' | 'cluster.create'
 
 export type OperationState = 'queued' | 'running' | 'waiting' | 'interrupted' | 'cancelling' | 'succeeded' | 'failed' | 'cancelled'
 
@@ -76,6 +81,7 @@ export type StepCode =
     | 'baseImage' | 'k3sFiles' | 'network'
     | 'prepare' | 'start' | 'reach' | 'copy' | 'waitServer' | 'install' | 'waitReady' | 'sync'
     | 'cordon' | 'drain' | 'powerOff' | 'leaveCluster' | 'deleteDisk' | 'forget'
+    | 'access' | 'tailnet' | 'podTest' | 'leaveTailnet'
 
 export interface OperationStep {
     code: StepCode
@@ -141,6 +147,59 @@ export interface Plan {
     startable: boolean
     confirm: 'simple' | 'typed'
 }
+
+// ------------------------------------------------------------------------------------------------ external machines
+
+/**
+ * A machine as its SSH server shows itself, before anything is sent to it
+ */
+export interface MachineIntroduction {
+    host: string
+    port: number
+    /**
+     * Such as ssh-ed25519
+     */
+    algorithm: string
+    /**
+     * As ssh-keygen -lf shows it: SHA256:…
+     */
+    fingerprint: string
+    /**
+     * The key itself, in base64: sent back with the order, so that nothing else is trusted
+     */
+    key: string
+}
+
+/**
+ * What the person gives to enter a machine once. It is used for the account of k3nest and then forgotten: it is in no file,
+ * no log and no operation
+ */
+export interface MachineCredentials {
+    user: string
+    password?: string
+    privateKey?: string
+    passphrase?: string
+}
+
+/**
+ * The order to add a machine
+ */
+export interface MachineOrder extends MachineCredentials {
+    host: string
+    port: number
+    hostKey: string
+    name: string
+}
+
+/**
+ * The names of external nodes: as Kubernetes takes them, short, and never one of a virtual machine
+ */
+export const MACHINE_NAME: RegExp = /^(?!node\d+$)[a-z0-9]([-a-z0-9]{0,40}[a-z0-9])?$/
+
+/**
+ * An address to reach a machine at: a name or an IPv4 address
+ */
+export const MACHINE_HOST: RegExp = /^(?=.{1,253}$)([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$/
 
 // -------------------------------------------------------------------------------------------------------- connection
 

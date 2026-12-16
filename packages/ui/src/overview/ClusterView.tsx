@@ -93,7 +93,7 @@ function Machines() {
                     return (
                         <li key={node.name}>
                             <Link href={nodeHref(node.name)} className={s.node}>
-                                <span className={s.who}><StatusMark mark={state.mark} size={15} silent/><b>{node.name}</b><span>{node.role}</span><em data-state={state.mark}>{state.reason ? words.reasons.text(besideName(state.reason), words) : t.node[state.word]}</em></span>
+                                <span className={s.who}><StatusMark mark={state.mark} size={15} silent/><b>{node.name}</b><span>{node.kind === 'external' ? t.machine.externalKind : node.role}</span><em data-state={state.mark}>{state.reason ? words.reasons.text(besideName(state.reason), words) : t.node[state.word]}</em></span>
                                 {machine ? (
                                     <>
                                         <Bar name={t.overview.cpu} used={cpu} of={machine.cpus} text={`${cpu === undefined ? '—' : cpu.toFixed(1)} / ${format.cores(machine.cpus)}`}/>

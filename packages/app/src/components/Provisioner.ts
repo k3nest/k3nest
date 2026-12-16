@@ -10,7 +10,7 @@ import {StepException} from '../exceptions/StepException.js'
 import {changedBy, preparationScript} from '../lib/preparation.js'
 import {installedVersion, k3sConfiguration} from '../lib/k3s.js'
 import {type KubernetesAccess, NODES, passwordOf} from '../lib/kubernetes.js'
-import type {NodeRecord} from '../lib/nodes.js'
+import type {NodeRecord, VmNode} from '../lib/nodes.js'
 import {reasonOf} from '../lib/reasons.js'
 import type {ClusterSpec} from './ClusterSpec.js'
 import type {Artifact, K3sRelease, K3sReleases} from './K3sReleases.js'
@@ -18,14 +18,14 @@ import type {NodeAccess} from './NodeAccess.js'
 import type {NodeRegistry} from './NodeRegistry.js'
 import type {Secrets} from './Secrets.js'
 
-const CONFIGURATION: string = '/etc/rancher/k3s/config.yaml'
+export const CONFIGURATION: string = '/etc/rancher/k3s/config.yaml'
 
 
-const IMAGES: string = '/var/lib/rancher/k3s/agent/images'
+export const IMAGES: string = '/var/lib/rancher/k3s/agent/images'
 
-const INSTALLER: string = '/var/lib/k3nest/install.sh'
+export const INSTALLER: string = '/var/lib/k3nest/install.sh'
 
-const INSTALL_LOG: string = '/var/log/k3nest-k3s-install.log'
+export const INSTALL_LOG: string = '/var/log/k3nest-k3s-install.log'
 
 /**
  * Installs k3s in the nodes, a step at a time: it copies the release and the configuration into a node, over SSH, and runs
@@ -149,7 +149,7 @@ export class Provisioner extends Component {
     /**
      * Copy a file into a node. It appears under its name once it is complete and on the disk
      */
-    protected async send(name: string, {file, checksum}: Artifact, target: string, mode: string, signal: AbortSignal, progress: (done: number) => void): Promise<void> {
+    public async send(name: string, {file, checksum}: Artifact, target: string, mode: string, signal: AbortSignal, progress: (done: number) => void): Promise<void> {
         const part: string = `${target}.part`
         await this.nodeAccess.runAsRoot(name, [
             `mkdir -p ${path.posix.dirname(target)}`,
@@ -167,7 +167,7 @@ export class Provisioner extends Component {
      * @param signal
      */
     public async install(name: string, signal: AbortSignal): Promise<void> {
-        const node: NodeRecord = this.registry.get(name)
+        const node: VmNode = this.registry.vm(name)
         await this.step('E_INSTALL', 'installing k3s', async (): Promise<void> => {
             //The server remembers the password of each node, and refuses another machine by the same name
             if (node.role === 'agent') for (const former of [`${NODES}/${name}`, passwordOf(name)]) await this.kubernetes.delete(former, signal)

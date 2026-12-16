@@ -1,4 +1,4 @@
-import type {Architecture, NodeRole, Operation, Reason} from 'shared'
+import {type Architecture, MACHINE_NAME, type NodeRole, type Operation, type Reason} from 'shared'
 
 /**
  * What a virtual machine is made with. Its name comes from the index, which is never used twice: a volume on the disk of a
@@ -43,9 +43,50 @@ export interface VmNode {
 }
 
 /**
- * A node of the cluster. The machines that k3nest does not own will be the second kind
+ * A machine of somebody that joined the cluster from outside, through the network of the external nodes. k3nest enters it
+ * over SSH, as its own account with a key made for this machine only; what it put there is in /var/lib/k3nest/manifest.json
+ * on the machine. An agent, never a server
  */
-export type NodeRecord = VmNode
+export interface ExternalNode {
+    name: string
+    kind: 'external'
+    role: 'agent'
+    architecture: Architecture
+    /**
+     * pending until it was ready and its pods reached the others
+     */
+    installation: 'pending' | 'complete'
+    failure?: Reason
+    external: {
+        /**
+         * Where its SSH server was reached directly
+         */
+        host: string
+        port: number
+        /**
+         * /etc/machine-id: the same machine is not added twice
+         */
+        machineId: string
+        /**
+         * PRETTY_NAME of /etc/os-release
+         */
+        os: string
+        /**
+         * In the network, once it has joined
+         */
+        tailnet?: { address: string, nodeKey: string }
+    }
+    added: { at: string, by: Operation['by'] }
+}
+
+/**
+ * A node of the cluster
+ */
+export type NodeRecord = VmNode | ExternalNode
+
+export const isVm = (node: NodeRecord): node is VmNode => node.kind === 'vm'
+
+export const isExternal = (node: NodeRecord): node is ExternalNode => node.kind === 'external'
 
 /**
  * The size of a virtual machine
@@ -83,6 +124,11 @@ export interface ClusterRecord {
 export const NODE_NAME: RegExp = /^node\d+$/
 
 /**
+ * The names of external nodes: as Kubernetes takes them, short, and never one of a virtual machine
+ */
+export const EXTERNAL_NAME: RegExp = MACHINE_NAME
+
+/**
  * The highest slot: the addresses above .199 are left to load balancers
  */
 export const LAST_SLOT: number = 189
@@ -94,7 +140,7 @@ export const LAST_SLOT: number = 189
  * @returns undefined when all are taken
  */
 export function freeSlot(index: number, nodes: readonly NodeRecord[]): number | undefined {
-    const taken: Set<number> = new Set(nodes.map((node: NodeRecord): number => node.vm.slot))
+    const taken: Set<number> = new Set(nodes.filter(isVm).map((node: VmNode): number => node.vm.slot))
     if (index <= LAST_SLOT && !taken.has(index)) return index
     for (let slot: number = 1; slot <= LAST_SLOT; slot++) if (!taken.has(slot)) return slot
     return undefined

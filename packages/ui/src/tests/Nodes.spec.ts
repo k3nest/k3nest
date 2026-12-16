@@ -24,6 +24,8 @@ describe('the state of a node', () => {
         ['cordoned', node({kubernetes: {ready: true, schedulable: false, version: 'v1'}}), undefined, 'idle', 'cordoned'],
         ['not ready', node({kubernetes: {ready: false, schedulable: true, version: 'v1'}}), undefined, 'failed', 'notReady'],
         ['the API does not answer', node({kubernetes: null}), undefined, 'unknown', 'apiGone'],
+        ['the API does not answer, and the machine is somebody\'s', node({kind: 'external', machine: null, kubernetes: null}), undefined, 'unknown', 'unsure'],
+        ['a machine of somebody is ready', node({kind: 'external', machine: null}), undefined, 'ok', 'ready'],
         ['its machine has ended', node({machine: off}), undefined, 'failed', 'off'],
         ['being installed', node({installation: 'copying', kubernetes: null}), operation(), 'progress', 'working'],
         ['being removed', node(), operation({kind: 'node.remove'}), 'progress', 'leaving'],

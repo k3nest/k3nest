@@ -42,7 +42,7 @@ const ofKinds = (...all: [SubName, keyof typeof KINDS][]): SubPlace[] => all.map
  */
 export const CLUSTER: readonly Place[] = [
     place('cluster', '/cluster/', Blocks),
-    place('nodes', '/nodes/', Cpu),
+    {...place('nodes', '/nodes/', Cpu), children: parts(['nodeList', 'list'], ['tailnet', 'tailnet'])},
     {...place('network', '/network/', Network), children: parts(['ingressClasses', 'classes'], ['ports', 'ports'])},
     {...place('volumes', '/volumes/', HardDrive), children: parts(['drivers', 'drivers'], ['storageClasses', 'classes'], ['persistentVolumes', 'volumes'])},
     place('addons', '/addons/', Plug),

@@ -22,7 +22,7 @@ export function NodeShell({node}: { node: NodeView }) {
     if (begun) return <TerminalView place={{node: node.name, what: 'shell'}} alone={nodeTerminalHref(node.name)} tools={<span className={s.where}><span>{node.name}</span></span>}/>
     return (
         <EmptyState icon={SquareTerminal} title={t.terminal.of(node.name)}>
-            <p>{t.terminal.shellText}</p>
+            <p>{t.terminal.shellText(node.kind === 'external' ? 'k3nest' : 'ubuntu')}</p>
             {allowed || !reason ? null : <p>{reasons.text(reason, words)}</p>}
             <Push look="main" isDisabled={!allowed} onPress={() => setBegun(true)}>{t.terminal.start}</Push>
         </EmptyState>

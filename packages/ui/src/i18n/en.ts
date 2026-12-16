@@ -31,6 +31,7 @@ export const en = {
         nodes: 'Nodes', activity: 'Activity', settings: 'Settings', resources: 'Resources', search: 'Search'
     },
     sub: {
+        nodeList: 'Nodes', tailnet: 'Network for external nodes',
         ingressClasses: 'Ingress classes', ports: 'Ports of the nodes', drivers: 'Storage drivers', storageClasses: 'Storage classes', persistentVolumes: 'Persistent volumes',
         releases: 'Installed', charts: 'Charts', repositories: 'Repositories',
         services: 'Services', ingresses: 'Ingresses', policies: 'Network policies', configMaps: 'ConfigMaps', secrets: 'Secrets', claims: 'Volume claims', snapshots: 'Volume snapshots'
@@ -242,11 +243,12 @@ export const en = {
     keys: {title: 'Keyboard shortcuts', palette: 'Open search', filter: 'Filter this page', move: 'Move in the overview', open: 'Open the details', actions: 'Open the actions menu', close: 'Close, or clear the filter', keys: 'Show this list'},
     node: {
         ready: 'Ready', cordoned: 'Takes no new pods', notReady: 'Not ready', silent: 'Not responding', off: 'Virtual machine stopped', working: 'Installing', leaving: 'Removing', failed: 'Installation incomplete',
-        failedButReady: 'Installation incomplete, but the node has joined the cluster and accepts pods', unfinished: 'Installation incomplete, virtual machine not started', apiGone: 'Status unknown, virtual machine running', external: 'External node', pressed: 'Ready, with warnings', asking: 'Awaiting confirmation', unknown: 'Not in the cluster', starting: 'Starting'
+        failedButReady: 'Installation incomplete, but the node has joined the cluster and accepts pods', unfinished: 'Installation incomplete, virtual machine not started', apiGone: 'Status unknown, virtual machine running', unsure: 'Status unknown', external: 'External node', pressed: 'Ready, with warnings', asking: 'Awaiting confirmation', unknown: 'Not in the cluster', starting: 'Starting'
     },
     segment: {
         image: 'System image', files: 'k3s files', network: 'Network', prepare: 'Prepare', power: 'Power on', copy: 'Copy k3s', wait: 'Wait for server', install: 'Install', ready: 'Ready',
-        move: 'Move pods', off: 'Power off', leave: 'Leave cluster', erase: 'Delete disk'
+        move: 'Move pods', off: 'Power off', leave: 'Leave cluster', erase: 'Delete disk',
+        access: 'Access account', tailnet: 'Join the network', test: 'Pods reach each other', leaveTailnet: 'Leave the network'
     },
     track: {
         limit: 'Cannot be undone once this step has started', slow: 'taking longer than expected',
@@ -255,13 +257,13 @@ export const en = {
         label: (name: string, at: number, of: number) => `Step ${at} of ${of}: ${name}`
     },
     operation: {
-        'node.add': 'Add node', 'node.remove': 'Remove node', 'node.rebuild': 'Rebuild node', 'node.drain': 'Move pods', 'node.start': 'Start node', 'cluster.create': 'Create the cluster'
+        'node.add': 'Add node', 'node.join': 'Add external node', 'node.remove': 'Remove node', 'node.rebuild': 'Rebuild node', 'node.drain': 'Move pods', 'node.start': 'Start node', 'cluster.create': 'Create the cluster'
     },
     operationDone: {
-        'node.add': 'is ready', 'node.remove': 'is removed', 'node.rebuild': 'is rebuilt', 'node.drain': 'is drained', 'node.start': 'is started', 'cluster.create': 'The cluster is ready'
+        'node.add': 'is ready', 'node.join': 'has joined', 'node.remove': 'is removed', 'node.rebuild': 'is rebuilt', 'node.drain': 'is drained', 'node.start': 'is started', 'cluster.create': 'The cluster is ready'
     },
     operationFailed: {
-        'node.add': 'could not be added', 'node.remove': 'could not be removed', 'node.rebuild': 'could not be rebuilt', 'node.drain': 'could not be drained', 'node.start': 'could not be started', 'cluster.create': 'The cluster could not be created'
+        'node.add': 'could not be added', 'node.join': 'could not be added', 'node.remove': 'could not be removed', 'node.rebuild': 'could not be rebuilt', 'node.drain': 'could not be drained', 'node.start': 'could not be started', 'cluster.create': 'The cluster could not be created'
     },
     operationState: {queued: 'queued', running: 'running', waiting: 'awaiting confirmation', interrupted: 'interrupted', cancelling: 'cancelling', succeeded: 'completed', failed: 'failed', cancelled: 'cancelled'},
     nodes: {
@@ -277,6 +279,42 @@ export const en = {
         machineOn: 'virtual machine running, disk unchanged', machineOff: 'virtual machine not started',
         lastLines: 'End of the k3s log', noRetry: 'k3nest does not retry automatically. Choose how to proceed:', lastLine: 'Latest console output',
         allHistory: 'Show all', podsHere: 'Pods on this node', noPods: 'No pods on this node', carries: 'Workloads on this node', gone: 'Node not found', goneText: 'The node may have been removed. See Activity for its history.', back: 'Back to the nodes', history: 'History'
+    },
+    tailnet: {
+        title: 'Network for external nodes',
+        status: 'State of the network',
+        intro: 'Machines on your network or in the cloud can join the cluster as external nodes. They talk to the virtual machines through a Tailscale network that your own headscale control server manages; k3nest uses neither the services nor the relays of Tailscale itself. The container joins that network as a router and offers the ranges of the virtual machines and their pods.',
+        state: {off: 'Not set', joining: 'Joining', on: 'Joined', failed: 'Could not join'},
+        server: 'Control server', version: 'headscale version', tag: 'Tag', router: 'Router', address: 'Address in the network', online: 'Online', offline: 'Offline',
+        routes: 'Offered ranges', approved: 'Approved', waiting: 'Waiting for approval', relays: 'Relays', official: 'Relay of Tailscale', noRelays: 'The relays are not known yet', keyExpires: 'API key valid until',
+        notHere: 'This environment does not run the cluster: the container cannot be a router here.',
+        settings: 'Settings', change: 'Change the settings',
+        url: 'Address of the control server', urlNote: 'Where headscale is reached, such as https://hs.example.org',
+        name: 'Name of the cluster', nameNote: (name: string) => `The router joins as ${name}-router; the members carry the tag tag:${name}`,
+        key: 'API key', keyNote: 'Made with headscale apikeys create on the host of headscale. It can do everything on the control server: k3nest keeps it in the container only, and never shows, logs or sends it anywhere but to the control server.',
+        keyKept: 'Leave empty to keep the saved key',
+        wrong: {url: 'An address that begins with http:// or https://', name: 'Lowercase letters, digits and hyphens, beginning with a letter, 2 to 42 characters', key: 'This is not a key'},
+        test: 'Test', tested: 'Result of the test', stale: 'The settings have changed: test them again', save: 'Save and join', saved: 'Saved: the container is joining the network',
+        retry: 'Join again', retried: 'The container is joining the network again',
+        forget: 'Leave the network…', forgetTitle: 'Leave the network for external nodes', forgetText: 'The container leaves the network, its routes and firewall rules go, and the saved settings and API key are deleted.', forgetSubmit: 'Leave the network', forgotten: 'The container has left the network for external nodes'
+    },
+    machine: {
+        title: 'Add node', kind: 'Kind of node', vm: 'Virtual machine', external: 'External machine',
+        needsNetwork: 'Set up the network for external nodes before adding a machine.', toNetwork: 'Go to the settings',
+        host: 'Address', hostNote: 'An IP address or host name the container reaches', port: 'SSH port',
+        user: 'User', userNote: 'A user who may use sudo, or root', auth: 'Sign in with', password: 'Password', key: 'Private key', passphrase: 'Passphrase of the key', sudoPassword: 'Password for sudo',
+        sudoNote: 'Where sudo asks for a password', secretNote: 'Used only to make the access account of k3nest, then forgotten: it is neither kept nor written down',
+        name: 'Name of the node', nameNote: 'Its name in the cluster. The host name of the machine does not change',
+        wrong: {host: 'An IP address or a host name', port: 'A port from 1 to 65535', user: 'This is not a user name', password: 'The password is missing', key: 'Paste a private key in PEM or OpenSSH form', name: 'Lowercase letters, digits and hyphens, and not node followed by a number'},
+        next: 'Next', back: 'Back', same: 'The fingerprint matches',
+        whoText: (address: string) => `${address} shows this host key. No password or key has been sent yet.`,
+        algorithm: 'Algorithm', fingerprint: 'Fingerprint',
+        compare: 'Run this command on the console of the machine and go on only if the fingerprint is the same. Another one means that this may be another machine.',
+        checking: 'Signing in and looking at the machine, changing nothing',
+        found: 'What was found',
+        submit: (name: string) => name ? `Add ${name}` : 'Add',
+        added: (name: string) => `${name} is being added`,
+        externalKind: 'External machine', reached: 'SSH address', system: 'Operating system', tailnet: 'Address in the network'
     },
     adding: {
         title: 'Add node',
@@ -294,7 +332,7 @@ export const en = {
         submit: (name: string) => `Remove ${name} and its disk`,
         ticks: (count: number) => count === 1 ? '1 item is not confirmed' : `${count} items are not confirmed`,
         typeFirst: (name: string) => `Type the node name ${name}`,
-        wayBack: 'Can be undone until the disk is deleted', looking: 'Checking the resources on this node', password: 'Enter your password'
+        wayBack: 'Can be undone until the disk is deleted', wayBackExternal: 'Can be undone until the node leaves the cluster', submitExternal: (name: string) => `Remove ${name}`, looking: 'Checking the resources on this node', password: 'Enter your password'
     },
     rebuilding: {
         title: (name: string) => `Destroy and rebuild ${name}`,
@@ -304,7 +342,7 @@ export const en = {
     },
     activity: {title: 'Activity', running: 'Running', past: 'History', none: 'No operation is running', noneText: 'Operations that take time, such as adding, removing, rebuilding and starting nodes, show their progress here and are kept as history.', by: (name: string) => `by ${name}`, supervisor: 'k3nest', command: 'the k3nest command', cancel: 'Undo', steps: 'Steps', log: 'Log', noLog: 'No log', stopped: 'The operation is paused and continues only once confirmed.',
         choice: {continue: 'Continue', retry: 'Retry', restore: 'Restore', force: 'Force', cancel: 'Undo'},
-        restoreText: 'The steps completed so far are undone.', forceText: {WAIT_BUDGET: 'Ignores the PodDisruptionBudgets and deletes the pods above.', WAIT_PODS: 'Stops waiting for the pods; they end with the virtual machine.', WAIT_NEW_LOSSES: 'The data above is permanently lost.', other: 'Skips the wait and continues with the next steps.'}},
+        restoreText: 'The steps completed so far are undone.', forceText: {WAIT_BUDGET: 'Ignores the PodDisruptionBudgets and deletes the pods above.', WAIT_PODS: 'Stops waiting for the pods; they end with the node.', WAIT_NEW_LOSSES: 'The data above is permanently lost.', other: 'Skips the wait and continues with the next steps.'}},
     settings: {
         look: 'Appearance', theme: 'Theme', system: 'System', light: 'Light', dark: 'Dark', language: 'Language', transparency: 'Transparency', transparencyNote: 'Navigation bars and menus are translucent', keys: 'Single-key shortcuts',
         keysNote: 'For example / to filter and ? to list the shortcuts', about: 'About k3nest', aboutText: 'A multi-node k3s cluster in a single container', licences: 'Third-party licences', licencesCount: (count: number) => `${count} packages`, licencesMain: 'Main components', licencesAll: 'All packages', licencesSystem: 'System components', licencesSystemNote: 'The full texts are in /usr/share/doc in the container.', licencesDownloaded: 'downloaded at the first start', licencesVarious: 'various licences', licencesLost: 'The list of licences could not be loaded'
@@ -424,7 +462,7 @@ export const en = {
     terminal: {
         title: 'Terminal', of: (name: string) => `Terminal of ${name}`, opening: 'Connecting', open: 'Connected', follows: 'Following', left: 'The password was not confirmed, so the terminal was not opened', exited: (code: number) => `The session has ended with exit code ${code}`,
         noShell: 'The image contains no shell, so no terminal can be opened', gone: 'The container is no longer running', unreachable: 'The node cannot be reached', failed: 'The terminal could not be started', lost: 'The connection was lost', again: 'Reconnect', paste: 'Paste', alone: 'Open in a new window', keys: 'Extra keys',
-        serial: 'Serial log', serialText: 'The latest output of the serial line of this machine. It stays available when Kubernetes or the network is down, and is cleared at each start of the machine.', shellText: 'You are signed in to the node as ubuntu and can use sudo. Opening and closing a terminal is recorded in the audit log.', start: 'Open a terminal',
+        serial: 'Serial log', serialText: 'The latest output of the serial line of this machine. It stays available when Kubernetes or the network is down, and is cleared at each start of the machine.', shellText: (user: string) => `You are signed in to the node as ${user} and can use sudo. Opening and closing a terminal is recorded in the audit log.`, start: 'Open a terminal',
         which: 'Select a container', none: 'No container is running', noneText: 'A terminal can only be opened in a running container.'
     },
     pod: {

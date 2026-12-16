@@ -52,7 +52,9 @@ export function useNodeItems({node, onRemove, onRebuild}: Pick<NodeProps, 'node'
     const words: Words = useWords()
     const {t, reasons} = words
     const reachable: boolean = useReachable('nodes')
-    const [power, rebuild, remove]: boolean[] = [usePermission('nodes.power'), usePermission('nodes.rebuild'), usePermission('nodes.remove')]
+    const [mayPower, mayRebuild, remove]: boolean[] = [usePermission('nodes.power'), usePermission('nodes.rebuild'), usePermission('nodes.remove')]
+    //An external machine is neither started nor rebuilt, in no state
+    const [power, rebuild]: boolean[] = [mayPower && node.kind === 'vm', mayRebuild && node.kind === 'vm']
     const why = (what: keyof NodeView['can']): string | undefined => {
         const {allowed, reason} = node.can[what]
         return allowed || !reason ? undefined : reasons.text(reason, words)
@@ -69,7 +71,8 @@ export function useNodeItems({node, onRemove, onRebuild}: Pick<NodeProps, 'node'
  * last and apart
  */
 export function Failure({node, operation, onRemove, onRebuild}: Pick<NodeProps, 'node' | 'operation' | 'onRemove' | 'onRebuild'>) {
-    const [rebuild, remove]: boolean[] = [usePermission('nodes.rebuild'), usePermission('nodes.remove')]
+    const [mayRebuild, remove]: boolean[] = [usePermission('nodes.rebuild'), usePermission('nodes.remove')]
+    const rebuild: boolean = mayRebuild && node.kind === 'vm'
     const words: Words = useWords()
     const {t, reasons, format} = words
     const at: Segment | undefined = operation && segmentsOf(operation.steps).find((segment: Segment) => segment.state === 'failed')
@@ -78,7 +81,7 @@ export function Failure({node, operation, onRemove, onRebuild}: Pick<NodeProps, 
         <div className={s.failure}>
             {operation ? <BuildTrack operation={operation}/> : null}
             <p className={s.why}>{node.failure ? reasons.text(node.failure, words) : t.node.failed}</p>
-            <p className={s.where}>{[operation && t.nodes.started(format.moment(operation.createdAt)), at && t.nodes.stopped(segmentName(at, t)), on ? t.nodes.machineOn : t.nodes.machineOff].filter(Boolean).join(' · ')}</p>
+            <p className={s.where}>{[operation && t.nodes.started(format.moment(operation.createdAt)), at && t.nodes.stopped(segmentName(at, t)), node.kind === 'vm' && (on ? t.nodes.machineOn : t.nodes.machineOff)].filter(Boolean).join(' · ')}</p>
             {node.failure?.raw ? <Fold title={t.nodes.lastLines} quiet><pre>{node.failure.raw}</pre></Fold> : null}
             <p className={s.where}>{t.nodes.noRetry}</p>
             <div className={s.choices}>
@@ -128,7 +131,7 @@ export function NodeCard(props: NodeProps): ReactNode {
                 <StatusMark mark={state.mark} size={17} silent/>
                 <h3><Link href={nodeHref(node.name)}>{node.name}</Link></h3>
                 <span className={s.word} data-state={state.mark}>{t.node[state.word]}</span>
-                <span className={s.role}>{node.role}</span>
+                <span className={s.role}>{node.kind === 'external' ? t.machine.externalKind : node.role}</span>
                 {items.length ? <MenuPush label={t.action.moreOf(node.name)} placement="bottom end" trigger={<IconPush icon={Ellipsis} label={t.action.moreOf(node.name)} className={s.menu}/>}
                     sections={[false, true].map((bad: boolean) => ({items: items.filter((item: Item) => !!item.bad === bad)})).filter((section) => section.items.length)}/> : null}
             </header>
@@ -150,7 +153,7 @@ export function NodeCard(props: NodeProps): ReactNode {
                             <Bar name={t.overview.memory} used={load?.memory} of={machine.memory * 2 ** 20} text={`${load?.memory === undefined ? '—' : (load.memory / 2 ** 30).toFixed(1)} / ${format.bytes(machine.memory * 2 ** 20)}`}/>
                         </>
                     ) : null}
-                    <p className={cx(s.small, 'num')}><span>{load?.pods === undefined ? '—' : t.nodes.pods(load.pods)}</span><span>{t.nodes.disk} {machine?.disk}</span><code>{node.address}</code></p>
+                    <p className={cx(s.small, 'num')}><span>{load?.pods === undefined ? '—' : t.nodes.pods(load.pods)}</span>{machine ? <span>{t.nodes.disk} {machine.disk}</span> : node.external ? <span>{node.external.os}</span> : null}<code>{node.address}</code></p>
                 </div>
             )}
         </li>

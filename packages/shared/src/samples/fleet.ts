@@ -35,7 +35,8 @@ const VERSION: string = 'v1.37.3+k3s1'
 const TAKES: Record<StepCode, number> = {
     baseImage: 8000, k3sFiles: 5000, network: 1000,
     prepare: 1200, start: 2500, reach: 9000, copy: 6000, waitServer: 0, install: 14000, waitReady: 7000, sync: 1500,
-    cordon: 800, drain: 12000, powerOff: 5000, leaveCluster: 1500, deleteDisk: 2200, forget: 500
+    cordon: 800, drain: 12000, powerOff: 5000, leaveCluster: 1500, deleteDisk: 2200, forget: 500,
+    access: 2000, tailnet: 4000, podTest: 8000, leaveTailnet: 1500
 }
 
 const INSTALL: StepCode[] = ['prepare', 'start', 'reach', 'copy', 'install', 'waitReady', 'sync']

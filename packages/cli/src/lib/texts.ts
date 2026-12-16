@@ -37,6 +37,8 @@ const REASONS: Record<string, string> = {
     VOLUMES_LOST: 'the data of {count} volume(s) is lost: it is on the disk of {node} only',
     BUDGET_BLOCKS: '{count} PodDisruptionBudget(s) allow no pod to be moved now: it will be waited for',
     BUDGETS_OVERLAP: '{count} pod(s) have more than one PodDisruptionBudget: Kubernetes refuses to move them',
+    MACHINE_KEEPS: 'what k3nest installed on {node} stays there: to add the machine again, uninstall it there first',
+    EXTERNAL_NO_REBUILD: '{node} is an external machine, which is not rebuilt: remove it, then add it again',
     VOLUME: '{size}, used by: {usedBy}',
     BUDGET: '{ready} ready, {needed} needed',
     //What an operation waits for
@@ -55,6 +57,7 @@ const REASONS: Record<string, string> = {
 
 export const KINDS: Record<OperationKind, string> = {
     'node.add': 'add',
+    'node.join': 'add an external machine',
     'node.remove': 'remove',
     'node.rebuild': 'rebuild',
     'node.drain': 'drain',
@@ -79,7 +82,11 @@ export const STEPS: Record<StepCode, string> = {
     powerOff: 'power off',
     leaveCluster: 'leave the cluster',
     deleteDisk: 'delete the disk',
-    forget: 'forget it'
+    forget: 'forget it',
+    access: 'make the access account',
+    tailnet: 'join the network',
+    podTest: 'let pods reach each other',
+    leaveTailnet: 'leave the network'
 }
 
 export const STATES: Record<OperationState, string> = {

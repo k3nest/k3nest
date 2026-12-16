@@ -142,7 +142,7 @@ describe('Machines', {timeout: 30000}, (): void => {
         assert.ok(existsSync(file('node1', 'disk.qcow2')))
         //Again, as after a power cut
         await machines.deleteDisk('node2')
-        await machines.forget(registry.get('node2'))
+        await machines.forget(registry.vm('node2'))
         assert.deepStrictEqual([...(await container.get<FakeNetwork>('network')).taps], [1])
         assert.ok(!existsSync(`${directory}/storage/logs/node2.serial.log`))
         await machines.kill('node1')

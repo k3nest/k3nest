@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs'
 import {ClusterSpec} from '../components/ClusterSpec.js'
 import {clusterOptions} from '../config/cluster.js'
 import {ARCHITECTURES, dnsmasqArguments, dnsmasqHosts, type HostFacts, type MachinePlan, planMachines, qemuArguments} from '../lib/machine.js'
-import type {NodeRecord} from '../lib/nodes.js'
+import type {NodeRecord, VmNode} from '../lib/nodes.js'
 import {renderSeed, type Seed} from '../lib/seed.js'
 
 /**
@@ -30,7 +30,7 @@ const CASES: { name: string, env: Record<string, string>, facts: HostFacts }[] =
 /**
  * The nodes of a new cluster
  */
-const nodesOf = (spec: ClusterSpec): NodeRecord[] => Array.from({length: spec.nodes}, (_: unknown, position: number): NodeRecord => ({
+const nodesOf = (spec: ClusterSpec): VmNode[] => Array.from({length: spec.nodes}, (_: unknown, position: number): VmNode => ({
     name: `node${position + 1}`,
     kind: 'vm',
     role: position ? 'agent' : 'server',

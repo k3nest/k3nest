@@ -14,7 +14,7 @@ import {type K3sRelease, K3sReleases} from '../components/K3sReleases.js'
 import {sizeFromHeaders} from '../lib/download.js'
 import {installedVersion, k3sConfiguration} from '../lib/k3s.js'
 import {isReadySince} from '../lib/kubernetes.js'
-import type {NodeRecord} from '../lib/nodes.js'
+import type {NodeRecord, VmNode} from '../lib/nodes.js'
 
 const sha256 = (content: string): string => createHash('sha256').update(content).digest('hex')
 
@@ -24,7 +24,7 @@ class FakeRegistry extends Component {
     public readonly server: { installation: NodeRecord['installation'] } = {installation: 'pending'}
 }
 
-const node = (name: string, slot: number): NodeRecord => ({
+const node = (name: string, slot: number): VmNode => ({
     name: name,
     kind: 'vm',
     role: slot === 1 ? 'server' : 'agent',

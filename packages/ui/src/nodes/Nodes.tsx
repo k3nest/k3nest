@@ -63,7 +63,7 @@ function NodeRow({node, state, operation, load}: NodeProps) {
             <Link href={nodeHref(node.name)}>
                 <StatusMark mark={state.mark} size={17} silent/>
                 <span className={s.main}>
-                    <span className={s.top}><b>{node.name}</b><span className={s.role}>{node.role}</span></span>
+                    <span className={s.top}><b>{node.name}</b><span className={s.role}>{node.kind === 'external' ? t.machine.externalKind : node.role}</span></span>
                     {running ? (
                         <>
                             <span className={cx(s.sub, 'num')}>{at >= 0 ? t.track.step(at + 1, segments.length, segmentName(segments[at], t)) : t.operationState[running.state]}<Elapsed operation={{...running, steps: []}}/></span>
@@ -71,7 +71,7 @@ function NodeRow({node, state, operation, load}: NodeProps) {
                         </>
                     ) : state.mark === 'ok' ? (
                         <>
-                            <span className={s.thin}>{[['cpu', load?.cpu, node.machine?.cpus ?? 1], ['memory', load?.memory, (node.machine?.memory ?? 1) * 2 ** 20]].map(([name, used, of]) => <i key={name as string}><i style={{width: `${Math.min(100, 100 * Number(used ?? 0) / Number(of))}%`}}/></i>)}</span>
+                            {node.machine ? <span className={s.thin}>{[['cpu', load?.cpu, node.machine.cpus], ['memory', load?.memory, node.machine.memory * 2 ** 20]].map(([name, used, of]) => <i key={name as string}><i style={{width: `${Math.min(100, 100 * Number(used ?? 0) / Number(of))}%`}}/></i>)}</span> : null}
                             <span className={cx(s.sub, 'num')}><span>{t.overview.cpu} {load?.cpu === undefined ? '—' : format.cores(load.cpu)}</span><span>{t.overview.memory} {load?.memory === undefined ? '—' : format.bytes(load.memory)}</span></span>
                         </>
                     ) : <span className={s.sub} data-state={state.mark}>{t.node[state.word]}</span>}
@@ -95,11 +95,11 @@ function NodeTable({all}: { all: NodeProps[] }) {
                             <tr key={node.name}>
                                 <th scope="row"><StatusMark mark={state.mark} size={14}/><Link href={nodeHref(node.name)}>{node.name}</Link></th>
                                 <td data-state={state.mark}>{running ? <span className={s.inline}><BuildTrack operation={running} bare/><Elapsed operation={{...running, steps: []}}/></span> : t.node[state.word]}</td>
-                                <td>{node.role}</td>
-                                <td className={s.right}>{load?.cpu === undefined ? '—' : load.cpu.toFixed(1)} / {node.machine?.cpus}</td>
-                                <td className={s.right}>{load?.memory === undefined ? '—' : format.bytes(load.memory)} / {format.bytes((node.machine?.memory ?? 0) * 2 ** 20)}</td>
+                                <td>{node.kind === 'external' ? t.machine.externalKind : node.role}</td>
+                                <td className={s.right}>{load?.cpu === undefined ? '—' : load.cpu.toFixed(1)}{node.machine ? ` / ${node.machine.cpus}` : ''}</td>
+                                <td className={s.right}>{load?.memory === undefined ? '—' : format.bytes(load.memory)}{node.machine ? ` / ${format.bytes(node.machine.memory * 2 ** 20)}` : ''}</td>
                                 <td className={s.right}>{load?.pods ?? '—'}</td>
-                                <td className={s.right}>{node.machine?.disk}</td>
+                                <td className={s.right}>{node.machine?.disk ?? '—'}</td>
                                 <td className="mono">{node.address}</td>
                                 <td className="mono">{node.kubernetes?.version || '—'}</td>
                             </tr>

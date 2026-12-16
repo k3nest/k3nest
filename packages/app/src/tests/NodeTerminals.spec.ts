@@ -13,7 +13,7 @@ import ssh2, {type Connection, type ServerChannel} from 'ssh2'
 import {WebSocket} from 'ws'
 import {type AccessTarget, NodeAccess} from '../components/NodeAccess.js'
 import {Tickets} from '../components/Tickets.js'
-import {NodeUnknownException} from '../exceptions/RefusedException.js'
+import {ExternalMachineException, NodeUnknownException} from '../exceptions/RefusedException.js'
 import {NodeTerminals} from '../web/NodeTerminals.js'
 import type {Session, Target} from '../web/types.js'
 
@@ -44,8 +44,14 @@ describe('NodeTerminals', {timeout: 60000}, (): void => {
 
     class FakeRegistry extends Component {
         public get(name: string): object {
+            if (name === 'lan-box') return {name: name, kind: 'external', external: {host: '127.0.0.1', port: port}}
             if (name !== 'node1') throw new NodeUnknownException('There is no node {name}', {name: name})
-            return {name: name, vm: {slot: 1}}
+            return {name: name, kind: 'vm', vm: {slot: 1}}
+        }
+
+        public vm(name: string): object {
+            if (name === 'lan-box') throw new ExternalMachineException('{node} is not a virtual machine', {node: name})
+            return this.get(name)
         }
     }
 
@@ -254,6 +260,9 @@ describe('NodeTerminals', {timeout: 60000}, (): void => {
         stopped = true
         const ask = (type: string, node: string): Promise<unknown> => tickets.issue(session(), 'channel', {type: type, node: node} as Target)
         await assert.rejects(ask('nodeShell', 'node1'), {errno: 'E_STOPPED'})
+        //A machine of somebody is not ours to run: a shell is tried, and it has no serial line
+        await ask('nodeShell', 'lan-box')
+        await assert.rejects(ask('nodeLog', 'lan-box'), {errno: 'E_EXTERNAL'})
         for (const type of ['nodeShell', 'nodeLog']) for (const node of ['node9', '../../etc/passwd', '']) await assert.rejects(ask(type, node), {errno: 'E_NODE_UNKNOWN'})
     })
 

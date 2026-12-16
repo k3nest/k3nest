@@ -1,0 +1,337 @@
+import {Component, DTO, type ILogger} from 'lakutata'
+import {Configurable, Inject} from 'lakutata/decorator/di'
+import {mkdir, readFile, rm} from 'node:fs/promises'
+import path from 'node:path'
+import type {Finding, Reason} from 'shared'
+import {routerOf, tagOf, type TailnetSettings, type TailnetState, type TailnetTest, type TailnetView} from 'shared/tailnet'
+import {ControlServerException} from '../exceptions/ControlServerException.js'
+import {RefusedException, TailnetInUseException, TailnetUnsetException} from '../exceptions/RefusedException.js'
+import {writeDurably} from '../lib/durableFile.js'
+import {type ApiKeyInfo, Headscale, type Member} from '../lib/headscale.js'
+import {reasonOf} from '../lib/reasons.js'
+import type {Relay} from '../lib/tailnet.js'
+
+/**
+ * Within this many days before the key of the API ends, the page warns
+ */
+const KEY_WARNING_DAYS: number = 14
+
+/**
+ * What the router in the container tells and does. Where the supervisor does not run the cluster there is none
+ */
+export interface Router {
+    /**
+     * Join with these settings, or come back with the membership kept in its state
+     * @param fresh a new membership: what was there is left
+     */
+    join(settings: TailnetSettings, server: Headscale, fresh: boolean, signal: AbortSignal): Promise<RouterStatus>
+
+    /**
+     * Leave the network, and take the routes and the firewall rules away
+     */
+    leave(server: Headscale | undefined): Promise<void>
+
+    /**
+     * The external nodes, which are cut off without the network
+     */
+    members(): string[]
+
+    status(): RouterStatus | undefined
+}
+
+export interface RouterStatus {
+    address?: string
+    nodeKey: string
+    online: boolean
+    hostname: string
+    advertised: string[]
+    approved: string[]
+    relays: Relay[]
+}
+
+/**
+ * The network of the external nodes, as the person set it: a control server (headscale) of theirs and a key of its API,
+ * which can do everything there. The key is kept in a file of its own that only root reads, goes to that server only, and
+ * is never told: not to the pages, not to the log, not to the audit log
+ */
+export class Tailnet extends Component {
+    @Inject('log')
+    protected readonly log: ILogger
+
+    /**
+     * Where the settings, the key and the state of tailscaled are kept
+     */
+    @Configurable(DTO.String().required())
+    protected readonly directory: string
+
+    #settings: TailnetSettings | null = null
+
+    #state: TailnetState = 'off'
+
+    #failure: Reason | undefined
+
+    #version: string | undefined
+
+    #keyExpires: string | undefined
+
+    #router: Router | undefined
+
+    #work: Promise<void> = Promise.resolve()
+
+    #abort: AbortController = new AbortController()
+
+    #again: NodeJS.Timeout | undefined
+
+    /**
+     * How long to wait before joining again after a failure, in milliseconds
+     */
+    @Configurable(DTO.Number().integer().min(1))
+    protected readonly retryInterval: number = 60000
+
+    protected async init(): Promise<void> {
+        await mkdir(this.directory, {recursive: true, mode: 0o700})
+        this.#settings = await readFile(this.settingsFile, 'utf8').then((text: string): TailnetSettings | null => {
+            const {url, name} = JSON.parse(text) as Partial<TailnetSettings>
+            return typeof url === 'string' && typeof name === 'string' ? {url: url, name: name} : null
+        }, (): null => null)
+    }
+
+    protected async destroy(): Promise<void> {
+        this.#abort.abort()
+        clearTimeout(this.#again)
+    }
+
+    protected get settingsFile(): string {
+        return path.join(this.directory, 'settings.json')
+    }
+
+    protected get keyFile(): string {
+        return path.join(this.directory, 'api-key')
+    }
+
+    /**
+     * Where tailscaled keeps who it is in the network
+     */
+    public get stateFile(): string {
+        return path.join(this.directory, 'tailscaled.state')
+    }
+
+    public get settings(): TailnetSettings | null {
+        return this.#settings
+    }
+
+    /**
+     * The router of the container makes itself known
+     * @param router
+     */
+    public attach(router: Router): void {
+        this.#router = router
+    }
+
+    /**
+     * Join again with the settings there are: at each start of the supervisor, once the network of the container is there
+     */
+    public resume(): void {
+        if (!this.#settings || !this.#router) return
+        this.enqueue(false)
+    }
+
+    /**
+     * The control server with the key that is kept
+     */
+    public async server(): Promise<Headscale> {
+        if (!this.#settings) throw new TailnetUnsetException('The network of the external nodes is not set')
+        return new Headscale(this.#settings.url, await this.key())
+    }
+
+    public view(): TailnetView {
+        const status: RouterStatus | undefined = this.#router?.status()
+        const relays: Relay[] = status?.relays ?? []
+        return {
+            settings: this.#settings,
+            state: this.#state,
+            ...(this.#failure ? {failure: this.#failure} : {}),
+            router: this.#settings ? {
+                hostname: status?.hostname || routerOf(this.#settings.name),
+                online: !!status?.online,
+                ...(status?.address ? {address: status.address} : {})
+            } : null,
+            routes: {advertised: status?.advertised ?? [], approved: status?.approved ?? []},
+            relays: relays,
+            server: this.#settings ? (this.#version ? {version: this.#version} : {}) : null,
+            ...(this.#keyExpires ? {keyExpires: this.#keyExpires} : {}),
+            ready: this.#state === 'on' && !!this.#router,
+            routing: !!this.#router
+        }
+    }
+
+    /**
+     * What the settings would give, changing nothing anywhere
+     * @param settings
+     * @param key the key of the API; the one that is kept when none is given
+     * @param signal
+     */
+    public async test(settings: TailnetSettings, key: string | undefined, signal: AbortSignal): Promise<TailnetTest> {
+        const findings: Finding[] = []
+        //The key that is kept goes only to the server it was given for
+        const known: string | undefined = key ?? (this.#settings?.url === settings.url ? await this.key().catch((): undefined => undefined) : undefined)
+        if (!this.#router) findings.push({code: 'TAILNET_NO_ROUTER', level: 'blocker', group: 'network'})
+        const members: string[] = this.#router?.members() ?? []
+        if (members.length && this.#settings && (this.#settings.url !== settings.url || this.#settings.name !== settings.name)) findings.push({code: 'TAILNET_IN_USE', level: 'blocker', group: 'network', params: {nodes: members.join(', ')}})
+        if (!known) findings.push({code: 'TAILNET_KEY_MISSING', level: 'blocker', group: 'network'})
+        const server: Headscale = new Headscale(settings.url, known ?? '')
+        try {
+            const version: string = await server.version(signal)
+            findings.push({code: 'TAILNET_SERVER', level: 'ok', group: 'network', params: {url: settings.url, version: version || '?'}})
+        } catch (error) {
+            findings.push({code: 'TAILNET_SERVER_UNREACHABLE', level: 'blocker', group: 'network', params: {url: settings.url}, raw: detailOf(error)})
+            return finished(findings)
+        }
+        if (!known) return finished(findings)
+        try {
+            const keys = await server.apiKeys(signal)
+            const expires: string | undefined = keys.find(({prefix}): boolean => !!prefix && known.startsWith(prefix.replace(/\*+$/, '').replace(/-+$/, '')))?.expiration
+            const days: number | undefined = expires ? Math.floor((Date.parse(expires) - Date.now()) / 86400_000) : undefined
+            findings.push(days !== undefined && days < KEY_WARNING_DAYS
+                ? {code: 'TAILNET_KEY_ENDING', level: 'warning', group: 'network', params: {days: Math.max(days, 0), date: expires!.slice(0, 10)}}
+                : {code: 'TAILNET_KEY_VALID', level: 'ok', group: 'network', params: {date: expires?.slice(0, 10) ?? ''}})
+        } catch (error) {
+            const refused: boolean = error instanceof ControlServerException && (error.status === 401 || error.status === 403)
+            findings.push({code: refused ? 'TAILNET_KEY_REFUSED' : 'TAILNET_API_FAILED', level: 'blocker', group: 'network', raw: detailOf(error)})
+            return finished(findings)
+        }
+        const tag: string = tagOf(settings.name)
+        try {
+            const policy: string | null = await server.policy(signal)
+            if (policy === null) findings.push({code: 'TAILNET_POLICY_NONE', level: 'note', group: 'network'})
+            else if (!policy.includes(`"${tag}"`)) findings.push({code: 'TAILNET_POLICY_TAG', level: 'warning', group: 'network', params: {tag: tag}})
+            else findings.push({code: 'TAILNET_POLICY_THERE', level: 'note', group: 'network', params: {tag: tag}})
+        } catch (error) {
+            findings.push({code: 'TAILNET_POLICY_UNKNOWN', level: 'note', group: 'network', raw: detailOf(error)})
+        }
+        try {
+            const hostname: string = routerOf(settings.name)
+            const mine: string | undefined = this.#router?.status()?.nodeKey
+            const others: Member[] = (await server.members(signal)).filter((member: Member): boolean => (member.name === hostname || member.givenName === hostname) && member.nodeKey !== mine)
+            if (others.length) findings.push({code: 'TAILNET_NAME_TAKEN', level: 'warning', group: 'network', params: {name: hostname}})
+        } catch (error) {
+            findings.push({code: 'TAILNET_API_FAILED', level: 'blocker', group: 'network', raw: detailOf(error)})
+        }
+        return finished(findings)
+    }
+
+    /**
+     * Take settings: they are tested again first, then kept, and the container joins in the background
+     * @param settings
+     * @param key the key of the API; the one that is kept when none is given
+     * @param signal
+     * @param vouch called after the test, before anything is changed: throws when who asked may not any more
+     */
+    public async set(settings: TailnetSettings, key: string | undefined, signal: AbortSignal, vouch: () => void = (): void => undefined): Promise<TailnetView> {
+        const {usable, findings}: TailnetTest = await this.test(settings, key, signal)
+        if (!usable) throw new RefusedException('The settings cannot be used: {problems}', {problems: findings.filter(({level}: Finding): boolean => level === 'blocker').map(({code}: Finding): string => code).join(', ')})
+        vouch()
+        const before: TailnetSettings | null = this.#settings
+        const changed: boolean = !before || before.url !== settings.url || before.name !== settings.name
+        if (changed && before) await this.leaveNow()
+        if (key) await writeDurably(this.keyFile, key)
+        await writeDurably(this.settingsFile, `${JSON.stringify(settings)}\n`)
+        this.#settings = settings
+        this.log.info('The network of the external nodes: %s as %s', settings.url, tagOf(settings.name))
+        this.enqueue(changed || this.#state !== 'on')
+        return this.view()
+    }
+
+    /**
+     * Try to join again after a failure, with the settings there are
+     */
+    public retry(): TailnetView {
+        if (!this.#settings) throw new TailnetUnsetException('The network of the external nodes is not set')
+        this.enqueue(this.#state === 'failed')
+        return this.view()
+    }
+
+    /**
+     * Leave the network and forget the settings and the key
+     */
+    public async forget(): Promise<TailnetView> {
+        const members: string[] = this.#router?.members() ?? []
+        if (members.length) throw new TailnetInUseException('These external nodes are in the network: {nodes}. Remove them first', {nodes: members.join(', ')})
+        await this.leaveNow()
+        await rm(this.settingsFile, {force: true})
+        await rm(this.keyFile, {force: true})
+        this.#settings = null
+        this.#version = undefined
+        this.#keyExpires = undefined
+        this.log.warn('The network of the external nodes was given up')
+        return this.view()
+    }
+
+    protected async key(): Promise<string> {
+        return (await readFile(this.keyFile, 'utf8')).trim()
+    }
+
+    /**
+     * Join once the work before is over: one change at a time
+     * @param fresh
+     */
+    protected enqueue(fresh: boolean): void {
+        clearTimeout(this.#again)
+        this.#state = 'joining'
+        this.#failure = undefined
+        this.#work = this.#work.then((): Promise<void> => this.joinNow(fresh))
+    }
+
+    protected async joinNow(fresh: boolean): Promise<void> {
+        const settings: TailnetSettings | null = this.#settings
+        if (!settings || !this.#router) return
+        const signal: AbortSignal = this.#abort.signal
+        try {
+            const server: Headscale = await this.server()
+            this.#version = await server.version(signal).catch((): string | undefined => this.#version)
+            const status: RouterStatus = await this.#router.join(settings, server, fresh, signal)
+            if (settings !== this.#settings) return
+            this.#state = 'on'
+            this.log.info('The container is in the network of the external nodes: %s, routes %s', status.address ?? '?', status.advertised.join(', '))
+            await this.readKeyExpiry(server, signal)
+        } catch (error) {
+            if (signal.aborted || settings !== this.#settings) return
+            this.#state = 'failed'
+            this.#failure = reasonOf(error)
+            this.log.error('The container cannot join the network of the external nodes: %s', (error as Error).message)
+            //A control server that does not answer may come back: joining again destroys nothing. Tailscale's relays stay a
+            //matter for whoever runs the control server
+            if (this.#failure.code !== 'E_OFFICIAL_RELAYS') {
+                clearTimeout(this.#again)
+                this.#again = setTimeout((): void => {
+                    if (this.#state === 'failed' && settings === this.#settings) this.enqueue(false)
+                }, this.retryInterval)
+            }
+        }
+    }
+
+    protected async readKeyExpiry(server: Headscale, signal: AbortSignal): Promise<void> {
+        const key: string = await this.key()
+        const keys: ApiKeyInfo[] = await server.apiKeys(signal).catch((): ApiKeyInfo[] => [])
+        this.#keyExpires = keys.find(({prefix}): boolean => !!prefix && key.startsWith(prefix.replace(/\*+$/, '').replace(/-+$/, '')))?.expiration
+    }
+
+    protected async leaveNow(): Promise<void> {
+        const work: Promise<void> = this.#work.then(async (): Promise<void> => {
+            const server: Headscale | undefined = this.#settings ? await this.server().catch((): undefined => undefined) : undefined
+            await this.#router?.leave(server)
+        })
+        this.#work = work.catch((): void => undefined)
+        await work
+        this.#state = 'off'
+        this.#failure = undefined
+    }
+}
+
+function detailOf(error: unknown): string {
+    return error instanceof ControlServerException ? error.detail || error.message : (error as Error).message
+}
+
+function finished(findings: Finding[]): TailnetTest {
+    return {findings: findings, usable: !findings.some(({level}: Finding): boolean => level === 'blocker')}
+}

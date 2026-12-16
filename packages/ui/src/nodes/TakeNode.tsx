@@ -58,7 +58,7 @@ function Deciding({node, kind, plan, changed, onAgain, onClose}: { node: NodeVie
     const ready: boolean = plan.startable && !open && named && !again.missing
     const preview: Operation = useMemo(() => ({
         id: 'preview', kind, node: node.name, by: {kind: 'supervisor'}, state: 'queued', cancellable: true, createdAt: '',
-        steps: plan.steps.map((code: StepCode) => ({code, state: 'pending' as const, ...(code === 'deleteDisk' ? {limit: true as const} : {})}))
+        steps: plan.steps.map((code: StepCode) => ({code, state: 'pending' as const, ...(code === 'deleteDisk' || code === 'leaveCluster' && !plan.steps.includes('deleteDisk') ? {limit: true as const} : {})}))
     }), [plan, kind, node.name])
     const go = (): void => {
         setBusy(true)
@@ -73,7 +73,8 @@ function Deciding({node, kind, plan, changed, onAgain, onClose}: { node: NodeVie
         })
     }
     const texts = kind === 'node.remove' ? t.removing : t.rebuilding
-    const label: string = !plan.startable ? texts.submit(node.name) : open ? t.removing.ticks(open) : !named ? t.removing.typeFirst(node.name) : again.missing ? t.removing.password : texts.submit(node.name)
+    const submit = (name: string): string => kind === 'node.remove' && node.kind === 'external' ? t.removing.submitExternal(name) : texts.submit(name)
+    const label: string = !plan.startable ? submit(node.name) : open ? t.removing.ticks(open) : !named ? t.removing.typeFirst(node.name) : again.missing ? t.removing.password : submit(node.name)
     return (
         <Window open alert tall={losses.length > 0} onClose={onClose} title={texts.title(node.name)} width={560} foot={
             <form className={s.confirm} onSubmit={(event) => {
@@ -108,7 +109,7 @@ function Deciding({node, kind, plan, changed, onAgain, onClose}: { node: NodeVie
             ) : null}
             {others.length ? <><h3 className={s.heading}>{t.removing.note}</h3><Findings findings={others} label={t.removing.note}/></> : null}
             <h3 className={s.heading}>{t.removing.steps}</h3>
-            <div className={s.track}><BuildTrack operation={preview}/><p>{t.removing.wayBack}</p></div>
+            <div className={s.track}><BuildTrack operation={preview}/><p>{node.kind === 'external' ? t.removing.wayBackExternal : t.removing.wayBack}</p></div>
         </Window>
     )
 }

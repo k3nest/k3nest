@@ -26,7 +26,7 @@ export class Seeds extends Component {
     public async write(name: string): Promise<void> {
         const directory: string = `${this.spec.seedDirectory}/${name}`
         await mkdir(directory, {recursive: true, mode: 0o700})
-        const seed: Seed = renderSeed(this.spec, name, this.registry.nodes, await this.secrets.publicKey())
+        const seed: Seed = renderSeed(this.spec, name, this.registry.vms, await this.secrets.publicKey())
         for (const [file, content] of Object.entries(seed)) await writeFile(`${directory}/${file}`, content, {mode: 0o600})
     }
 

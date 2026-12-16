@@ -47,7 +47,7 @@ export class HostCapacity extends Component {
         let memoryPromised: number = 0
         let diskPromised: number = 0
         let cpusGiven: number = 0
-        for (const node of this.registry.nodes.filter(({name}: NodeRecord): boolean => name !== without)) {
+        for (const node of this.registry.vms.filter(({name}: NodeRecord): boolean => name !== without)) {
             cpusGiven += node.vm.cpus
             const disk: string = `${this.spec.nodeDirectory(node.name)}/disk.qcow2`
             const used: number = await stat(disk).then(({blocks}): number => blocks * 512, (): number => 0)

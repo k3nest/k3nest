@@ -36,7 +36,7 @@ On a Linux host with KVM (so far verified with nested virtualization on an Apple
 ```bash
 docker run -d --name k3nest -v k3nest:/storage \
   --device /dev/kvm --device /dev/vhost-net --device /dev/net/tun --cap-add NET_ADMIN \
-  -p 80:80 -p 127.0.0.1:6443:6443 --stop-timeout 180 k3nest:0.0.1
+  -p 80:80 -p 127.0.0.1:6443:6443 -p 41641:41641/udp --stop-timeout 180 k3nest:0.0.1
 docker exec k3nest k3nest admin link                                      # opens the management UI once, on http://localhost
 docker exec k3nest k3nest node list                                       # its nodes; "k3nest status" for a program
 kubectl --kubeconfig <(docker exec k3nest cat /storage/cluster/kubeconfig) get nodes
@@ -55,6 +55,7 @@ docker stop k3nest                                                        # powe
   (`grafana-community`), CloudNativePG (`cnpg`), Valkey (`valkey`) and the storage drivers for NFS and SMB (`csi-driver-nfs`,
   `csi-driver-smb`), which the page Storage installs. They are written down at the first start, and their
   indexes are read after it, or at a later start where there was no internet. One that is removed does not come back.
+- UDP 41641 is for external nodes. Most connections are direct without it too; it helps where both sides are behind a strict NAT.
 - `--stop-timeout 180` matters: with the 10 seconds Docker gives by default, the nodes are killed before they have
   powered off.
 - Without `/dev/kvm` the nodes run on software emulation, which is much slower.
@@ -82,6 +83,27 @@ docker exec k3nest k3nest operation <id> cancel               # or continue, for
 - The nodes are in `/storage/cluster/nodes.json`. `NODES` and the `NODE_` variables are for a new cluster only. The number of
   a node that was removed is not used again.
 - To start all over, stop the container and delete `/storage/nodes` and `/storage/cluster`.
+
+### External nodes
+
+Machines on your network or in the cloud can join the cluster as agents. They reach the virtual machines through a Tailscale
+network of your own headscale server; neither the services nor the relays of Tailscale itself are used.
+
+1. In the UI, under Nodes → Network for external nodes, give the address of headscale, a name for the cluster and an API key
+   (`headscale apikeys create`). The test changes nothing; saving makes the container a member of the network, as
+   `<name>-router`, which offers the internal network and the pods of the virtual machines. k3nest approves these routes
+   with the key.
+2. Under Nodes → Add node → External machine, give its SSH address, a user who may use sudo (or root) and the password or
+   a private key. Compare the host key it shows with `ssh-keygen -lf` on the machine before going on. The machine is then
+   checked without changing anything: Debian 12 or Ubuntu 22.04 and later with systemd and cgroup v2, x86_64 or arm64, and
+   no Kubernetes, k3s or Tailscale on it already.
+3. k3nest makes an account `k3nest` there with a key of its own and sudo, and forgets the password. It copies k3s and
+   Tailscale from the container (the machine downloads nothing), joins it to the network, installs k3s as an agent with a
+   join token of its own, approves the range of its pods, and tests that pods on both sides reach each other.
+
+Whoever administers the cluster can do anything on such a machine. Removing the node moves its pods away and unregisters it,
+in the cluster and in the network. The machine itself is not touched: k3s, Tailscale and the account stay on it, and it can
+be added again only once they are taken off there.
 
 ### Options
 

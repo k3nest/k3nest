@@ -1,19 +1,22 @@
 import {Component, DTO, type ILogger} from 'lakutata'
 import {Configurable, Inject} from 'lakutata/decorator/di'
 import {existsSync} from 'node:fs'
+import {rm} from 'node:fs/promises'
 import {setTimeout as sleep} from 'node:timers/promises'
 import type {Finding, Operation, Plan, Reason, StepCode} from 'shared'
 import type {KubeObject} from 'shared/health'
-import {BusyException, CapacityException, NotConfirmedException, NotNowException, OnlyServerException, PlanChangedException, RefusedException} from '../exceptions/RefusedException.js'
+import {ExternalMachineException, BusyException, CapacityException, NotConfirmedException, NotNowException, OnlyServerException, PlanChangedException, RefusedException} from '../exceptions/RefusedException.js'
 import {StepException} from '../exceptions/StepException.js'
 import {sortPods} from '../lib/drain.js'
 import {ClusterDownException, type Eviction, type KubernetesAccess, NODES, passwordOf} from '../lib/kubernetes.js'
-import type {MachineSize, NodeRecord} from '../lib/nodes.js'
+import {isVm, type MachineSize, type NodeRecord} from '../lib/nodes.js'
 import {isPastLimit, type OperationRecord, type Procedure, type StepContext} from '../lib/operations.js'
 import {finish, installationSteps, planRemoval} from '../lib/plan.js'
 import {abortable} from '../lib/signals.js'
 import type {BaseImages} from './BaseImages.js'
 import type {ClusterNodes} from './ClusterNodes.js'
+import type {ClusterSpec} from './ClusterSpec.js'
+import type {ExternalMachines} from './ExternalMachines.js'
 import type {Dnsmasq} from './Dnsmasq.js'
 import type {Host} from './Host.js'
 import type {HostCapacity} from './HostCapacity.js'
@@ -76,6 +79,9 @@ export class NodeLifecycle extends Component {
     @Inject('host')
     protected readonly host: Host
 
+    @Inject('spec')
+    protected readonly spec: ClusterSpec
+
     @Inject('registry')
     protected readonly registry: NodeRegistry
 
@@ -111,6 +117,9 @@ export class NodeLifecycle extends Component {
 
     @Inject('operations')
     protected readonly operations: Operations
+
+    @Inject('externalMachines')
+    protected readonly externalMachines: ExternalMachines
 
     /**
      * How long no pod may leave a node that is being drained before the person is asked, in milliseconds
@@ -166,7 +175,9 @@ export class NodeLifecycle extends Component {
             powerOff: (context: StepContext): Promise<void> => this.powerOff(context),
             leaveCluster: (context: StepContext): Promise<void> => this.leaveCluster(context),
             deleteDisk: (context: StepContext): Promise<void> => this.deleteDisk(context),
-            forget: (context: StepContext): Promise<void> => this.forget(context)
+            forget: (context: StepContext): Promise<void> => this.forget(context),
+            //An external machine
+            leaveTailnet: (context: StepContext): Promise<void> => this.externalMachines.leaveTailnet(context)
         }
         this.operations.define('node.add', {
             steps: install,
@@ -293,7 +304,7 @@ export class NodeLifecycle extends Component {
      * @param input
      */
     public async install(name: string, by: Operation['by'] = SUPERVISOR, input: { force: boolean } = {force: true}): Promise<Operation> {
-        const node: NodeRecord = this.registry.get(name)
+        const node: NodeRecord = this.registry.vm(name)
         return this.operations.start({
             kind: 'node.add',
             node: name,
@@ -329,6 +340,7 @@ export class NodeLifecycle extends Component {
         const plan: Plan = await this.planRemoval(name, kind, signal)
         const blocker: Finding | undefined = plan.findings.find(({level}: Finding): boolean => level === 'blocker')
         if (blocker?.code === 'ONLY_SERVER') throw new OnlyServerException('{node} is the only server: without it there is no cluster', {node: name})
+        if (blocker?.code === 'EXTERNAL_NO_REBUILD') throw new ExternalMachineException('{node} is a machine of somebody: remove it, then add it again', {node: name})
         if (blocker) throw new BusyException('{node} has an operation that is not over: {kind} ({operation})', {...blocker.params})
         if (confirmation.plan !== plan.hash) throw new PlanChangedException('The situation has changed since the plan was made: look at it again')
         const missing: string[] = plan.findings.map(({allow}: Finding): string | undefined => allow).filter((key): key is string => !!key && !confirmation.allow.includes(key))
@@ -356,7 +368,7 @@ export class NodeLifecycle extends Component {
      */
     public async start(name: string, by: Operation['by']): Promise<Operation> {
         this.checkOpen()
-        const node: NodeRecord = this.registry.get(name)
+        const node: NodeRecord = this.registry.vm(name)
         this.operations.checkFree(name)
         if (node.installation === 'pending') throw new RefusedException('{node} is not installed: it can only be rebuilt or removed', {node: name})
         if (this.machines.isRunning(name)) throw new RefusedException('{node} is running already', {node: name})
@@ -395,6 +407,7 @@ export class NodeLifecycle extends Component {
      */
     public async reportFailure(name: string, reason: Reason): Promise<void> {
         await this.registry.recordInstallation(name, 'pending', reason)
+        if (!isVm(this.registry.get(name))) return void this.log.error('%s is not installed: %s\nTo give it up: k3nest node remove %s', name, reason.raw ?? reason.code, name)
         this.log.error('%s is not installed: %s\nTo build it again, with a new disk: k3nest node rebuild %s. To give it up: k3nest node remove %s', name, reason.raw ?? reason.code, name, name)
     }
 
@@ -439,7 +452,7 @@ export class NodeLifecycle extends Component {
             lastAgent: this.registry.nodes.filter(({role}: NodeRecord): boolean => role === 'agent').length === 1,
             ...(busy ? {busy: busy} : {}),
             ...(nodes && content ? {kubernetes: {nodes: nodes, pods: content[0], volumes: content[1], budgets: content[2]}} : {}),
-            alive: this.machines.isRunning(node.name) && !!this.clusterNodes.of(node.name)?.ready
+            alive: (!isVm(node) || this.machines.isRunning(node.name)) && !!this.clusterNodes.of(node.name)?.ready
         })
     }
 
@@ -450,7 +463,7 @@ export class NodeLifecycle extends Component {
      */
     protected async prepare(context: StepContext): Promise<void> {
         const {node: name, input, signal} = context
-        const {vm} = this.registry.get(name)
+        const {vm} = this.registry.vm(name)
         if (!input.force) {
             const problems: Finding[] = (await this.capacity.assess(vm, 1, name)).filter(({level}: Finding): boolean => level === 'blocker')
             if (problems.length) throw new StepException('E_CAPACITY', 'this host has no room for it any more: {problems}', {problems: problems.map(({code}: Finding): string => code).join(', ')})
@@ -689,10 +702,10 @@ export class NodeLifecycle extends Component {
         //Once more: after this nobody would look for it. The database of the server may have lost what it had confirmed
         if (operation.steps.some(({code}): boolean => code === 'leaveCluster')) await this.deleteNode(context)
         const node: NodeRecord | undefined = this.registry.find(name)
-        if (node) {
-            await this.machines.forget(node)
-            await this.registry.forget(name)
-        }
+        if (node && isVm(node)) await this.machines.forget(node)
+        //Its key and the host key it showed: nothing enters it any more
+        if (node && !isVm(node)) await rm(this.spec.nodeDirectory(name), {recursive: true, force: true})
+        if (node) await this.registry.forget(name)
         await this.dnsmasq.update()
     }
 
@@ -703,6 +716,12 @@ export class NodeLifecycle extends Component {
     protected async takeBack(context: StepContext): Promise<void> {
         const {node: name} = context
         if (this.registry.get(name).installation === 'pending') return
+        //A machine of somebody was never powered off
+        if (!isVm(this.registry.get(name))) {
+            await this.restoreMarks(context, true)
+            await this.writeServer(context.signal)
+            return void await this.clusterNodes.refresh(context.signal)
+        }
         //The power button was pressed: the guest goes off all the same
         if (this.machines.isStopping(name)) await abortable(this.machines.ended(name), context.signal)
         const wasOff: boolean = !this.machines.isRunning(name)

@@ -53,7 +53,7 @@ export class Dnsmasq extends Component {
     }
 
     protected async writeHosts(): Promise<void> {
-        await writeFile(dnsmasqHostsFile(this.spec), dnsmasqHosts(this.spec, this.registry.nodes))
+        await writeFile(dnsmasqHostsFile(this.spec), dnsmasqHosts(this.spec, this.registry.vms))
     }
 
     protected launch(): void {

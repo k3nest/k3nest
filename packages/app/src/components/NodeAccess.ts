@@ -7,7 +7,8 @@ import ssh2, {type Client, type ClientChannel, type ServerHostKeyAlgorithm} from
 import {CommandFailedException} from '../exceptions/CommandFailedException.js'
 import {HostKeyChangedException} from '../exceptions/HostKeyChangedException.js'
 import {StepException} from '../exceptions/StepException.js'
-import type {NodeRecord} from '../lib/nodes.js'
+import {EXTERNAL_USER, fingerprintOf, HOST_KEY_ALGORITHMS, keyAlgorithmOf, type HostKey} from '../lib/external.js'
+import {isExternal, type NodeRecord} from '../lib/nodes.js'
 import type {ClusterSpec} from './ClusterSpec.js'
 import type {NodeRegistry} from './NodeRegistry.js'
 import type {Secrets} from './Secrets.js'
@@ -43,6 +44,31 @@ export interface NodeCommandOptions {
      * it may take after the end of the stream
      */
     timeout?: number
+}
+
+/**
+ * A machine that is entered once, with what the person gave
+ */
+export interface OnceTarget {
+    host: string
+    port: number
+    /**
+     * The host key that was confirmed, in base64
+     */
+    hostKey: string
+    username: string
+    password?: string
+    privateKey?: string
+    passphrase?: string
+}
+
+export interface OnceSession {
+    /**
+     * Run a command. Its words appear in an error: never put a secret in it, give it as input
+     */
+    run(command: string, options?: NodeCommandOptions): Promise<string>
+
+    close(): void
 }
 
 /**
@@ -107,6 +133,15 @@ export class NodeAccess extends Component {
      */
     protected target(name: string): AccessTarget {
         const node: NodeRecord = this.registry.get(name)
+        if (isExternal(node)) return {
+            //Directly first, which needs nothing on the machine to work; its address in the network stays when the other changes
+            addresses: [{host: node.external.host, port: node.external.port}, ...node.external.tailnet ? [{host: node.external.tailnet.address, port: 22}] : []],
+            username: EXTERNAL_USER,
+            privateKeyFile: `${this.spec.nodeDirectory(name)}/ssh_key`,
+            hostKeyFile: `${this.spec.nodeDirectory(name)}/ssh_host_key`,
+            trust: 'confirmed',
+            hostKeyAlgorithms: HOST_KEY_ALGORITHMS
+        }
         return {
             addresses: [{host: this.spec.nodeAddress(node.vm.slot), port: this.port}],
             username: 'ubuntu',
@@ -183,6 +218,89 @@ export class NodeAccess extends Component {
     }
 
     /**
+     * The host key a machine shows, before anything is sent to it: no password, no key. The person compares it with what the
+     * machine says of itself before anything else is done
+     * @param host
+     * @param port
+     * @param signal
+     */
+    public async introduce(host: string, port: number, signal: AbortSignal): Promise<HostKey> {
+        signal.throwIfAborted()
+        return new Promise((resolve: (key: HostKey) => void, reject: (error: Error) => void): void => {
+            const client: Client = new ssh2.Client()
+            let shown: Buffer | undefined
+            const end = (): void => void client.end()
+            signal.addEventListener('abort', end, {once: true})
+            const done = (error?: Error): void => {
+                signal.removeEventListener('abort', end)
+                if (shown) return resolve({algorithm: keyAlgorithmOf(shown), key: shown.toString('base64'), fingerprint: fingerprintOf(shown)})
+                reject(signal.aborted ? signal.reason as Error : new StepException('E_UNREACHABLE', '{host}:{port} cannot be reached: {reason}', {host: host, port: port, reason: error?.message ?? 'the connection was closed'}))
+            }
+            client.on('error', (error: Error): void => done(error))
+            client.on('close', (): void => done())
+            client.connect({
+                host: host,
+                port: port,
+                //Nobody: the connection ends at the host key, before any user is named to the server
+                username: 'k3nest-introduction',
+                readyTimeout: 20000,
+                algorithms: {serverHostKey: HOST_KEY_ALGORITHMS},
+                hostVerifier: (key: Buffer): boolean => {
+                    shown = Buffer.from(key)
+                    return false
+                }
+            })
+        })
+    }
+
+    /**
+     * A connection with a password or a key that the person gave, to a machine whose host key the person confirmed. It is
+     * used once and closed: the password is not kept
+     * @param target
+     * @param signal
+     */
+    public async visit(target: OnceTarget, signal: AbortSignal): Promise<OnceSession> {
+        signal.throwIfAborted()
+        const client: Client = new ssh2.Client()
+        await new Promise<void>((resolve: () => void, reject: (error: Error) => void): void => {
+            let shown: string = ''
+            client.on('ready', (): void => resolve())
+            client.on('error', (error: Error): void => reject(shown && shown !== target.hostKey
+                ? new HostKeyChangedException('{host} shows another SSH host key than the one that was confirmed', {host: target.host})
+                : (error as Error & { level?: string }).level === 'client-authentication'
+                    ? new StepException('E_LOGIN_REFUSED', '{host} refuses {user} with these credentials', {host: target.host, user: target.username})
+                    : new StepException('E_UNREACHABLE', '{host}:{port} cannot be reached: {reason}', {host: target.host, port: target.port, reason: error.message})))
+            client.on('close', (): void => reject(new StepException('E_UNREACHABLE', '{host}:{port} closed the connection', {host: target.host, port: target.port})))
+            client.connect({
+                host: target.host,
+                port: target.port,
+                username: target.username,
+                ...target.password === undefined ? {} : {password: target.password},
+                ...target.privateKey === undefined ? {} : {privateKey: target.privateKey, ...target.passphrase ? {passphrase: target.passphrase} : {}},
+                //Nothing else: no keyboard questions, no agent
+                tryKeyboard: false,
+                readyTimeout: 20000,
+                keepaliveInterval: 10000,
+                keepaliveCountMax: 3,
+                algorithms: {serverHostKey: HOST_KEY_ALGORITHMS},
+                hostVerifier: (key: Buffer): boolean => {
+                    shown = key.toString('base64')
+                    return shown === target.hostKey
+                }
+            })
+        })
+        const end = (): void => void client.end()
+        signal.addEventListener('abort', end, {once: true})
+        return {
+            run: (command: string, options: NodeCommandOptions = {}): Promise<string> => this.executeOn(client, target.host, command, {signal: signal, ...options}),
+            close: (): void => {
+                signal.removeEventListener('abort', end)
+                client.end()
+            }
+        }
+    }
+
+    /**
      * Close the connections to a node
      * @param name
      */
@@ -220,9 +338,19 @@ export class NodeAccess extends Component {
     }
 
     protected async execute(name: string, command: string, options: NodeCommandOptions): Promise<string> {
+        options.signal?.throwIfAborted()
+        return this.executeOn(await this.connect(name), name, command, options)
+    }
+
+    /**
+     * Run a command on a connection that is open
+     * @param client
+     * @param name what the error calls the machine
+     * @param command
+     * @param options
+     */
+    protected executeOn(client: Client, name: string, command: string, options: NodeCommandOptions): Promise<string> {
         const {input, signal, timeout, progress} = options
-        signal?.throwIfAborted()
-        const client: Client = await this.connect(name)
         const late: AbortController = new AbortController()
         const limit: NodeJS.Timeout | undefined = timeout ? setTimeout((): void => late.abort(), timeout) : undefined
         const ended: AbortSignal = AbortSignal.any([...(signal ? [signal] : []), late.signal])
@@ -301,7 +429,7 @@ export class NodeAccess extends Component {
                 return await this.openAt(name, target, host, port, onClose)
             } catch (error) {
                 if (error instanceof HostKeyChangedException) throw error
-                failure = error
+                failure ??= error
             }
         }
         throw failure

@@ -1,5 +1,6 @@
 import {DTO} from 'lakutata'
 import {Expect} from 'lakutata/decorator/dto'
+import {MACHINE_HOST, MACHINE_NAME} from 'shared'
 
 /**
  * The name of a node
@@ -85,4 +86,46 @@ export class ConfirmedDTO extends NodeNameDTO {
 export class PowerDTO extends NodeNameDTO {
     @Expect(DTO.String().valid('start').required())
     public action: 'start'
+}
+
+/**
+ * Where a machine is reached over SSH
+ */
+export class MachineAddressDTO extends DTO {
+    @Expect(DTO.String().pattern(MACHINE_HOST).required())
+    public host: string
+
+    @Expect(DTO.Number().integer().min(1).max(65535).default(22))
+    public port: number
+}
+
+/**
+ * A machine to add, with what enters it once. The password and the key go nowhere but to the machine
+ */
+export class MachineOrderDTO extends MachineAddressDTO {
+    /**
+     * The host key that was confirmed, in base64
+     */
+    @Expect(DTO.String().pattern(/^[A-Za-z0-9+/]{40,4000}={0,2}$/).required())
+    public hostKey: string
+
+    @Expect(DTO.String().pattern(MACHINE_NAME).required())
+    public name: string
+
+    @Expect(DTO.String().pattern(/^[a-z_][a-z0-9_.-]{0,31}$/).required())
+    public user: string
+
+    @Expect(DTO.String().max(1024).optional())
+    public password?: string
+
+    @Expect(DTO.String().max(16384).optional())
+    public privateKey?: string
+
+    @Expect(DTO.String().max(1024).optional())
+    public passphrase?: string
+}
+
+export class AddMachineDTO extends MachineOrderDTO {
+    @Expect(DTO.String().pattern(/^[0-9a-f]{16}$/).required())
+    public plan: string
 }

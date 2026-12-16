@@ -8,7 +8,7 @@ import path from 'node:path'
 import type {Operation} from 'shared'
 import {ClusterSpec} from '../components/ClusterSpec.js'
 import {NodeRegistry} from '../components/NodeRegistry.js'
-import {type ClusterRecord, freeSlot, type MachineSize, type NodeRecord} from '../lib/nodes.js'
+import {type ClusterRecord, freeSlot, type MachineSize, type NodeRecord, type VmNode} from '../lib/nodes.js'
 
 const BY: Operation['by'] = {kind: 'command'}
 
@@ -46,7 +46,7 @@ describe('NodeRegistry', (): void => {
         const first: NodeRegistry = await registry({nodes: 3, nodeMemory: 3072})
         assert.strictEqual(first.exists, false)
         await first.create('aarch64', BY)
-        assert.deepStrictEqual(first.nodes.map(({name, role, installation, vm}: NodeRecord): unknown[] => [name, role, installation, vm.memory]), [
+        assert.deepStrictEqual(first.vms.map(({name, role, installation, vm}: VmNode): unknown[] => [name, role, installation, vm.memory]), [
             ['node1', 'server', 'pending', 3072], ['node2', 'agent', 'pending', 3072], ['node3', 'agent', 'pending', 3072]
         ])
         //A smaller number of nodes stops nothing, let alone deletes anything
@@ -60,7 +60,7 @@ describe('NodeRegistry', (): void => {
         await list.create('aarch64', BY)
         assert.strictEqual((await list.add(SIZE, 'aarch64', BY, none)).name, 'node3')
         await list.forget('node3')
-        const node: NodeRecord = await list.add(SIZE, 'aarch64', BY, none)
+        const node: VmNode = await list.add(SIZE, 'aarch64', BY, none)
         assert.deepStrictEqual([node.name, node.vm.slot], ['node4', 4])
         //Also after a restart, when the last one is gone
         await list.forget('node4')
@@ -73,7 +73,7 @@ describe('NodeRegistry', (): void => {
     })
 
     it('uses the addresses again only when the numbers run out', (): void => {
-        const at = (slot: number): NodeRecord => ({vm: {slot: slot}} as NodeRecord)
+        const at = (slot: number): NodeRecord => ({kind: 'vm', vm: {slot: slot}} as NodeRecord)
         assert.strictEqual(freeSlot(7, [at(1), at(2)]), 7)
         assert.strictEqual(freeSlot(190, [at(1), at(2)]), 3)
         assert.strictEqual(freeSlot(7, [at(1), at(7)]), 2)
