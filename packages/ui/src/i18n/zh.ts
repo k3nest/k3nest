@@ -347,9 +347,9 @@ export const zh: Messages = {
         externalKind: '外部机器', system: '操作系统'
     },
     structure: {
-        rangesWill: (pods: string, services: string) => `集群网段：容器组 ${pods}，Service ${services}。集群创建后无法更改。`, end: '删除集群', applyAndRemove: (what: string) => `应用并移除 ${what}`, countOf: (count: number) => `${count} 个节点`, machines: (count: number) => `添加 ${count} 台虚拟机`, busy: (names: string) => `${names} 正在执行其他操作，完成后方可应用`, dropped: (names: string) => `${names} 的更改已不适用，已从待应用的更改中去除`, replaced: (name: string, was: string) => `${name} 原有的更改（${was}）已被取代`, addServer: '添加 server', begin: {server: '至少需要一个 server', agent: '可选，也可稍后添加'}, unregistered: (name: string) => `${name} 将被移除`, destroyed: (name: string) => `${name} 将被移除，其虚拟机及磁盘将被删除`, about: {server: '运行控制面和 etcd，也运行工作负载', agent: '仅运行工作负载'},
+        rangesWill: (pods: string, services: string) => `集群网段：容器组 ${pods}，Service ${services}。集群创建后无法更改。`, end: '删除集群', applyAndRemove: (what: string) => `应用并移除 ${what}`, countOf: (count: number) => `${count} 个节点`, machines: (count: number) => `添加 ${count} 台虚拟机`, busy: (names: string) => `${names} 正在执行其他操作，完成后方可应用`, dropped: (names: string) => `${names} 的更改已不适用，已从待应用的更改中去除`, replaced: (name: string, was: string) => `${name} 原有的更改（${was}）已被取代`, addServer: '添加 server', begin: {server: '至少需要一个 server', agent: '可选，也可稍后添加'}, about: {server: '运行控制面和 etcd，也运行工作负载', agent: '仅运行工作负载'},
         empty: '集群尚未创建', emptyText: '添加节点并指定至少一个 server 后即可创建集群。', none: '没有节点', dropHere: '将节点拖到此处，或点击“添加节点”',
-        newVm: (number?: number) => number ? `新虚拟机 ${number}` : '新虚拟机', newNode: '新节点…', moveTo: '迁移到', moveToNew: (name: string) => `将 ${name} 迁移到新节点`,
+        newVm: (number?: number) => number ? `新虚拟机 ${number}` : '新虚拟机',
         drag: (name: string) => `拖动 ${name}`, toRole: (role: string) => `改为 ${role}`, resize: '调整资源…', resizeTitle: (name: string) => `调整 ${name} 的资源`, diskGrows: '磁盘只能增大。',
         leave: '移除', drop: '取消添加', undo: '撤销此更改', undoAll: '全部撤销', plan: '加入规划', becomes: (size: string) => `改为 ${size}`,
         tag: {new: '待添加', role: (role: string) => `待改为 ${role}`, size: '待调整资源', leaving: '待移除'},

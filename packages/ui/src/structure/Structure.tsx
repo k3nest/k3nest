@@ -99,10 +99,6 @@ interface Doing {
     size(id: string): void
     leave(id: string): void
     undo(id: string): void
-    /**
-     * Another node gets the place of a server, and the server goes
-     */
-    replace(id: string, by: string | undefined): void
     rebuild(node: NodeView): void
     recover(node: NodeView): void
 }
@@ -110,7 +106,7 @@ interface Doing {
 /**
  * The menu of a card: what is planned for it first, then what is done at once
  */
-function usePieceMenu({piece, pieces, doing, may}: { piece: Piece, pieces: readonly Piece[], doing: Doing, may: boolean }): { title?: string, items: Item[] }[] {
+function usePieceMenu({piece, doing, may}: { piece: Piece, doing: Doing, may: boolean }): { title?: string, items: Item[] }[] {
     const words: Words = useWords()
     const {t, reasons} = words
     const {id, node, draft, role} = piece
@@ -119,8 +115,6 @@ function usePieceMenu({piece, pieces, doing, may}: { piece: Piece, pieces: reado
         const permitted = node?.can[what]
         return !permitted || permitted.allowed || !permitted.reason ? undefined : reasons.text(permitted.reason, words)
     }
-    //What becomes of the server when another node takes its place
-    const gone: string | undefined = node && (node.kind === 'vm' ? t.structure.destroyed(node.name) : t.structure.unregistered(node.name))
     const planned = (what: 'role' | 'resize' | 'remove', item: Item): Item => ({...item, off: !!why(what), note: why(what)})
     //While the cluster stands still nothing else here can be carried out
     const sections: { title?: string, items: Item[] }[] = node ? [{items: direct.filter((item: Item) => item.id === 'recover')}] : []
@@ -133,12 +127,6 @@ function usePieceMenu({piece, pieces, doing, may}: { piece: Piece, pieces: reado
             ...back,
             planned('role', {id: 'role', text: t.structure.toRole(other), act: () => doing.role(id, other)}),
             ...vm ? [planned('resize', {id: 'size', text: t.structure.resize, icon: SlidersHorizontal, act: () => doing.size(id)})] : []
-        ]})
-        if (node && role === 'server' && !why('remove')) sections.push({title: t.structure.moveTo, items: [
-            ...pieces.filter((one: Piece) => one.role === 'agent' && one.draft?.do !== 'remove' && !(one.node && !one.node.can.role.allowed)).map((one: Piece): Item => ({
-                id: `to-${one.id}`, text: one.node?.name ?? nameOf(one, words), note: gone, icon: one.node?.kind === 'external' || one.draft?.do === 'join' ? Cloud : Server, act: () => doing.replace(id, one.id)
-            })),
-            {id: 'to-new', text: t.structure.newNode, note: gone, icon: Plus, act: () => doing.replace(id, undefined)}
         ]})
     }
     if (node) sections.push({items: direct.filter((item: Item) => item.id === 'power' && !item.off)})
@@ -159,12 +147,12 @@ const NO_NODE: NodeView = {
 
 const nameOf = ({node, draft, number}: Piece, {t}: Words): string => node?.name ?? (draft?.do === 'join' ? draft.machine.name : t.structure.newVm(number))
 
-function Card({piece, pieces, doing, may, propsOf}: { piece: Piece, pieces: readonly Piece[], doing: Doing, may: boolean, propsOf: (node: NodeView) => Omit<NodeProps, 'onRemove' | 'onRebuild' | 'onRecover'> }) {
+function Card({piece, doing, may, propsOf}: { piece: Piece, doing: Doing, may: boolean, propsOf: (node: NodeView) => Omit<NodeProps, 'onRemove' | 'onRebuild' | 'onRecover'> }) {
     const words: Words = useWords()
     const {t} = words
     const {node, draft} = piece
     const name: string = nameOf(piece, words)
-    const sections = usePieceMenu({piece, pieces, doing, may})
+    const sections = usePieceMenu({piece, doing, may})
     //What is being done with a node is done first
     const still: boolean = !!node && !node.can.role.allowed
     const grip: ReactNode = may ? (
@@ -200,14 +188,14 @@ function Band({role, pieces, all, doing, may, propsOf, onAdd}: { role: NodeRole,
     return (
         <section className={s.band} data-role={role}>
             <header><h2>{role}</h2><span className="num">{pieces.filter(({draft}: Piece) => draft?.do !== 'remove').length}</span><p>{t.structure.about[role]}</p></header>
-            <GridList key={String(may)} aria-label={role} layout="grid" className={s.shelf} items={pieces} dependencies={[pieces, all, may, propsOf]} dragAndDropHooks={may ? dragAndDropHooks : undefined}
+            <GridList key={String(may)} aria-label={role} layout="grid" className={s.shelf} items={pieces} dependencies={[pieces, may, propsOf]} dragAndDropHooks={may ? dragAndDropHooks : undefined}
                 renderEmptyState={() => (
                     <span className={s.nothing}>
                         {!may ? t.structure.none : all.length ? t.structure.dropHere : t.structure.begin[role]}
                         {may && !all.length && role === 'server' ? <Push icon={Plus} onPress={onAdd}>{t.structure.addServer}</Push> : null}
                     </span>
                 )}>
-                {(piece: Piece) => <GridListItem id={piece.id} textValue={nameOf(piece, words)} className={s.holder}><Card piece={piece} pieces={all} doing={doing} may={may} propsOf={propsOf}/></GridListItem>}
+                {(piece: Piece) => <GridListItem id={piece.id} textValue={nameOf(piece, words)} className={s.holder}><Card piece={piece} doing={doing} may={may} propsOf={propsOf}/></GridListItem>}
             </GridList>
         </section>
     )
@@ -265,7 +253,6 @@ export function Structure() {
         size: setSizing,
         leave: (id) => change(id, (all) => without(all, id)),
         undo: (id) => change(id, (all) => undone(all, id)),
-        replace: (id, by) => by === undefined ? setAdding({role: 'server', instead: id}) : change(id, (all) => without(withRole(all, by, 'server', nodes), id)),
         rebuild: (node) => setOrdering({what: 'rebuild', node}),
         recover: (node) => setOrdering({what: 'recover', node})
     }), [change, nodes])
@@ -314,7 +301,7 @@ export function Structure() {
                 setAdding(undefined)
                 if (asked) setQuery({add: undefined})
             }} onAdd={(added) => {
-                change(wanted.instead ?? '', (all) => [...wanted.instead ? without(all, wanted.instead) : all, ...added.map((one): Draft => ({...one, id: newId()} as Draft))])
+                change('', (all) => [...all, ...added.map((one): Draft => ({...one, id: newId()} as Draft))])
                 setAdding(undefined)
                 if (asked) setQuery({add: undefined})
             }}/> : null}

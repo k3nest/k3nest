@@ -18,10 +18,6 @@ import s from './Structure.module.css'
 
 export interface WantedPiece {
     role: NodeRole
-    /**
-     * The server whose place it takes
-     */
-    instead?: string
 }
 
 export type Added = { do: 'add', role: NodeRole, size: Size } | { do: 'join', machine: MachineOrder }
@@ -67,11 +63,11 @@ export function AddPiece({wanted, taken, planned, onClose, onAdd}: { wanted: Wan
     const machines: MachinesApi | undefined = orders().machines
     const may: boolean = usePermission('nodes.add.external')
     const size: Size | undefined = chosen ?? sizes?.defaults
-    const title: string = wanted.instead ? t.structure.moveToNew(wanted.instead) : t.adding.title
+    const title: string = t.adding.title
     const head: ReactNode = (
         <>
             {machines && may ? <Choice<Kind> label={t.machine.kind} value={kind} onChange={setKind} wide options={[{id: 'vm', text: t.machine.vm}, {id: 'external', text: t.machine.external}]}/> : null}
-            {wanted.instead ? null : <div className={s.line}><b>{t.nodes.role}</b><Choice<NodeRole> label={t.nodes.role} value={role} onChange={setRole} options={[{id: 'server', text: 'server'}, {id: 'agent', text: 'agent'}]}/></div>}
+            <div className={s.line}><b>{t.nodes.role}</b><Choice<NodeRole> label={t.nodes.role} value={role} onChange={setRole} options={[{id: 'server', text: 'server'}, {id: 'agent', text: 'agent'}]}/></div>
         </>
     )
     if (kind === 'external' && machines) return <AddMachine api={machines} title={title} head={head} role={role} taken={taken} planned={planned} onClose={onClose} onAdd={(machine: MachineOrder) => onAdd([{do: 'join', machine}])}/>
@@ -83,7 +79,7 @@ export function AddPiece({wanted, taken, planned, onClose, onAdd}: { wanted: Wan
                 {head}
                 {sizes && size ? (
                     <div className={s.sizes}>
-                        {wanted.instead ? null : <Stepper label={t.adding.count} value={count} onChange={setCount} min={1} max={sizes.most.count}/>}
+                        <Stepper label={t.adding.count} value={count} onChange={setCount} min={1} max={sizes.most.count}/>
                         <SizeFields size={size} most={sizes.most} onChange={setSize}/>
                     </div>
                 ) : reason ? null : <p className={s.dim} role="status">{t.lists.reading}</p>}
