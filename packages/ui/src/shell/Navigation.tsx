@@ -68,6 +68,7 @@ export function Sidebar({onHide}: { onHide: () => void }) {
     const running: number = useOperations().filter((each: Operation) => !isOver(each)).length
     const workloads: number | undefined = summaries?.find((one: NamespaceSummary) => one.name === namespace)?.total
     const cluster: readonly Place[] = usePlaces(CLUSTER)
+    const base: readonly Place[] = usePlaces(BASE)
     const own: Brand = brand.use()
     const counts: Partial<Record<PlaceName, number>> = {workloads, nodes: nodes.length, activity: running}
     const part = (title: string, places: readonly Place[], beside?: ReactNode): ReactNode => (
@@ -85,7 +86,7 @@ export function Sidebar({onHide}: { onHide: () => void }) {
             <nav className={s.nav} aria-label={t.shell.navigation}>
                 {part(t.shell.cluster, cluster)}
                 {part(t.namespaces.title, SPACE, <NamespacePicker form="side"/>)}
-                {part(t.shell.base, BASE)}
+                {part(t.shell.base, base)}
             </nav>
             <Account form="side"/>
         </div>
