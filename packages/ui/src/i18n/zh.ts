@@ -284,7 +284,7 @@ export const zh: Messages = {
     },
     operationState: {queued: '排队中', running: '执行中', waiting: '等待确认', interrupted: '已中断', cancelling: '正在取消', succeeded: '已完成', failed: '失败', cancelled: '已取消'},
     nodes: {
-        unknownOf: (total: number) => `共 ${total} 个节点，状态未知`, noHistory: '暂无操作记录', add: '添加节点',
+        unknownOf: (total: number) => `共 ${total} 个节点，状态未知`, startingOf: (total: number) => `共 ${total} 个节点，正在启动`, noHistory: '暂无操作记录', add: '添加节点',
         summary: (ready: number, total: number) => ready === total ? `共 ${total} 个节点，全部就绪` : `共 ${total} 个节点，${ready} 个就绪`,
         cpus: (count: number) => `${count} 核`,
         pods: (count: number) => `${count} 个容器组`,

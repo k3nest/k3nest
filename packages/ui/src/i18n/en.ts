@@ -285,7 +285,7 @@ export const en = {
     },
     operationState: {queued: 'queued', running: 'running', waiting: 'awaiting confirmation', interrupted: 'interrupted', cancelling: 'cancelling', succeeded: 'completed', failed: 'failed', cancelled: 'cancelled'},
     nodes: {
-        unknownOf: (total: number) => `${s(total, 'node')}, status unknown`, noHistory: 'No operations yet', add: 'Add node',
+        unknownOf: (total: number) => `${s(total, 'node')}, status unknown`, startingOf: (total: number) => `${s(total, 'node')}, starting`, noHistory: 'No operations yet', add: 'Add node',
         summary: (ready: number, total: number) => ready === total ? `${s(total, 'node')}, all ready` : `${s(total, 'node')}, ${ready} ready`,
         cpus: (count: number) => s(count, 'core'),
         pods: (count: number) => s(count, 'pod'),

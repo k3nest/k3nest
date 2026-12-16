@@ -109,6 +109,13 @@ const linkStateOf = (snapshot: Snapshot): string => snapshot.link.state
 
 const attentionOf = (snapshot: Snapshot): Attention[] | undefined => snapshot.cluster?.attention
 
+const startingOf = (snapshot: Snapshot): boolean => !!snapshot.starting
+
+/**
+ * Whether the virtual machines were just switched on
+ */
+export const useStarting = (): boolean => useSnapshot(startingOf)
+
 /**
  * How each node is, from everybody who knows something of it: the supervisor, its operations, the cluster
  */
@@ -116,13 +123,14 @@ export function useNodeStates(): Map<string, NodeState> {
     const nodes: NodeView[] = useNodes()
     const operations: Operation[] = useOperations()
     const attention: Attention[] | undefined = useSnapshot(attentionOf)
+    const starting: boolean = useStarting()
     return useMemo(() => {
         const said: Map<string, Attention> = saidOf(attention)
         return new Map(nodes.map((node: NodeView) => {
             const operation: Operation | undefined = operations.find((each: Operation) => each.id === node.operation)
-            return [node.name, stateOf(node, operation && isOver(operation) ? undefined : operation, said.get(node.name))]
+            return [node.name, stateOf(node, operation && isOver(operation) ? undefined : operation, said.get(node.name), starting)]
         }))
-    }, [nodes, operations, attention])
+    }, [nodes, operations, attention, starting])
 }
 
 const rightsOf = (snapshot: Snapshot): Record<string, boolean> => snapshot.rights

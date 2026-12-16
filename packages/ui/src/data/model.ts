@@ -75,6 +75,10 @@ export interface Snapshot {
      * Whether the list of the nodes has come: without it, no nodes mean nothing
      */
     nodesKnown: boolean
+    /**
+     * k3nest has switched its virtual machines on and waits for their nodes: one that is not ready yet is starting
+     */
+    starting?: boolean
     load: Record<string, NodeLoad>
     operations: Operation[]
     /**

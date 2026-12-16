@@ -8,7 +8,7 @@ import {MARKS, type ClusterOverview, type KubeObject, type Mark, type NamespaceS
 import {isDefaultClass} from '../create/claim'
 import {KINDS, pathOfKind} from '../data/kinds'
 import type {ListState} from '../data/list'
-import {useList, useNodes, useNodeStates, useSnapshot, useWanted} from '../data/store'
+import {useList, useNodes, useNodeStates, useSnapshot, useStarting, useWanted} from '../data/store'
 import type {NodeLoad, Snapshot} from '../data/model'
 import {cx} from '../lib/cx'
 import {useClock} from '../lib/clock'
@@ -80,10 +80,11 @@ function Machines() {
     useWanted('nodes')
     const nodes: NodeView[] = useNodes()
     const states: Map<string, NodeState> = useNodeStates()
+    const starting: boolean = useStarting()
     const load: Record<string, NodeLoad> = useSnapshot(loadOf)
     return (
         <section className={s.part}>
-            <h2><Link href="/nodes/">{t.place.nodes}</Link><span>{summaryOf(nodes, words)}</span></h2>
+            <h2><Link href="/nodes/">{t.place.nodes}</Link><span>{summaryOf(nodes, words, starting)}</span></h2>
             <ul className={s.box}>
                 {nodes.map((node: NodeView) => {
                     const state: NodeState = states.get(node.name)!

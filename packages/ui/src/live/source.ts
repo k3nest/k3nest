@@ -47,6 +47,11 @@ const BEAT: number = 15_000
 const SAMPLES: number = 20_000
 
 /**
+ * What k3nest does while the nodes of a cluster that exists start
+ */
+const STARTING: ReadonlySet<string> = new Set(['starting', 'waiting'])
+
+/**
  * k3s without its metrics server is a choice, and nothing to report
  */
 const METRICS: ReadonlySet<string> = new Set(['podMetrics', 'nodeMetrics'])
@@ -406,6 +411,7 @@ class Live implements Source {
             cluster: this.#ready('*all') ? clusterOverview(this.#data('*all'), {now: this.#at()}) : before.cluster,
             nodes: (nodeViews.get() ?? []) as NodeView[],
             nodesKnown: nodeViews.get() !== undefined,
+            starting: STARTING.has(doing.get() ?? ''),
             load: this.#loads(),
             operations: operations.get() ?? [],
             tooOpen: tooOpen.get(),

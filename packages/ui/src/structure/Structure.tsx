@@ -9,7 +9,7 @@ import type {NodeRole, NodeView, Operation, StructureChange} from 'shared'
 import {MARKS, type Mark} from 'shared/health'
 import {outcomeOf} from 'shared/structure'
 import type {NodeLoad, Snapshot} from '../data/model'
-import {orders, useCanAdd, useNodes, useNodesKnown, useNodeStates, useOperations, usePermission, useReachable, useSnapshot, useWanted} from '../data/store'
+import {orders, useCanAdd, useNodes, useNodesKnown, useNodeStates, useOperations, usePermission, useReachable, useSnapshot, useStarting, useWanted} from '../data/store'
 import {useOutside} from '../api/session'
 import {useWords, type Words} from '../i18n'
 import {setQuery, useQuery} from '../lib/address'
@@ -224,6 +224,7 @@ export function Structure() {
     const nodes: NodeView[] = useNodes()
     const known: boolean = useNodesKnown()
     const operations: Operation[] = useOperations()
+    const starting: boolean = useStarting()
     const states: Map<string, NodeState> = useNodeStates()
     useWanted('nodes')
     const load: Record<string, NodeLoad> = useSnapshot(loadOf)
@@ -283,7 +284,7 @@ export function Structure() {
     return (
         <div className={s.page}>
             <header className={s.header}>
-                <p className={s.sentence} role="status">{nodes.length ? <><StatusMark mark={worst} size={16} silent/>{summaryOf(nodes, words)}</> : outside ? t.lists.reading : t.structure.empty}</p>
+                <p className={s.sentence} role="status">{nodes.length ? <><StatusMark mark={worst} size={16} silent/>{summaryOf(nodes, words, starting)}</> : outside ? t.lists.reading : t.structure.empty}</p>
                 {may ? (
                     <span className={s.right}>
                         {nodes.length || drafts.length || !orders().connect ? null : <Push icon={Link2} onPress={() => setConnecting(true)}>{t.connect.title}</Push>}

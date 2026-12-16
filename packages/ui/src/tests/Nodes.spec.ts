@@ -39,6 +39,15 @@ describe('the state of a node', () => {
         ['waiting for another operation', node(), operation({state: 'waiting', waitingFor: {code: 'WAIT_QUEUED'}}), 'warning', 'working'],
         ['not installed, and in the cluster all the same', node({installation: 'failed'}), undefined, 'warning', 'failedButReady']
     ]
+    it('starts as long as k3nest starts its virtual machines, and no longer than until it is ready', () => {
+        const word = (view: NodeView): string => `${stateOf(view, undefined, undefined, true).mark} ${stateOf(view, undefined, undefined, true).word}`
+        assert.equal(word(node({kubernetes: null})), 'progress starting')
+        assert.equal(word(node({kubernetes: {ready: false, schedulable: true, version: 'v1'}})), 'progress starting')
+        assert.equal(word(node()), 'ok ready')
+        assert.equal(word(node({machine: off, kubernetes: null})), 'failed off')
+        //Nobody here has switched it on
+        assert.equal(word(node({kind: 'external', machine: null, kubernetes: null})), 'unknown unsure')
+    })
     for (const [name, view, running, mark, word] of cases) it(name, () => assert.deepEqual([stateOf(view, running).mark, stateOf(view, running).word], [mark, word]))
 })
 

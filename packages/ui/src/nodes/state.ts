@@ -18,8 +18,12 @@ const WORDS: Partial<Record<OperationKind, NodeWord>> = {'node.remove': 'leaving
 
 /**
  * What a node is, from what the supervisor and Kubernetes say together. Where the two disagree, the words say so
+ * @param node
+ * @param operation
+ * @param said
+ * @param starting whether the virtual machines were just switched on
  */
-export function stateOf(node: NodeView, operation: Operation | undefined, said?: Attention): NodeState {
+export function stateOf(node: NodeView, operation: Operation | undefined, said?: Attention, starting: boolean = false): NodeState {
     if (operation && (operation.state === 'running' || operation.state === 'queued' || operation.state === 'cancelling')) {
         return {mark: 'progress', word: WORDS[operation.kind] ?? 'working'}
     }
@@ -32,6 +36,7 @@ export function stateOf(node: NodeView, operation: Operation | undefined, said?:
     }
     if (node.installation !== 'installed') return {mark: 'progress', word: 'working'}
     if (node.machine?.state === 'stopped') return {mark: 'failed', word: 'off'}
+    if (starting && node.machine && !node.kubernetes?.ready) return {mark: 'progress', word: 'starting'}
     //Of a virtual machine this much is known: it runs. Of an external one nothing is
     if (!node.kubernetes) return {mark: 'unknown', word: node.kind === 'external' ? 'unsure' : 'apiGone'}
     //It answers, and has no node of this name
@@ -130,7 +135,8 @@ export function besideName(reason: Reason): Reason {
 /**
  * How the nodes are, in one sentence. While Kubernetes does not answer nobody knows
  */
-export function summaryOf(nodes: readonly NodeView[], {t}: Words): string {
+export function summaryOf(nodes: readonly NodeView[], {t}: Words, starting: boolean = false): string {
+    if (starting && nodes.some(({machine}: NodeView) => machine) && !nodes.some(({kubernetes}: NodeView) => kubernetes?.ready)) return t.nodes.startingOf(nodes.length)
     if (nodes.every(({kubernetes}: NodeView) => !kubernetes)) return t.nodes.unknownOf(nodes.length)
     return t.nodes.summary(nodes.filter(({installation, kubernetes}: NodeView) => installation === 'installed' && kubernetes?.ready).length, nodes.length)
 }
