@@ -212,7 +212,11 @@ ends within five minutes when the account is deleted or disabled there; a change
 
 Nobody has a role at first: open `k3nest admin link`, sign in for an emergency, and appoint an administrator on the page Users and
 permissions. While the server does not answer nobody can sign in, but open sessions go on, and the link still works. Over `ldap://`
-without `LDAP_START_TLS` the passwords cross the network as they are. Tried with OpenLDAP; not yet with Active Directory.
+without `LDAP_START_TLS` the passwords cross the network as they are.
+
+With Active Directory, `LDAP_BIND_DN` may also be `name@example.com`, and `LDAP_USER_ATTRIBUTE=userPrincipalName` lets people sign in
+that way. Use `ldaps://` or `LDAP_START_TLS=1`, as it usually takes no password without TLS. Tried with OpenLDAP and a domain controller
+of Samba, not yet with one of Microsoft.
 
 ### The management UI
 
