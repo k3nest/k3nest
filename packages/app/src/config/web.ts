@@ -2,17 +2,22 @@ import type {ApplicationOptions} from 'lakutata'
 import {Accounts} from '../components/Accounts.js'
 import {Audit} from '../components/Audit.js'
 import {Certificates} from '../components/Certificates.js'
+import {OutsideAccounts} from '../components/OutsideAccounts.js'
+import {Rights} from '../components/Rights.js'
 import {Sessions} from '../components/Sessions.js'
 import {SignIn} from '../components/SignIn.js'
 import {Tickets} from '../components/Tickets.js'
 import {AdminController} from '../controllers/AdminController.js'
 import {SessionController} from '../controllers/SessionController.js'
 import {SetupController} from '../controllers/SetupController.js'
+import {UserController} from '../controllers/UserController.js'
 import {SetupException} from '../exceptions/SetupException.js'
 import {INGRESS_PORTS} from '../lib/constants.js'
 import {Front, listeningAddress} from '../web/Front.js'
 import {Guard} from '../web/Guard.js'
 import {networks} from '../web/peer.js'
+import {Filter, parseLDAPURL} from '@lakutata/ldap-engine'
+import {readFileSync} from 'node:fs'
 
 type Environment = Record<string, string | undefined>
 
@@ -106,6 +111,52 @@ export function ingressPorts(cluster: boolean, env: Environment): { http: number
 }
 
 /**
+ * A file named by a variable
+ * @param name
+ * @param file
+ */
+function contentOf(name: string, file: string): string {
+    try {
+        return readFileSync(file, 'utf8')
+    } catch (error) {
+        throw new SetupException('{name}: {reason}', {name: name, reason: (error as Error).message})
+    }
+}
+
+/**
+ * The options of the LDAP server outside. What cannot be right is said at once, not at the first sign-in
+ * @param env
+ */
+export function outsideOptions(env: Environment): object {
+    const servers: string[] = env.LDAP_URL!.split(/\s+/).filter(Boolean)
+    for (const url of servers) {
+        //Not with the text: somebody may have put a password in it
+        if (!/^ldaps?:\/\/[^\s/@?]+\/?$/i.test(url)) throw new SetupException('LDAP_URL has to be addresses such as ldaps://ldap.example.com, separated by spaces')
+        parseLDAPURL(url)
+    }
+    if (!env.LDAP_BASE_DN) throw new SetupException('LDAP_URL needs LDAP_BASE_DN: where the accounts are, such as dc=example,dc=com')
+    if (env.LDAP_BIND_PASSWORD && env.LDAP_BIND_PASSWORD_FILE) throw new SetupException('Set LDAP_BIND_PASSWORD or LDAP_BIND_PASSWORD_FILE, not both')
+    const password: string | undefined = env.LDAP_BIND_PASSWORD_FILE ? contentOf('LDAP_BIND_PASSWORD_FILE', env.LDAP_BIND_PASSWORD_FILE).replace(/\r?\n$/, '') : env.LDAP_BIND_PASSWORD
+    if (!env.LDAP_BIND_DN !== !password) throw new SetupException('LDAP_BIND_DN and its password belong together: set both, or none')
+    //Not taken for no: the passwords would go without encryption
+    if (env.LDAP_START_TLS && !['0', '1'].includes(env.LDAP_START_TLS)) throw new SetupException('LDAP_START_TLS has to be 0 or 1')
+    if (env.LDAP_USER_FILTER) {
+        try {
+            Filter.parse(env.LDAP_USER_FILTER)
+        } catch (error) {
+            throw new SetupException('LDAP_USER_FILTER: {reason}', {reason: (error as Error).message})
+        }
+    }
+    return {
+        servers: servers,
+        base: env.LDAP_BASE_DN,
+        ...given({bindDN: env.LDAP_BIND_DN, bindPassword: password, nameAttribute: env.LDAP_USER_ATTRIBUTE, filter: env.LDAP_USER_FILTER}),
+        startTLS: env.LDAP_START_TLS === '1',
+        ...env.LDAP_CA_FILE ? {authority: contentOf('LDAP_CA_FILE', env.LDAP_CA_FILE)} : {}
+    }
+}
+
+/**
  * The components of the management UI: who may open it, and its front door
  * @param options
  * @param env
@@ -114,7 +165,12 @@ export function webComponents(options: WebOptions, env: Environment): NonNullabl
     if (env.UI_TLS && !['self', 'files', 'off'].includes(env.UI_TLS)) throw new SetupException('UI_TLS has to be self, files or off, not "{value}"', {value: env.UI_TLS})
     return {
         audit: {class: Audit, directory: `${options.storage}/audit`},
-        accounts: {class: Accounts, file: `${options.storage}/ui/accounts.ldif`, socket: `${options.run}/accounts.sock`, simplePasswords: env.UI_SIMPLE_PASSWORDS === '1'},
+        //Each directory has its own: the same person is not the same in both
+        rights: {class: Rights, file: `${options.storage}/ui/${env.LDAP_URL ? 'rights-ldap' : 'rights'}.json`},
+        //One or the other, never both: a second way in is one that nobody expects (user's decision, 2026-12-16)
+        accounts: env.LDAP_URL
+            ? {class: OutsideAccounts, ...outsideOptions(env)}
+            : {class: Accounts, file: `${options.storage}/ui/accounts.ldif`, socket: `${options.run}/accounts.sock`, simplePasswords: env.UI_SIMPLE_PASSWORDS === '1'},
         sessions: {class: Sessions, ...given({idle: duration('UI_SESSION_IDLE', env.UI_SESSION_IDLE), length: duration('UI_SESSION_MAX', env.UI_SESSION_MAX)})},
         tickets: {class: Tickets},
         signIn: {class: SignIn, ...given({failures: env.UI_SIGNIN_FAILURES ? Number(env.UI_SIGNIN_FAILURES) : undefined})},
@@ -131,9 +187,7 @@ export function webComponents(options: WebOptions, env: Environment): NonNullabl
             wantedPort: options.port,
             ...given({publicPort: env.UI_PUBLIC_PORT ? Number(env.UI_PUBLIC_PORT) : undefined}),
             ingress: ingressPorts(options.cluster, env),
-            refused: options.cluster ? [`${options.netPrefix}.0/24`, env.POD_CIDR || '10.42.0.0/16', '100.64.0.0/10'] : [],
-            //Falling back to the accounts here would be a second way in that nobody expects
-            closedBecause: env.LDAP_URL ? 'LDAP_URL is set, but external directories are not built yet. Without it, k3nest keeps the accounts itself' : ''
+            refused: options.cluster ? [`${options.netPrefix}.0/24`, env.POD_CIDR || '10.42.0.0/16', '100.64.0.0/10'] : []
         }
     }
 }
@@ -141,4 +195,4 @@ export function webComponents(options: WebOptions, env: Environment): NonNullabl
 /**
  * The controllers of the management UI, and of the k3nest command for its accounts
  */
-export const webControllers = [SetupController, SessionController, AdminController]
+export const webControllers = [SetupController, SessionController, UserController, AdminController]

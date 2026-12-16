@@ -38,7 +38,7 @@ On a Linux host with KVM (so far verified with nested virtualization on an Apple
 docker run -d --name k3nest -v k3nest:/storage \
   --device /dev/kvm --device /dev/vhost-net --device /dev/net/tun --cap-add NET_ADMIN \
   -p 80:80 -p 127.0.0.1:6443:6443 -p 41641:41641/udp --stop-timeout 180 k3nest:0.0.1
-docker exec k3nest k3nest admin link                                      # opens the management UI once, on http://localhost
+# http://localhost: sign in as admin with the password k3nest, and choose a password of your own at once
 docker exec k3nest k3nest node add --role server --yes                    # or on the page Nodes: a new cluster has no node
 docker exec k3nest k3nest node list                                       # its nodes; "k3nest status" for a program
 kubectl --kubeconfig <(docker exec k3nest cat /storage/cluster/kubeconfig) get nodes
@@ -192,10 +192,38 @@ be added again only once they are taken off there.
 | `UI_SIMPLE_PASSWORDS` | | `1`: accept any password, such as `12345678`. For a test environment only |
 | `GUEST_ARCH` | the host's | `x86_64` or `aarch64`; KVM needs the architecture of the host |
 
+### An LDAP server of your own
+
+With `LDAP_URL` the accounts are those of your server, such as OpenLDAP or Active Directory, instead of the built-in ones: never both.
+k3nest only reads there and checks passwords. Accounts are created, disabled and given passwords in the tool of that server; what they
+may do in k3nest is still chosen on the page Users and permissions, and an account without a role cannot sign in. A session that is open
+ends within five minutes when the account is deleted or disabled there; a changed password ends none.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `LDAP_URL` | | `ldaps://ldap.example.com`. Several, separated by spaces, are tried in this order |
+| `LDAP_BASE_DN` | | Where the accounts are: `ou=people,dc=example,dc=com` |
+| `LDAP_BIND_DN` | | The account k3nest looks for people with; reading is enough. Without it k3nest names nobody, which many servers refuse |
+| `LDAP_BIND_PASSWORD` or `LDAP_BIND_PASSWORD_FILE` | | Its password, or a file with it. `docker inspect` shows variables to everybody who can use Docker, so the file is better |
+| `LDAP_USER_ATTRIBUTE` | `sAMAccountName` or `uid` | The attribute people sign in with |
+| `LDAP_USER_FILTER` | `(objectClass=person)` | Who can be found and sign in |
+| `LDAP_START_TLS` | `0` | `1`: turn TLS on over `ldap://` |
+| `LDAP_CA_FILE` | the usual CAs | The certificate of the CA of the server, in PEM. A certificate that cannot be verified is always refused |
+
+Nobody has a role at first: open `k3nest admin link`, sign in for an emergency, and appoint an administrator on the page Users and
+permissions. While the server does not answer nobody can sign in, but open sessions go on, and the link still works. Over `ldap://`
+without `LDAP_START_TLS` the passwords cross the network as they are. Tried with OpenLDAP; not yet with Active Directory.
+
 ### The management UI
 
-- `k3nest admin link` prints a link that works once, within 15 minutes. It makes the first administrator, sets a new password
-  when one is forgotten, or opens an emergency session of an hour. There is no default password.
+- A new k3nest has one account, `admin` with the password `k3nest`. Everybody knows that password, so nothing works before it is
+  changed. Sign in before others can reach the port, or publish it at first on the machine itself only.
+- `k3nest admin link` prints a link that works once, within 15 minutes. It sets a new password for an administrator who has forgotten
+  it, or opens an emergency session of an hour.
+- Administrators give each user a role on the page Users and permissions. A viewer sees everything but the content of Secrets. An
+  operator can also start nodes, and change what is in the namespaces chosen for that operator, Secrets included: who can create pods
+  there can become root on a node. An administrator can do everything. k3nest keeps this in `/storage/ui`, and Kubernetes enforces
+  it: each such namespace gets a RoleBinding named `k3nest:operators`.
 - `-p 80:80` gives the UI to your network, `-p 127.0.0.1:80:80` to the machine itself only. Where port 80 of the host is taken,
   publish another one and name it in `UI_PUBLIC_PORT`: `-p 8000:80 -e UI_PUBLIC_PORT=8000`. With `UI_HOSTNAMES` the links
   are right from other machines too.
@@ -205,8 +233,9 @@ be added again only once they are taken off there.
 - With `UI_TLS=self` the browser does not know the CA of k3nest and warns. Compare the fingerprint with the one `k3nest admin link`
   prints, or install `https://<address>/ca.crt` on your devices: it is good for your `UI_HOSTNAMES` and for private addresses
   only. A host name added later needs a new CA, which has to be installed again; a private address does not.
-- The accounts are in `/storage/ui/accounts.ldif`, and who did what in `/storage/audit`, for twelve months. When the accounts
-  are damaged or missing, `k3nest admin restore-accounts` takes their copy, which is as new as the last change.
+- The built-in accounts are in `/storage/ui/accounts.ldif`, and who did what in `/storage/audit`, for twelve months. When the accounts
+  are damaged or missing, or the file that says who may do what, `k3nest admin restore-accounts` takes their copy, which is as new as the
+  last change.
 - Give the UI a host name of its own if you can: browsers send the cookies of a host to all its ports, also to the applications
   of the cluster on 8080 and 8443. The cookie alone opens nothing.
 - `UI_TRUSTED_PROXIES` names the proxies whose word is taken for who asks and whether HTTPS is used. Never name the gateway of

@@ -1,4 +1,4 @@
-import {Activity, Blocks, Boxes, Cable, Container, Cpu, Database, FileSliders, Gauge, HardDrive, KeyRound, Layers, LayoutGrid, Library, Network, Package, Plug, Puzzle, Search, Settings, TriangleAlert, type LucideIcon} from 'lucide-react'
+import {Activity, Blocks, Boxes, Cable, Container, Cpu, Database, FileSliders, Gauge, HardDrive, KeyRound, Layers, LayoutGrid, Library, Network, Package, Plug, Puzzle, Search, Settings, TriangleAlert, UsersRound, type LucideIcon} from 'lucide-react'
 import {isInstance, type Running, type WorkloadKind} from 'shared/health'
 import {isCustom, keyOfKind, kindOfKey, KINDS} from '../data/kinds.ts'
 import type {Messages} from '../i18n'
@@ -71,6 +71,7 @@ export const SPACE: readonly Place[] = [
  */
 export const BASE: readonly Place[] = [
     place('activity', '/activity/', Activity),
+    {...place('users', '/users/', UsersRound), administrators: true},
     place('settings', '/settings/', Settings)
 ]
 

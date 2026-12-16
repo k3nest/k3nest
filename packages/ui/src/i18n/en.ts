@@ -1,3 +1,4 @@
+import type {Role} from 'shared'
 import type {LayerColumn} from 'shared/health'
 import type {HelmAct, HelmStatus} from 'shared/helm'
 
@@ -27,7 +28,7 @@ export const en = {
         moreOf: (name: string) => `More for ${name}`
     },
     place: {
-        overview: 'Overview', workloads: 'Workloads', pods: 'Pods', services: 'Services and routes', scalers: 'Autoscaling', config: 'Config', storage: 'Volume claims', events: 'Events', cluster: 'Cluster', volumes: 'Storage', kinds: 'Cluster resources', helm: 'Helm', network: 'Network', customs: 'Custom resources', addons: 'Add-ons', credentials: 'Credentials',
+        overview: 'Overview', workloads: 'Workloads', pods: 'Pods', services: 'Services and routes', scalers: 'Autoscaling', config: 'Config', storage: 'Volume claims', events: 'Events', cluster: 'Cluster', volumes: 'Storage', kinds: 'Cluster resources', helm: 'Helm', network: 'Network', customs: 'Custom resources', addons: 'Add-ons', credentials: 'Credentials', users: 'Users and permissions',
         nodes: 'Nodes', activity: 'Activity', settings: 'Settings', resources: 'Resources', search: 'Search'
     },
     sub: {
@@ -44,7 +45,7 @@ export const en = {
         title: 'Connection', live: 'Live', lost: 'Connection trouble', you: 'This browser', connected: 'Connected', allNodes: 'All ready', someNodes: 'Some nodes have problems',
         browser: 'The connection to k3nest is lost', api: 'The API server is not available',
         starting: 'The cluster is starting', stopping: 'k3nest is stopping, the virtual machines will shut down',
-        rights: (names: string) => `An administrator has revoked operator access to ${names}, but the change is not complete: operators can still modify its resources. k3nest keeps retrying.`, everywhere: 'some namespaces', stay: 'Other pages are unavailable until the connection is restored',
+        stay: 'Other pages are unavailable until the connection is restored',
         polling: 'Every 10 s', pollingText: 'This browser cannot establish a live connection to k3nest. Data is refreshed every 10 seconds and logs cannot be followed. Possible causes: this device does not trust the certificate of k3nest, or too many pages are open.',
         doing: {preparing: 'Preparing', files: 'Downloading the system image and k3s', network: 'Creating the node network', starting: 'Starting the virtual machines', installing: 'Installing k3s', waiting: 'Waiting for the nodes to become ready', running: 'The nodes are running, waiting for the API server'},
         until: (time: string) => `data as of ${time}`,
@@ -243,7 +244,7 @@ export const en = {
     keys: {title: 'Keyboard shortcuts', palette: 'Open search', filter: 'Filter this page', move: 'Move in the overview', open: 'Open the details', actions: 'Open the actions menu', close: 'Close, or clear the filter', keys: 'Show this list'},
     node: {
         rebuilding: 'Rebuilding', ready: 'Ready', cordoned: 'Takes no new pods', notReady: 'Not ready', silent: 'Not responding', off: 'Virtual machine stopped', working: 'Installing', leaving: 'Removing', failed: 'Installation failed',
-        failedButReady: 'Installation failed, but the node has joined the cluster and accepts pods', unfinished: 'Installation failed, virtual machine not started', apiGone: 'Status unknown, virtual machine running', unsure: 'Status unknown', external: 'External node', pressed: 'Ready, with warnings', asking: 'Awaiting confirmation', unknown: 'Not in the cluster', starting: 'Starting', returning: 'Reconnecting', changing: 'Changing', draining: 'Being drained', recovering: 'Recovering the cluster', leftOut: 'No longer in the cluster'
+        failedButReady: 'Installation failed, but the node has joined the cluster and accepts pods', unfinished: 'Installation failed, virtual machine not started', apiGone: 'Status unknown, virtual machine running', unsure: 'Status unknown', external: 'External node', pressed: 'Ready, with warnings', asking: 'Awaiting confirmation', unknown: 'Not in the cluster', starting: 'Starting', returning: 'Waiting for it to reconnect', changing: 'Changing', draining: 'Being drained', recovering: 'Recovering the cluster', leftOut: 'No longer in the cluster'
     },
     connect: {
         title: 'Connect a cluster', go: 'Connect',
@@ -263,6 +264,20 @@ export const en = {
         made: (purpose: string) => `Credential for ${purpose}`, once: 'The kubeconfig is only available now. It cannot be obtained again after closing.', use: (command: string) => `Example: ${command}`, until: (time: string) => `Valid until ${time}`, untilRevoked: 'Valid until it is revoked',
         copy: 'Copy', copied: 'The kubeconfig has been copied', notCopied: 'It could not be copied: download the file', save: 'Download',
         revoke: 'Revoke', revokeOf: (purpose: string) => `Revoke ${purpose}`, revokeText: 'Tools that use this credential lose access to the cluster at once.', revoked: (purpose: string) => `${purpose} has been revoked`
+    },
+    users: {
+        about: 'Who may sign in to k3nest, and what they may do.',
+        aboutOutside: (servers: string) => `The accounts are those of the LDAP server (${servers}). k3nest only keeps their permissions: accounts and passwords are changed on that server.`,
+        add: 'New user', create: 'Create', addOutside: 'Add a user', addGo: 'Add', added: (name: string) => `${name} has been added`, none: 'No users yet',
+        nameNote: 'Letters, digits and . _ - @, beginning with a letter or a digit. It is kept in lower case and cannot be changed later', displayName: 'Display name', displayNameNote: 'Optional', password: 'First password', passwordNote: 'At least 15 characters. It has to be changed at the first sign-in.',
+        find: 'Find an account', findNote: 'Type a part of the user name or of the display name. At most 20 accounts are shown', nobody: 'No account matches', allKnown: 'The accounts found have been added already. Type more of the name to find others', other: 'Choose another',
+        role: 'Role', namespaces: 'Namespaces that can be changed', everywhere: 'All', nowhere: 'None', self: 'This account', without: 'No permissions', gone: 'There is no such namespace', noNamespaces: 'There is no namespace to choose', unreadable: 'The namespaces of the cluster cannot be read now',
+        roleNote: {viewer: 'Can view all namespaces, but not the content of Secrets.', operator: 'Can view all namespaces, but the content of Secrets only in the chosen ones. Can change the chosen namespaces, start nodes and read their logs.', administrator: 'Can do anything, including managing nodes and users.'} as Record<Role, string>,
+        namespacesNote: 'The workloads, Services, configuration and volume claims of the chosen namespaces can be changed, and their Secrets read and changed. Who can create pods can become root on a node that way: give this only to people you trust.',
+        changeOf: (name: string) => `Change the permissions of ${name}`, save: 'Save', changed: (name: string) => `The permissions of ${name} have been changed`, changeText: 'All sessions of this user end, and the user has to sign in again. Credentials this user has created go on working: revoke them under Credentials.',
+        resetOf: (name: string) => `Reset the password of ${name}`, reset: 'Reset the password', wasReset: (name: string) => `The password of ${name} has been reset`, resetText: 'All sessions of this user end. The password has to be changed at the next sign-in.',
+        removeOf: (name: string) => `Delete the user ${name}`, removed: (name: string) => `The user ${name} has been deleted`, removeText: 'The account and its permissions are deleted, and all its sessions end at once. Credentials this user has created go on working: revoke them under Credentials.',
+        leaveOf: (name: string) => `Remove the user ${name}`, leave: 'Remove', left: (name: string) => `The user ${name} has been removed`, leaveText: 'The permissions of this user in k3nest are removed, and all sessions end at once. The account on the LDAP server stays, and credentials this user has created go on working: revoke them under Credentials.'
     },
     segment: {
         files: 'Download k3s', prepare: 'Make the virtual machine', power: 'Power on', copy: 'Copy k3s', wait: 'Wait for server', install: 'Install', ready: 'Wait until ready',
@@ -564,10 +579,12 @@ export const en = {
     broken: {title: 'This part could not be shown', chunk: 'Part of the page could not be loaded. k3nest may have been updated, or the connection was lost.', again: 'Retry', reload: 'Reload the page'},
     sign: {
         title: 'Sign in', name: 'User name', password: 'Password', go: 'Sign in', busy: 'Signing in', show: 'Show the password', hide: 'Hide the password', capsLock: 'Caps Lock is on',
-        forgotten: 'First use, or forgot your password?',
-        forgottenText: 'Run the following command on the host of the container to create a one-time link. Use it to create the first administrator, reset a password, or sign in for an emergency.',
+        forgotten: 'Forgot your password?',
+        forgottenText: 'Ask an administrator to reset your password. For the password of an administrator, run the following command on the host of the container to create a one-time link. Use it to reset the password of an administrator, or to sign in for an emergency.',
+        forgottenOutside: 'Accounts and passwords are managed by the LDAP server: ask its administrator. If that server cannot be reached, run the following command on the host of the container to create a one-time link for an emergency.',
         command: 'docker exec <container> k3nest admin link',
-        none: 'No administrator has been created',
+        none: 'No administrator has been appointed',
+        noneText: 'Run the following command on the host of the container to create a one-time link. Sign in with it for an emergency, and appoint an administrator under "Users and permissions".',
         broken: 'The accounts cannot be read. You can still sign in with a one-time link',
         ended: 'Your session has ended', endedText: (name: string) => `Sign in again as ${name} to continue. Signing in with another account returns to the start page.`,
         certificate: 'Does the browser warn about the certificate?',
@@ -577,14 +594,14 @@ export const en = {
         waiting: 'k3nest does not respond', waitingText: 'Retrying automatically every few seconds.'
     },
     enter: {
-        title: 'One-time link', looking: 'Verifying the link', without: 'Open this page with a one-time link', expires: (time: string) => `This link works once and is valid until ${time}.`,
-        create: 'Create the first administrator', createGo: 'Create and sign in', password: 'Reset the password', passwordGo: 'Set and sign in', whose: 'Administrator',
+        title: 'One-time link', looking: 'Verifying the link', without: 'Open this page with a one-time link', withoutText: 'Run the following command on the host of the container to create one.', expires: (time: string) => `This link works once and is valid until ${time}.`,
+        none: 'No administrator has been appointed. Sign in for an emergency, and appoint one under "Users and permissions".', password: 'Reset the password', passwordGo: 'Set and sign in', whose: 'Administrator',
         emergency: 'Emergency sign-in', emergencyText: 'Signs in as administrator for one hour without an account, for when no account can sign in. This is recorded in the audit log.', emergencyGo: 'Emergency sign-in', or: 'or',
         toSignIn: 'Go to sign-in'
     },
     password: {
         next: 'New password', again: 'Confirm new password', differ: 'The passwords do not match', rule: 'At least 15 characters. A phrase of several words is recommended', current: 'Current password',
-        change: 'Change password', changed: 'The password is changed. Your other sessions have ended', own: 'Set a new password', ownText: 'The current password was set by an administrator. Change it to continue.',
+        change: 'Change password', changed: 'The password is changed. Your other sessions have ended', own: 'Set a new password', ownText: 'The current password was set for you, or is the first one of k3nest. Change it to continue.',
         confirm: 'Password', confirmText: 'This action requires your password.', confirmNote: 'Not required again for 10 minutes', confirmGo: 'Continue'
     },
     ends: {

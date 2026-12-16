@@ -10,7 +10,7 @@
 import {Component, Container} from 'lakutata'
 import {Logger} from 'lakutata/com/logger'
 import {once} from 'node:events'
-import {readFileSync} from 'node:fs'
+import {existsSync, readFileSync} from 'node:fs'
 import http from 'node:http'
 import https from 'node:https'
 import {setTimeout as sleep} from 'node:timers/promises'
@@ -53,9 +53,29 @@ class Shutdown extends Component {
     stopping = false
 }
 
+/**
+ * What the operators of the running k3nest have, so that it is not taken from them, and what is tried here
+ */
+class Rights extends Component {
+    given = []
+
+    real = existsSync('/storage/ui/rights.json') ? Object.values(JSON.parse(readFileSync('/storage/ui/rights.json', 'utf8'))).flatMap(({role, namespaces}) => role === 'operator' ? namespaces : []) : []
+
+    get namespaces() {
+        return [...new Set([...this.real, ...this.given])]
+    }
+
+    give(...namespaces) {
+        this.given = namespaces
+        this.emit('changed')
+    }
+}
+
 const container = new Container()
 await container.registerNamed('log', Logger, {level: 'warn'})
 await container.registerNamed('shutdown', Shutdown)
+await container.registerNamed('rights', Rights)
+const rights = await container.get('rights')
 await container.registerNamed('clusterRoles', ClusterRoles)
 await container.registerNamed('clusterApi', ClusterApi, LOCATION)
 await container.registerNamed('audit', Audit)
@@ -69,7 +89,7 @@ const [proxy, pipe, live] = [await container.set(KubeProxy), await container.set
 function person(role, name = role) {
     const end = new AbortController()
     return {
-        id: name, identity: {id: `00000000-0000-4000-8000-${Buffer.from(role).toString('hex').slice(0, 12).padStart(12, '0')}`, name: name, displayName: name, role: role, emergency: false},
+        id: name, identity: {id: `00000000-0000-4000-8000-${Buffer.from(role).toString('hex').slice(0, 12).padStart(12, '0')}`, name: name, displayName: name, role: role, namespaces: role === 'operator' ? [NAMESPACE] : [], emergency: false},
         signal: end.signal, fresh: true, touched: 0, may: () => true, requireFresh: () => undefined, touch() {
             this.touched++
         }, end: () => end.abort()
@@ -204,10 +224,10 @@ await point('the account of the gateway can do nothing by itself, and take no ot
     same([
         await status({}),
         await status({'Impersonate-User': 'k3nest:a', 'Impersonate-Group': ['k3nest:viewers', 'k3nest:operators']}),
-        await status({'Impersonate-User': 'k3nest:a', 'Impersonate-Group': ['k3nest:viewers', 'system:masters']}),
+        await status({'Impersonate-User': 'k3nest:a', 'Impersonate-Group': ['k3nest:viewers', 'k3nest:operators:gone']}),
         await status({'Impersonate-User': 'k3nest:a', 'Impersonate-Group': 'k3nest:viewers, k3nest:operators'}),
         await status({'Impersonate-User': 'system:serviceaccount:kube-system:default', 'Impersonate-Group': 'k3nest:administrators'})
-    ], [403, 200, 403, 403, 403], 'nobody, two groups, masters, joined groups, an account')
+    ], [403, 200, 200, 403, 403], 'nobody, two groups, one that nothing names, joined groups, an account')
 })
 
 await point('each role can do what it should, and no more', async () => {
@@ -421,17 +441,17 @@ await point('evictions are asked for without moving a pod, and a budget refuses 
     return JSON.stringify(refused)
 })
 
-await point('operators work in a namespace while it is open to them, with the fence as asked', async () => {
-    const make = async (name, more) => (await ask(operator, `${HERE}/pods`, {method: 'POST', body: pod(name, 'sleep 1', more)})).status
-    const label = (labels) => ask(administrator, `/api/v1/namespaces/${NAMESPACE}`, {method: 'PATCH', body: {metadata: {labels: labels}}, type: 'application/merge-patch+json'})
-    same(await make('closed'), 403, 'before')
-    await label({'k3nest.dev/operators': 'fenced', 'pod-security.kubernetes.io/enforce': 'baseline'})
-    await until(async () => await make('fenced') === 201, 'the rights')
-    const escape = await make('escape', {hostPID: true, volumes: [{name: 'host', hostPath: {path: '/'}}]})
-    same(escape, 403, 'a pod that takes the machine')
-    await label({'k3nest.dev/operators': null})
+await point('operators work in a namespace that was given to them, and others do not', async () => {
+    const make = async (who, name) => (await ask(who, `${HERE}/pods`, {method: 'POST', body: pod(name, 'sleep 1')})).status
+    const other = person('operator', 'other')
+    other.identity.namespaces = []
+    same(await make(operator, 'closed'), 403, 'before')
+    rights.give(NAMESPACE)
+    await until(async () => await make(operator, 'given') === 201, 'the rights')
+    same(await make(other, 'other'), 403, 'an operator without it')
+    rights.give()
     const name = () => `late-${Date.now()}`
-    await until(async () => await make(name()) === 403, 'the end of the rights')
+    await until(async () => await make(operator, name()) === 403, 'the end of the rights')
 })
 
 // -------------------------------------------------------------------------------------------------------------- end

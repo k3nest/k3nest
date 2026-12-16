@@ -52,20 +52,16 @@ export function Links() {
     )
 }
 
-const tooOpenOf = (snapshot: Snapshot): readonly string[] => snapshot.tooOpen
-
 /**
  * What has to be known on every page, and what did not work that had no window of its own
  */
 export function Notices() {
     const words: Words = useWords()
     const {t, format} = words
-    const open: readonly string[] = useSnapshot(tooOpenOf)
     const reason: Reason | undefined = notice.use()
     const said: string | undefined = told.use()
     return (
         <>
-            {open.length ? <div className={s.notice} role="alert"><StatusMark mark="warning" size={15} silent/><p>{t.link.rights(open.includes('*') ? t.link.everywhere : format.list([...open]))}</p></div> : null}
             {said ? <div className={s.notice} data-done role="status"><StatusMark mark="ok" size={15} silent/><p>{said}</p><button type="button" aria-label={t.action.close} onClick={() => told.set(undefined)}><X size={16} aria-hidden/></button></div> : null}
             {reason ? <div className={s.notice} data-failed role="alert"><StatusMark mark="failed" size={15} silent/><p>{words.reasons.text(reason, words)}</p><button type="button" aria-label={t.action.close} onClick={() => notice.set(undefined)}><X size={16} aria-hidden/></button></div> : null}
         </>

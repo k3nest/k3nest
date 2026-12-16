@@ -54,7 +54,7 @@ export function Shell({children}: { children: ReactNode }) {
         setHidden(next)
         localStorage.setItem(HIDDEN, next ? 'hidden' : '')
     }
-    const below: boolean = path === '/nodes/' || path === '/node/' || path === '/activity/' || path === '/settings/' || path === '/licences/'
+    const below: boolean = ['/nodes/', '/node/', '/activity/', '/users/', '/settings/', '/licences/'].includes(path)
     //The half that has no data of its own any more is frozen: without a browser connection everything, without the API only
     //what the cluster says
     const frozen: boolean = link === 'api' && !below

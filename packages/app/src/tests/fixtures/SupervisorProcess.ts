@@ -3,6 +3,7 @@ import {once} from 'node:events'
 import {chmodSync, existsSync, readFileSync, rmSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import type {Role} from 'shared'
+import type {UserView} from 'shared/access'
 import type {KubeLocation} from '../../config/gateway.js'
 import {Browser, PASSWORD} from './Browser.js'
 import {newStorage, UI} from './UI.js'
@@ -106,13 +107,18 @@ export class SupervisorProcess {
     }
 
     /**
-     * A browser in which the first administrator has just been made
+     * A browser of an administrator, called alice
      */
     public async administrator(): Promise<Browser> {
-        const browser: Browser = this.browser()
-        const {status, text} = await browser.enter('/api/enter', {secret: await this.link(), action: 'create', username: 'alice', password: PASSWORD})
-        if (status !== 200) throw new Error(text)
-        return browser
+        return this.person('alice', 'administrator')
+    }
+
+    /**
+     * Give somebody another role
+     */
+    public async setRole(username: string, role: Role): Promise<void> {
+        const users: UserView[] = await this.call('accounts', 'users')
+        await this.call('accounts', 'setAccess', users.find(({name}: UserView): boolean => name === username)!.id, {role: role, namespaces: []})
     }
 
     /**

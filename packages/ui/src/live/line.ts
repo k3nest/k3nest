@@ -1,5 +1,5 @@
 import type {NodeView, Operation, Reason} from 'shared'
-import type {ApiState, ClusterTopic, LiveEnd, LiveTopic, PendingRight, TopicEvent} from 'shared/live'
+import type {ApiState, ClusterTopic, LiveEnd, LiveTopic, TopicEvent} from 'shared/live'
 import {pause, reach, type ApiError} from '../api/http'
 import {store, type Store} from '../lib/store'
 import {blocked, Channel} from './channel'
@@ -14,11 +14,6 @@ export const channel: Channel = new Channel()
  * The Kubernetes API, as k3nest sees it. undefined until somebody said something about it
  */
 export const apiState: Store<ApiState | undefined> = store<ApiState | undefined>(undefined)
-
-/**
- * The namespaces in which operators can still do what an administrator has taken from them; '*' when it is not known which
- */
-export const tooOpen: Store<string[]> = store<string[]>([])
 
 /**
  * What the supervisor is doing
@@ -89,10 +84,9 @@ function follow<T extends LiveTopic>(topic: T, take: (event: unknown) => void, s
 export function followTopics(signal: AbortSignal): void {
     follow('cluster', (event: unknown) => {
         if (!('all' in (event as TopicEvent<ClusterTopic>))) return
-        const {api, rights: pending = [], phase} = (event as { all: ClusterTopic }).all
+        const {api, phase} = (event as { all: ClusterTopic }).all
         doing.set(phase)
         apiState.set(api)
-        tooOpen.set(pending.filter(({wanted}: PendingRight) => wanted === 'closed').map(({namespace}: PendingRight) => namespace))
     }, signal)
     follow('nodes', (event: unknown) => {
         const said = event as TopicEvent<NodeView[], NodeView | { name: string, removed: true }>

@@ -8,6 +8,7 @@ import type {AddressInfo} from 'node:net'
 import type {Duplex} from 'node:stream'
 import type {Role} from 'shared'
 import {type Identity, type Permission, PERMISSIONS, permissionsOf} from 'shared/access'
+import {Rights} from '../../components/Rights.js'
 import {gatewayComponents, type KubeLocation} from '../../config/gateway.js'
 import type {AuditSink, KubeAuditEntry} from '../../web/AuditSink.js'
 import type {RawRoute, Session, Target, TargetHandler, Ticket, TicketKind} from '../../web/types.js'
@@ -89,7 +90,7 @@ export class StandIn {
     }
 
     public open(role: Role, name: string = role): StandInSession {
-        const session: StandInSession = new StandInSession({id: randomUUID(), name: name, displayName: name, role: role, emergency: false})
+        const session: StandInSession = new StandInSession({id: randomUUID(), name: name, displayName: name, role: role, namespaces: [], emergency: false})
         this.sessions.set(session.id, session)
         return session
     }
@@ -152,6 +153,8 @@ export class StandIn {
                 log: {level: 'info'},
                 shutdown: {class: Shutdown},
                 ...gatewayComponents(kube, {directory: '/nonexistent'}),
+                //Nobody has any: whoever is let in here has no account
+                rights: {class: Rights, file: '/nonexistent/rights.json'},
                 guard: {class: Guard},
                 tickets: {class: Tickets},
                 audit: {class: Audit},

@@ -1,3 +1,4 @@
+import type {Role} from 'shared'
 import type {LayerColumn} from 'shared/health'
 import type {HelmAct, HelmStatus} from 'shared/helm'
 import type {Messages} from './en'
@@ -26,7 +27,7 @@ export const zh: Messages = {
         moreOf: (name: string) => `${name} 的更多操作`
     },
     place: {
-        overview: '概要', workloads: '工作负载', pods: '容器组', services: '服务与路由', scalers: '自动伸缩', config: '配置', storage: '存储卷声明', events: '事件', cluster: '集群概览', volumes: '存储', kinds: '集群资源', helm: 'Helm', network: '网络', customs: '自定义资源', addons: '扩展组件', credentials: '连接凭据',
+        overview: '概要', workloads: '工作负载', pods: '容器组', services: '服务与路由', scalers: '自动伸缩', config: '配置', storage: '存储卷声明', events: '事件', cluster: '集群概览', volumes: '存储', kinds: '集群资源', helm: 'Helm', network: '网络', customs: '自定义资源', addons: '扩展组件', credentials: '连接凭据', users: '用户与权限',
         nodes: '节点', activity: '操作记录', settings: '设置', resources: '资源', search: '搜索'
     },
     sub: {
@@ -43,7 +44,7 @@ export const zh: Messages = {
         title: '连接状态', live: '实时', lost: '连接异常', you: '当前浏览器', connected: '已连接', allNodes: '全部就绪', someNodes: '部分节点异常',
         browser: '与 k3nest 的连接已断开', api: 'API Server 不可用',
         starting: '集群正在启动', stopping: 'k3nest 正在停止，虚拟机将随后关机',
-        rights: (names: string) => `管理员已关闭 ${names} 的操作员权限，但权限收回尚未完成，操作员目前仍可修改其中的资源。k3nest 将持续重试。`, everywhere: '部分命名空间', stay: '连接恢复前无法打开其他页面',
+        stay: '连接恢复前无法打开其他页面',
         polling: '每 10 秒刷新', pollingText: '当前浏览器无法与 k3nest 建立实时连接，数据每 10 秒刷新一次，日志无法实时跟随。可能的原因：设备未信任 k3nest 的证书，或同时打开的页面过多。',
         doing: {preparing: '正在准备', files: '正在下载系统镜像和 k3s', network: '正在创建节点网络', starting: '正在启动虚拟机', installing: '正在安装 k3s', waiting: '正在等待节点就绪', running: '节点已运行，正在等待 API Server'},
         until: (time: string) => `数据截至 ${time}`,
@@ -242,7 +243,7 @@ export const zh: Messages = {
     keys: {title: '键盘快捷键', palette: '打开搜索', filter: '筛选当前页面', move: '在概要图中移动', open: '打开详情页', actions: '打开操作菜单', close: '关闭窗口或清除筛选条件', keys: '显示快捷键列表'},
     node: {
         rebuilding: '正在重建', ready: '就绪', cordoned: '不可调度', notReady: '未就绪', silent: '无响应', off: '虚拟机已停止', working: '正在安装', leaving: '正在移除', failed: '安装失败',
-        failedButReady: '安装失败，但节点已加入集群并接收调度', unfinished: '安装失败，虚拟机未启动', apiGone: '状态未知，虚拟机运行中', unsure: '状态未知', external: '外部节点', pressed: '就绪，存在警告', asking: '等待确认', unknown: '未加入集群', starting: '正在启动', returning: '正在重新连接', changing: '正在更改', draining: '正在排空', recovering: '正在恢复集群', leftOut: '已不属于集群'
+        failedButReady: '安装失败，但节点已加入集群并接收调度', unfinished: '安装失败，虚拟机未启动', apiGone: '状态未知，虚拟机运行中', unsure: '状态未知', external: '外部节点', pressed: '就绪，存在警告', asking: '等待确认', unknown: '未加入集群', starting: '正在启动', returning: '等待重新连接', changing: '正在更改', draining: '正在排空', recovering: '正在恢复集群', leftOut: '已不属于集群'
     },
     connect: {
         title: '连接已有集群', go: '连接',
@@ -252,7 +253,7 @@ export const zh: Messages = {
     },
     credentials: {
         about: '供 kubectl、Lens、k9s 等工具连接集群使用。每份凭据可单独吊销。',
-        add: '新建凭据', create: '创建', none: '尚未创建连接凭据', noneText: '创建后可获得一份 kubeconfig 文件。',
+        add: '创建凭据', create: '创建', none: '尚未创建连接凭据', noneText: '创建后可获得一份 kubeconfig 文件。',
         purpose: '用途', purposeNote: '例如使用者或使用的工具', right: '权限', length: '有效期', by: '创建人', ends: '到期时间', over: '已过期', everywhere: '整个集群',
         rightOf: {administrator: '管理员', viewer: '查看整个集群', namespaceEditor: '编辑指定命名空间', namespaceViewer: '查看指定命名空间'},
         rightNote: {administrator: '可执行任何操作，包括查看 Secret 和删除集群中的全部资源。', viewer: '可查看所有命名空间，不含 Secret 的内容。', namespaceEditor: '可修改该命名空间中的工作负载、Service 和配置，并可查看其中的 Secret。', namespaceViewer: '可查看该命名空间，不含 Secret 的内容。'},
@@ -262,6 +263,20 @@ export const zh: Messages = {
         made: (purpose: string) => `${purpose} 的连接凭据`, once: 'kubeconfig 仅在此时提供，关闭后无法再次获取。', use: (command: string) => `使用示例：${command}`, until: (time: string) => `有效期至 ${time}`, untilRevoked: '长期有效，直至吊销',
         copy: '复制', copied: 'kubeconfig 已复制', notCopied: '复制失败，请下载文件', save: '下载',
         revoke: '吊销', revokeOf: (purpose: string) => `吊销 ${purpose}`, revokeText: '吊销后，使用该凭据的工具将立即无法访问集群。', revoked: (purpose: string) => `${purpose} 已吊销`
+    },
+    users: {
+        about: '可登录 k3nest 的账号及其权限。',
+        aboutOutside: (servers: string) => `账号由 LDAP 服务器（${servers}）提供，k3nest 仅管理其权限。创建、停用账号和修改密码须在该服务器上进行。`,
+        add: '创建用户', create: '创建', addOutside: '添加用户', addGo: '添加', added: (name: string) => `用户 ${name} 已添加`, none: '尚无用户',
+        nameNote: '可包含中文、字母、数字和 . _ - @，须以中文、字母或数字开头。字母统一保存为小写，创建后无法更改。', displayName: '显示名称', displayNameNote: '可选', password: '初始密码', passwordNote: '至少 15 个字符，该用户首次登录时须修改密码',
+        find: '查找账号', findNote: '输入用户名或显示名称的一部分，最多显示 20 个匹配的账号', nobody: '未找到匹配的账号', allKnown: '已找到的账号均已添加，可输入更完整的名称继续查找', other: '重新选择',
+        role: '角色', namespaces: '可修改的命名空间', everywhere: '全部', nowhere: '未指定', self: '当前账号', without: '未分配权限', gone: '该命名空间不存在', noNamespaces: '没有可供选择的命名空间', unreadable: '当前无法读取集群的命名空间',
+        roleNote: {viewer: '可查看所有命名空间，不含 Secret 的内容。', operator: '可查看所有命名空间，但仅可查看指定命名空间中的 Secret 内容；可修改指定的命名空间，并可启动节点和查看节点日志。', administrator: '可执行任何操作，包括管理节点和用户。'} as Record<Role, string>,
+        namespacesNote: '可修改所选命名空间中的工作负载、Service、配置和存储卷声明等资源，并可查看和修改其中的 Secret。能够创建容器组的用户可借此取得节点的 root 权限，请仅授予可信任的人员。',
+        changeOf: (name: string) => `更改 ${name} 的权限`, save: '保存', changed: (name: string) => `${name} 的权限已更改`, changeText: '保存后，该用户的所有会话将结束，须重新登录。该用户已创建的连接凭据不受影响，如需收回，请在“连接凭据”中吊销。',
+        resetOf: (name: string) => `重置 ${name} 的密码`, reset: '重置密码', wasReset: (name: string) => `${name} 的密码已重置`, resetText: '重置后，该用户的所有会话将结束，下次登录时须修改密码。',
+        removeOf: (name: string) => `删除用户 ${name}`, removed: (name: string) => `用户 ${name} 已删除`, removeText: '该账号及其权限将被删除，所有会话将立即结束。该用户已创建的连接凭据不受影响，如需收回，请在“连接凭据”中吊销。',
+        leaveOf: (name: string) => `移除用户 ${name}`, leave: '移除', left: (name: string) => `用户 ${name} 已移除`, leaveText: '该用户在 k3nest 中的权限将被移除，所有会话将立即结束。LDAP 服务器上的账号和该用户已创建的连接凭据不受影响，如需收回凭据，请在“连接凭据”中吊销。'
     },
     segment: {
         files: '下载 k3s', prepare: '准备虚拟机', power: '开机', copy: '传输文件', wait: '等待 server', install: '安装', ready: '等待就绪',
@@ -566,10 +581,12 @@ export const zh: Messages = {
     broken: {title: '该部分内容无法显示', chunk: '页面资源加载失败。k3nest 可能已更新，或连接已中断。', again: '重试', reload: '重新加载页面'},
     sign: {
         title: '登录', name: '用户名', password: '密码', go: '登录', busy: '正在登录', show: '显示密码', hide: '隐藏密码', capsLock: '大写锁定已开启',
-        forgotten: '首次使用或忘记密码？',
-        forgottenText: '请在运行容器的主机上执行以下命令，生成一次性链接。通过该链接可创建首个管理员、重置密码或应急登录。',
+        forgotten: '忘记密码？',
+        forgottenText: '请联系管理员重置密码。管理员忘记密码时，请在运行容器的主机上执行以下命令，生成一次性链接。通过该链接可重置管理员密码或应急登录。',
+        forgottenOutside: '账号和密码由 LDAP 服务器管理，请联系该服务器的管理员。如 LDAP 服务器无法访问，请在运行容器的主机上执行以下命令，生成一次性链接以应急登录。',
         command: 'docker exec <容器名> k3nest admin link',
-        none: '尚未创建管理员',
+        none: '尚未指定管理员',
+        noneText: '请在运行容器的主机上执行以下命令，生成一次性链接。通过该链接应急登录后，在“用户与权限”中指定管理员。',
         broken: '账号数据无法读取，仍可通过一次性链接登录',
         ended: '会话已结束', endedText: (name: string) => `请以 ${name} 重新登录，以继续当前操作。使用其他账号登录将返回首页。`,
         certificate: '浏览器提示证书不受信任？',
@@ -579,14 +596,14 @@ export const zh: Messages = {
         waiting: 'k3nest 无响应', waitingText: '系统将每隔数秒自动重试。'
     },
     enter: {
-        title: '一次性链接', looking: '正在验证链接', without: '请通过一次性链接访问此页面', expires: (time: string) => `该链接仅可使用一次，有效期至 ${time}。`,
-        create: '创建首个管理员', createGo: '创建并登录', password: '重置密码', passwordGo: '设置并登录', whose: '管理员',
+        title: '一次性链接', looking: '正在验证链接', without: '请通过一次性链接访问此页面', withoutText: '请在运行容器的主机上执行以下命令，生成一次性链接。', expires: (time: string) => `该链接仅可使用一次，有效期至 ${time}。`,
+        none: '尚未指定管理员。应急登录后，请在“用户与权限”中指定。', password: '重置密码', passwordGo: '设置并登录', whose: '管理员',
         emergency: '应急登录', emergencyText: '无需账号，以管理员身份登录 1 小时，适用于所有账号均无法登录的情况。该操作将记入审计日志。', emergencyGo: '应急登录', or: '或',
         toSignIn: '前往登录'
     },
     password: {
         next: '新密码', again: '确认新密码', differ: '两次输入的密码不一致', rule: '至少 15 个字符，建议使用由多个单词组成的短语', current: '当前密码',
-        change: '修改密码', changed: '密码已修改，其他设备上的会话均已结束', own: '设置新密码', ownText: '当前密码由管理员设置，请修改后继续使用。',
+        change: '修改密码', changed: '密码已修改，其他设备上的会话均已结束', own: '设置新密码', ownText: '当前密码为初始密码或由管理员重置的密码，须先修改。',
         confirm: '密码', confirmText: '该操作需要验证密码。', confirmNote: '验证后 10 分钟内无需重复输入', confirmGo: '继续'
     },
     ends: {

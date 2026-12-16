@@ -14,6 +14,7 @@ import type {LogReader, LogSource} from '../logs/follow'
 import type {ClusterData, ClusterOverview, Grouping, KubeObject, LayerSpec, Layout, NamespaceOverview} from 'shared/health'
 import type {HelmApi} from '../helm/model'
 import type {CredentialsApi} from '../live/credentials'
+import type {UsersApi} from '../live/users'
 import type {ReleasesApi} from '../settings/model'
 import type {TailnetApi} from '../tailnet/model'
 import type {LanApi} from '../nodes/lan'
@@ -83,11 +84,6 @@ export interface Snapshot {
     starting?: boolean
     load: Record<string, NodeLoad>
     operations: Operation[]
-    /**
-     * The namespaces in which operators can still change things although an administrator has closed them; '*' when it is not
-     * known which
-     */
-    tooOpen: readonly string[]
     /**
      * What this person may do in a namespace, where somebody asked: by the name of the namespace whether the workloads can be
      * changed, and by <namespace>/<doing> the rest
@@ -324,6 +320,8 @@ export interface Source {
      * What lets other programs into the cluster
      */
     readonly credentials?: CredentialsApi
+
+    readonly users?: UsersApi
     /**
      * Connect to a cluster that k3nest did not make, where the supervisor has none yet
      */

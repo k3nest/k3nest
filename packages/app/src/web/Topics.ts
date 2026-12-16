@@ -32,16 +32,12 @@ export class Topics extends Component {
 
     protected async init(): Promise<void> {
         this.provide('cluster', {
-            all: (): ClusterTopic => ({api: this.api.state, ...(this.api.pendingRights.length ? {rights: this.api.pendingRights} : {})}),
+            all: (): ClusterTopic => ({api: this.api.state}),
             subscribe: (listener: () => void): () => void => {
                 //Without what comes with the event
                 const changed = (): void => listener()
                 this.api.on('state', changed)
-                this.api.on('rights', changed)
-                return (): void => {
-                    this.api.off('state', changed)
-                    this.api.off('rights', changed)
-                }
+                return (): void => void this.api.off('state', changed)
             }
         })
     }

@@ -3,9 +3,9 @@ import {mkdtempSync, rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 import type {Role} from 'shared'
+import type {UserView} from 'shared/access'
 import type {Accounts} from '../../components/Accounts.js'
 import type {Certificates} from '../../components/Certificates.js'
-import type {SignIn} from '../../components/SignIn.js'
 import {config, type SupervisorOptions} from '../../config/Config.js'
 import type {Front} from '../../web/Front.js'
 import {Browser, PASSWORD} from './Browser.js'
@@ -49,14 +49,18 @@ export class UI {
     }
 
     /**
-     * A browser in which the first administrator has just been made
+     * A browser of an administrator, called alice
      */
     public async administrator(): Promise<Browser> {
-        const browser: Browser = this.browser()
-        const {secret} = (await this.object<SignIn>('signIn')).createLink()
-        const {status, text} = await browser.enter('/api/enter', {secret: secret, action: 'create', username: 'alice', password: PASSWORD})
-        if (status !== 200) throw new Error(text)
-        return browser
+        return this.person('alice', 'administrator')
+    }
+
+    /**
+     * Give somebody another role
+     */
+    public async setRole(username: string, role: Role, namespaces: string[] = []): Promise<void> {
+        const accounts: Accounts = await this.object<Accounts>('accounts')
+        await accounts.setAccess((await accounts.users()).find(({name}: UserView): boolean => name === username)!.id, {role: role, namespaces: namespaces})
     }
 
     /**

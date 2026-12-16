@@ -6,7 +6,9 @@ import type {Duplex} from 'node:stream'
 import type {LDAPPool} from '@lakutata/ldap-engine'
 import type {Entrypoint} from 'lakutata/com/entrypoint'
 import {setTimeout as sleep} from 'node:timers/promises'
-import type {Accounts, Authentication} from '../components/Accounts.js'
+import type {Accounts} from '../components/Accounts.js'
+import type {Authentication} from '../components/People.js'
+import type {UserView} from 'shared/access'
 import type {Audit} from '../components/Audit.js'
 import type {Sessions} from '../components/Sessions.js'
 import type {SignIn} from '../components/SignIn.js'
@@ -265,13 +267,15 @@ describe('The door of the UI', {timeout: 60000}, (): void => {
         assert.deepStrictEqual(await codes(two.send('/api/session')), [401, 'E_SIGN_IN'])
         assert.ok(await closed(socket) < 3000)
         assert.strictEqual((await one.send('/api/session')).status, 200, 'who changed it goes on')
-        await accounts.setRole('carol', 'viewer')
+        await ui.setRole('carol', 'viewer')
         assert.deepStrictEqual(await codes(one.send('/api/session')), [401, 'E_SIGN_IN'])
         await one.enter('/api/session', {username: 'carol', password: 'another horse battery'})
         assert.strictEqual((await one.send('/api/session')).body.data.identity.role, 'viewer')
-        await accounts.setRole('carol', undefined)
+        await accounts.remove((await accounts.users()).find(({name}: UserView): boolean => name === 'carol')!.id)
         assert.deepStrictEqual(await codes(one.enter('/api/session', {username: 'carol', password: 'another horse battery'})), [403, 'E_CREDENTIALS'])
-        await assert.rejects(accounts.setRole('alice', 'viewer'), /last administrator/)
+        //The one that k3nest begins with is still there
+        await accounts.remove((await accounts.users()).find(({name}: UserView): boolean => name === 'admin')!.id)
+        await assert.rejects(ui.setRole('alice', 'viewer'), {errno: 'E_LAST_ADMINISTRATOR'})
     })
 
     /**
@@ -312,13 +316,13 @@ describe('The door of the UI', {timeout: 60000}, (): void => {
         const grace: Browser = ui.browser()
         const answer: Answer = await checked(
             (): Promise<Answer> => grace.enter('/api/session', {username: 'grace', password: next}),
-            (): Promise<unknown> => accounts.setRole('grace', 'viewer')
+            (): Promise<unknown> => ui.setRole('grace', 'viewer')
         )
         assert.deepStrictEqual([answer.status, answer.body.data.session.identity.role], [200, 'viewer'])
         //The question within a session that ends meanwhile
         assert.deepStrictEqual(await codes(checked(
             (): Promise<Answer> => grace.send('/api/session/confirm', {method: 'POST', body: {password: next}}),
-            (): Promise<unknown> => accounts.setRole('grace', 'operator')
+            (): Promise<unknown> => ui.setRole('grace', 'operator')
         )), [401, 'E_SIGN_IN'])
     })
 
@@ -341,19 +345,19 @@ describe('The door of the UI', {timeout: 60000}, (): void => {
             mallory.cookie = `k3nest-${ui.port}=${cookie}`
             mallory.key = key
             const finish = await mallory.hold(route.replace(/:\w+/g, 'x'), {method: method, body: body})
-            await accounts.setRole('mallory', 'viewer')
+            await ui.setRole('mallory', 'viewer')
             const {status, headers, text} = await finish()
             //There is no such action, which is told to anybody who was let in
             if (status === 404) {
-                await accounts.setRole('mallory', 'administrator')
+                await ui.setRole('mallory', 'administrator')
                 continue
             }
             assert.strictEqual(status, 401, `${method} ${route} ${text}`)
             assert.deepStrictEqual([JSON.parse(text).errno, headers['set-cookie']], ['E_SIGN_IN', undefined], `${method} ${route}`)
             refused.push(`${method} ${route}`)
-            await accounts.setRole('mallory', 'administrator')
+            await ui.setRole('mallory', 'administrator')
         }
-        assert.deepStrictEqual(refused.sort(), ['DELETE /api/session', 'POST /api/profile/password', 'POST /api/session/active', 'POST /api/session/confirm', 'POST /api/tickets'])
+        assert.deepStrictEqual(refused.sort(), ['DELETE /api/session', 'DELETE /api/users/:id', 'POST /api/profile/password', 'POST /api/session/active', 'POST /api/session/confirm', 'POST /api/tickets', 'POST /api/users', 'POST /api/users/:id/password', 'PUT /api/users/:id/access'])
         assert.strictEqual((await ui.browser().enter('/api/session', {username: 'mallory', password: PASSWORD})).status, 200, 'the password is the same')
     })
 
@@ -362,7 +366,7 @@ describe('The door of the UI', {timeout: 60000}, (): void => {
         const signIn: SignIn = await ui.object<SignIn>('signIn')
         const heidi: Browser = await ui.person('heidi', 'administrator')
         const session: Session = (await ui.object<Sessions>('sessions')).byCookie(heidi.cookie.split('=')[1])!
-        const demoted: Promise<void> = accounts.setRole('heidi', 'viewer')
+        const demoted: Promise<void> = (await ui.object<Accounts>('accounts')).setAccess(session.identity.id, {role: 'viewer', namespaces: []})
         const changed: Promise<unknown> = signIn.changePassword(session, PASSWORD, 'another horse battery', '127.0.0.1')
         await assert.rejects(changed, {errno: 'E_SIGN_IN'})
         await demoted
@@ -481,7 +485,7 @@ describe('The door of the UI', {timeout: 60000}, (): void => {
         const text: string = readFileSync(`${ui.storage}/audit/${file}`, 'utf8')
         const entries: Record<string, string>[] = text.trim().split('\n').map((line: string): Record<string, string> => JSON.parse(line))
         const has = (fields: Record<string, string>): void => assert.ok(entries.some((entry): boolean => Object.entries(fields).every(([key, value]): boolean => entry[key] === value)), JSON.stringify(fields))
-        has({action: 'administrator.create', name: 'alice', result: 'done', address: '127.0.0.1'})
+        has({action: 'session.open', name: 'alice', result: 'done', role: 'administrator', address: '127.0.0.1'})
         has({action: 'session.open', name: 'bob', result: 'done', role: 'viewer'})
         has({action: 'session.end', name: 'alice', reason: 'signedOut'})
         has({action: 'session.end', name: 'carol', reason: 'accessChanged'})

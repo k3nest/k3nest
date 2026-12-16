@@ -17,6 +17,7 @@ import {demoLogs} from './logs'
 import {onSetting, setting, type Setting} from './setting'
 import {demoHelm} from './helm'
 import type {CredentialsApi} from '../live/credentials'
+import type {UsersApi} from '../live/users'
 import {demoTailnet} from './tailnet'
 import {demoMachines} from './machines'
 
@@ -167,6 +168,19 @@ class Demonstration implements Source {
         all: () => Promise.resolve({port: 6443, credentials: [{id: '0123456789', purpose: 'CI', right: 'namespaceEditor', namespace: 'shop', by: 'alice', createdAt: new Date(Date.now() - 864e5).toISOString(), expiresAt: new Date(Date.now() + 29 * 864e5).toISOString()}]}),
         make: () => Promise.reject(new ApiError({code: 'E_REFUSED'}, 409)),
         revoke: () => Promise.reject(new ApiError({code: 'E_REFUSED'}, 409))
+    }
+
+    public users: UsersApi = {
+        all: () => Promise.resolve({mode: 'builtin', users: [
+            {id: '1', name: 'admin', displayName: 'admin', access: {role: 'administrator', namespaces: []}, self: true},
+            {id: '2', name: 'olga', displayName: 'Olga', access: {role: 'operator', namespaces: ['shop']}},
+            {id: '3', name: 'victor', displayName: 'Victor', access: {role: 'viewer', namespaces: []}}
+        ]}),
+        find: () => Promise.resolve([]),
+        add: () => Promise.reject(new ApiError({code: 'E_REFUSED'}, 409)),
+        setAccess: () => Promise.reject(new ApiError({code: 'E_REFUSED'}, 409)),
+        setPassword: () => Promise.reject(new ApiError({code: 'E_REFUSED'}, 409)),
+        remove: () => Promise.reject(new ApiError({code: 'E_REFUSED'}, 409))
     }
 
     public machines = demoMachines
@@ -383,7 +397,7 @@ class Demonstration implements Source {
         const before: Snapshot | undefined = this.#snapshot
         const cluster: ClusterOverview = clusterOverview({...this.#data, pods: [...this.#data.pods ?? [], ...this.#beyond.pods ?? []], podMetrics: [...this.#data.podMetrics ?? [], ...this.#beyond.podMetrics ?? []]}, {now: new Date(this.#until())})
         const nodes: NodeView[] = this.#link.state === 'api' ? this.#fleet.views.map((node: NodeView) => ({...node, kubernetes: null})) : this.#fleet.views
-        const next: Snapshot = {link: this.#link, person: {name: 'admin', role: 'administrator'}, may: ALL, cluster, nodes, nodesKnown: true, load: this.#loads(), operations: this.#fleet.operations as Operation[], tooOpen: [], rights: Object.fromEntries(this.#data.namespaces?.map(({metadata}: KubeObject) => [metadata.name, true]) ?? [])}
+        const next: Snapshot = {link: this.#link, person: {name: 'admin', role: 'administrator'}, may: ALL, cluster, nodes, nodesKnown: true, load: this.#loads(), operations: this.#fleet.operations as Operation[], rights: Object.fromEntries(this.#data.namespaces?.map(({metadata}: KubeObject) => [metadata.name, true]) ?? [])}
         this.#snapshot = share(before, next)
         for (const listener of this.#listeners) listener()
     }

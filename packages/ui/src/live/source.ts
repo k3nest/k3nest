@@ -12,12 +12,13 @@ import {share} from '../lib/share'
 import type {Store} from '../lib/store'
 import {carryOut, carryOutAll, look, removePod, rightTo, type Right} from './change'
 import {creator} from './create'
-import {apiState, channel, doing, followTopics, isAway, isLive, nodeViews, operations, tooOpen} from './line'
+import {apiState, channel, doing, followTopics, isAway, isLive, nodeViews, operations} from './line'
 import {count, kinds} from './discovery'
 import {helmApi} from './helm'
 import {connectCluster, credentialsApi} from './credentials'
 import {lanApi} from './lan'
 import {releasesApi} from './releases'
+import {usersApi} from './users'
 import {tailnetApi} from './tailnet'
 import {machinesApi} from './machines'
 import {structureApi} from './structure'
@@ -142,7 +143,7 @@ class Live implements Source {
 
     readonly #layouts: Map<string, Layout> = new Map()
 
-    #snapshot: Snapshot = {link: {state: 'up'}, may: [], cluster: undefined, nodes: [], nodesKnown: false, load: {}, operations: [], tooOpen: [], rights: {}}
+    #snapshot: Snapshot = {link: {state: 'up'}, may: [], cluster: undefined, nodes: [], nodesKnown: false, load: {}, operations: [], rights: {}}
 
     #timer: ReturnType<typeof setTimeout> | undefined
 
@@ -152,7 +153,7 @@ class Live implements Source {
 
     public constructor() {
         this.#hold(Object.values(this.#cluster))
-        for (const store of [apiState, nodeViews, operations, reach, session, blocked, tooOpen, doing]) store.subscribe(this.#soon)
+        for (const store of [apiState, nodeViews, operations, reach, session, blocked, doing]) store.subscribe(this.#soon)
         const connect = (): void => {
             const {state} = session.get()
             if (state === 'in') channel.start()
@@ -249,6 +250,8 @@ class Live implements Source {
     public lan = lanApi
 
     public credentials = credentialsApi
+
+    public users = usersApi
 
     public connect = connectCluster
 
@@ -424,7 +427,6 @@ class Live implements Source {
             starting: STARTING.has(doing.get() ?? ''),
             load: this.#loads(),
             operations: operations.get() ?? [],
-            tooOpen: tooOpen.get(),
             rights: Object.fromEntries([...this.#rights].flatMap(([name, right]) => right.get() === undefined ? [] : [[name, right.get()!]]))
         }
         this.#snapshot = share(before, next)

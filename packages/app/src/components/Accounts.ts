@@ -1,5 +1,5 @@
-import {Component, DTO, type ILogger} from 'lakutata'
-import {Configurable, Inject} from 'lakutata/decorator/di'
+import {DTO} from 'lakutata'
+import {Configurable} from 'lakutata/decorator/di'
 import {
     type AuthenticationResult,
     type Change,
@@ -7,13 +7,11 @@ import {
     createLDAPClient,
     createLDAPServer,
     type Directory,
-    DN,
     type Entry,
     type LDAPPool,
     LDAPResultException,
     type LDAPServerEngine,
-    MemberOfPlugin,
-    ReferentialIntegrityPlugin,
+    PasswordSchemes,
     ResultCode,
     UniquePlugin
 } from '@lakutata/ldap-engine'
@@ -21,36 +19,25 @@ import {randomBytes} from 'node:crypto'
 import {chmod, mkdir, readFile} from 'node:fs/promises'
 import path from 'node:path'
 import type {Role} from 'shared'
-import {type Identity, ROLE_GROUPS, type SetupView} from 'shared/access'
+import {type AccountsMode, FIRST_ACCOUNT, type FoundUser, type Identity, type NewUser, type SetupView, type UserView} from 'shared/access'
 import {AccessException} from '../exceptions/AccessException.js'
 import {RefusedException} from '../exceptions/RefusedException.js'
 import {AccountsFile} from '../lib/accountsFile.js'
 import {writeDurably} from '../lib/durableFile.js'
 import {PASSWORD_LENGTH, passwordFault, type PasswordFault, usernameOf} from '../lib/passwords.js'
 import type {SessionEnd} from '../web/types.js'
+import {type Check, People, type Person, type Vouched} from './People.js'
 
 const SUFFIX: string = 'dc=k3nest,dc=internal'
 
 const PEOPLE: string = `ou=people,${SUFFIX}`
-
-const GROUPS: string = `ou=groups,${SUFFIX}`
 
 /**
  * The identity of the supervisor in its own directory. It has no entry: its password is made at each start
  */
 const SERVICE: string = `cn=supervisor,${SUFFIX}`
 
-const ATTRIBUTES: string[] = ['uid', 'displayName', 'memberOf', 'entryUUID', 'pwdReset', 'pwdAccountLockedTime']
-
-/**
- * The time the password policy gives an account that is locked until an administrator unlocks it
- */
-const DISABLED: string = '000001010000Z'
-
-/**
- * The highest one counts
- */
-const ROLES: readonly Role[] = ['administrator', 'operator', 'viewer']
+const ATTRIBUTES: string[] = ['uid', 'displayName', 'entryUUID']
 
 /**
  * The name of an account, in the one form there is of it
@@ -61,42 +48,22 @@ function nameOf(entry: Entry): string {
     return usernameOf(uid) ?? uid
 }
 
-function groupOf(role: Role): string {
-    return `cn=${ROLE_GROUPS[role]},${GROUPS}`
+function personIn(entry: Entry): Person {
+    const name: string = nameOf(entry)
+    return {id: entry.first('entryUUID')!, name: name, displayName: entry.first('displayName') ?? name}
 }
-
-/**
- * Somebody as they are in the directory, and after how many changes of the account that was read. Reading takes a while, and
- * checking a password longer: Accounts.holds() tells whether it is still true
- */
-export interface Vouched {
-    readonly identity: Identity
-    readonly changes: number
-}
-
-/**
- * The outcome of a sign-in. name: the account, when it exists, for the audit log only
- */
-export type Authentication =
-    | { ok: true, vouched: Vouched, mustChangePassword: boolean }
-    | { ok: false, name?: string, reason: string }
-
-/**
- * How often a password is checked again because the account was changed meanwhile
- */
-const CHECKS: number = 3
 
 /**
  * The people who may open the UI: an LDAP server of lakutata inside the supervisor, on a Unix socket only, with its entries
  * in one file. Signing in goes through an LDAP client, the way an external directory would be asked.
  *
- * A file that cannot be read stops nothing but the sign-in: the cluster runs, and a one-time link still opens the UI.
+ * It begins with one account (user's decision, 2026-12-16), whose password everybody knows: it has to be changed at the first
+ * sign-in.
  *
- * Emits changed, with the id of a person, whose password or role is another one now: addListener('changed', …)
+ * A file that cannot be read stops nothing but the sign-in: the cluster runs, and a one-time link still opens the UI
  */
-export class Accounts extends Component {
-    @Inject('log')
-    protected readonly log: ILogger
+export class Accounts extends People {
+    public readonly mode: AccountsMode = 'builtin'
 
     /**
      * Where the entries are kept
@@ -121,21 +88,6 @@ export class Accounts extends Component {
     #client: LDAPPool | undefined
 
     #entries: AccountsFile | undefined
-
-    /**
-     * How often each account was changed, by name. What was read or checked before a change is worth nothing after it
-     */
-    readonly #changes: Map<string, number> = new Map()
-
-    /**
-     * Whether there is an administrator, until something changes: every visitor asks for it
-     */
-    #state: Promise<SetupView['state']> | undefined
-
-    /**
-     * The change of the accounts being made: each one looks at the accounts first
-     */
-    #turn: Promise<unknown> = Promise.resolve()
 
     protected async startup(): Promise<void> {
         if (this.simplePasswords) this.log.warn('UI_SIMPLE_PASSWORDS is set: any password is accepted, however easy to guess. For a test environment only')
@@ -163,14 +115,15 @@ export class Accounts extends Component {
         const password: string = randomBytes(32).toString('base64url')
         const server: LDAPServerEngine = createLDAPServer({
             backends: [entries],
-            plugins: [new MemberOfPlugin(), new ReferentialIntegrityPlugin(), new UniquePlugin({attributes: ['uid', 'mail']})],
+            plugins: [new UniquePlugin({attributes: ['uid', 'mail']})],
             access: {admins: [SERVICE], adminPasswords: {[SERVICE]: password}},
             plaintextBind: 'none',
             //Both ways of the directory to lock somebody out are off: anybody could lock the administrator out with them.
             //SignIn limits the guesses
             bindThrottle: {maxFailures: 0, ipMaxFailures: 0, delay: 0},
             passwordPolicy: {
-                default: {checkQuality: this.simplePasswords ? 0 : 2, minLength: this.simplePasswords ? 1 : PASSWORD_LENGTH.min, maxLength: PASSWORD_LENGTH.max, mustChange: true, safeModify: true, maxRecordedFailure: 1}
+                //1: whatever comes as text. The first password comes as a hash, and only the supervisor can give one
+                default: {checkQuality: this.simplePasswords ? 0 : 1, minLength: this.simplePasswords ? 1 : PASSWORD_LENGTH.min, maxLength: PASSWORD_LENGTH.max, mustChange: true, safeModify: true, maxRecordedFailure: 1}
             }
         })
         server.events.on('error', (error: Error): void => this.log.error('Accounts: %s', error.message))
@@ -179,99 +132,97 @@ export class Accounts extends Component {
         await server.listen({path: this.socket, mode: 0o600})
         const client: LDAPPool = createLDAPClient({url: `ldapi://${encodeURIComponent(this.socket)}`, bindDN: SERVICE, password: password})
         if (!exists) {
-            await entries.together((): Promise<void> => this.prepare(createDirectory(client)))
-            this.log.info('Accounts: new directory in %s', this.file)
+            await entries.together((): Promise<void> => this.prepare(client))
+            this.log.warn('Accounts: new directory in %s, with the administrator %s. Its password has to be changed at the first sign-in: do it now, as everybody knows the first one', this.file, FIRST_ACCOUNT.name)
         }
         if (entries.copyFailure) this.log.warn('No copy of the accounts could be made: %s', entries.copyFailure)
         this.#entries = entries
-        this.#state = undefined
         //From here on the accounts are available
         this.#client = client
     }
 
     protected async close(): Promise<void> {
         const [client, server] = [this.#client, this.#server]
-        this.#client = this.#server = this.#entries = this.#state = undefined
+        this.#client = this.#server = this.#entries = undefined
         await client?.close().catch((): void => undefined)
         await server?.close().catch((): void => undefined)
     }
 
     /**
      * The entries of a new directory
-     * @param directory
+     * @param client
      */
-    protected async prepare(directory: Directory): Promise<void> {
+    protected async prepare(client: LDAPPool): Promise<void> {
+        const directory: Directory = createDirectory(client)
         await directory.add(SUFFIX, {objectClass: ['dcObject', 'organization'], dc: 'k3nest', o: 'k3nest'})
         await directory.createOrganizationalUnit(SUFFIX, {ou: 'people'})
-        await directory.createOrganizationalUnit(SUFFIX, {ou: 'groups'})
-        for (const role of ROLES) await directory.createGroup(GROUPS, {cn: ROLE_GROUPS[role]})
+        const {name, password} = FIRST_ACCOUNT
+        const dn: string = await this.createEntry(client, name, name, password, true)
+        const [entry] = await directory.find(dn, {scope: 'base', attributes: ATTRIBUTES})
+        await this.rights.set(entry.first('entryUUID')!, {name: name, displayName: name, role: 'administrator', namespaces: []})
     }
 
     /**
-     * Whether somebody can sign in
+     * @param client
+     * @param username
+     * @param displayName
+     * @param password it is not judged here, and hashed at once: the directory takes what looks like a hash for one when the supervisor
+     * writes it, whatever it costs to check, and no text as short as the first password
+     * @param mustChange
      */
+    protected async createEntry(client: LDAPPool, username: string, displayName: string, password: string, mustChange: boolean): Promise<string> {
+        const dn: string = await createDirectory(client).createUser(PEOPLE, {uid: username, cn: username, sn: username, ...displayName && displayName !== username ? {displayName: displayName} : {}, userPassword: await new PasswordSchemes().hash(password)})
+        await this.keepPassword(client, dn, mustChange)
+        return dn
+    }
+
+    public nameOf(typed: string): string | undefined {
+        return usernameOf(typed)
+    }
+
     public async state(): Promise<SetupView['state']> {
-        if (!this.#client) return 'accountsUnavailable'
-        const state: Promise<SetupView['state']> = this.#state ??= this.administrators().then((names: string[]): SetupView['state'] => names.length ? 'ready' : 'noAdministrator')
-        return state.catch((error: Error): never => {
-            this.#state = undefined
-            throw error
+        if (!this.#client || !this.rights.available) return 'accountsUnavailable'
+        return (await this.administrators()).length ? 'ready' : 'noAdministrator'
+    }
+
+    protected async check(name: string, password: string): Promise<Check> {
+        const entry: Entry | undefined = await this.entry('uid', name)
+        //Should the directory ever take another name for this one, its guesses would be counted under a wrong name
+        if (!entry || nameOf(entry) !== name) return {ok: false, reason: 'unknownName'}
+        const result: AuthenticationResult = await this.client.authenticate({username: name, password: password, base: PEOPLE, attributes: ATTRIBUTES})
+        if (!result.ok) return {ok: false, name: name, reason: result.reason ?? 'error'}
+        return {ok: true, person: personIn(result.entry!), mustChangePassword: result.mustChangePassword === true}
+    }
+
+    protected async person(id: string): Promise<Person | undefined> {
+        const entry: Entry | undefined = await this.entry('entryUUID', id)
+        return entry && personIn(entry)
+    }
+
+    public async administrators(): Promise<string[]> {
+        return (await this.people()).filter(({id}: Person): boolean => this.rights.of(id)?.role === 'administrator').map(({name}: Person): string => name)
+    }
+
+    public async users(): Promise<UserView[]> {
+        return (await this.people()).map(({id, name, displayName}: Person): UserView => {
+            const record = this.rights.of(id)
+            return {id: id, name: name, displayName: displayName, ...record ? {access: {role: record.role, namespaces: record.namespaces}} : {}}
         })
     }
 
-    /**
-     * Whether an account is still as it was read: to be asked in the same moment in which something is done because of it
-     * @param vouched
-     */
-    public holds({identity, changes}: Vouched): boolean {
-        return this.changesOf(identity.name) === changes
+    protected async hasAdministratorBeside(id: string): Promise<boolean> {
+        return (await this.people()).some((person: Person): boolean => person.id !== id && this.rights.of(person.id)?.role === 'administrator')
+    }
+
+    public async add({name, displayName, password, role, namespaces}: NewUser, signal?: AbortSignal): Promise<Person> {
+        return (await this.create(name, password ?? '', role, {mustChangePassword: true, displayName: displayName, namespaces: namespaces, signal: signal})).identity
     }
 
     /**
-     * Check a password. The reasons of a refusal are for the audit log: the person is told one sentence
-     * @param typed
-     * @param password
+     * Everybody who has an account is in the list already
      */
-    public async authenticate(typed: string, password: string): Promise<Authentication> {
-        const username: string | undefined = usernameOf(typed)
-        if (!username) return {ok: false, reason: 'unknownName'}
-        for (let check: number = 0; check < CHECKS; check++) {
-            const changes: number = this.changesOf(username)
-            const entry: Entry | undefined = await this.entry('uid', username)
-            //Should the directory ever take another name for this one, its guesses would be counted under a wrong name
-            if (!entry || nameOf(entry) !== username) return {ok: false, reason: 'unknownName'}
-            const result: AuthenticationResult = await this.client.authenticate({username: username, password: password, base: PEOPLE, attributes: ATTRIBUTES})
-            //The password or the role was changed meanwhile: what was checked may have been the old one
-            if (this.changesOf(username) !== changes) continue
-            if (!result.ok) return {ok: false, name: username, reason: result.reason ?? 'error'}
-            const identity: Identity | undefined = this.identityOf(result.entry!)
-            return identity
-                ? {ok: true, vouched: {identity: identity, changes: changes}, mustChangePassword: result.mustChangePassword === true}
-                : {ok: false, name: username, reason: 'noRole'}
-        }
-        return {ok: false, name: username, reason: 'changedMeanwhile'}
-    }
-
-    /**
-     * Somebody as they are in the directory now
-     * @param id
-     * @returns undefined when the account is gone or disabled, or has no role
-     */
-    public async identity(id: string): Promise<Identity | undefined> {
-        const entry: Entry | undefined = await this.entry('entryUUID', id)
-        return entry && this.identityOf(entry)
-    }
-
-    /**
-     * The names of the administrators who can sign in
-     */
-    public async administrators(): Promise<string[]> {
-        const {entries} = await this.client.search(PEOPLE, {scope: 'one', attributes: ATTRIBUTES})
-        return entries
-            .map((entry: Entry): Identity | undefined => this.identityOf(entry))
-            .filter((identity: Identity | undefined): identity is Identity => identity?.role === 'administrator')
-            .map((identity: Identity): string => identity.name)
-            .sort()
+    public async search(): Promise<FoundUser[]> {
+        return []
     }
 
     /**
@@ -281,44 +232,54 @@ export class Accounts extends Component {
      * @param role
      * @param options mustChangePassword: the password was chosen by somebody else
      */
-    public async create(typed: string, password: string, role: Role, options: { mustChangePassword: boolean }): Promise<Vouched> {
+    public async create(typed: string, password: string, role: Role, options: { mustChangePassword: boolean, displayName?: string, namespaces?: string[], signal?: AbortSignal }): Promise<Vouched> {
         const username: string | undefined = usernameOf(typed)
         if (!username) throw new AccessException('E_USERNAME')
         this.judge(password, username)
         return this.change(username, async (): Promise<Identity> => {
-            if (await this.entry('uid', username)) throw new RefusedException('There is a user {name} already', {name: username})
-            const directory: Directory = createDirectory(this.client)
-            const dn: string = await directory.createUser(PEOPLE, {uid: username, cn: username, sn: username, userPassword: password})
-            await this.keepPassword(dn, options.mustChangePassword)
-            await directory.addMember(groupOf(role), dn)
-            return this.existing(username)
-        }, (identity: Identity): Vouched => this.changed(identity))
+            this.checkOrder(options.signal)
+            if (await this.entry('uid', username)) throw new AccessException('E_USER_EXISTS', {name: username})
+            await this.createEntry(this.client, username, options.displayName?.trim() ?? '', password, options.mustChangePassword)
+            const person: Person = personIn(await this.entryOf(username))
+            await this.rights.set(person.id, {name: person.name, displayName: person.displayName, role: role, namespaces: options.namespaces ?? []})
+            return this.identityOf(person)!
+        }, (identity: Identity): Vouched => ({identity: identity, changes: this.changed(identity)}))
+    }
+
+    public async remove(id: string, signal?: AbortSignal): Promise<void> {
+        const {name} = await this.known(id)
+        await this.change(name, async (): Promise<void> => {
+            this.checkOrder(signal)
+            //Another account may have the name by now
+            const {dn} = await this.entryOf(name, id)
+            await this.keepAdministrator(id)
+            //First the rights: an account without them opens nothing, should the rest fail
+            await this.rights.set(id, undefined)
+            this.changed({id: id, name: name}, 'accessChanged')
+            await createDirectory(this.client).delete(dn)
+        }, (): void => undefined)
+    }
+
+    public async resetPassword(id: string, password: string, signal?: AbortSignal): Promise<void> {
+        await this.setPassword((await this.known(id)).name, password, {mustChangePassword: true, id: id, signal: signal})
     }
 
     /**
-     * Give somebody a new password without the old one, and end their sessions
      * @param username
      * @param password
-     * @param options mustChangePassword: the password was chosen by somebody else
+     * @param options id: of the account that is meant
      */
-    public async setPassword(username: string, password: string, options: { mustChangePassword: boolean }): Promise<Vouched> {
+    public async setPassword(username: string, password: string, options: { mustChangePassword: boolean, id?: string, signal?: AbortSignal }): Promise<Vouched> {
         this.judge(password, username)
         return this.change(username, async (): Promise<Identity> => {
-            const {dn} = await this.entryOf(username)
+            this.checkOrder(options.signal)
+            const {dn} = await this.entryOf(username, options.id)
             await createDirectory(this.client).setPassword(dn, password)
-            await this.keepPassword(dn, options.mustChangePassword)
+            await this.keepPassword(this.client, dn, options.mustChangePassword)
             return this.existing(username)
-        }, (identity: Identity): Vouched => this.changed(identity, 'passwordChanged'))
+        }, (identity: Identity): Vouched => ({identity: identity, changes: this.changed(identity, 'passwordChanged')}))
     }
 
-    /**
-     * Change one's own password, with the old one: the directory checks it
-     * @param identity
-     * @param current
-     * @param next
-     * @param signal of the session: once it is aborted, nothing is changed. Another change may have come first
-     * @returns the person as they are now; undefined when the old password is wrong
-     */
     public async changePassword(identity: Identity, current: string, next: string, signal: AbortSignal): Promise<Vouched | undefined> {
         this.judge(next, identity.name)
         return this.change(identity.name, async (): Promise<Identity | undefined> => {
@@ -335,24 +296,7 @@ export class Accounts extends Component {
                 await connection.close()
             }
             return this.existing(identity.name)
-        }, (changed: Identity | undefined): Vouched | undefined => changed && this.changed(changed, 'passwordChanged'))
-    }
-
-    /**
-     * Give somebody another role, or none. Sessions of theirs end
-     * @param username
-     * @param role
-     */
-    public async setRole(username: string, role: Role | undefined): Promise<void> {
-        await this.change(username, async (): Promise<Pick<Identity, 'id' | 'name'>> => {
-            const entry: Entry = await this.entryOf(username)
-            const administrators: string[] = await this.administrators()
-            if (role !== 'administrator' && administrators.length === 1 && administrators[0] === username) throw new RefusedException('{name} is the last administrator', {name: username})
-            const directory: Directory = createDirectory(this.client)
-            for (const other of ROLES) if (other !== role && this.isIn(entry, other)) await directory.removeMember(groupOf(other), entry.dn)
-            if (role && !this.isIn(entry, role)) await directory.addMember(groupOf(role), entry.dn)
-            return {id: entry.first('entryUUID')!, name: nameOf(entry)}
-        }, (identity: Pick<Identity, 'id' | 'name'>): unknown => this.changed(identity, 'accessChanged'))
+        }, (changed: Identity | undefined): Vouched | undefined => changed && {identity: changed, changes: this.changed(changed, 'passwordChanged')})
     }
 
     /**
@@ -362,6 +306,8 @@ export class Accounts extends Component {
      */
     public async restore(): Promise<{ madeAt: string, damaged?: string }> {
         return this.inTurn(async (): Promise<{ madeAt: string, damaged?: string }> => {
+            const rights: string | undefined = this.rights.available ? undefined : await this.rights.restore()
+            if (rights && this.#client) return {madeAt: rights}
             if (this.#client) throw new RefusedException('The accounts are not damaged: nothing was changed')
             const {text, madeAt} = await AccountsFile.readCopy(this.file).catch((error: Error): never => {
                 throw new RefusedException('There is no copy of the accounts that can be used: {reason}', {reason: error.message})
@@ -380,36 +326,15 @@ export class Accounts extends Component {
                 throw error
             }
             //Nobody may go on with what was read before
-            for (const name of this.#changes.keys()) this.count(name)
+            this.countAll()
             this.log.warn('The accounts were restored as they were at %s', madeAt.toISOString())
             return {madeAt: madeAt.toISOString(), ...(damaged ? {damaged: aside} : {})}
         })
     }
 
-    /**
-     * Note that an account has changed, now that the change is on the disk, and end the sessions it concerns. Both in one
-     * moment: whoever was let in before is thrown out, and what was checked before no longer lets anybody in
-     * @param identity
-     * @param reason why the sessions end
-     */
-    protected changed(identity: Identity, reason?: SessionEnd): Vouched
-    protected changed(identity: Pick<Identity, 'id' | 'name'>, reason: SessionEnd): unknown
-    protected changed(identity: Identity, reason?: SessionEnd): Vouched {
-        this.#state = undefined
-        const changes: number = this.count(identity.name)
-        if (reason) this.emit('changed', identity.id, reason)
+    protected override changed(person: Pick<Person, 'id' | 'name'>, reason?: SessionEnd): number {
         if (this.#entries?.copyFailure) this.log.error('The copy of the accounts is not as new as they are: %s. Restoring it would bring back an older state', this.#entries.copyFailure)
-        return {identity: identity, changes: changes}
-    }
-
-    protected changesOf(name: string): number {
-        return this.#changes.get(name) ?? 0
-    }
-
-    protected count(name: string): number {
-        const changes: number = this.changesOf(name) + 1
-        this.#changes.set(name, changes)
-        return changes
+        return super.changed(person, reason)
     }
 
     protected get client(): LDAPPool {
@@ -430,7 +355,6 @@ export class Accounts extends Component {
             return done(await this.#entries.together(task))
         }).catch((error: Error): never => {
             //It was taken back. Whatever was read while it was being made is not true either
-            this.#state = undefined
             this.count(name)
             //The disk refuses the file
             if (error instanceof LDAPResultException && error.code === ResultCode.unavailable) {
@@ -441,25 +365,20 @@ export class Accounts extends Component {
         })
     }
 
-    protected inTurn<T>(task: () => Promise<T>): Promise<T> {
-        const result: Promise<T> = this.#turn.then(task)
-        this.#turn = result.catch((): void => undefined)
-        return result
-    }
-
     /**
      * A password set by the supervisor has to be changed at the next sign-in, unless the person chose it
+     * @param client
      * @param dn
      * @param mustChange
      */
-    protected async keepPassword(dn: string, mustChange: boolean): Promise<void> {
-        const [entry] = await createDirectory(this.client).find(dn, {scope: 'base', attributes: ['pwdReset']})
+    protected async keepPassword(client: LDAPPool, dn: string, mustChange: boolean): Promise<void> {
+        const [entry] = await createDirectory(client).find(dn, {scope: 'base', attributes: ['pwdReset']})
         const flag: boolean = entry?.first('pwdReset') === 'TRUE'
         if (flag === mustChange) return
         const change: Change = mustChange
             ? {operation: 'replace', attribute: 'pwdReset', values: 'TRUE'}
             : {operation: 'delete', attribute: 'pwdReset'}
-        await this.client.modify(dn, change)
+        await client.modify(dn, change)
     }
 
     protected judge(password: string, username: string): void {
@@ -472,30 +391,31 @@ export class Accounts extends Component {
         return (await this.client.search(PEOPLE, {scope: 'one', filter: filter, attributes: ATTRIBUTES})).entries[0]
     }
 
-    protected async entryOf(username: string): Promise<Entry> {
+    /**
+     * @param username
+     * @param id of the account that is meant, where that is known
+     */
+    protected async entryOf(username: string, id?: string): Promise<Entry> {
         const entry: Entry | undefined = await this.entry('uid', username)
-        if (!entry) throw new RefusedException('There is no user {name}', {name: username})
+        if (!entry || id && entry.first('entryUUID') !== id) throw new AccessException('E_USER_UNKNOWN')
         return entry
     }
 
+    protected async known(id: string): Promise<Person> {
+        const person: Person | undefined = await this.person(id)
+        if (!person) throw new AccessException('E_USER_UNKNOWN')
+        return person
+    }
+
     protected async existing(username: string): Promise<Identity> {
-        const identity: Identity | undefined = this.identityOf(await this.entryOf(username))
-        if (!identity) throw new RefusedException('{name} may not sign in', {name: username})
+        const person: Person = personIn(await this.entryOf(username))
+        const identity: Identity | undefined = this.identityOf(person)
+        if (!identity) throw new AccessException('E_NO_ACCESS')
         return identity
     }
 
-    protected identityOf(entry: Entry): Identity | undefined {
-        const role: Role | undefined = this.roleOf(entry)
-        if (!role || entry.first('pwdAccountLockedTime') === DISABLED) return undefined
-        const name: string = nameOf(entry)
-        return {id: entry.first('entryUUID')!, name: name, displayName: entry.first('displayName') ?? name, role: role, emergency: false}
-    }
-
-    protected roleOf(entry: Entry): Role | undefined {
-        return ROLES.find((role: Role): boolean => this.isIn(entry, role))
-    }
-
-    protected isIn(entry: Entry, role: Role): boolean {
-        return entry.get('memberOf').some((group: string): boolean => DN.parse(group).equals(groupOf(role)))
+    protected async people(): Promise<Person[]> {
+        const {entries} = await this.client.search(PEOPLE, {scope: 'one', attributes: ATTRIBUTES})
+        return entries.map(personIn).sort((one: Person, other: Person): number => one.name.localeCompare(other.name))
     }
 }

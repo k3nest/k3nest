@@ -11,6 +11,7 @@ import type {ApiState} from 'shared/live'
 import {ApiAccess} from '../components/ApiAccess.js'
 import {ClusterApi} from '../components/ClusterApi.js'
 import {ClusterRoles} from '../components/ClusterRoles.js'
+import {Rights} from '../components/Rights.js'
 import {KubeClient} from '../lib/kube/client.js'
 import {personOf} from '../lib/kube/headers.js'
 import {readKubeconfig} from '../lib/kube/kubeconfig.js'
@@ -45,7 +46,14 @@ describe('ClusterApi', {timeout: 60000}, (): void => {
 
     const kubeconfig = (): string => path.join(directory, 'kubeconfig')
 
-    const as = (role: Role, name: string = 'alice'): KubeClient => api.as(personOf({id: '6b1c2d3e-0000-4000-8000-000000000001', name: name, displayName: name, role: role, emergency: false}))
+    const as = (role: Role, name: string = 'alice', namespaces: string[] = []): KubeClient => api.as(personOf({id: '6b1c2d3e-0000-4000-8000-000000000001', name: name, displayName: name, role: role, namespaces: namespaces, emergency: false}))
+
+    /**
+     * Give an operator namespaces
+     */
+    const give = async (...namespaces: string[]): Promise<void> => (await container.get<Rights>('rights')).set('olga', {name: 'olga', displayName: 'olga', role: 'operator', namespaces: namespaces})
+
+    const bound = (): string[] => kube.objects.list(kube.objects.type('rbac.authorization.k8s.io', 'v1', 'rolebindings')!).filter(({metadata}: KubeObject): boolean => metadata.name === 'k3nest:operators').map(({metadata}: KubeObject): string => metadata.namespace!).sort()
 
     const ofPersons = (): RecordedRequest[] => kube.requests.filter(({rawHeaders}: RecordedRequest): boolean => rawHeaders.includes('Authorization'))
 
@@ -66,6 +74,7 @@ describe('ClusterApi', {timeout: 60000}, (): void => {
         writeFileSync(kubeconfig(), kube.kubeconfig)
         container = new Container()
         await container.registerNamed('log', Logger, {level: 'silent'})
+        await container.registerNamed('rights', Rights, {file: path.join(directory, 'rights.json')})
         await container.registerNamed('clusterRoles', ClusterRoles, {retry: 40})
         await container.registerNamed('shutdown', FakeShutdown)
     })
@@ -149,18 +158,19 @@ describe('ClusterApi', {timeout: 60000}, (): void => {
             }
         }
         assert.strictEqual(await ask(['k3nest:viewers', 'k3nest:operators']), undefined)
-        //One group too many, and everything is refused. Joined in one line they are one strange group
-        assert.strictEqual(await ask(['k3nest:viewers', 'k3nest:group:ops']), 403)
+        //A group that no binding names gives nothing, and takes nothing away
+        assert.strictEqual(await ask(['k3nest:viewers', 'k3nest:operators:gone']), undefined)
+        //Joined in one line they are one strange group
         assert.strictEqual(await ask(['k3nest:viewers, k3nest:operators']), 403)
     })
 
     it('gives each role its rights', async (): Promise<void> => {
-        kube.objects.put({apiVersion: 'v1', kind: 'Namespace', metadata: {name: 'blog', labels: {'k3nest.dev/operators': 'open'}}})
-        kube.objects.put({apiVersion: 'v1', kind: 'Namespace', metadata: {name: 'kube-system', labels: {'k3nest.dev/operators': 'open'}}})
+        kube.objects.put({apiVersion: 'v1', kind: 'Namespace', metadata: {name: 'blog'}})
+        await give('blog', 'kube-system')
         await start()
         await ready()
         const read = (role: Role, url: string): Promise<number | undefined> => codeOf(as(role).json({url: url}))
-        const make = (role: Role, namespace: string, name: string): Promise<number | undefined> => codeOf(as(role).json({
+        const make = (role: Role, namespace: string, name: string, namespaces: string[] = ['blog']): Promise<number | undefined> => codeOf(as(role, 'olga', namespaces).json({
             method: 'POST', url: `/api/v1/namespaces/${namespace}/configmaps`, body: {apiVersion: 'v1', kind: 'ConfigMap', metadata: {name: name}}
         }))
         for (const role of ['viewer', 'operator', 'administrator'] as Role[]) {
@@ -171,58 +181,42 @@ describe('ClusterApi', {timeout: 60000}, (): void => {
         assert.strictEqual(await make('viewer', 'blog', 'b'), 403)
         assert.strictEqual(await make('operator', 'shop', 'c'), 403)
         await until(async (): Promise<boolean> => await make('operator', 'blog', 'd') !== 403, 'the operators in blog')
-        assert.strictEqual(await read('operator', '/api/v1/namespaces/blog/secrets'), undefined)
-        //A system namespace stays closed, whatever its label says
-        assert.strictEqual(await make('operator', 'kube-system', 'e'), 403)
+        assert.strictEqual(await codeOf(as('operator', 'olga', ['blog']).json({url: '/api/v1/namespaces/blog/secrets'})), undefined)
+        //Another operator, who was not given it
+        assert.strictEqual(await make('operator', 'blog', 'x', []), 403)
+        //A system namespace stays closed, whatever is written down
+        assert.strictEqual(await make('operator', 'kube-system', 'e', ['blog', 'kube-system']), 403)
+        assert.deepStrictEqual(bound(), ['blog'])
         assert.strictEqual(await codeOf(as('operator').json({method: 'PATCH', url: '/api/v1/nodes/node1', body: {spec: {unschedulable: true}}, type: 'application/merge-patch+json'})), 403)
-        //Closed again: at once, and also when nobody was there to see it
-        kube.objects.put({apiVersion: 'v1', kind: 'Namespace', metadata: {name: 'blog'}})
-        await until(async (): Promise<boolean> => await make('operator', 'blog', `f${Date.now()}`) === 403, 'the end of the operators in blog')
+        await give()
+        await until((): boolean => !bound().length, 'the end of the binding')
     })
 
-    it('goes on until a right is taken away, and says that it is still there', async (): Promise<void> => {
-        const label = (open: boolean): void => kube.objects.put({apiVersion: 'v1', kind: 'Namespace', metadata: {name: 'blog', ...(open ? {labels: {'k3nest.dev/operators': 'open'}} : {})}}) as unknown as void
-        const canMake = async (): Promise<boolean> => await codeOf(as('operator').json({method: 'POST', url: '/api/v1/namespaces/blog/configmaps', body: {apiVersion: 'v1', kind: 'ConfigMap', metadata: {name: `c${Math.random()}`}}})) !== 403
-        label(true)
-        await start()
-        await ready()
-        await until(canMake, 'the operators in blog')
-        let told: number = 0
-        api.on('rights', (): void => void told++)
-        //Longer than one event, and nothing else happens meanwhile
-        kube.interferences.push({verb: 'delete', resource: 'rolebindings', answer: status(500, 'InternalError', 'etcdserver: request timed out'), times: 4})
-        label(false)
-        await until((): boolean => api.pendingRights.length === 1, 'the pending right')
-        const [{since, ...pending}] = api.pendingRights
-        assert.deepStrictEqual(pending, {namespace: 'blog', wanted: 'closed', raw: 'etcdserver: request timed out'})
-        assert.ok(await canMake(), 'that is what it warns of')
-        await until(async (): Promise<boolean> => !await canMake(), 'the end of the operators in blog')
-        await until((): boolean => !api.pendingRights.length, 'nothing pending')
-        assert.ok(Date.parse(since) > 0)
-        await until((): boolean => told === 2, 'both told')
-        assert.strictEqual(kube.interferences.length, 0)
-    })
-
-    it('takes a right away after the API was gone in the middle of it, though the others fail', async (): Promise<void> => {
-        for (const name of ['blog', 'shop']) kube.objects.put({apiVersion: 'v1', kind: 'Namespace', metadata: {name: name, labels: {'k3nest.dev/operators': 'open'}}})
-        const bound = (): string[] => kube.objects.list(kube.objects.type('rbac.authorization.k8s.io', 'v1', 'rolebindings')!).filter(({metadata}: KubeObject): boolean => metadata.name === 'k3nest:operators').map(({metadata}: KubeObject): string => metadata.namespace!).sort()
+    it('goes on until the bindings are as they should be, though some fail', async (): Promise<void> => {
+        for (const name of ['blog', 'shop']) kube.objects.put({apiVersion: 'v1', kind: 'Namespace', metadata: {name: name}})
+        await give('blog', 'shop')
         await start()
         await until((): boolean => bound().length === 2, 'both')
-        //For ever in shop, and the list is refused too
         kube.interferences.push({verb: 'delete', resource: 'rolebindings', answer: status(500, 'InternalError', 'no')}, {verb: 'list', resource: 'rolebindings', answer: status(500, 'InternalError', 'no')})
-        for (const name of ['blog', 'shop']) kube.objects.put({apiVersion: 'v1', kind: 'Namespace', metadata: {name: name}})
-        await until((): boolean => api.pendingRights.length === 3, 'all of it')
-        assert.deepStrictEqual(api.pendingRights.map(({namespace}): string => namespace).sort(), ['*', 'blog', 'shop'])
+        await give('shop')
+        //The binding is still there, but lets nobody in who does not come in its group
+        assert.strictEqual(await codeOf(as('operator', 'olga', ['shop']).json({method: 'POST', url: '/api/v1/namespaces/blog/configmaps', body: {apiVersion: 'v1', kind: 'ConfigMap', metadata: {name: 'a'}}})), 403)
         await kube.become('refuse')
         await until((): boolean => api.state.state === 'down', 'down')
-        assert.strictEqual(api.pendingRights.length, 3, 'still to be seen')
         kube.interferences.splice(0)
         await kube.become('up')
-        await until((): boolean => !bound().length, 'none')
-        await until((): boolean => !api.pendingRights.length, 'nothing pending')
+        await until((): boolean => bound().join() === 'shop', 'the one that was given')
     })
 
-    it('takes back the rights in a namespace that was closed while it was away', async (): Promise<void> => {
+    it('waits for a namespace that is not there yet', async (): Promise<void> => {
+        await give('later')
+        await start()
+        await ready()
+        kube.objects.put({apiVersion: 'v1', kind: 'Namespace', metadata: {name: 'later'}})
+        await until((): boolean => bound().join() === 'later', 'the binding')
+    })
+
+    it('takes back what was given while it was away', async (): Promise<void> => {
         kube.objects.put({apiVersion: 'rbac.authorization.k8s.io/v1', kind: 'RoleBinding', metadata: {name: 'k3nest:operators', namespace: 'shop', labels: {'app.kubernetes.io/managed-by': 'k3nest'}}, roleRef: {kind: 'ClusterRole', name: 'edit'}, subjects: []})
         kube.objects.put({apiVersion: 'rbac.authorization.k8s.io/v1', kind: 'RoleBinding', metadata: {name: 'someone-else', namespace: 'shop'}, roleRef: {kind: 'ClusterRole', name: 'edit'}, subjects: []})
         await start()
@@ -392,7 +386,8 @@ describe('ClusterApi', {timeout: 60000}, (): void => {
             await container.destroy()
             container = new Container()
             await container.registerNamed('log', Logger, {level: 'silent'})
-            await container.registerNamed('clusterRoles', ClusterRoles, {retry: 40})
+            await container.registerNamed('rights', Rights, {file: path.join(directory, 'rights.json')})
+        await container.registerNamed('clusterRoles', ClusterRoles, {retry: 40})
             await container.registerNamed('shutdown', FakeShutdown)
         }
     })

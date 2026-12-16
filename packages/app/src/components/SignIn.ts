@@ -9,10 +9,9 @@ import {Allowance} from '../lib/allowance.js'
 import {type Attempt, Attempts} from '../lib/attempts.js'
 import {elapsed, type Moment, moment} from '../lib/clock.js'
 import {Gate} from '../lib/gate.js'
-import {usernameOf} from '../lib/passwords.js'
 import type {Session} from '../web/types.js'
-import type {Accounts, Authentication, Vouched} from './Accounts.js'
 import type {Audit} from './Audit.js'
+import type {Authentication, People, Vouched} from './People.js'
 import type {OpenedSession, Sessions} from './Sessions.js'
 
 /**
@@ -37,7 +36,6 @@ const SUCCESSES: number = 20
  * What was done with a link, in the audit log
  */
 const LINK_ACTIONS: Readonly<Record<Exclude<EnterRequest['action'], 'look'>, string>> = {
-    create: 'administrator.create',
     password: 'password.reset',
     emergency: 'session.emergency'
 }
@@ -64,7 +62,7 @@ function digest(secret: string): Buffer {
  */
 export class SignIn extends Component {
     @Inject('accounts')
-    protected readonly accounts: Accounts
+    protected readonly accounts: People
 
     @Inject('sessions')
     protected readonly sessions: Sessions
@@ -113,7 +111,7 @@ export class SignIn extends Component {
      */
     public async withPassword(username: string, password: string, address: string): Promise<OpenedSession> {
         //The one name all the spellings stand for that the directory takes for the same
-        const name: string | undefined = usernameOf(username)
+        const name: string | undefined = this.accounts.nameOf(username)
         const attempts: Attempt[] = []
         for (const [limit, key] of [[this.#addresses, address], [this.#accounts, name ?? '']] as const) {
             const attempt: Attempt | number = limit.begin(key)
@@ -134,10 +132,12 @@ export class SignIn extends Component {
             throw error
         }
         if (!outcome.ok) {
-            attempts.forEach((attempt: Attempt): void => attempt.failed())
+            //With a code the password was right
+            const told: boolean = !!outcome.code && this.#successes.take(name!)
+            attempts.forEach((attempt: Attempt): void => told ? attempt.dropped() : attempt.failed())
             this.audit.record({action: 'session.open', result: 'refused', reason: outcome.reason, name: outcome.name, address: address})
             await sleep(Math.max(0, REFUSAL - elapsed(started)))
-            throw new AccessException('E_CREDENTIALS')
+            throw new AccessException(told ? outcome.code! : 'E_CREDENTIALS')
         }
         //Somebody with an account of their own must not get new guesses at the others with it
         byAddress.dropped()
@@ -201,7 +201,7 @@ export class SignIn extends Component {
         const state: LinkView['state'] = await this.accounts.state()
         return {
             state: state,
-            administrators: state === 'ready' ? await this.accounts.administrators() : [],
+            administrators: state === 'ready' && this.accounts.mode === 'builtin' ? await this.accounts.administrators() : [],
             expiresAt: new Date(Date.now() + LINK_LIFE - elapsed(link.madeAt)).toISOString()
         }
     }
@@ -225,15 +225,9 @@ export class SignIn extends Component {
         }
     }
 
-    protected async personFor(request: Extract<EnterRequest, { action: 'create' | 'password' }>): Promise<Vouched> {
-        const administrators: string[] = await this.accounts.administrators()
-        const chosen: { mustChangePassword: boolean } = {mustChangePassword: false}
-        if (request.action === 'create') {
-            if (administrators.length) throw new AccessException('E_SET_UP')
-            return this.accounts.create(request.username, request.password, 'administrator', chosen)
-        }
-        if (!administrators.includes(request.username)) throw new AccessException('E_USERNAME')
-        return this.accounts.setPassword(request.username, request.password, chosen)
+    protected async personFor(request: Extract<EnterRequest, { action: 'password' }>): Promise<Vouched> {
+        if (!(await this.accounts.administrators()).includes(request.username)) throw new AccessException('E_USERNAME')
+        return this.accounts.setPassword(request.username, request.password, {mustChangePassword: false})
     }
 
     /**

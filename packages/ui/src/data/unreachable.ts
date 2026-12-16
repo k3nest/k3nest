@@ -1,7 +1,7 @@
 import {layoutOf, type Layout} from 'shared/health'
 import type {Snapshot, Source, Trouble} from './model'
 
-const EMPTY: Snapshot = {link: {state: 'browser'}, may: [], cluster: undefined, nodes: [], nodesKnown: false, load: {}, operations: [], tooOpen: [], rights: {}}
+const EMPTY: Snapshot = {link: {state: 'browser'}, may: [], cluster: undefined, nodes: [], nodesKnown: false, load: {}, operations: [], rights: {}}
 const NOTHING: Trouble = {}
 const NO_LAYOUT: Layout = layoutOf(undefined, '')
 

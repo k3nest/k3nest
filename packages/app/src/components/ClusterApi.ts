@@ -4,7 +4,7 @@ import type {IncomingMessage} from 'node:http'
 import {readFile} from 'node:fs/promises'
 import {setTimeout as sleep} from 'node:timers/promises'
 import {isDeepStrictEqual} from 'node:util'
-import type {ApiState, PendingRight} from 'shared/live'
+import type {ApiState} from 'shared/live'
 import {GatewayException} from '../exceptions/GatewayException.js'
 import {KubeException} from '../exceptions/KubeException.js'
 import {KubeClient, type KubeCluster, type KubeEndpoint, readAnswer, readStatus} from '../lib/kube/client.js'
@@ -23,11 +23,6 @@ import type {Shutdown} from './Shutdown.js'
 export interface PersonalApi {
     readonly state: ApiState
 
-    /**
-     * Where the rights of the operators are not yet what an administrator wants
-     */
-    readonly pendingRights: PendingRight[]
-
     as(person: Person): KubeClient
 
     /**
@@ -35,9 +30,9 @@ export interface PersonalApi {
      */
     refusal(): Promise<GatewayException>
 
-    on(event: 'state' | 'rights', listener: () => void): unknown
+    on(event: 'state', listener: () => void): unknown
 
-    off(event: 'state' | 'rights', listener: () => void): unknown
+    off(event: 'state', listener: () => void): unknown
 }
 
 /**
@@ -72,7 +67,6 @@ const FAILURES: { down: number, broken: number } = {down: 2, broken: 4}
  * Events:
  *  state  (state: ApiState) at each change
  *  nodes  (nodes: KubeNode[]) all of them, at each change and each time the API comes back
- *  rights  the namespaces in which the operators have other rights than they should are others now
  */
 export class ClusterApi extends Component implements PersonalApi {
     @Inject('log')
@@ -247,7 +241,6 @@ export class ClusterApi extends Component implements PersonalApi {
     protected async init(): Promise<void> {
         //Every open channel listens to the state
         this.setMaxListeners(0)
-        this.roles.addListener('pending', (): void => this.tell('rights', undefined))
         this.#work = this.watchOver(this.#abort.signal)
     }
 
@@ -279,10 +272,6 @@ export class ClusterApi extends Component implements PersonalApi {
      */
     public get nodes(): KubeNode[] | undefined {
         return this.#state.state === 'ready' && this.#nodes ? [...this.#nodes.values()] : undefined
-    }
-
-    public get pendingRights(): PendingRight[] {
-        return this.roles.pending
     }
 
     /**
@@ -498,7 +487,7 @@ export class ClusterApi extends Component implements PersonalApi {
     protected follow(): void {
         const following: AbortController = this.#following = new AbortController()
         const supervisor: KubeClient = this.#cluster!.supervisor
-        void this.roles.followNamespaces(supervisor, following.signal)
+        void this.roles.followRights(supervisor, following.signal)
         void follow<KubeObject>(supervisor, '/api/v1/nodes', {}, {
             all: (nodes: KubeObject[]): void => {
                 this.#nodes = new Map(nodes.map((node: KubeObject): [string, KubeNode] => [node.metadata.name, kubeNode(node)]))
@@ -548,7 +537,7 @@ export class ClusterApi extends Component implements PersonalApi {
     /**
      * Emit an event. What goes wrong in a listener is not the fault of the API
      */
-    protected tell(event: 'state' | 'nodes' | 'rights', value: unknown): void {
+    protected tell(event: 'state' | 'nodes', value: unknown): void {
         try {
             this.emit(event, value)
         } catch (error) {

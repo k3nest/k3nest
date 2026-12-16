@@ -1,13 +1,13 @@
 'use client'
 
 import {useState} from 'react'
-import {Info, LogOut, RectangleEllipsis, Settings, UserRound} from 'lucide-react'
+import {Info, LogOut, RectangleEllipsis, Settings, UserRound, UsersRound} from 'lucide-react'
 import {Button} from 'react-aria-components/Button'
 import type {SessionView} from 'shared/access'
 import {session, signOut, type SessionState} from '../api/session'
 import {languageOf, setLook, useLook, type Theme} from '../lib/look'
 import type {Snapshot} from '../data/model'
-import {useSnapshot} from '../data/store'
+import {usePermission, useSnapshot} from '../data/store'
 import {cx} from '../lib/cx'
 import {useGo} from '../lib/Link'
 import {useWords} from '../i18n'
@@ -33,6 +33,7 @@ export function Account({form}: { form: 'side' | 'rail' | 'bar' }) {
     const visit = useGo()
     const person: Snapshot['person'] = useSnapshot(personOf)
     const who: SessionView | undefined = session.use(viewOf)
+    const manages: boolean = usePermission('users.manage')
     const [leaving, setLeaving] = useState<boolean>(false)
     const go = (close: () => void, path: string) => (): void => {
         close()
@@ -55,6 +56,7 @@ export function Account({form}: { form: 'side' | 'rail' | 'bar' }) {
                         <Choice label={t.settings.language} value={languageOf(look)} onChange={(language) => setLook({language})} options={[{id: 'zh', text: '中文'}, {id: 'en', text: 'English'}]}/>
                     </div>
                     <ul className={s.links}>
+                        {manages ? <li><button type="button" onClick={go(close, '/users/')}><UsersRound size={16} strokeWidth={1.75} aria-hidden/>{t.place.users}</button></li> : null}
                         <li><button type="button" onClick={go(close, '/settings/')}><Settings size={16} strokeWidth={1.75} aria-hidden/>{t.place.settings}</button></li>
                         <li><button type="button" onClick={go(close, '/settings/#about')}><Info size={16} strokeWidth={1.75} aria-hidden/>{t.settings.about}</button></li>
                         {who && !who.identity.emergency && who.mode === 'builtin' ? <li><button type="button" onClick={() => {

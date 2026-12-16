@@ -112,6 +112,24 @@ export const ROLE_GROUPS: Readonly<Record<Role, string>> = {
     administrator: 'k3nest:administrators'
 }
 
+/**
+ * The group of the operators who may change what is in a namespace. Only who was given the namespace appears to Kubernetes in it, so
+ * the right ends with the session, and nobody inherits it with a name
+ * @param namespace
+ */
+export const operatorsOf = (namespace: string): string => `${ROLE_GROUPS.operator}:${namespace}`
+
+/**
+ * What somebody may do. It is kept by k3nest, wherever the account is
+ */
+export interface Access {
+    role: Role
+    /**
+     * Where an operator may change what is there. The other roles have none: a viewer changes nothing, an administrator everything
+     */
+    namespaces: string[]
+}
+
 export interface Identity {
     /**
      * The UUID of the directory. A person is this, not the name: a name can be given to somebody else later
@@ -123,6 +141,7 @@ export interface Identity {
     name: string
     displayName: string
     role: Role
+    namespaces: string[]
     /**
      * Signed in by a one-time link without an account
      */
@@ -193,12 +212,12 @@ export interface SignedIn {
 }
 
 /**
- * POST /api/enter with a one-time link. look: what the link can do, which leaves it usable; create: make the first
- * administrator; password: set a new password for an administrator; emergency: an hour without an account
+ * POST /api/enter with a one-time link. look: what the link can do, which leaves it usable; password: set a new password for an
+ * administrator of the built-in directory; emergency: an hour without an account
  */
 export type EnterRequest =
     | { secret: string, action: 'look' }
-    | { secret: string, action: 'create' | 'password', username: string, password: string }
+    | { secret: string, action: 'password', username: string, password: string }
     | { secret: string, action: 'emergency' }
 
 /**
@@ -207,11 +226,60 @@ export type EnterRequest =
 export interface LinkView {
     state: SetupView['state']
     /**
-     * The administrators a new password can be set for
+     * The administrators a new password can be set for. None where the accounts are in an LDAP server outside
      */
     administrators: string[]
     expiresAt: string
 }
+
+/**
+ * GET /api/users: who may open the UI, and everybody else who has an account in the built-in directory
+ */
+export interface UsersView {
+    mode: AccountsMode
+    /**
+     * The addresses of the LDAP server outside
+     */
+    servers?: string[]
+    users: UserView[]
+}
+
+export interface UserView {
+    id: string
+    name: string
+    displayName: string
+    /**
+     * Not there for an account nobody has given a role
+     */
+    access?: Access
+    /**
+     * Who asks
+     */
+    self?: true
+}
+
+/**
+ * POST /api/users. In the built-in directory the account is made, which takes a password; in one outside it is there already
+ */
+export interface NewUser extends Access {
+    name: string
+    displayName?: string
+    password?: string
+}
+
+/**
+ * GET /api/directory: an account of the LDAP server outside
+ */
+export interface FoundUser {
+    id: string
+    name: string
+    displayName: string
+}
+
+/**
+ * The account the built-in directory begins with. Its password is known to everybody, so it has to be changed at the first sign-in
+ */
+export const FIRST_ACCOUNT: { name: string, password: string } = {name: 'admin', password: 'k3nest'}
 
 /**
  * The header that marks a request the page makes by itself: it does not keep the session from ending
@@ -253,8 +321,22 @@ export type AccessCode =
     | 'E_PASSWORD'
     /** 400 */
     | 'E_USERNAME'
-    /** 409: there is an administrator already */
-    | 'E_SET_UP'
+    /** 403: the password is right, but nobody has given the account a role */
+    | 'E_NO_ACCESS'
+    /** 409 {name} */
+    | 'E_USER_EXISTS'
+    /** 404 */
+    | 'E_USER_UNKNOWN'
+    /** 409: without this one nobody could manage k3nest */
+    | 'E_LAST_ADMINISTRATOR'
+    /** 409: nobody takes their own rights away */
+    | 'E_OWN_ACCOUNT'
+    /** 503: the LDAP server outside does not answer, or not as it should */
+    | 'E_DIRECTORY'
+    /** 403: the LDAP server outside wants the password to be changed first */
+    | 'E_DIRECTORY_PASSWORD'
+    /** 409: the accounts of an LDAP server outside are changed there */
+    | 'E_DIRECTORY_OUTSIDE'
     /** 429: {seconds} */
     | 'E_TOO_MANY_ATTEMPTS'
     /** 429 */

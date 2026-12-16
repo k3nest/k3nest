@@ -35,25 +35,45 @@ describe('Signing in', {timeout: 120000}, (): void => {
         return readdirSync(`${ui.storage}/audit`).map((file: string): string => readFileSync(`${ui.storage}/audit/${file}`, 'utf8')).join('')
     }
 
-    it('makes the first administrator with a link that works once', async (): Promise<void> => {
+    it('begins with one administrator, who has to choose a password first', async (): Promise<void> => {
         ui = await SupervisorProcess.start()
-        assert.strictEqual(await setup(), 'noAdministrator')
+        assert.strictEqual(await setup(), 'ready')
+        assert.match(ui.output, /with the administrator admin\. Its password has to be changed/)
+        const admin: Browser = ui.browser()
+        assert.deepStrictEqual(await enter(admin, 'admin', 'k3nest'), [200, null])
+        const {identity, mustChangePassword, permissions} = (await admin.send('/api/session')).body.data
+        assert.deepStrictEqual([identity.name, identity.role, mustChangePassword, permissions], ['admin', 'administrator', true, []])
+        assert.deepStrictEqual(await codes(admin.send('/api/users')), [403, 'E_PASSWORD_CHANGE'])
+        assert.deepStrictEqual(await codes(admin.enter('/api/profile/password', {current: 'k3nest', next: 'k3nest'})), [400, 'E_PASSWORD'])
+        assert.strictEqual((await admin.enter('/api/profile/password', {current: 'k3nest', next: PASSWORD})).status, 200)
+        assert.strictEqual((await admin.send('/api/users')).status, 200)
+        assert.deepStrictEqual(await enter(ui.browser(), 'admin', 'k3nest'), [403, 'E_CREDENTIALS'])
+        //Only a new directory has it
+        await ui.call('accounts', 'create', 'bob', PASSWORD, 'administrator', {mustChangePassword: false})
+        const bob: Browser = ui.browser()
+        await enter(bob, 'bob', PASSWORD)
+        const [{id}] = (await bob.send('/api/users')).body.data.users
+        assert.strictEqual((await bob.send(`/api/users/${id}`, {method: 'DELETE'})).status, 200)
+        await ui.stop(true)
+        ui = await SupervisorProcess.start({storage: ui.storage})
+        assert.deepStrictEqual(await enter(ui.browser(), 'admin', 'k3nest'), [403, 'E_CREDENTIALS'])
+    })
+
+    it('has links that work once', async (): Promise<void> => {
+        ui = await SupervisorProcess.start()
+        await ui.administrator()
         const browser: Browser = ui.browser()
         const replaced: string = await ui.link()
         const secret: string = await ui.link()
-        const use = (fields: object): Promise<[number, string | null]> => codes(browser.enter('/api/enter', {secret: secret, action: 'create', username: 'alice', password: PASSWORD, ...fields}))
+        const use = (fields: object): Promise<[number, string | null]> => codes(browser.enter('/api/enter', {secret: secret, action: 'password', username: 'alice', password: NEXT, ...fields}))
         assert.deepStrictEqual(await use({secret: replaced}), [403, 'E_LINK'], 'a new link takes the place of the old one')
         assert.deepStrictEqual(await use({secret: 'wrong'}), [403, 'E_LINK'])
         //What is refused does not use it up
         assert.deepStrictEqual(await use({password: 'too short'}), [400, 'E_PASSWORD'])
         assert.deepStrictEqual(await use({password: 'alice in wonderland'}), [400, 'E_PASSWORD'])
-        assert.deepStrictEqual(await use({username: 'al ice'}), [400, 'E_USERNAME'])
-        assert.deepStrictEqual(await use({username: 'emergency'}), [400, 'E_USERNAME'])
-        const outcomes: [number, string | null][] = await Promise.all([use({}), use({username: 'mallory'}), use({action: 'emergency'})])
+        const outcomes: [number, string | null][] = await Promise.all([use({}), use({username: 'admin'}), use({action: 'emergency'})])
         assert.deepStrictEqual(outcomes.map(([status]): number => status).sort(), [200, 403, 403])
-        assert.strictEqual(await setup(), 'ready')
         assert.deepStrictEqual(await use({}), [403, 'E_LINK'])
-        assert.deepStrictEqual(await codes(browser.enter('/api/enter', {secret: await ui.link(), action: 'create', username: 'bob', password: PASSWORD})), [409, 'E_SET_UP'])
     })
 
     it('sets a new password with a link, and opens an emergency session', async (): Promise<void> => {
@@ -61,7 +81,7 @@ describe('Signing in', {timeout: 120000}, (): void => {
         const old: Browser = await ui.administrator()
         const browser: Browser = ui.browser()
         const secret: string = await ui.link()
-        assert.deepStrictEqual((await browser.send('/api/enter', {method: 'POST', body: {secret: secret, action: 'look'}})).body.data.administrators, ['alice'])
+        assert.deepStrictEqual((await browser.send('/api/enter', {method: 'POST', body: {secret: secret, action: 'look'}})).body.data.administrators, ['admin', 'alice'])
         assert.deepStrictEqual(await codes(browser.enter('/api/enter', {secret: secret, action: 'password', username: 'nobody', password: NEXT})), [400, 'E_USERNAME'])
         assert.strictEqual((await browser.enter('/api/enter', {secret: secret, action: 'password', username: 'alice', password: NEXT})).status, 200)
         assert.strictEqual((await browser.send('/api/session')).body.data.mustChangePassword, false)
@@ -160,7 +180,7 @@ describe('Signing in', {timeout: 120000}, (): void => {
         ui = await SupervisorProcess.start({storage: ui.storage})
         assert.strictEqual(await setup(), 'accountsUnavailable')
         assert.deepStrictEqual(await enter(ui.browser(), 'alice', PASSWORD), [503, 'E_ACCOUNTS'])
-        assert.deepStrictEqual(await codes(ui.browser().enter('/api/enter', {secret: await ui.link(), action: 'create', username: 'mallory', password: PASSWORD})), [503, 'E_ACCOUNTS'])
+        assert.deepStrictEqual(await codes(ui.browser().enter('/api/enter', {secret: await ui.link(), action: 'password', username: 'alice', password: PASSWORD})), [503, 'E_ACCOUNTS'])
         assert.strictEqual(readFileSync(file, 'utf8'), damaged)
         const emergency: Browser = ui.browser()
         assert.strictEqual((await emergency.enter('/api/enter', {secret: await ui.link(), action: 'emergency'})).status, 200)
@@ -176,7 +196,7 @@ describe('Signing in', {timeout: 120000}, (): void => {
         ui = await SupervisorProcess.start()
         const alice: Browser = await ui.administrator()
         await ui.call('accounts', 'create', 'bob', PASSWORD, 'administrator', {mustChangePassword: false})
-        await ui.call('accounts', 'setRole', 'bob', 'viewer')
+        await ui.setRole('bob', 'viewer')
         assert.strictEqual((await alice.enter('/api/profile/password', {current: PASSWORD, next: NEXT})).status, 200)
         await ui.stop(true)
         //The power went in the middle of something
@@ -249,7 +269,6 @@ describe('Signing in', {timeout: 120000}, (): void => {
         const taken = createServer().listen(0, '127.0.0.1')
         await new Promise((resolve): unknown => taken.once('listening', resolve))
         const cases: [string, object, RegExp][] = [
-            ['external directory', {env: {LDAP_URL: 'ldaps://ldap.example.com'}}, /external directories are not built yet/],
             ['no openssl', {env: {PATH: '/nowhere'}}, /openssl/],
             ['port in use', {port: (taken.address() as { port: number }).port}, /EADDRINUSE/],
             ['no certificate of the person', {env: {UI_TLS: 'files', UI_TLS_CERT_FILE: '/nowhere/cert.pem', UI_TLS_KEY_FILE: '/nowhere/key.pem'}}, /ENOENT.*\/nowhere/],

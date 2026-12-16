@@ -106,7 +106,7 @@ describe('k3nest', {timeout: 60000}, (): void => {
         assert.match(payload.url, new RegExp(`^https://localhost:${PORT}/enter/#[\\w-]{43}$`))
         assert.match(payload.certificate, /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/)
         const secret: string = payload.url.split('#')[1]
-        assert.strictEqual((await browser.send('/api/enter', {method: 'POST', body: {secret: secret, action: 'look'}})).body.data.state, 'noAdministrator')
+        assert.strictEqual((await browser.send('/api/enter', {method: 'POST', body: {secret: secret, action: 'look'}})).body.data.state, 'ready')
     })
 
     it('refuses the control channel to everyone else, such as a page open in a browser', async (): Promise<void> => {

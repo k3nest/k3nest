@@ -119,12 +119,6 @@ export class Front extends Component implements IInterfaceListener {
     @Configurable(DTO.Number().integer().min(1))
     protected readonly stalled: number = 15000
 
-    /**
-     * Why the door stays closed, whatever happens
-     */
-    @Configurable(DTO.String().allow(''))
-    protected readonly closedBecause: string = ''
-
     #pages: StaticPages | undefined
 
     #door: Server | undefined
@@ -281,7 +275,6 @@ export class Front extends Component implements IInterfaceListener {
      * @param server
      */
     public async open(server: HTTPServer): Promise<void> {
-        if (this.closedBecause) return this.log.error('The management UI stays closed: %s', this.closedBecause)
         //A server that does not listen itself would never end the connections that say nothing: Node.js starts to watch them
         //when it listens
         server.emit('listening')

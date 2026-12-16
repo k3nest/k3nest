@@ -89,28 +89,8 @@ export type LiveMessage =
  */
 export type TopicEvent<All, Change = never> = { all: All } | { changed: Change }
 
-/**
- * A namespace in which the operators have other rights than an administrator wants. k3nest goes on trying
- */
-export interface PendingRight {
-    /**
-     * '*' when it is not known which namespaces are concerned
-     */
-    namespace: string
-    /**
-     * closed: the operators can still change what is in it, although an administrator has closed it
-     */
-    wanted: 'open' | 'closed'
-    since: string
-    raw: string
-}
-
 export interface ClusterTopic {
     api: ApiState
-    /**
-     * Only there while something is pending
-     */
-    rights?: PendingRight[]
     /**
      * What the supervisor is doing
      */

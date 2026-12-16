@@ -7,8 +7,8 @@ import {type Identity, type Permission, PERMISSIONS, permissionsOf, type Session
 import {AccessException} from '../exceptions/AccessException.js'
 import {elapsed, type Moment, moment} from '../lib/clock.js'
 import type {Session, SessionEnd} from '../web/types.js'
-import type {Accounts, Vouched} from './Accounts.js'
 import type {Audit} from './Audit.js'
+import type {People, Vouched} from './People.js'
 
 const MINUTE: number = 60000
 
@@ -22,7 +22,7 @@ const FRESH: number = 10 * MINUTE
  */
 const EMERGENCY: { length: number, fresh: number } = {length: 60 * MINUTE, fresh: 15 * MINUTE}
 
-const EMERGENCY_IDENTITY: Identity = {id: 'emergency', name: 'emergency', displayName: 'emergency', role: 'administrator', emergency: true}
+const EMERGENCY_IDENTITY: Identity = {id: 'emergency', name: 'emergency', displayName: 'emergency', role: 'administrator', namespaces: [], emergency: true}
 
 /**
  * How often the sessions are looked at: whether they are over, and whether the person still may
@@ -164,7 +164,7 @@ export class Sessions extends Component {
     protected readonly log: ILogger
 
     @Inject('accounts')
-    protected readonly accounts: Accounts
+    protected readonly accounts: People
 
     @Inject('audit')
     protected readonly audit: Audit
@@ -302,7 +302,7 @@ export class Sessions extends Component {
         return {
             identity: identity,
             permissions: mustChangePassword ? [] : permissionsOf(identity.role),
-            mode: 'builtin',
+            mode: this.accounts.mode,
             freshUntil: freshFor > 0 ? at(freshFor) : null,
             idleUntil: idleFor < endsIn ? at(idleFor) : null,
             endsAt: at(endsIn),
@@ -329,7 +329,7 @@ export class Sessions extends Component {
             if (session.identity.emergency || session.signal.aborted) continue
             try {
                 const identity: Identity | undefined = await this.accounts.identity(session.identity.id)
-                if (!identity || identity.role !== session.identity.role) this.end(session, 'accessChanged')
+                if (!identity || identity.role !== session.identity.role || identity.namespaces.join() !== session.identity.namespaces.join()) this.end(session, 'accessChanged')
                 else session.identity = identity
             } catch (error) {
                 return this.log.warn('The people who are signed in cannot be looked up: %s', (error as Error).message)

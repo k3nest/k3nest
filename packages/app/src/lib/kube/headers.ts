@@ -1,4 +1,5 @@
-import {type Identity, ROLE_GROUPS} from 'shared/access'
+import {type Identity, operatorsOf, ROLE_GROUPS} from 'shared/access'
+import {SYSTEM_NAMESPACES} from 'shared/credentials'
 import {GatewayException} from '../../exceptions/GatewayException.js'
 
 /**
@@ -17,12 +18,12 @@ export interface Person {
 }
 
 /**
- * Somebody who is signed in, as Kubernetes will know the person. The group of the role is the only one: the API server
- * checks each group, and one that the account of the gateway may not take has every request of the person refused
+ * Somebody who is signed in, as Kubernetes will know the person: in the group of the role, and as an operator in one for each
+ * namespace that was given. Those mean nothing but where a binding of k3nest names them
  * @param identity
  */
 export function personOf(identity: Identity): Person {
-    return {user: `${PREFIX}${identity.name.normalize('NFC')}`, uid: identity.id, groups: [ROLE_GROUPS[identity.role]]}
+    return {user: `${PREFIX}${identity.name.normalize('NFC')}`, uid: identity.id, groups: [ROLE_GROUPS[identity.role], ...identity.role === 'operator' ? identity.namespaces.filter((name: string): boolean => !SYSTEM_NAMESPACES.includes(name)).map(operatorsOf) : []]}
 }
 
 /**

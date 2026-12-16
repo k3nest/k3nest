@@ -8,6 +8,7 @@ import path from 'node:path'
 import {parse, stringify} from 'yaml'
 import {ClusterApi} from '../components/ClusterApi.js'
 import {ClusterRoles} from '../components/ClusterRoles.js'
+import {Rights} from '../components/Rights.js'
 import {ClusterSpec} from '../components/ClusterSpec.js'
 import {NodeRegistry} from '../components/NodeRegistry.js'
 import {OutsideConnection} from '../components/OutsideConnection.js'
@@ -46,6 +47,7 @@ describe('A cluster that k3nest did not make', {timeout: 60000}, (): void => {
         await container.registerNamed('shutdown', Shutdown)
         await container.registerNamed('front', Front)
         await container.registerNamed('registry', NodeRegistry)
+        await container.registerNamed('rights', Rights, {file: `${storage}/ui/rights.json`})
         await container.registerNamed('clusterRoles', ClusterRoles)
         await container.registerNamed('clusterApi', ClusterApi, {address: '10.89.0.11', kubeconfig: `${storage}/cluster/kubeconfig`, retryInterval: 20, checkInterval: 50})
         await container.registerNamed('connection', OutsideConnection, {timeout: 2000})

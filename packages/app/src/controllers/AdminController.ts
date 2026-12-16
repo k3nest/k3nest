@@ -1,9 +1,9 @@
 import {Controller} from 'lakutata/com/entrypoint'
 import {ServiceAction} from 'lakutata/decorator/ctrl'
 import {Inject} from 'lakutata/decorator/di'
-import type {Accounts} from '../components/Accounts.js'
 import type {Audit} from '../components/Audit.js'
 import type {Certificates} from '../components/Certificates.js'
+import type {People} from '../components/People.js'
 import type {SignIn} from '../components/SignIn.js'
 import {RefusedException} from '../exceptions/RefusedException.js'
 import type {Front} from '../web/Front.js'
@@ -34,7 +34,7 @@ export class AdminController extends Controller {
     protected readonly signIn: SignIn
 
     @Inject('accounts')
-    protected readonly accounts: Accounts
+    protected readonly accounts: People
 
     @Inject('audit')
     protected readonly audit: Audit
@@ -70,7 +70,7 @@ export class AdminController extends Controller {
         const {madeAt, damaged} = await this.accounts.restore()
         this.audit.record({action: 'accounts.restore', result: 'done', by: 'command'})
         return [
-            `The accounts are restored as they were at ${madeAt}. Passwords and roles that were changed later are the former ones again.`,
+            `The accounts are restored as they were at ${madeAt}. Passwords that were changed later are the former ones again.`,
             ...(damaged ? [`The damaged file is kept: ${damaged}`] : [])
         ].join('\n')
     }

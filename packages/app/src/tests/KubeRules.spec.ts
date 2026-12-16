@@ -10,9 +10,8 @@ import {readKubeconfig} from '../lib/kube/kubeconfig.js'
 import {Lines} from '../lib/kube/lines.js'
 import {kubeCall, kubeChannel, kubeDownload, kubeWatch} from '../lib/kube/path.js'
 import {LAYER_LABEL} from 'shared/health'
-import {isOpenToOperators, OPERATORS_LABEL} from '../lib/kube/roles.js'
 
-const identity = (name: string, role: Role = 'viewer'): Identity => ({id: '6b1c2d3e-0000-4000-8000-000000000001', name: name, displayName: name, role: role, emergency: false})
+const identity = (name: string, role: Role = 'viewer'): Identity => ({id: '6b1c2d3e-0000-4000-8000-000000000001', name: name, displayName: name, role: role, namespaces: [], emergency: false})
 
 const refused = (errno: string, calls: [string, () => unknown][]): void => {
     for (const [name, call] of calls) assert.throws(call, {errno: errno}, name)
@@ -139,7 +138,7 @@ describe('The headers of a person', (): void => {
     it('name nobody but persons of k3nest, with the group of the role alone', (): void => {
         assert.deepStrictEqual(personOf(identity('system:admin', 'administrator')), {user: 'k3nest:system:admin', uid: identity('x').id, groups: ['k3nest:administrators']})
         //Who came in by a one-time link, without an account
-        assert.ok(impersonation(personOf({id: 'emergency', name: 'emergency', displayName: 'emergency', role: 'administrator', emergency: true})))
+        assert.ok(impersonation(personOf({id: 'emergency', name: 'emergency', displayName: 'emergency', role: 'administrator', namespaces: [], emergency: true})))
         //One person, however the letters are composed
         assert.strictEqual(personOf(identity('rené')).user, 'k3nest:rené')
         for (const name of ['', ' ', 'a\r\nImpersonate-Group: system:masters', 'a\u0000', 'a '.repeat(200)]) assert.throws((): unknown => impersonation(personOf(identity(name))), name)
@@ -177,20 +176,14 @@ describe('The kubeconfig', (): void => {
     })
 })
 
-describe('The namespaces open to operators', (): void => {
+describe('The groups of an operator', (): void => {
 
-    it('are those an administrator opened, with the fence where it is asked for', (): void => {
-        const open = (name: string, labels: Record<string, string>): boolean => isOpenToOperators({metadata: {name: name, labels: labels}})
-        assert.ok(!open('shop', {}))
-        assert.ok(open('shop', {'k3nest.dev/operators': 'open'}))
-        assert.ok(!open('shop', {'k3nest.dev/operators': 'fenced'}))
-        assert.ok(!open('shop', {'k3nest.dev/operators': 'fenced', 'pod-security.kubernetes.io/enforce': 'privileged'}))
-        assert.ok(open('shop', {'k3nest.dev/operators': 'fenced', 'pod-security.kubernetes.io/enforce': 'baseline'}))
-        //The account of the gateway lives there
-        assert.ok(!open('kube-system', {'k3nest.dev/operators': 'open'}))
-    })
-
-    it('has one domain for the labels of k3nest', (): void => {
-        for (const label of [OPERATORS_LABEL, LAYER_LABEL]) assert.match(label, /^k3nest\.dev\/[a-z]+$/)
+    it('are one for each namespace that was given, never one of the system, and nobody else has them', (): void => {
+        const groups = (role: Role, ...namespaces: string[]): readonly string[] => personOf({...identity('olga', role), namespaces: namespaces}).groups
+        assert.deepStrictEqual(groups('operator', 'blog', 'shop'), ['k3nest:operators', 'k3nest:operators:blog', 'k3nest:operators:shop'])
+        assert.deepStrictEqual(groups('operator'), ['k3nest:operators'])
+        assert.deepStrictEqual(groups('operator', 'kube-system'), ['k3nest:operators'])
+        assert.deepStrictEqual(groups('viewer', 'shop'), ['k3nest:viewers'])
+        assert.match(LAYER_LABEL, /^k3nest\.dev\/[a-z]+$/)
     })
 })

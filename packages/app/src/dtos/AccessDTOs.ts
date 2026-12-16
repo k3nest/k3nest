@@ -36,8 +36,8 @@ export class EnterDTO extends DTO {
     @Expect(DTO.String().max(100).required())
     public secret: string
 
-    @Expect(DTO.String().valid('look', 'create', 'password', 'emergency').required())
-    public action: 'look' | 'create' | 'password' | 'emergency'
+    @Expect(DTO.String().valid('look', 'password', 'emergency').required())
+    public action: 'look' | 'password' | 'emergency'
 
     @Expect(DTO.String().max(USERNAME).default(''))
     public username: string

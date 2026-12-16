@@ -2,7 +2,7 @@ import {Controller, type HTTPContext, type StatusResult} from 'lakutata/com/entr
 import {GET, POST} from 'lakutata/decorator/ctrl'
 import {Inject} from 'lakutata/decorator/di'
 import type {EnterRequest, LinkView, SetupView} from 'shared/access'
-import type {Accounts} from '../components/Accounts.js'
+import type {People} from '../components/People.js'
 import type {OpenedSession, Sessions} from '../components/Sessions.js'
 import type {SignIn} from '../components/SignIn.js'
 import {EnterDTO} from '../dtos/AccessDTOs.js'
@@ -17,7 +17,7 @@ import {signedIn} from './SessionController.js'
  */
 export class SetupController extends Controller {
     @Inject('accounts')
-    protected readonly accounts: Accounts
+    protected readonly accounts: People
 
     @Inject('signIn')
     protected readonly signIn: SignIn
@@ -36,7 +36,7 @@ export class SetupController extends Controller {
      */
     @GET('/api/setup', requires('public'))
     public async state(): Promise<SetupView> {
-        return {state: await this.accounts.state(), mode: 'builtin'}
+        return {state: await this.accounts.state(), mode: this.accounts.mode}
     }
 
     /**

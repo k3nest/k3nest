@@ -50,12 +50,12 @@ export function SignIn({setup, before}: { setup?: SetupView, before?: { name: st
     return (
         <Card title={before ? t.sign.ended : 'k3nest'} text={before ? t.sign.endedText(before.displayName || before.name) : none ? t.sign.none : setup?.state === 'accountsUnavailable' ? t.sign.broken : undefined} below={(
             <>
-                {none ? null : <Help title={t.sign.forgotten}><p>{t.sign.forgottenText}</p><code>{t.sign.command}</code></Help>}
+                {none ? null : <Help title={t.sign.forgotten}><p>{setup?.mode === 'external' ? t.sign.forgottenOutside : t.sign.forgottenText}</p><code>{t.sign.command}</code></Help>}
                 {location.protocol === 'https:' ? <Help title={t.sign.certificate}><p>{t.sign.certificateText}</p><a href="/ca.crt" download>{t.sign.certificateGet}</a></Help> : null}
                 {isSecureContext ? null : <p className={s.plain}><LockOpen size={14} strokeWidth={1.75} aria-hidden/>{t.sign.plain}</p>}
             </>
         )}>
-            {none ? <div className={s.form}><p>{t.sign.forgottenText}</p><code>{t.sign.command}</code></div> : (
+            {none ? <div className={s.form}><p>{t.sign.noneText}</p><code>{t.sign.command}</code></div> : (
                 <form ref={form} className={s.form} onSubmit={submit} noValidate>
                     <Field label={t.sign.name} name="username" autoComplete="username" value={name} onChange={setName} code autoFocus={!before}/>
                     <Field label={t.sign.password} name="password" type="password" autoComplete="current-password" value={password} onChange={setPassword} autoFocus={!!before}/>

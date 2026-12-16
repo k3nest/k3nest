@@ -6,7 +6,6 @@ import type {LinkView} from 'shared/access'
 import {reasonOf} from '../api/http'
 import {lookAtLink, useLink as followLink} from '../api/session'
 import {useWords, type Words} from '../i18n'
-import {Field} from '../parts/Field'
 import {Push} from '../parts/Push'
 import {Select} from '../parts/Select'
 import {Card, Refused} from './Card'
@@ -25,7 +24,6 @@ export function Enter() {
     const [secret, setSecret] = useState<string>()
     const [link, setLink] = useState<LinkView>()
     const [reason, setReason] = useState<Reason>()
-    const [name, setName] = useState<string>('admin')
     const [whose, setWhose] = useState<string>()
     const [busy, setBusy] = useState<boolean>(false)
     useEffect(() => {
@@ -52,17 +50,17 @@ export function Enter() {
         inside()
     }
     const home = <Push onPress={inside}>{t.enter.toSignIn}</Push>
-    if (secret === '') return <Card title={t.enter.without} text={t.sign.forgottenText}><div className={s.form}><code>{t.sign.command}</code>{home}</div></Card>
+    if (secret === '') return <Card title={t.enter.without} text={t.enter.withoutText}><div className={s.form}><code>{t.sign.command}</code>{home}</div></Card>
     if (reason && !link) return <Card title={t.enter.title}><div className={s.form}><Refused reason={reason}/><code>{t.sign.command}</code>{home}</div></Card>
     if (!link) return <Card title={t.enter.title} text={t.enter.looking}>{null}</Card>
-    const fresh: boolean = link.state === 'noAdministrator'
-    const broken: boolean = link.state === 'accountsUnavailable'
+    //Where the accounts are somebody else's, or cannot be read, there is no password to set
+    const only: boolean = !link.administrators.length
     const emergency = (
         <div className={s.emergency}>
             <h2>{t.enter.emergency}</h2>
             <p>{t.enter.emergencyText}</p>
             <Refused reason={reason}/>
-            <Push look={broken ? 'main' : 'plain'} isPending={busy} onPress={() => {
+            <Push look={only ? 'main' : 'plain'} isPending={busy} onPress={() => {
                 setBusy(true)
                 go(() => followLink({secret: secret!, action: 'emergency'})).catch((error: unknown) => {
                     setReason(reasonOf(error))
@@ -72,12 +70,12 @@ export function Enter() {
         </div>
     )
     return (
-        <Card title={broken ? t.enter.title : fresh ? t.enter.create : t.enter.password} text={broken ? t.sign.broken : t.enter.expires(format.hour(link.expiresAt))}>
-            {broken ? null : (
+        <Card title={only ? t.enter.title : t.enter.password} text={link.state === 'accountsUnavailable' ? t.sign.broken : link.state === 'noAdministrator' ? t.enter.none : t.enter.expires(format.hour(link.expiresAt))}>
+            {only ? null : (
                 <>
-                    <NewPassword name={fresh ? name : whose ?? ''} ready={fresh ? !!name : !!whose} go={fresh ? t.enter.createGo : t.enter.passwordGo}
-                        submit={(password: string) => go(() => followLink({secret: secret!, action: fresh ? 'create' : 'password', username: fresh ? name : whose!, password}))}>
-                        {fresh ? <Field label={t.sign.name} autoComplete="off" value={name} onChange={setName} code/> : link.administrators.length > 1 ? (
+                    <NewPassword name={whose ?? ''} ready={!!whose} go={t.enter.passwordGo}
+                        submit={(password: string) => go(() => followLink({secret: secret!, action: 'password', username: whose!, password}))}>
+                        {link.administrators.length > 1 ? (
                             <Select label={t.enter.whose} value={whose ?? ''} onChange={setWhose} options={link.administrators.map((each: string) => ({id: each, text: each}))}/>
                         ) : <p className={s.text}>{t.enter.whose} <b>{whose}</b></p>}
                     </NewPassword>

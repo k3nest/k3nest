@@ -1,5 +1,4 @@
-import {ROLE_GROUPS} from 'shared/access'
-import type {KubeObject} from './watch.js'
+import {operatorsOf, ROLE_GROUPS} from 'shared/access'
 
 /**
  * The account k3nest goes to Kubernetes with for a person. It lives where operators can never do more than read: who may
@@ -8,24 +7,11 @@ import type {KubeObject} from './watch.js'
 export const GATEWAY: { namespace: string, name: string } = {namespace: 'kube-system', name: 'k3nest-gateway'}
 
 /**
- * On a namespace: whether operators may change what is in it. fenced: only while Pod Security keeps pods away from the
- * machine they run on. open: without that, so an operator can take over the whole cluster from there
- */
-export const OPERATORS_LABEL: string = 'k3nest.dev/operators'
-
-const ENFORCE_LABEL: string = 'pod-security.kubernetes.io/enforce'
-
-/**
  * What k3nest has made in the cluster, and may delete again
  */
 export const MANAGED: Record<string, string> = {'app.kubernetes.io/managed-by': 'k3nest'}
 
 export const OPERATORS_BINDING: string = 'k3nest:operators'
-
-/**
- * The namespaces that cannot be opened to operators, whatever their label says
- */
-const SYSTEM_NAMESPACES: readonly string[] = ['kube-system', 'kube-public', 'kube-node-lease']
 
 const RBAC: string = 'rbac.authorization.k8s.io'
 
@@ -40,7 +26,6 @@ interface Rule {
     apiGroups: string[]
     resources: string[]
     verbs: readonly string[]
-    resourceNames?: string[]
 }
 
 const groups = (...names: string[]): object[] => names.map((name: string): object => ({apiGroup: RBAC, kind: 'Group', name: name}))
@@ -75,11 +60,11 @@ export function roleManifests(): Manifest[] {
             path: `/api/v1/namespaces/${GATEWAY.namespace}/serviceaccounts/${GATEWAY.name}`,
             object: {apiVersion: 'v1', kind: 'ServiceAccount', metadata: {...GATEWAY, labels: MANAGED}, automountServiceAccountToken: false}
         },
-        //It may take the name of anybody, but no group other than the three. Names cannot be limited to a prefix, so its
-        //token is worth as much as the kubeconfig. What it is good for: a request that lost its headers can do nothing
+        //It may take any name and any group: neither can be limited to a prefix, so its token is worth as much as the kubeconfig.
+        //What it is good for: a request that lost its headers can do nothing. Only headers.ts writes them
         clusterRole('k3nest:gateway', [
             {apiGroups: [''], resources: ['users'], verbs: ['impersonate']},
-            {apiGroups: [''], resources: ['groups'], verbs: ['impersonate'], resourceNames: [viewer, operator, administrator]},
+            {apiGroups: [''], resources: ['groups'], verbs: ['impersonate']},
             {apiGroups: ['authentication.k8s.io'], resources: ['uids'], verbs: ['impersonate']}
         ]),
         clusterBinding('k3nest:gateway', 'k3nest:gateway', [{kind: 'ServiceAccount', ...GATEWAY}]),
@@ -99,7 +84,8 @@ export function roleManifests(): Manifest[] {
 }
 
 /**
- * Lets the operators change what is in a namespace
+ * Lets those operators change what is in a namespace who were given it. Who they are is not said here: they come in a group of their
+ * own, for as long as they have the right
  * @param namespace
  */
 export function operatorsBinding(namespace: string): Manifest {
@@ -110,17 +96,7 @@ export function operatorsBinding(namespace: string): Manifest {
             kind: 'RoleBinding',
             metadata: {name: OPERATORS_BINDING, namespace: namespace, labels: MANAGED},
             roleRef: {apiGroup: RBAC, kind: 'ClusterRole', name: 'edit'},
-            subjects: groups(ROLE_GROUPS.operator)
+            subjects: groups(operatorsOf(namespace))
         }
     }
-}
-
-/**
- * Whether operators may change what is in a namespace
- * @param namespace
- */
-export function isOpenToOperators(namespace: KubeObject): boolean {
-    const {name, labels = {}} = namespace.metadata
-    if (SYSTEM_NAMESPACES.includes(name)) return false
-    return labels[OPERATORS_LABEL] === 'open' || (labels[OPERATORS_LABEL] === 'fenced' && ['baseline', 'restricted'].includes(labels[ENFORCE_LABEL]))
 }
