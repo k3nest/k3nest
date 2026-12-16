@@ -59,7 +59,7 @@ export interface Planned {
 /**
  * Says on a Node which operation has cordoned it
  */
-const OPERATION_ANNOTATION: string = 'k3nest.dev/operation'
+export const OPERATION_ANNOTATION: string = 'k3nest.dev/operation'
 
 /**
  * What a Node had before it was cordoned, to give it back
@@ -488,12 +488,7 @@ export class NodeLifecycle extends Component {
         if (blocker?.code === 'ONLY_SERVER') throw new OnlyServerException('{node} is the only server: without it there is no cluster', {node: name})
         if (blocker?.code === 'EXTERNAL_NO_REBUILD') throw new ExternalMachineException('{node} is a machine of somebody: remove it, then add it again', {node: name})
         if (blocker) throw new BusyException('{node} has an operation that is not over: {kind} ({operation})', {...blocker.params})
-        if (confirmation.plan !== plan.hash) throw new PlanChangedException('The situation has changed since the plan was made: look at it again')
-        const missing: string[] = plan.findings.map(({allow}: Finding): string | undefined => allow).filter((key): key is string => !!key && !confirmation.allow.includes(key))
-        if (missing.length) throw new NotConfirmedException('What would be lost was not accepted: {losses}', {losses: missing.join(', ')})
-        if (plan.confirm === 'typed' && confirmation.confirm !== name) throw new NotConfirmedException('Something would be lost: the name of the node has to be given')
-        //Nothing is waited for from here until the order is taken
-        confirmation.vouch?.(plan)
+        checkConfirmation(plan, name, confirmation)
         return this.takeOut(plan, name, confirmation.by)
     }
 
@@ -570,7 +565,7 @@ export class NodeLifecycle extends Component {
         this.log.error('%s is not installed: %s\nTo build it again, with a new disk: k3nest node rebuild %s. To give it up: k3nest node remove %s', name, reason.raw ?? reason.code, name, name)
     }
 
-    protected checkOpen(): void {
+    public checkOpen(): void {
         if (!this.#open) throw new NotNowException('The supervisor is starting: try again in a moment')
     }
 
@@ -827,13 +822,24 @@ export class NodeLifecycle extends Component {
         }
     }
 
+    /**
+     * Press the power button of a machine and wait until it is off
+     * @param name
+     * @param signal
+     */
+    public async switchOff(name: string, signal: AbortSignal): Promise<void> {
+        this.#inspections.get(name)?.abort()
+        this.nodeAccess.disconnect(name)
+        await abortable(this.machines.powerOff(name), signal)
+    }
+
     protected async powerOff({node, operation, signal}: StepContext): Promise<void> {
         this.#inspections.get(node)?.abort()
         this.nodeAccess.disconnect(node)
         //k3nest turns to another server meanwhile, where there is one
         if (operation.kind === 'node.resize') await this.registry.recordLeaving(node, true)
         //One that never joined holds nothing: it may not even have booted far enough to power off
-        if (operation.steps.some(({code}): boolean => code === 'leaveCluster' || code === 'resize')) await abortable(this.machines.powerOff(node), signal)
+        if (operation.steps.some(({code}): boolean => code === 'leaveCluster' || code === 'resize')) await this.switchOff(node, signal)
         else await this.machines.kill(node)
     }
 
@@ -1012,6 +1018,20 @@ export class NodeLifecycle extends Component {
             spec: {taints: marks.taints.length ? marks.taints : null, unschedulable: cordon && marks.unschedulable ? true : null}
         }, signal))
     }
+}
+
+/**
+ * See that a person has agreed to the plan as it is now. Nothing is waited for from here until the order is taken
+ * @param plan made a moment ago
+ * @param name of the node it is about
+ * @param confirmation
+ */
+export function checkConfirmation(plan: Plan, name: string, confirmation: Confirmation): void {
+    if (confirmation.plan !== plan.hash) throw new PlanChangedException('The situation has changed since the plan was made: look at it again')
+    const missing: string[] = plan.findings.map(({allow}: Finding): string | undefined => allow).filter((key): key is string => !!key && !confirmation.allow.includes(key))
+    if (missing.length) throw new NotConfirmedException('What would be lost was not accepted: {losses}', {losses: missing.join(', ')})
+    if (plan.confirm === 'typed' && confirmation.confirm !== name) throw new NotConfirmedException('Something would be lost: the name of the node has to be given')
+    confirmation.vouch?.(plan)
 }
 
 /**

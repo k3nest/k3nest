@@ -151,6 +151,8 @@ export class PlayedNodes {
         const node: NodeView | undefined = this.#fleet.views.find((each: NodeView): boolean => each.name === name)
         if (!node) throw refused('E_NODE_UNKNOWN', `There is no ${name}`, 404)
         if (method === 'GET' && !action) return node
+        //The sample cluster always answers: there is nothing to recover
+        if (action === 'recover') throw refused('E_REFUSED', 'The cluster answers')
         if (method === 'GET') {
             need('nodes.rebuild')
             return this.#fleet.planRemoval(name, 'node.rebuild')

@@ -54,7 +54,7 @@ export const PERMISSIONS: Readonly<Record<Permission, PermissionRule>> = {
     //A node that was never finished has nothing to lose: the action asks for the password when the node works
     'nodes.rebuild': {roles: ADMINISTRATORS, fresh: 'never'},
     'nodes.remove': {roles: ADMINISTRATORS, fresh: 'always'},
-    //Another role or another size: the node goes off, or leaves the control plane
+    //Another role or another size: the node goes off, or leaves the control plane. Going on with one server: the others leave it
     'nodes.change': {roles: ADMINISTRATORS, fresh: 'always'},
     //No password once more (the user's decision, 2026-12-15): who opens a shell is in the audit log
     'nodes.console': {roles: ADMINISTRATORS, fresh: 'never'},
@@ -81,7 +81,8 @@ const ORDERS: Readonly<Record<OperationKind, Permission>> = {
     'node.rebuild': 'nodes.rebuild',
     'node.remove': 'nodes.remove',
     'node.role': 'nodes.change',
-    'node.resize': 'nodes.change'
+    'node.resize': 'nodes.change',
+    'cluster.recover': 'nodes.change'
 }
 
 /**

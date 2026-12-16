@@ -56,7 +56,8 @@ const REASONS: Record<string, string> = {
     E_INTERRUPTED: 'it was interrupted by the end of the supervisor',
     E_CANCELLED: 'it was cancelled',
     E_DISK_GONE: 'its disk is gone',
-    E_NOT_INSTALLED: 'it is not installed'
+    E_NOT_INSTALLED: 'it is not installed',
+    E_LEFT_OUT: 'the cluster was recovered on {node}, without this server'
 }
 
 export const KINDS: Record<OperationKind, string> = {
@@ -66,7 +67,8 @@ export const KINDS: Record<OperationKind, string> = {
     'node.rebuild': 'rebuild',
     'node.role': 'change the role',
     'node.resize': 'change the size',
-    'node.start': 'start'
+    'node.start': 'start',
+    'cluster.recover': 'recover the cluster on this server'
 }
 
 export const STEPS: Record<StepCode, string> = {
@@ -91,7 +93,9 @@ export const STEPS: Record<StepCode, string> = {
     leaveTailnet: 'leave the network',
     leaveEtcd: 'leave etcd',
     switchRole: 'change the role',
-    resize: 'change the size'
+    resize: 'change the size',
+    stopServers: 'stop the other servers',
+    resetEtcd: 'reset the members of etcd'
 }
 
 export const STATES: Record<OperationState, string> = {

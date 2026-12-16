@@ -232,6 +232,15 @@ export class ClusterApi extends Component implements PersonalApi {
     }
 
     /**
+     * Since when the API has not answered, whatever was tried meanwhile; undefined while it does
+     */
+    public get silentSince(): Date | undefined {
+        return this.#silentSince
+    }
+
+    #silentSince: Date | undefined = new Date()
+
+    /**
      * The nodes as Kubernetes knows them; undefined while the API does not answer, as what was known before may be wrong
      */
     public get nodes(): KubeNode[] | undefined {
@@ -473,6 +482,7 @@ export class ClusterApi extends Component implements PersonalApi {
     }
 
     protected setState(state: ApiState['state'], reason?: ApiState['reason']): void {
+        this.#silentSince = state === 'ready' ? undefined : this.#silentSince ?? new Date()
         this.#state = {
             state: state,
             since: state === this.#state.state ? this.#state.since : new Date().toISOString(),

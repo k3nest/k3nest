@@ -10,6 +10,7 @@ import {setTimeout as sleep} from 'node:timers/promises'
 import type {Finding, NodeRole, NodeView, Operation, OperationStep, Plan, StepCode, StructureChange, StructurePlan} from 'shared'
 import type {KubeObject} from 'shared/health'
 import {ClusterNodes} from '../components/ClusterNodes.js'
+import {ClusterRecovery} from '../components/ClusterRecovery.js'
 import {ClusterSpec} from '../components/ClusterSpec.js'
 import {type Confirmation, NodeLifecycle} from '../components/NodeLifecycle.js'
 import {NodeRegistry} from '../components/NodeRegistry.js'
@@ -61,6 +62,13 @@ class World {
      */
     public readonly silent: Set<string> = new Set()
 
+    /**
+     * What etcd says on a server, and how long the API has been silent when it is, in milliseconds
+     */
+    public etcd: { leader?: boolean, learner?: boolean } = {leader: false, learner: false}
+
+    public silence: number = 60000
+
     public stopPatience: number = 10000
 
     readonly #waiting: Map<string, () => void> = new Map()
@@ -104,6 +112,8 @@ class Supervisor {
     public views: NodeViews
 
     public structure: Structure
+
+    public recovery: ClusterRecovery
 
     protected readonly container: Container = new Container()
 
@@ -236,6 +246,18 @@ class Supervisor {
                 return world.at(`${name}:ready`, stop)
             }
 
+            public async etcdOf(name: string, stop: AbortSignal): Promise<World['etcd']> {
+                await world.at(`${name}:etcd`, stop)
+                return world.etcd
+            }
+
+            public async resetEtcd(name: string, stop: AbortSignal): Promise<void> {
+                //One that has not joined yet is nothing to forget
+                for (const {name: other, role, installation} of registryOf().vms) assert.ok(other === name || role === 'agent' || installation === 'pending' || !running.has(other), `${other} runs while ${name} forgets it`)
+                await world.at(`${name}:reset`, stop)
+                world.kubernetes.down = false
+            }
+
             public async complete(name: string, stop: AbortSignal): Promise<void> {
                 await world.at(`${name}:sync`, stop)
                 await registryOf().recordInstallation(name, 'complete')
@@ -343,18 +365,24 @@ class Supervisor {
                 return {state: world.silent.has(world.located ?? '') ? 'down' : 'ready', since: new Date(0).toISOString()}
             }
 
-            public answers = async (address: string): Promise<boolean> => !world.silent.has(address)
+            public answers = async (address: string): Promise<boolean> => !world.silent.has(address) && !world.kubernetes.down
+
+            public get silentSince(): Date | undefined {
+                return world.kubernetes.down ? new Date(Date.now() - world.silence) : undefined
+            }
         })
         await container.registerNamed('clusterNodes', ClusterNodes, {interval: 20})
         await container.registerNamed('operations', Operations, {progressInterval: 1})
         await container.registerNamed('lifecycle', NodeLifecycle, {interval: 5, patience: 60, returnTimeout: 500})
         await container.registerNamed('nodeViews', NodeViews, {delay: 0})
         await container.registerNamed('structure', Structure)
+        await container.registerNamed('recovery', ClusterRecovery, {patience: 30000, returnTimeout: 500, interval: 5})
         this.structure = await container.get<Structure>('structure')
         this.registry = await container.get<NodeRegistry>('registry')
         this.operations = await container.get<Operations>('operations')
         this.lifecycle = await container.get<NodeLifecycle>('lifecycle')
         this.views = await container.get<NodeViews>('nodeViews')
+        this.recovery = await container.get<ClusterRecovery>('recovery')
         this.reconciler = await container.set(TestReconciler, {stopPatience: this.world.stopPatience, lookInterval: 10, serverInterval: 10, serverPatience: 20}) as unknown as Supervisor['reconciler']
         return this
     }
@@ -1194,6 +1222,243 @@ describe('The life of nodes', {timeout: 60000}, (): void => {
             await restart()
             assert.ok(!world.calls.includes('node2:disk'))
             assert.strictEqual((await settled(await supervisor.order('node2', 'node.rebuild'))).state, 'succeeded')
+        })
+    })
+
+    describe('A cluster that has lost its majority', (): void => {
+        const addServer = async (): Promise<Operation> => {
+            const [operation] = await supervisor.lifecycle.add({}, 1, 'server', BY, {}, signal)
+            return settled(operation)
+        }
+
+        const recover = async (name: string, changes: Partial<Confirmation> = {}): Promise<Operation> => {
+            const plan: Plan = await supervisor.recovery.plan(name, signal)
+            return supervisor.recovery.recover(name, {by: BY, plan: plan.hash, allow: plan.findings.flatMap(({allow}: Finding): string[] => allow ? [allow] : []), confirm: name, ...changes}, signal)
+        }
+
+        const codesOf = ({findings}: Plan, level?: Finding['level']): string[] => findings.filter((finding: Finding): boolean => !level || finding.level === level).map(({code}: Finding): string => code)
+
+        const started = (name: string): boolean => world.calls.includes(`${name}:start`)
+
+        beforeEach(async (): Promise<void> => {
+            await up()
+        })
+
+        it('is recovered on the server a person chose: the other one is off and left out, with its disk', async (): Promise<void> => {
+            await addServer()
+            world.kubernetes.down = true
+            const plan: Plan = await supervisor.recovery.plan('node1', signal)
+            assert.deepStrictEqual([plan.startable, plan.confirm, plan.steps], [true, 'typed', ['stopServers', 'resetEtcd', 'waitReady']])
+            assert.deepStrictEqual([codesOf(plan), plan.findings[0].items], [['SERVERS_LEFT_OUT', 'ROLE_RESTARTS'], [{name: 'node3', detail: {code: 'SERVER_ON'}}]])
+            await assert.rejects(recover('node1', {confirm: 'node3'}), {errno: 'E_NOT_CONFIRMED'})
+            await assert.rejects(recover('node1', {allow: []}), {errno: 'E_NOT_CONFIRMED'})
+            await assert.rejects(recover('node1', {plan: 'another'}), {errno: 'E_PLAN_CHANGED'})
+            const operation: Operation = await settled(await recover('node1'))
+            assert.deepStrictEqual([operation.state, operation.kind, operation.node], ['succeeded', 'cluster.recover', 'node1'])
+            const {installation, failure} = supervisor.registry.get('node3')
+            assert.deepStrictEqual([installation, failure?.code, failure?.params, world.disks.has('node3')], ['pending', 'E_LEFT_OUT', {node: 'node1'}, true])
+            assert.deepStrictEqual([supervisor.registry.server?.name, supervisor.registry.joinAddress('node2'), supervisor.registry.joinAddress('node1')], ['node1', '10.89.0.11', undefined])
+            //It is never switched on again as it is
+            await restart()
+            assert.deepStrictEqual([supervisor.failure, started('node1'), started('node3')], [undefined, true, false])
+            //What becomes of it is for a person to say, as for any node that is not finished
+            assert.strictEqual((await settled(await supervisor.order('node3', 'node.rebuild'))).state, 'succeeded')
+            assert.deepStrictEqual([supervisor.registry.get('node3').installation, supervisor.registry.joinAddress('node1')], ['complete', '10.89.0.13'])
+            assert.ok(world.kubernetes.calls.includes('etcd leaves node3'))
+        })
+
+        it('is recovered on either server, and the one left out can be removed', async (): Promise<void> => {
+            await addServer()
+            world.kubernetes.down = true
+            assert.strictEqual((await settled(await recover('node3'))).state, 'succeeded')
+            assert.strictEqual(supervisor.registry.server?.name, 'node3')
+            assert.ok(!codesOf(await supervisor.lifecycle.planRemoval('node1', 'node.remove', signal)).includes('JOINED_LATER'))
+            assert.strictEqual((await settled(await supervisor.order('node1'))).state, 'succeeded')
+            assert.deepStrictEqual(names(), ['node2', 'node3'])
+        })
+
+        it('is recovered only where that helps', async (): Promise<void> => {
+            const blocked = async (name: string): Promise<string[]> => codesOf(await supervisor.recovery.plan(name, signal), 'blocker')
+            await addServer()
+            assert.deepStrictEqual(await blocked('node1'), ['RECOVER_NOT_NEEDED'], 'the API answers')
+            assert.strictEqual(supervisor.view('node1').can.recover.allowed, false)
+            await assert.rejects(recover('node1'), {errno: 'E_REFUSED'})
+            world.kubernetes.down = true
+            await supervisor.lifecycle.planRemoval('node2', 'node.remove', signal)
+            assert.deepStrictEqual(['node1', 'node2', 'node3'].map((name: string): boolean => supervisor.view(name).can.recover.allowed), [true, false, true])
+            assert.deepStrictEqual(await blocked('node2'), ['RECOVER_NOT_SERVER'])
+            world.etcd = {leader: true, learner: false}
+            assert.deepStrictEqual(await blocked('node1'), ['RECOVER_NOT_NEEDED'], 'etcd has its majority')
+            world.etcd = {leader: false, learner: true}
+            assert.deepStrictEqual(await blocked('node1'), ['RECOVER_INCOMPLETE'])
+            world.etcd = {}
+            assert.deepStrictEqual(await blocked('node1'), [], 'etcd does not run: nothing says that it has a majority')
+            world.silence = 1000
+            assert.deepStrictEqual(await blocked('node1'), ['RECOVER_TOO_EARLY'], 'it may still be starting')
+            world.silence = 60000
+            world.broken.set('node1:etcd', new Error('no connection'))
+            assert.deepStrictEqual(await blocked('node1'), ['NODE_NOT_ANSWERING'])
+            assert.deepStrictEqual(world.calls.filter((call: string): boolean => /:(reset|off)$/.test(call)), [])
+        })
+
+        it('says what is behind it: servers that are only off, and writes that others may have had', async (): Promise<void> => {
+            await addServer()
+            await addServer()
+            await supervisor.lifecycle.switchOff('node3', signal)
+            world.kubernetes.down = true
+            const plan: Plan = await supervisor.recovery.plan('node1', signal)
+            assert.deepStrictEqual([codesOf(plan), codesOf(plan, 'loss')], [['RECOVER_START_INSTEAD', 'SERVERS_LEFT_OUT', 'RECOVER_LAST_WRITES', 'ROLE_RESTARTS'], ['SERVERS_LEFT_OUT', 'RECOVER_LAST_WRITES']])
+            assert.deepStrictEqual(plan.findings[1].items?.map(({name, detail}): string => `${name} ${detail?.code}`), ['node3 SERVER_OFF', 'node4 SERVER_ON'])
+            assert.strictEqual((await settled(await recover('node1'))).state, 'succeeded')
+            assert.deepStrictEqual(supervisor.registry.servers.map(({installation}: NodeRecord): string => installation), ['complete', 'pending', 'pending'])
+        })
+
+        it('gives up what waits for the API, on the others and on the server itself', async (): Promise<void> => {
+            await addServer()
+            world.kubernetes.pods = [pod({name: 'web', node: 'node1', owner: 'ReplicaSet/web', labels: {app: 'web'}})]
+            world.kubernetes.budgets = [budget('web', 'web', 0)]
+            const leaving: Operation = await supervisor.order('node1')
+            await until((): boolean => leaving.state === 'waiting')
+            assert.ok(world.kubernetes.nodes.get('node1')!.spec!.unschedulable)
+            world.kubernetes.down = true
+            //The way back needs the API too
+            await until((): boolean => leaving.waitingFor?.code === 'WAIT_API')
+            await supervisor.operations.decide(leaving.id, 'cancel')
+            const plan: Plan = await supervisor.recovery.plan('node1', signal)
+            assert.deepStrictEqual(plan.findings.find(({code}: Finding): boolean => code === 'OPERATION_GIVEN_UP')?.params, {node: 'node1', kind: 'node.remove'})
+            assert.strictEqual((await settled(await recover('node1'))).state, 'succeeded')
+            assert.deepStrictEqual([leaving.state, leaving.error?.code], ['failed', 'E_GIVEN_UP'])
+            assert.deepStrictEqual([supervisor.registry.server?.name, supervisor.registry.get('node1').leaving, world.kubernetes.nodes.get('node1')!.spec!.unschedulable], ['node1', undefined, undefined])
+        })
+
+        it('leaves out a node that was becoming a server, and not one that only waits for a place', async (): Promise<void> => {
+            world.stuck.add('node2:ready')
+            world.kubernetes.nodes.get('node2')!.metadata.annotations = {}
+            const plan: StructurePlan = await supervisor.structure.plan([{do: 'role', node: 'node2', role: 'server'}], signal)
+            world.kubernetes.registerServer = (): void => void (world.kubernetes.down = true)
+            const [operation] = await supervisor.structure.apply([{do: 'role', node: 'node2', role: 'server'}], {by: BY, plan: plan.hash, allow: []}, signal)
+            await until((): boolean => operation.waitingFor?.code === 'WAIT_API')
+            const [waits] = await supervisor.lifecycle.enlist({}, 1, 'server', BY, {force: true}, signal)
+            await until((): boolean => world.calls.includes('node3:copy') && waits.steps.find(({code}: OperationStep): boolean => code === 'waitServer')?.state === 'running')
+            assert.deepStrictEqual((await supervisor.recovery.plan('node1', signal)).findings[0].items?.map(({name}): string => name), ['node2'])
+            world.kubernetes.registerServer = FakeKubernetes.prototype.registerServer
+            assert.strictEqual((await settled(await recover('node1'))).state, 'succeeded')
+            const {role, installation, failure} = supervisor.registry.get('node2')
+            assert.deepStrictEqual([role, installation, failure?.code], ['server', 'pending', 'E_LEFT_OUT'])
+            assert.strictEqual((await settled(waits)).state, 'succeeded', 'it joins the server that was recovered')
+        })
+
+        it('goes on by itself once etcd is being reset, and waits for a person before', async (): Promise<void> => {
+            await addServer()
+            world.kubernetes.down = true
+            world.stuck.add('node3:off')
+            const {id} = await recover('node1')
+            await until((): boolean => world.calls.includes('node3:off'))
+            supervisor.abandon()
+            world.releaseAll()
+            await restart('waiting')
+            assert.deepStrictEqual([started('node3'), supervisor.operations.get(id).state, supervisor.operations.get(id).choices], [true, 'interrupted', ['continue', 'restore']])
+            await supervisor.operations.decide(id, 'restore')
+            assert.deepStrictEqual([(await settled(supervisor.operations.get(id))).state, supervisor.registry.get('node3').installation], ['cancelled', 'complete'])
+            world.stuck.add('node1:reset')
+            const again: Operation = await recover('node1')
+            await until((): boolean => world.calls.includes('node1:reset'))
+            supervisor.abandon()
+            world.releaseAll()
+            await restart()
+            assert.strictEqual((await settled(supervisor.operations.get(again.id))).state, 'succeeded')
+            assert.deepStrictEqual([world.calls.includes('node1:reset'), supervisor.registry.get('node3').failure?.code], [true, 'E_LEFT_OUT'])
+        })
+
+        it('can be tried on the other server when the first one fails', async (): Promise<void> => {
+            await addServer()
+            world.kubernetes.down = true
+            world.broken.set('node1:reset', new StepException('E_RESET', 'the database is damaged'))
+            const failed: Operation = await settled(await recover('node1'))
+            assert.deepStrictEqual([failed.state, failed.error?.code, failed.choices, supervisor.operations.of('node1')], ['failed', 'E_RESET', undefined, undefined], 'another attempt looks at everything again')
+            assert.strictEqual(supervisor.registry.get('node3').installation, 'complete', 'it is left out only when that has worked')
+            assert.strictEqual((await settled(await supervisor.lifecycle.start('node3', BY))).error?.code, 'E_NOT_READY')
+            assert.strictEqual((await settled(await recover('node3'))).state, 'succeeded')
+            assert.strictEqual(supervisor.registry.get('node1').failure?.code, 'E_LEFT_OUT')
+        })
+
+        it('starts the server again when its machine has ended on the way', async (): Promise<void> => {
+            await addServer()
+            world.kubernetes.down = true
+            world.stuck.add('node1:reset')
+            const operation: Operation = await recover('node1')
+            await until((): boolean => world.calls.includes('node1:reset'))
+            assert.deepStrictEqual([supervisor.view('node1').can.recover.reason?.code, codesOf(await supervisor.recovery.plan('node3', signal), 'blocker')], ['E_BUSY', ['NODE_BUSY']])
+            world.calls.length = 0
+            await supervisor.lifecycle.switchOff('node1', signal)
+            world.release('node1:reset')
+            assert.strictEqual((await settled(operation)).state, 'succeeded')
+            assert.ok(started('node1'))
+        })
+
+        it('switches a server on again that was going off when it was cancelled', async (): Promise<void> => {
+            await addServer()
+            world.kubernetes.down = true
+            world.stuck.add('node3:off')
+            const operation: Operation = await recover('node1')
+            await until((): boolean => world.calls.includes('node3:off'))
+            await supervisor.operations.decide(operation.id, 'cancel')
+            assert.strictEqual(started('node3') && world.calls.lastIndexOf('node3:start') > world.calls.lastIndexOf('node3:off'), false, 'it is still going off')
+            world.release('node3:off')
+            assert.strictEqual((await settled(operation)).state, 'cancelled')
+            assert.deepStrictEqual([world.calls.lastIndexOf('node3:start') > world.calls.lastIndexOf('node3:off'), supervisor.view('node3').machine?.state], [true, 'running'])
+        })
+
+        it('does not go on after a restart when the others are back', async (): Promise<void> => {
+            await addServer()
+            world.kubernetes.down = true
+            world.stuck.add('node1:reach')
+            const {id} = await recover('node1')
+            await until((): boolean => world.calls.filter((call: string): boolean => call === 'node1:reach').length > 1)
+            supervisor.abandon()
+            world.releaseAll()
+            world.kubernetes.down = false
+            await restart()
+            assert.deepStrictEqual([(await settled(supervisor.operations.get(id))).error?.code, world.calls.includes('node1:reset'), supervisor.registry.get('node3').installation], ['E_RESET', false, 'complete'])
+        })
+
+        it('says that machines elsewhere may go on without it', async (): Promise<void> => {
+            const join = async (name: string, address: string): Promise<void> => {
+                await supervisor.registry.addExternal({name: name, role: 'server', architecture: 'x86_64', external: {host: '203.0.113.20', port: 22, machineId: name, os: 'Debian', tailnet: {address: address, nodeKey: `nodekey:${name}`}}}, BY)
+                await supervisor.registry.recordInstallation(name, 'complete')
+            }
+            await join('east', '100.64.0.8')
+            world.kubernetes.down = true
+            const one: Plan = await supervisor.recovery.plan('node1', signal)
+            assert.deepStrictEqual([codesOf(one, 'loss'), one.steps], [['SERVERS_LEFT_OUT'], ['resetEtcd', 'waitReady']], 'there is no machine to switch off')
+            await join('west', '100.64.0.9')
+            const two: Plan = await supervisor.recovery.plan('node1', signal)
+            assert.deepStrictEqual([codesOf(two, 'loss'), two.findings.find(({code}: Finding): boolean => code === 'RECOVER_SPLITS')?.params], [['SERVERS_LEFT_OUT', 'RECOVER_LAST_WRITES', 'RECOVER_SPLITS'], {nodes: 'east, west'}])
+            assert.strictEqual((await settled(await recover('node1'))).state, 'succeeded')
+            assert.deepStrictEqual(['east', 'west'].map((name: string): string | undefined => supervisor.registry.get(name).failure?.code), ['E_LEFT_OUT', 'E_LEFT_OUT'])
+            assert.ok(world.calls.includes('east:leaveTailnet') && world.calls.includes('west:leaveTailnet'))
+        })
+
+        it('gets its majority back at the start: a server that was not finished is switched on, and an agent is not', async (): Promise<void> => {
+            world.broken.set('node3:ready', new Error('cut off')).set('node4:ready', new Error('cut off'))
+            assert.strictEqual((await addServer()).state, 'failed')
+            const [agent] = await supervisor.lifecycle.add({}, 1, 'agent', BY, {}, signal)
+            assert.strictEqual((await settled(agent)).state, 'failed')
+            await restart()
+            assert.deepStrictEqual([started('node3'), started('node4')], [true, false])
+            assert.deepStrictEqual([supervisor.registry.get('node3').installation, supervisor.view('node3').installation], ['pending', 'failed'], 'nothing is repaired')
+            //One that is damaged keeps nobody from starting
+            world.broken.set('node3:start', new Error('no bootable device'))
+            await restart()
+            assert.deepStrictEqual([supervisor.failure, started('node1'), started('node3')], [undefined, true, true])
+        })
+
+        it('switches nothing on for a cluster that was never made', async (): Promise<void> => {
+            for (const name of ['node2', 'node1']) assert.strictEqual((await settled(await supervisor.order(name))).state, 'succeeded')
+            world.broken.set('node3:ready', new Error('cut off'))
+            assert.strictEqual((await addServer()).state, 'failed')
+            await restart('installing')
+            assert.strictEqual(started('node3'), false)
         })
     })
 

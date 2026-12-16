@@ -2,7 +2,7 @@ import {Component, DTO} from 'lakutata'
 import {Configurable, Inject} from 'lakutata/decorator/di'
 import {EventEmitter} from 'node:events'
 import type {InstallState, NodeView, Operation, OperationStep, Permitted, Reason, StepCode} from 'shared'
-import {type ExternalNode, isVm, type NodeRecord, type VmNode} from '../lib/nodes.js'
+import {type ExternalNode, isLeftOut, isVm, type NodeRecord, type VmNode} from '../lib/nodes.js'
 import type {ClusterNodes} from './ClusterNodes.js'
 import type {ClusterSpec} from './ClusterSpec.js'
 import type {Machines} from './Machines.js'
@@ -114,13 +114,14 @@ export class NodeViews extends Component {
             kubernetes: kubernetes === undefined ? {ready: false, schedulable: false, version: ''} : kubernetes,
             operation: operation?.id ?? null,
             can: {
-                console: permitted(installation === 'complete' ? undefined : {code: 'E_NOT_INSTALLED'}),
+                console: permitted(installation === 'complete' ? undefined : this.notInstalled(node)),
                 power: permitted({code: 'E_EXTERNAL'}),
                 rebuild: permitted({code: 'E_EXTERNAL'}),
                 //Whether the only server may go is for the whole set of changes to say
                 remove: permitted(busy),
-                role: permitted(installation === 'complete' ? busy : {code: 'E_NOT_INSTALLED'}),
-                resize: permitted({code: 'E_EXTERNAL'})
+                role: permitted(installation === 'complete' ? busy : this.notInstalled(node)),
+                resize: permitted({code: 'E_EXTERNAL'}),
+                recover: permitted(this.noRecovery(node, operation))
             }
         }
     }
@@ -149,14 +150,31 @@ export class NodeViews extends Component {
             operation: operation?.id ?? null,
             can: {
                 console: permitted(running ? undefined : {code: 'E_STOPPED'}),
-                power: permitted(busy ?? (state !== 'installed' ? {code: 'E_NOT_INSTALLED'} : running ? {code: 'E_RUNNING'} : undefined)),
+                power: permitted(busy ?? (state !== 'installed' ? this.notInstalled(node) : running ? {code: 'E_RUNNING'} : undefined)),
                 rebuild: permitted((state === 'installed' ? onlyServer : undefined) ?? busy),
                 //Whether the only server may go is for the whole set of changes to say
                 remove: permitted(busy),
-                role: permitted(installation === 'complete' ? busy : {code: 'E_NOT_INSTALLED'}),
-                resize: permitted(installation === 'complete' ? busy : {code: 'E_NOT_INSTALLED'})
+                role: permitted(installation === 'complete' ? busy : this.notInstalled(node)),
+                resize: permitted(installation === 'complete' ? busy : this.notInstalled(node)),
+                recover: permitted(this.noRecovery(node, operation) ?? (running ? undefined : {code: 'E_STOPPED'}))
             }
         }
+    }
+
+    /**
+     * Why a node does nothing: it was never finished, or is not part of the cluster any more
+     */
+    protected notInstalled(node: NodeRecord): Reason {
+        return isLeftOut(node) ? node.failure! : {code: 'E_NOT_INSTALLED'}
+    }
+
+    /**
+     * Why the cluster cannot be recovered on a node. What is being done to it is no reason, unless it is that: it waits for the API,
+     * and is given up
+     */
+    protected noRecovery({role, installation}: NodeRecord, operation: Operation | undefined): Reason | undefined {
+        if (operation?.kind === 'cluster.recover') return {code: 'E_BUSY', params: {operation: operation.id, kind: operation.kind}}
+        return role === 'server' && installation === 'complete' && this.clusterNodes.failure ? undefined : {code: 'E_REFUSED'}
     }
 
     /**

@@ -26,6 +26,11 @@ export type NodeRole = 'server' | 'agent'
 export type Architecture = 'x86_64' | 'aarch64'
 
 /**
+ * Why a server is not one of the cluster any more: the cluster was recovered without it
+ */
+export const LEFT_OUT: string = 'E_LEFT_OUT'
+
+/**
  * How far k3s is on a node. failed: it will not be installed until someone decides to rebuild the node
  */
 export type InstallState = 'waiting' | 'copying' | 'waitingForServer' | 'installing' | 'installed' | 'failed'
@@ -71,12 +76,12 @@ export interface NodeView {
      * The operation running on it
      */
     operation: string | null
-    can: Record<'console' | 'power' | 'rebuild' | 'remove' | 'role' | 'resize', Permitted>
+    can: Record<'console' | 'power' | 'rebuild' | 'remove' | 'role' | 'resize' | 'recover', Permitted>
 }
 
 // ------------------------------------------------------------------------------------------------------- operations
 
-export type OperationKind = 'node.add' | 'node.join' | 'node.remove' | 'node.rebuild' | 'node.role' | 'node.resize' | 'node.start'
+export type OperationKind = 'node.add' | 'node.join' | 'node.remove' | 'node.rebuild' | 'node.role' | 'node.resize' | 'node.start' | 'cluster.recover'
 
 export type OperationState = 'queued' | 'running' | 'waiting' | 'interrupted' | 'cancelling' | 'succeeded' | 'failed' | 'cancelled'
 
@@ -90,6 +95,7 @@ export type StepCode =
     | 'cordon' | 'drain' | 'powerOff' | 'leaveCluster' | 'deleteDisk' | 'forget'
     | 'access' | 'tailnet' | 'podTest' | 'leaveTailnet'
     | 'leaveEtcd' | 'switchRole' | 'resize'
+    | 'stopServers' | 'resetEtcd'
 
 export interface OperationStep {
     code: StepCode

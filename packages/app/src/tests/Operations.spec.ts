@@ -6,7 +6,7 @@ import {mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'nod
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 import {setTimeout as sleep} from 'node:timers/promises'
-import type {Operation, OperationStep, StepCode} from 'shared'
+import type {Operation, OperationStep, Reason, StepCode} from 'shared'
 import {ClusterSpec} from '../components/ClusterSpec.js'
 import {type OperationOrder, Operations} from '../components/Operations.js'
 import {type Choice, isPastLimit, type OperationRecord, type Procedure, type StepContext} from '../lib/operations.js'
@@ -95,6 +95,34 @@ describe('Operations', {timeout: 20000}, (): void => {
         await operations.stop()
         for (const container of containers.splice(0)) await container.destroy()
         rmSync(directory, {recursive: true})
+    })
+
+    it('gives up what is being done to a node, in whatever state it is, and takes nothing back', async (): Promise<void> => {
+        const why: Reason = {code: 'E_GIVEN_UP'}
+        const told: (Reason | undefined)[] = []
+        operations.define('node.remove', {...removal, onFailure: async (_context: StepContext, reason: Reason): Promise<'ask'> => {
+            told.push(reason)
+            return 'ask'
+        }})
+        acts = {cordon: forever, undo: forever}
+        const running: Operation = await operations.start(order('node2'))
+        const queued: Operation = await operations.start(order('node3'))
+        const held: Operation = await operations.start(order('node4', {after: [queued.id]}))
+        await until((): boolean => running.state === 'running')
+        await operations.giveUp('node3', why)
+        assert.deepStrictEqual([queued.state, queued.error, states(queued), held.state], ['failed', why, 'pppppp', 'interrupted'])
+        await operations.giveUp('node2', why)
+        assert.deepStrictEqual([running.state, running.error, operations.of('node2'), done], ['failed', why, undefined, []])
+        //Also the way back, which may wait for ever
+        const again: Operation = await operations.start(order('node2'))
+        await until((): boolean => again.state === 'running')
+        await operations.decide(again.id, 'cancel')
+        await sleep(20)
+        assert.strictEqual(again.state, 'cancelling')
+        await operations.giveUp('node2', why)
+        assert.deepStrictEqual([again.state, written(again.id).operation.state, done], ['failed', 'failed', []])
+        await operations.giveUp('node2', why)
+        assert.deepStrictEqual(told, [why, why, why], 'what each has left behind is for its procedure to write down')
     })
 
     it('does the steps in order, and has all of them from the start', async (): Promise<void> => {

@@ -333,6 +333,27 @@ export class Operations extends Component {
     }
 
     /**
+     * Give up what is being done to a node, for good, and wait until it has ended: nothing is taken back
+     * @param node
+     * @param error why
+     */
+    public async giveUp(node: string, error: Reason): Promise<void> {
+        const entry: Running | undefined = [...this.#entries.values()].find(({record}: Running): boolean => record.operation.node === node && isOpen(record.operation))
+        if (!entry) return
+        const {operation} = entry.record
+        //One that was about to start does not
+        if (operation.state === 'queued') operation.state = 'interrupted'
+        entry.cancel.abort(new Error('given up'))
+        await entry.done
+        if (isOpen(operation)) {
+            //What it has left behind is written down, as after any failure
+            await this.procedure(operation).onFailure(this.contextOf(entry, this.current(operation), this.#stop.signal), error)
+            await this.end(entry, 'failed', error)
+        }
+        this.schedule()
+    }
+
+    /**
      * Stop them all: each ends in the state "interrupted", unless it was over
      */
     public async stop(): Promise<void> {
@@ -533,11 +554,12 @@ export class Operations extends Component {
         const step: OperationStep | undefined = this.current(operation)
         entry.cancel = new AbortController()
         this.note(entry, 'going back')
+        const {signal} = entry.cancel
         try {
-            await this.procedure(operation).undo!(this.contextOf(entry, step, this.#stop.signal))
+            await this.procedure(operation).undo!(this.contextOf(entry, step, AbortSignal.any([this.#stop.signal, signal])))
         } catch (error) {
             //It stays "cancelling" on the disk: the next start goes on with it
-            if (this.#stop.signal.aborted) return
+            if (this.#stop.signal.aborted || signal.aborted) return
             const reason: Reason = this.describe(error)
             operation.state = 'failed'
             operation.error = reason

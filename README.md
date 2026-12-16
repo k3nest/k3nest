@@ -50,7 +50,8 @@ docker stop k3nest                                                        # powe
 - The first node to be added downloads an Ubuntu cloud image (about 620 MB) and a k3s release with its images (about 230 MB) into
   `/storage`. The nodes get them from there: adding or rebuilding one needs no internet.
 - A node whose installation fails or is interrupted, be it by a `docker stop`, is reported and left alone, while the others
-  go on. `k3nest node list` says why. Rebuild it, or remove it.
+  go on. `k3nest node list` says why. Rebuild it, or remove it. A server that was not finished is switched on with the others
+  all the same: etcd may count it already, and then needs it to have a majority.
 - The container needs a network of its own: it refuses to start with `--network host`.
 - Add `-p 8080:8080 -p 8443:8443` to reach the applications of the cluster from outside, HTTP and HTTPS. A new cluster has no
   ingress controller: install Traefik on the page Network, which needs no internet, or any other one with Helm.
@@ -91,6 +92,9 @@ docker exec k3nest k3nest operation <id> cancel               # or continue, for
   first; when one of them does not succeed, the rest waits for a decision.
 - A node that gets another role stays the same node, and its containers go on. A virtual machine that gets another size is
   shut down and started again; its disk can only grow. While one of two servers is off, Kubernetes does not answer.
+- When more than half of the servers are lost for good, Kubernetes answers no more. The menu of a server that is left, on the
+  page Nodes, then offers to recover the cluster on it: the cluster goes on with the data of this server, and the others are
+  switched off and no longer part of it, to be rebuilt or removed. Do it only when they cannot come back.
 - The nodes are in `/storage/cluster/nodes.json`. The `NODE_` variables say what a new node is like unless you say otherwise. The
   number of a node that was removed is not used again.
 - To start all over, stop the container and delete `/storage/nodes` and `/storage/cluster`.

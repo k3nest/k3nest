@@ -243,12 +243,12 @@ export const en = {
     keys: {title: 'Keyboard shortcuts', palette: 'Open search', filter: 'Filter this page', move: 'Move in the overview', open: 'Open the details', actions: 'Open the actions menu', close: 'Close, or clear the filter', keys: 'Show this list'},
     node: {
         rebuilding: 'Rebuilding', ready: 'Ready', cordoned: 'Takes no new pods', notReady: 'Not ready', silent: 'Not responding', off: 'Virtual machine stopped', working: 'Installing', leaving: 'Removing', failed: 'Installation failed',
-        failedButReady: 'Installation failed, but the node has joined the cluster and accepts pods', unfinished: 'Installation failed, virtual machine not started', apiGone: 'Status unknown, virtual machine running', unsure: 'Status unknown', external: 'External node', pressed: 'Ready, with warnings', asking: 'Awaiting confirmation', unknown: 'Not in the cluster', starting: 'Starting', changing: 'Changing'
+        failedButReady: 'Installation failed, but the node has joined the cluster and accepts pods', unfinished: 'Installation failed, virtual machine not started', apiGone: 'Status unknown, virtual machine running', unsure: 'Status unknown', external: 'External node', pressed: 'Ready, with warnings', asking: 'Awaiting confirmation', unknown: 'Not in the cluster', starting: 'Starting', changing: 'Changing', recovering: 'Recovering the cluster', leftOut: 'No longer in the cluster'
     },
     segment: {
         files: 'Download k3s', prepare: 'Make the virtual machine', power: 'Power on', copy: 'Copy k3s', wait: 'Wait for server', install: 'Install', ready: 'Wait until ready',
         move: 'Move pods', off: 'Power off', leave: 'Leave cluster', erase: 'Delete disk',
-        access: 'Access account', tailnet: 'Join the network', test: 'Pods reach each other', leaveTailnet: 'Leave the network', etcd: 'Leave etcd', role: 'Change role', resize: 'Change size'
+        access: 'Access account', tailnet: 'Join the network', test: 'Pods reach each other', leaveTailnet: 'Leave the network', etcd: 'Leave etcd', role: 'Change role', resize: 'Change size', servers: 'Stop the other servers', reset: 'Reset etcd members'
     },
     track: {
         limit: 'The operation cannot be cancelled once this step has started',
@@ -256,13 +256,13 @@ export const en = {
         label: (name: string, at: number, of: number) => `Step ${at} of ${of}: ${name}`
     },
     operation: {
-        'node.add': 'Add node', 'node.join': 'Add external node', 'node.remove': 'Remove node', 'node.rebuild': 'Rebuild node', 'node.role': 'Change role', 'node.resize': 'Change size', 'node.start': 'Start node'
+        'node.add': 'Add node', 'node.join': 'Add external node', 'node.remove': 'Remove node', 'node.rebuild': 'Rebuild node', 'node.role': 'Change role', 'node.resize': 'Change size', 'node.start': 'Start node', 'cluster.recover': 'Recover cluster'
     },
     operationDone: {
-        'node.add': 'is ready', 'node.join': 'has joined', 'node.remove': 'is removed', 'node.rebuild': 'is rebuilt', 'node.role': 'has its new role', 'node.resize': 'has its new size', 'node.start': 'is started'
+        'node.add': 'is ready', 'node.join': 'has joined', 'node.remove': 'is removed', 'node.rebuild': 'is rebuilt', 'node.role': 'has its new role', 'node.resize': 'has its new size', 'node.start': 'is started', 'cluster.recover': 'has the cluster running again'
     },
     operationFailed: {
-        'node.add': 'could not be added', 'node.join': 'could not be added', 'node.remove': 'could not be removed', 'node.rebuild': 'could not be rebuilt', 'node.role': 'could not change its role', 'node.resize': 'could not change its size', 'node.start': 'could not be started'
+        'node.add': 'could not be added', 'node.join': 'could not be added', 'node.remove': 'could not be removed', 'node.rebuild': 'could not be rebuilt', 'node.role': 'could not change its role', 'node.resize': 'could not change its size', 'node.start': 'could not be started', 'cluster.recover': 'could not recover the cluster'
     },
     operationState: {queued: 'queued', running: 'running', waiting: 'awaiting confirmation', interrupted: 'interrupted', cancelling: 'cancelling', succeeded: 'completed', failed: 'failed', cancelled: 'cancelled'},
     nodes: {
@@ -271,7 +271,7 @@ export const en = {
         cpus: (count: number) => s(count, 'core'),
         pods: (count: number) => s(count, 'pod'),
         address: 'Address', version: 'k3s version', disk: 'Disk', role: 'Role', machine: 'Size',
-        remove: 'Remove', rebuild: 'Destroy and rebuild…',
+        remove: 'Remove', rebuild: 'Destroy and rebuild…', recover: 'Recover the cluster on this server…',
         stopped: (step: string) => `Stopped at “${step}”`,
         started: (time: string) => `started ${time}`,
         machineOn: 'virtual machine running, disk unchanged', machineOff: 'virtual machine not started',
@@ -343,13 +343,19 @@ export const en = {
         
         ticks: (count: number) => count === 1 ? '1 item is not confirmed' : `${count} items are not confirmed`,
         
-        wayBack: (step: string) => `It cannot be cancelled once “${step}” has started`, looking: 'Checking the resources on this node', 
+        wayBack: (step: string) => `It cannot be cancelled once “${step}” has started`
     },
     rebuilding: {
         title: (name: string) => `Destroy and rebuild ${name}`,
-        lossText: 'The disk of this node is deleted. The node is then created again with the same size and name.',
-        text: 'The disk of the node is deleted, then it is made again with the same name and size.',
-        submit: (name: string) => `Destroy and rebuild ${name}`
+        lossText: (_name: string) => 'The disk of this node is deleted. The node is then created again with the same size and name.',
+        text: (_name: string) => 'The disk of the node is deleted, then it is made again with the same name and size.',
+        submit: (name: string) => `Destroy and rebuild ${name}`, looking: 'Checking the resources on this node'
+    },
+    recovering: {
+        title: (name: string) => `Recover the cluster on ${name}`,
+        lossText: (name: string) => `etcd has lost its majority, and the cluster has stopped responding. Do this only if no other server can come back. The cluster then goes on with the etcd data on ${name}.`,
+        text: (name: string) => `The cluster has stopped responding. ${name} becomes the only member of etcd, and the cluster goes on with the etcd data it has.`,
+        submit: (name: string) => `Recover the cluster on ${name}`, looking: 'Checking the state of the cluster'
     },
     activity: {anyway: (what: string) => `${what} all the same`, title: 'Activity', running: 'Running', past: 'History', none: 'No operation is running', noneText: 'Operations that take time, such as adding, removing, rebuilding and starting nodes, show their progress here and are kept as history.', by: (name: string) => `by ${name}`, supervisor: 'k3nest', command: 'the k3nest command', cancel: 'Undo', steps: 'Steps', log: 'Log', noLog: 'No log', stopped: 'The operation is paused and continues only once confirmed.',
         choice: {continue: 'Continue', retry: 'Retry', restore: 'Restore', force: 'Force', cancel: 'Undo'},

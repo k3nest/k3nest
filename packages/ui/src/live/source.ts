@@ -23,7 +23,7 @@ import {blocked} from './channel'
 import {download, logs} from './logs'
 import type {ListSpec, ListState} from '../data/list'
 import {listOf, type Kept} from './kept'
-import {decide, operationLog, planRebuild, rebuildNode, sizes, startNode} from './nodes'
+import {decide, operationLog, planRebuild, planRecovery, rebuildNode, recover, sizes, startNode} from './nodes'
 import {node, owner, plain, pod, workload} from './project'
 import {alter, alterSecret, make, open, removeEach, removeScaler, removeWorkload, replace, save, saveScaler} from './manage'
 import {terminals} from './terminals'
@@ -253,6 +253,10 @@ class Live implements Source {
     public planRebuild = planRebuild
 
     public rebuildNode = rebuildNode
+
+    public planRecovery = planRecovery
+
+    public recover = recover
 
     public startNode = startNode
 

@@ -1,4 +1,4 @@
-import {type Architecture, MACHINE_NAME, type NodeRole, type Operation, type Reason} from 'shared'
+import {type Architecture, LEFT_OUT, MACHINE_NAME, type NodeRole, type Operation, type Reason} from 'shared'
 
 /**
  * What a virtual machine is made with. Its name comes from the index, which is never used twice: a volume on the disk of a
@@ -95,6 +95,12 @@ export type NodeRecord = VmNode | ExternalNode
 export const isVm = (node: NodeRecord): node is VmNode => node.kind === 'vm'
 
 export const isExternal = (node: NodeRecord): node is ExternalNode => node.kind === 'external'
+
+/**
+ * Whether the cluster was recovered without this server: it is never switched on again as it is
+ * @param node
+ */
+export const isLeftOut = ({failure}: NodeRecord): boolean => failure?.code === LEFT_OUT
 
 /**
  * The size of a virtual machine

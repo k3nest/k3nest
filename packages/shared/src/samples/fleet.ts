@@ -38,7 +38,7 @@ const TAKES: Record<StepCode, number> = {
     k3sFiles: 5000, prepare: 1200, start: 2500, reach: 9000, copy: 6000, waitServer: 0, install: 14000, waitReady: 7000, sync: 1500,
     cordon: 800, drain: 12000, powerOff: 5000, leaveCluster: 1500, deleteDisk: 2200, forget: 500,
     access: 2000, tailnet: 4000, podTest: 8000, leaveTailnet: 1500,
-    leaveEtcd: 1500, switchRole: 6000, resize: 800
+    leaveEtcd: 1500, switchRole: 6000, resize: 800, stopServers: 5000, resetEtcd: 11000
 }
 
 const INSTALL: StepCode[] = ['prepare', 'start', 'reach', 'copy', 'install', 'waitReady', 'sync']
@@ -169,7 +169,7 @@ export class Fleet {
             machine: {state: 'running', cpus: 2, memory: index === 1 ? 4096 : 3072, disk: '20G'},
             kubernetes: {ready: true, schedulable: true, version: VERSION},
             operation: null,
-            can: {console: {allowed: true}, power: refused('E_RUNNING'), rebuild: {allowed: true}, remove: {allowed: true}, role: {allowed: true}, resize: {allowed: true}},
+            can: {console: {allowed: true}, power: refused('E_RUNNING'), rebuild: {allowed: true}, remove: {allowed: true}, role: {allowed: true}, resize: {allowed: true}, recover: refused('E_REFUSED')},
             ...changes
         }
     }
@@ -208,7 +208,9 @@ export class Fleet {
                     rebuild: (installed ? server : undefined) ?? busy ?? {allowed: true},
                     remove: busy ?? {allowed: true},
                     role: installed ? busy ?? {allowed: true} : refused('E_NOT_INSTALLED'),
-                    resize: node.kind === 'external' ? refused('E_EXTERNAL') : installed ? busy ?? {allowed: true} : refused('E_NOT_INSTALLED')
+                    resize: node.kind === 'external' ? refused('E_EXTERNAL') : installed ? busy ?? {allowed: true} : refused('E_NOT_INSTALLED'),
+                    //The sample cluster always answers
+                    recover: refused('E_REFUSED')
                 }
             }
         })

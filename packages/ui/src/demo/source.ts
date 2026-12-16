@@ -114,6 +114,11 @@ class Demonstration implements Source {
         this.#publish()
     }
 
+    //The cluster of the demonstration always answers: nothing offers this
+    public planRecovery = (): Promise<Plan> => Promise.reject(new ApiError({code: 'E_REFUSED'}, 409))
+
+    public recover = (): Promise<void> => Promise.reject(new ApiError({code: 'E_REFUSED'}, 409))
+
     public startNode = async (node: string): Promise<void> => {
         this.#fleet.start(node, ME, Date.now())
         this.#publish()

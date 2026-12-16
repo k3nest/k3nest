@@ -6,7 +6,7 @@ import {busyOf, changesOf, piecesOf, settled, undone, withRole, withSize, withou
 const yes = {allowed: true}
 const node = (name: string, role: 'server' | 'agent', extra: Partial<NodeView> = {}): NodeView => ({
     name, kind: 'vm', role, architecture: 'aarch64', address: '10.89.0.11', installation: 'installed', machine: {state: 'running', cpus: 2, memory: 2048, disk: '20G'},
-    kubernetes: {ready: true, schedulable: true, version: 'v1'}, operation: null, can: {console: yes, power: yes, rebuild: yes, remove: yes, role: yes, resize: yes}, ...extra
+    kubernetes: {ready: true, schedulable: true, version: 'v1'}, operation: null, can: {console: yes, power: yes, rebuild: yes, remove: yes, role: yes, resize: yes, recover: yes}, ...extra
 })
 const NODES: NodeView[] = [node('node10', 'agent'), node('node2', 'agent'), node('node1', 'server')]
 const SIZE: Size = {cpus: 2, memory: 2048, disk: 20}

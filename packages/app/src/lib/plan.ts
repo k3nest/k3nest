@@ -1,9 +1,10 @@
 import {createHash} from 'node:crypto'
-import type {Finding, NodeRole, Plan, StepCode} from 'shared'
+import {type Finding, LEFT_OUT, type NodeRole, type Operation, type Plan, type StepCode} from 'shared'
 import type {KubeObject} from 'shared/health'
 import {budgetsOf, controllerOf, hasScratchData, isReady, livesOn, sortPods, withoutRoom} from './drain.js'
 import {bytesOf} from './capacity.js'
-import {isVm, type MachineSize, type NodeRecord} from './nodes.js'
+import {isLeftOut, isVm, type MachineSize, type NodeRecord} from './nodes.js'
+import {hasReached} from './operations.js'
 
 /**
  * What installs a node that has a place in the list
@@ -73,7 +74,7 @@ export function planRemoval(facts: RemovalFacts): Plan {
         findings.push(silent(node))
         return finish(kind, node.name, findings, ['powerOff', 'leaveCluster', ...end])
     }
-    if (node.installation === 'pending') findings.push({code: 'JOINED_LATER', level: 'note', group: 'cluster', params: {node: node.name}})
+    if (node.installation === 'pending' && !isLeftOut(node)) findings.push({code: 'JOINED_LATER', level: 'note', group: 'cluster', params: {node: node.name}})
     findings.push(...contentOf(facts, kubernetes))
     if (!facts.alive) findings.push({code: 'NODE_SILENT', level: 'loss', group: 'cluster', allow: 'unreachable', params: {node: node.name}})
     return finish(kind, node.name, findings, [...leaving(facts), 'powerOff', 'leaveCluster', ...end])
@@ -110,7 +111,7 @@ function planExternalRemoval(facts: RemovalFacts): Plan {
     const end: StepCode[] = ['leaveTailnet', 'forget']
     findings.push({code: 'MACHINE_KEEPS', level: 'note', group: 'machine', params: {node: node.name}})
     //Who has the machine has the cluster: the token of the servers, its authorities and all its data
-    if (node.role === 'server' && node.installation === 'complete') findings.push({code: 'MACHINE_HOLDS_CLUSTER', level: 'warning', group: 'machine', params: {node: node.name}})
+    if (node.role === 'server' && (node.installation === 'complete' || isLeftOut(node))) findings.push({code: 'MACHINE_HOLDS_CLUSTER', level: 'warning', group: 'machine', params: {node: node.name}})
     if (!facts.cluster || kubernetes && !kubernetes.nodes.some(({metadata}: KubeObject): boolean => metadata.name === node.name)) {
         findings.push({code: 'NOT_IN_CLUSTER', level: 'ok', group: 'cluster', params: {node: node.name}})
         return finish(kind, node.name, findings, end)
@@ -210,6 +211,89 @@ export function planResize({node, busy, kubernetes, alive, servers}: ChangeFacts
     if (alive && node.role === 'server' && servers < 3) findings.push({code: 'API_PAUSES', level: 'warning', group: 'cluster', params: {node: node.name}})
     if (kubernetes && drained) findings.push(...contentOf({node: node} as RemovalFacts, kubernetes).filter(({code}: Finding): boolean => ['PODS_MOVE', 'PODS_SCRATCH', 'PODS_WITHOUT_ROOM', 'BUDGET_BLOCKS', 'BUDGETS_OVERLAP'].includes(code)))
     return finish('node.resize', subject, findings, [...(drained ? ['cordon' as const, 'drain' as const] : []), 'powerOff', 'resize', 'start', 'reach', 'waitReady'])
+}
+
+/**
+ * Whether etcd may count a node among its members: it is a server, or becomes one at this moment. One that has only a place in
+ * the list, or has left, is none
+ * @param node
+ * @param operation what is being done to it
+ */
+export function mayBeMember({role, installation, failure}: NodeRecord, operation: Operation | undefined): boolean {
+    //One that is built again leaves first, and joins as a new one later
+    if (operation?.steps.some(({code, state}): boolean => code === 'leaveEtcd' && state === 'done') && !hasReached(operation, 'install')) return false
+    if (role === 'agent') return operation?.kind === 'node.role' && hasReached(operation, 'switchRole')
+    if (installation === 'complete') return true
+    return failure?.code !== LEFT_OUT && !operation?.steps.some(({code, state}): boolean => code === 'install' && state === 'pending')
+}
+
+/**
+ * What is known when the cluster is to go on with one of its servers
+ */
+export interface RecoveryFacts {
+    node: NodeRecord
+    /**
+     * Whether it is an installed server that has not left etcd
+     */
+    member: boolean
+    /**
+     * The other ones etcd may count, and whether the machine of each runs; undefined of one that is not ours
+     */
+    others: { node: NodeRecord, running?: boolean }[]
+    /**
+     * What is being done to all of them, and would be given up
+     */
+    operations: Operation[]
+    /**
+     * A recovery that is not over, on any server: nothing is recovered beside it
+     */
+    recovering?: Operation
+    /**
+     * Whether the API answers at any server
+     */
+    answers: boolean
+    /**
+     * Whether it has been silent for long enough: a cluster that starts is silent too. In minutes
+     */
+    patience: number
+    silent: boolean
+    /**
+     * What etcd says of itself on the server, undefined when the server cannot be entered
+     */
+    etcd?: { leader?: boolean, learner?: boolean }
+}
+
+/**
+ * What it would do to go on with one server alone: etcd has lost more than half of its members, and does nothing until they are
+ * back. If they never are, it is told to forget them. They are no part of the cluster any more then, whatever they still have
+ * @param facts
+ */
+export function planRecovery({node, member, others, operations, recovering, answers, patience, silent, etcd}: RecoveryFacts): Plan {
+    const findings: Finding[] = []
+    const params: NonNullable<Finding['params']> = {node: node.name}
+    const add = (code: string, level: Finding['level'], more: Partial<Finding> = {}): void => void findings.push({code: code, level: level, group: 'cluster', params: params, ...more})
+    if (recovering) add('NODE_BUSY', 'blocker', {params: {node: recovering.node ?? '', operation: recovering.id, kind: recovering.kind}})
+    else if (!member) add('RECOVER_NOT_SERVER', 'blocker')
+    //etcd has a leader only with more than half of its members: whatever is wrong then, this does not help
+    else if (answers || etcd?.leader) add('RECOVER_NOT_NEEDED', 'blocker')
+    else if (!silent) add('RECOVER_TOO_EARLY', 'blocker', {params: {minutes: patience}})
+    else if (!etcd) add('NODE_NOT_ANSWERING', 'blocker')
+    else if (etcd.learner) add('RECOVER_INCOMPLETE', 'blocker')
+    const off: string[] = others.filter(({node: {kind, installation}, running}): boolean => kind === 'vm' && installation === 'complete' && !running).map(({node: {name}}): string => name)
+    if (off.length) add('RECOVER_START_INSTEAD', 'warning', {params: {nodes: off.join(', ')}})
+    if (others.length) add('SERVERS_LEFT_OUT', 'loss', {
+        allow: 'servers',
+        params: {...params, count: others.length},
+        items: others.map(({node: {name, kind}, running}): NonNullable<Finding['items']>[number] => ({name: name, detail: {code: kind === 'external' ? 'SERVER_OUTSIDE' : running ? 'SERVER_ON' : 'SERVER_OFF'}}))
+    })
+    //Of two servers each has all that was ever confirmed. Of more, others may have had the last of it
+    if (others.length > 1) add('RECOVER_LAST_WRITES', 'loss', {allow: 'writes'})
+    //Machines elsewhere that have the majority may go on without us: that they do not answer here says nothing
+    const outside: string[] = others.filter(({node: {kind}}): boolean => kind === 'external').map(({node: {name}}): string => name)
+    if (outside.length > (others.length + 1) / 2) add('RECOVER_SPLITS', 'loss', {allow: 'split', params: {nodes: outside.join(', ')}})
+    for (const {node: name, kind} of operations) add('OPERATION_GIVEN_UP', 'note', {params: {node: name ?? '', kind: kind}})
+    add('ROLE_RESTARTS', 'note')
+    return finish('cluster.recover', node.name, findings, [...(others.some(({node: other}): boolean => isVm(other)) ? ['stopServers' as const] : []), 'resetEtcd', 'waitReady'])
 }
 
 /**

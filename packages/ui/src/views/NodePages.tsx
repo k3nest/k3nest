@@ -17,7 +17,7 @@ import {without} from '../structure/draft'
 import {plan} from '../structure/plan'
 import {Structure} from '../structure/Structure'
 import {Decide} from '../nodes/Decide'
-import {RebuildNode} from '../nodes/RebuildNode'
+import {NodeOrder, type OneOrder} from '../nodes/NodeOrder'
 import {isOver, stateOf, type NodeState} from '../nodes/state'
 import {EmptyState} from '../overview/Empty'
 import {Age} from '../parts/Age'
@@ -92,7 +92,8 @@ function One({name}: { name: string }) {
         plan.set(without(plan.get(), one.name))
         go('/nodes/')
     }
-    const [rebuilding, setRebuilding] = useState<NodeView>()
+    const [ordering, setOrdering] = useState<OneOrder>()
+    const rebuild = (one: NodeView): void => setOrdering({what: 'rebuild', node: one})
     const [tab, setTab] = useState<string>('run')
     const there: boolean = !!orders().terminals
     const shells: boolean = usePermission('nodes.console') && there
@@ -108,7 +109,7 @@ function One({name}: { name: string }) {
     const broken: boolean = node.installation === 'failed' && !running
     const history: ReactNode = operations.length ? <ul className={s.history}>{operations.map((each: Operation) => <OperationLine key={each.id} operation={each}/>)}</ul> : <p className={s.none}>{t.nodes.noHistory}</p>
     return (
-        <Page back={back} name={name} title={null} actions={<Menu node={node} onRemove={remove} onRebuild={setRebuilding}/>}>
+        <Page back={back} name={name} title={null} actions={<Menu node={node} onRemove={remove} onRebuild={rebuild} onRecover={(one: NodeView) => setOrdering({what: 'recover', node: one})}/>}>
             <div className={s.page}>
                 <header className={s.head}>
                     <span className={s.name}><StatusMark mark={state.mark} size={22} silent/><h1>{node.name}</h1></span>
@@ -116,7 +117,7 @@ function One({name}: { name: string }) {
                     <span className={s.role}>{node.kind === 'external' ? `${node.role} · ${t.machine.externalKind}` : node.role}</span>
                 </header>
                 {state.reason ? <p className={s.said} data-state={state.mark}>{words.reasons.text(state.reason, words)}{state.since ? <> · <Age at={state.since}/></> : null}</p> : null}
-                {broken ? <section className={s.box} data-state="failed"><Failure node={node} operation={failed} onRemove={remove} onRebuild={setRebuilding}/></section> : null}
+                {broken ? <section className={s.box} data-state="failed"><Failure node={node} operation={failed} onRemove={remove} onRebuild={rebuild}/></section> : null}
                 {running ? (
                     <section className={s.box}>
                         <h2>{t.operation[running.kind]}<span><Elapsed operation={running}/></span></h2>
@@ -158,12 +159,12 @@ function One({name}: { name: string }) {
                     {id: 'history', text: t.place.activity, body: history}
                 ]}/>
             </div>
-            <RebuildNode node={rebuilding} onClose={() => setRebuilding(undefined)}/>
+            <NodeOrder order={ordering} onClose={() => setOrdering(undefined)}/>
         </Page>
     )
 }
 
-function Menu(props: { node: NodeView, onRemove: (node: NodeView) => void, onRebuild: (node: NodeView) => void }) {
+function Menu(props: { node: NodeView, onRemove: (node: NodeView) => void, onRebuild: (node: NodeView) => void, onRecover: (node: NodeView) => void }) {
     const {t} = useWords()
     const items: Item[] = useNodeItems(props)
     const label: string = t.action.moreOf(props.node.name)

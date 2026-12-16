@@ -265,6 +265,14 @@ export interface Source {
      * @param confirm the name of the node, as it was typed
      */
     rebuildNode(node: string, plan: string, allow: string[], confirm: string): Promise<void>
+    planRecovery(node: string): Promise<Plan>
+    /**
+     * Go on with one server alone, when the others are lost and the cluster stands still
+     * @param plan the hash of the one that was shown
+     * @param allow the losses that were accepted
+     * @param confirm the name of the node, as it was typed
+     */
+    recover(node: string, plan: string, allow: string[], confirm: string): Promise<void>
     startNode(node: string): Promise<void>
     /**
      * Answer an operation: it was interrupted, has failed, waits for something, or shall be cancelled

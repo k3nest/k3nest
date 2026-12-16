@@ -17,7 +17,7 @@ export function Findings({findings, label}: { findings: Finding[], label: string
             {findings.map((finding: Finding) => {
                 const Icon: LucideIcon = ICONS[finding.level]
                 return (
-                    <li key={finding.code} data-level={finding.level}>
+                    <li key={`${finding.code}/${finding.params?.node}`} data-level={finding.level}>
                         <Icon size={15} strokeWidth={2} aria-hidden/>
                         <span>{words.reasons.text(finding, words)}</span>
                     </li>

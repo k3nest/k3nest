@@ -2,8 +2,8 @@
 
 import {useEffect, useState, type ReactNode} from 'react'
 import {Link} from '../lib/Link'
-import {Ellipsis, Power, Trash2, Hammer} from 'lucide-react'
-import type {NodeView, Operation} from 'shared'
+import {Ellipsis, Hammer, LifeBuoy, Power, Trash2} from 'lucide-react'
+import {LEFT_OUT, type NodeView, type Operation} from 'shared'
 import type {NodeLoad} from '../data/model'
 import {orders, usePermission, useReachable} from '../data/store'
 import {cx} from '../lib/cx'
@@ -28,6 +28,10 @@ export interface NodeProps {
     load: NodeLoad | undefined
     onRemove: (node: NodeView) => void
     onRebuild: (node: NodeView) => void
+    /**
+     * The cluster goes on with this server alone
+     */
+    onRecover: (node: NodeView) => void
     leaving?: boolean
     /**
      * Just added by this person: it is shown where it is
@@ -82,11 +86,13 @@ export function UsageBars({node: {machine, kubernetes}, load}: { node: NodeView,
 /**
  * What can be done with a node. What its state forbids is there, off, with the reason
  */
-export function useNodeItems({node, onRemove, onRebuild}: Pick<NodeProps, 'node' | 'onRemove' | 'onRebuild'>): Item[] {
+export function useNodeItems({node, onRemove, onRebuild, onRecover}: Pick<NodeProps, 'node' | 'onRemove' | 'onRebuild' | 'onRecover'>): Item[] {
     const words: Words = useWords()
     const {t, reasons} = words
     const reachable: boolean = useReachable('nodes')
-    const [mayPower, mayRebuild, remove]: boolean[] = [usePermission('nodes.power'), usePermission('nodes.rebuild'), usePermission('nodes.remove')]
+    const [mayPower, mayRebuild, remove, mayChange]: boolean[] = [usePermission('nodes.power'), usePermission('nodes.rebuild'), usePermission('nodes.remove'), usePermission('nodes.change')]
+    //Only while the cluster does not answer: it is of no use otherwise
+    const recover: boolean = mayChange && node.role === 'server' && node.installation === 'installed' && !node.kubernetes
     //An external machine is neither started nor rebuilt, in no state
     const [power, rebuild]: boolean[] = [mayPower && node.kind === 'vm', mayRebuild && node.kind === 'vm']
     const why = (what: keyof NodeView['can']): string | undefined => {
@@ -95,6 +101,7 @@ export function useNodeItems({node, onRemove, onRebuild}: Pick<NodeProps, 'node'
     }
     return [
         ...power ? [{id: 'power', text: t.operation['node.start'], icon: Power, off: !reachable || !node.can.power.allowed, note: why('power'), act: () => saying(orders().startNode(node.name))}] : [],
+        ...recover ? [{id: 'recover', text: t.nodes.recover, icon: LifeBuoy, off: !reachable || !node.can.recover.allowed, note: why('recover'), act: () => onRecover(node)}] : [],
         ...rebuild ? [{id: 'rebuild', text: t.nodes.rebuild, icon: Hammer, bad: true, off: !reachable || !node.can.rebuild.allowed, note: why('rebuild'), act: () => onRebuild(node)}] : [],
         ...remove ? [{id: 'remove', text: t.nodes.remove, icon: Trash2, bad: true, off: !reachable || !node.can.remove.allowed, note: why('remove'), act: () => onRemove(node)}] : []
     ]
@@ -111,13 +118,19 @@ export function Failure({node, operation, onRemove, onRebuild}: Pick<NodeProps, 
     const {t, reasons, format} = words
     const at: Segment | undefined = operation && segmentsOf(operation.steps).find((segment: Segment) => segment.state === 'failed')
     const on: boolean = node.machine?.state === 'running'
+    //Its installation has not failed: it belonged to the cluster once
+    const out: boolean = node.failure?.code === LEFT_OUT
+    const where: string[] = [
+        ...out ? [] : [operation && t.nodes.started(format.moment(operation.createdAt)), at && t.nodes.stopped(segmentName(at, t))],
+        node.kind === 'vm' && (on ? t.nodes.machineOn : out ? t.node.off : t.nodes.machineOff)
+    ].filter((text): text is string => !!text)
     return (
         <div className={s.failure}>
-            {operation ? <BuildBar operation={operation}/> : null}
+            {operation && !out ? <BuildBar operation={operation}/> : null}
             <p className={s.why}>{node.failure ? reasons.text(node.failure, words) : t.node.failed}</p>
-            <p className={s.where}>{[operation && t.nodes.started(format.moment(operation.createdAt)), at && t.nodes.stopped(segmentName(at, t)), node.kind === 'vm' && (on ? t.nodes.machineOn : t.nodes.machineOff)].filter(Boolean).join(' · ')}</p>
-            {node.failure?.raw ? <Fold title={t.nodes.lastLines} quiet><pre>{node.failure.raw}</pre></Fold> : null}
-            <p className={s.where}>{t.nodes.noRetry}</p>
+            {where.length ? <p className={s.where}>{where.join(' · ')}</p> : null}
+            {node.failure?.raw && !out ? <Fold title={t.nodes.lastLines} quiet><pre>{node.failure.raw}</pre></Fold> : null}
+            {out ? null : <p className={s.where}>{t.nodes.noRetry}</p>}
             <div className={s.choices}>
                 <span className={s.destroy}>
                     {rebuild ? <Push look="bad" isDisabled={!node.can.rebuild.allowed} onPress={() => onRebuild(node)}>{t.nodes.rebuild}</Push> : null}
@@ -156,7 +169,7 @@ export function NodeCard(props: NodeCardProps): ReactNode {
     const {t, format} = words
     const running: Operation | undefined = operation && isOver(operation) ? undefined : operation
     const arrived: Operation | undefined = useArrived(node, running)
-    const failed: boolean = state.word === 'failed' || state.word === 'unfinished' || state.word === 'failedButReady'
+    const failed: boolean = state.word === 'leftOut' || state.word === 'failed' || state.word === 'unfinished' || state.word === 'failedButReady'
     const machine = node.machine
     return (
         <div className={s.card} data-change={change} data-state={state.mark} data-failed={failed || undefined} data-leaving={leaving || undefined} data-fresh={fresh || undefined} data-arrived={!!arrived || undefined} data-outside={node.kind === 'external' || undefined} id={node.name}>

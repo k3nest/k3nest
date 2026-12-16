@@ -5,10 +5,11 @@ import {mkdir} from 'node:fs/promises'
 import {setTimeout as sleep} from 'node:timers/promises'
 import type {Operation, StepCode} from 'shared'
 import {SetupException} from '../exceptions/SetupException.js'
-import {isVm, type NodeRecord} from '../lib/nodes.js'
+import {isLeftOut, isVm, type NodeRecord} from '../lib/nodes.js'
 import {hasReached, isOpen, type StepContext} from '../lib/operations.js'
 import type {BaseImages} from './BaseImages.js'
 import type {ClusterNodes} from './ClusterNodes.js'
+import type {ClusterRecovery} from './ClusterRecovery.js'
 import type {ClusterSpec} from './ClusterSpec.js'
 import type {Dnsmasq} from './Dnsmasq.js'
 import type {Host} from './Host.js'
@@ -96,6 +97,12 @@ export class Reconciler extends Component {
     @Inject('lifecycle')
     protected readonly lifecycle: NodeLifecycle
 
+    /**
+     * Made here: its operations may have to go on
+     */
+    @Inject('recovery')
+    protected readonly recovery: ClusterRecovery
+
     @Inject('clusterNodes')
     protected readonly clusterNodes: ClusterNodes
 
@@ -164,7 +171,7 @@ export class Reconciler extends Component {
 
     /**
      * Make the cluster, or start the one there is. Nothing that is broken is repaired: a node whose installation did not
-     * complete is reported, and not started
+     * complete is reported, and not started, unless it is a server: see mayBeNeeded()
      * @param signal aborted when the supervisor stops
      */
     protected async bringUp(signal: AbortSignal): Promise<void> {
@@ -248,7 +255,8 @@ export class Reconciler extends Component {
             'The disk of {node}, the server, is gone, and the cluster with it. Restore it, or delete {nodes} and {cluster} to make a new cluster',
             {node: servers.map(({name}: NodeRecord): string => name).join(', '), nodes: `${this.spec.storage}/nodes`, cluster: this.spec.clusterDirectory}
         )
-        for (const {name, installation, failure} of this.registry.vms) {
+        for (const node of this.registry.vms) {
+            const {name, installation, failure} = node
             signal.throwIfAborted()
             const operation: Operation | undefined = this.operations.of(name)
             const disk: boolean = this.machines.hasDisk(name)
@@ -260,8 +268,15 @@ export class Reconciler extends Component {
                     await this.lifecycle.startMachine(name)
                     started.push(name)
                 }
-            } else if (failure) this.log.error('%s is not installed: %s', name, failure.raw ?? failure.code)
-            else if (disk && !operation) await this.lifecycle.reportFailure(name, {code: 'E_INTERRUPTED', raw: 'its installation was interrupted'})
+            } else {
+                if (failure) this.log.error('%s is not installed: %s', name, failure.raw ?? failure.code)
+                else if (disk && !operation) await this.lifecycle.reportFailure(name, {code: 'E_INTERRUPTED', raw: 'its installation was interrupted'})
+                if (disk && this.mayBeNeeded(node, operation)) await this.lifecycle.startMachine(name).then(
+                    (): void => this.log.warn('%s is not installed, but is a server: it is switched on all the same, as etcd may count it already', name),
+                    //It may be damaged: the others start without it
+                    (error: Error): void => this.log.error('%s is not installed, and could not be switched on: %s', name, error.message)
+                )
+            }
         }
         //A machine of somebody runs without the supervisor: there is nothing to start, and no disk to look for
         for (const {name, installation, failure} of this.registry.externals) {
@@ -270,6 +285,17 @@ export class Reconciler extends Component {
             else if (!this.operations.of(name)) await this.lifecycle.reportFailure(name, {code: 'E_INTERRUPTED', raw: 'adding the machine was interrupted'})
         }
         return started
+    }
+
+    /**
+     * Whether a machine is switched on although its node was not finished: only that, nothing is repaired (the user's decision,
+     * 2026-12-16). A server that joins is a member of etcd before it is ready. When the power goes in between, the servers there
+     * are have no majority without it and the whole cluster stands still; with it they go on within seconds (tried, 2026-12-16)
+     */
+    protected mayBeNeeded(node: NodeRecord, operation: Operation | undefined): boolean {
+        if (node.role !== 'server' || isLeftOut(node) || !this.registry.servers.some(({installation}: NodeRecord): boolean => installation === 'complete')) return false
+        //It was powered off to be removed or rebuilt, and has left etcd before. After that the disk is a new one
+        return !operation || !hasReached(operation, 'powerOff') || operation.steps.some(({code, state}): boolean => code === 'deleteDisk' && state === 'done')
     }
 
     /**

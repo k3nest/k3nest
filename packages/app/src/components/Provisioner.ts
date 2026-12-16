@@ -8,7 +8,7 @@ import type {NodeRole, Reason} from 'shared'
 import {CommandFailedException} from '../exceptions/CommandFailedException.js'
 import {StepException} from '../exceptions/StepException.js'
 import {changedBy, preparationScript} from '../lib/preparation.js'
-import {CONFIGURATION, forgetJoin, installedVersion, k3sConfiguration, leaveRole, SERVICES} from '../lib/k3s.js'
+import {CONFIGURATION, ETCD_STATE, etcdState, forgetJoin, installedVersion, k3sConfiguration, leaveRole, resetEtcd, SERVICES} from '../lib/k3s.js'
 import {type KubernetesAccess, NODES, passwordOf} from '../lib/kubernetes.js'
 import type {NodeRecord, VmNode} from '../lib/nodes.js'
 import {reasonOf} from '../lib/reasons.js'
@@ -189,6 +189,24 @@ export class Provisioner extends Component {
             await this.nodeAccess.runAsRoot(name, leaveRole(role), {signal: signal, timeout: 180000})
             await this.setUp({...node, role: role}, join, signal)
         }, signal)
+    }
+
+    /**
+     * What etcd says of itself on a server of either kind: see etcdState()
+     * @param name
+     * @param signal
+     */
+    public async etcdOf(name: string, signal: AbortSignal): Promise<{ leader?: boolean, learner?: boolean }> {
+        return etcdState(await this.nodeAccess.runAsRoot(name, [ETCD_STATE], {signal: signal, timeout: 20000}))
+    }
+
+    /**
+     * Make a server of either kind the only member of etcd, with the data it has, and start k3s there again
+     * @param name
+     * @param signal
+     */
+    public async resetEtcd(name: string, signal: AbortSignal): Promise<void> {
+        await this.step('E_RESET', 'resetting etcd', (): Promise<string> => this.nodeAccess.runAsRoot(name, resetEtcd(), {signal: signal, timeout: this.installTimeout}), signal)
     }
 
     /**

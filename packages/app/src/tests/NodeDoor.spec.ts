@@ -112,6 +112,19 @@ class PlayedCapacity extends Component {
 class Nothing extends Component {
 }
 
+class PlayedRecovery extends Component {
+    public async plan(name: string): Promise<Plan> {
+        return {...planOf('cluster.recover', true), steps: ['resetEtcd'], findings: [{code: 'ROLE_RESTARTS', level: 'note', group: 'cluster', params: {node: name}}]}
+    }
+
+    public async recover(name: string, {vouch, ...confirmation}: Confirmation): Promise<Operation> {
+        await held
+        vouch?.(planOf('cluster.recover', true))
+        ordered.push(['recover', name, confirmation])
+        return operation('recovering', name, 'cluster.recover')
+    }
+}
+
 class PlayedStructure extends Component {
     public async plan(changes: StructureChange[]): Promise<object> {
         ordered.push(['planStructure', changes])
@@ -146,7 +159,7 @@ describe('Nodes behind the door', {timeout: 60000}, (): void => {
         ui = await UI.launch({
             nodes: {
                 lifecycle: {class: PlayedLifecycle}, operations: {class: PlayedOperations}, nodeViews: {class: PlayedViews}, capacity: {class: PlayedCapacity},
-                reconciler: {class: Nothing}, host: {class: Nothing}, externalMachines: {class: Nothing}, structure: {class: PlayedStructure}
+                reconciler: {class: Nothing}, host: {class: Nothing}, externalMachines: {class: Nothing}, structure: {class: PlayedStructure}, recovery: {class: PlayedRecovery}
             }
         })
         browsers.administrator = await ui.administrator()
@@ -205,6 +218,8 @@ describe('Nodes behind the door', {timeout: 60000}, (): void => {
             ['/api/structure', change({do: 'remove', node: 'node2'}), '403 E_FORBIDDEN nodes.add', '403 E_FORBIDDEN nodes.add', '202'],
             ['/api/nodes/node2/rebuild', rebuild('node2'), '403 E_FORBIDDEN nodes.rebuild', '403 E_FORBIDDEN nodes.rebuild', '202'],
             ['/api/nodes/failed/rebuild', rebuild('failed'), '403 E_FORBIDDEN nodes.rebuild', '403 E_FORBIDDEN nodes.rebuild', '202'],
+            ['/api/nodes/node2/recover/plan', {}, '403 E_FORBIDDEN nodes.rebuild', '403 E_FORBIDDEN nodes.rebuild', '200'],
+            ['/api/nodes/node2/recover', rebuild('node2'), '403 E_FORBIDDEN nodes.change', '403 E_FORBIDDEN nodes.change', '202'],
             ['/api/nodes/node2/power', post({action: 'start'}), '403 E_FORBIDDEN nodes.power', '202', '202'],
             ['/api/operations/starting01/decide', post({choice: 'retry'}), '403 E_FORBIDDEN operations.decide', '202', '202'],
             ['/api/operations/adding0001/decide', post({choice: 'cancel'}), '403 E_FORBIDDEN operations.decide', '403 E_FORBIDDEN nodes.add', '202'],
@@ -231,6 +246,8 @@ describe('Nodes behind the door', {timeout: 60000}, (): void => {
             '/api/nodes/:name/power nodes.power',
             '/api/nodes/:name/rebuild nodes.rebuild',
             '/api/nodes/:name/rebuild/plan nodes.rebuild',
+            '/api/nodes/:name/recover nodes.change',
+            '/api/nodes/:name/recover/plan nodes.rebuild',
             '/api/operations cluster.view',
             '/api/operations/:id cluster.view',
             '/api/operations/:id/decide operations.decide',
@@ -247,6 +264,7 @@ describe('Nodes behind the door', {timeout: 60000}, (): void => {
         await forgetPassword(alice)
         const cases: [string, Request, string][] = [
             ['/api/nodes/node2/rebuild', rebuild('node2'), '403 E_CONFIRM'],
+            ['/api/nodes/node2/recover', rebuild('node2'), '403 E_CONFIRM'],
             ['/api/structure', change({do: 'add', role: 'agent'}, {do: 'role', node: 'node2', role: 'server'}), '403 E_CONFIRM'],
             ['/api/structure', change({do: 'remove', node: 'node2'}), '403 E_CONFIRM'],
             ['/api/operations/removing01/decide', post({choice: 'force'}), '403 E_CONFIRM'],
@@ -269,7 +287,7 @@ describe('Nodes behind the door', {timeout: 60000}, (): void => {
 
     it('takes no order of somebody whose session has ended while the plan was made', async (): Promise<void> => {
         const orders: [string, Request][] = [
-            ['/api/nodes/node2/rebuild', rebuild('node2')], ['/api/structure', change({do: 'add', role: 'agent'})]
+            ['/api/nodes/node2/rebuild', rebuild('node2')], ['/api/nodes/node2/recover', rebuild('node2')], ['/api/structure', change({do: 'add', role: 'agent'})]
         ]
         for (const [path, request] of orders) {
             const browser: Browser = ui.browser()

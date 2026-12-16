@@ -242,12 +242,12 @@ export const zh: Messages = {
     keys: {title: '键盘快捷键', palette: '打开搜索', filter: '筛选当前页面', move: '在概要图中移动', open: '打开详情页', actions: '打开操作菜单', close: '关闭窗口或清除筛选条件', keys: '显示快捷键列表'},
     node: {
         rebuilding: '正在重建', ready: '就绪', cordoned: '不可调度', notReady: '未就绪', silent: '无响应', off: '虚拟机已停止', working: '正在安装', leaving: '正在移除', failed: '安装失败',
-        failedButReady: '安装失败，但节点已加入集群并接收调度', unfinished: '安装失败，虚拟机未启动', apiGone: '状态未知，虚拟机运行中', unsure: '状态未知', external: '外部节点', pressed: '就绪，存在告警', asking: '等待确认', unknown: '未加入集群', starting: '正在启动', changing: '正在更改'
+        failedButReady: '安装失败，但节点已加入集群并接收调度', unfinished: '安装失败，虚拟机未启动', apiGone: '状态未知，虚拟机运行中', unsure: '状态未知', external: '外部节点', pressed: '就绪，存在告警', asking: '等待确认', unknown: '未加入集群', starting: '正在启动', changing: '正在更改', recovering: '正在恢复集群', leftOut: '已不属于集群'
     },
     segment: {
         files: '下载 k3s', prepare: '准备虚拟机', power: '开机', copy: '传输文件', wait: '等待 server', install: '安装', ready: '等待就绪',
         move: '迁移容器组', off: '关机', leave: '移出集群', erase: '删除磁盘',
-        access: '建立访问账号', tailnet: '加入网络', test: '容器组互通测试', leaveTailnet: '退出网络', etcd: '退出 etcd', role: '更改角色', resize: '调整资源'
+        access: '建立访问账号', tailnet: '加入网络', test: '容器组互通测试', leaveTailnet: '退出网络', etcd: '退出 etcd', role: '更改角色', resize: '调整资源', servers: '停止其他 server', reset: '重置 etcd 成员'
     },
     track: {
         limit: '该步骤开始后，操作无法取消',
@@ -255,13 +255,13 @@ export const zh: Messages = {
         label: (name: string, at: number, of: number) => `第 ${at} 步，共 ${of} 步：${name}`
     },
     operation: {
-        'node.add': '添加节点', 'node.join': '添加外部节点', 'node.remove': '移除节点', 'node.rebuild': '重建节点', 'node.role': '更改角色', 'node.resize': '调整资源', 'node.start': '启动节点'
+        'node.add': '添加节点', 'node.join': '添加外部节点', 'node.remove': '移除节点', 'node.rebuild': '重建节点', 'node.role': '更改角色', 'node.resize': '调整资源', 'node.start': '启动节点', 'cluster.recover': '恢复集群'
     },
     operationDone: {
-        'node.add': '已就绪', 'node.join': '已加入集群', 'node.remove': '已移除', 'node.rebuild': '已重建', 'node.role': '角色已更改', 'node.resize': '资源已调整', 'node.start': '已启动'
+        'node.add': '已就绪', 'node.join': '已加入集群', 'node.remove': '已移除', 'node.rebuild': '已重建', 'node.role': '角色已更改', 'node.resize': '资源已调整', 'node.start': '已启动', 'cluster.recover': '集群已恢复'
     },
     operationFailed: {
-        'node.add': '添加失败', 'node.join': '添加失败', 'node.remove': '移除失败', 'node.rebuild': '重建失败', 'node.role': '角色更改失败', 'node.resize': '资源调整失败', 'node.start': '启动失败'
+        'node.add': '添加失败', 'node.join': '添加失败', 'node.remove': '移除失败', 'node.rebuild': '重建失败', 'node.role': '角色更改失败', 'node.resize': '资源调整失败', 'node.start': '启动失败', 'cluster.recover': '集群恢复失败'
     },
     operationState: {queued: '排队中', running: '执行中', waiting: '等待确认', interrupted: '已中断', cancelling: '正在取消', succeeded: '已完成', failed: '失败', cancelled: '已取消'},
     nodes: {
@@ -270,7 +270,7 @@ export const zh: Messages = {
         cpus: (count: number) => `${count} 核`,
         pods: (count: number) => `${count} 个容器组`,
         address: '地址', version: 'k3s 版本', disk: '磁盘', role: '角色', machine: '规格',
-        remove: '移除', rebuild: '销毁并重建…',
+        remove: '移除', rebuild: '销毁并重建…', recover: '以该 server 恢复集群…',
         stopped: (step: string) => `停止于“${step}”`,
         started: (time: string) => `开始时间：${time}`,
         machineOn: '虚拟机仍在运行，磁盘未改动', machineOff: '虚拟机未启动',
@@ -342,13 +342,19 @@ export const zh: Messages = {
         
         ticks: (count: number) => `尚有 ${count} 项未确认`,
         
-        wayBack: (step: string) => `“${step}”开始后，操作无法取消`, looking: '正在检查该节点上的资源', 
+        wayBack: (step: string) => `“${step}”开始后，操作无法取消`
     },
     rebuilding: {
         title: (name: string) => `销毁并重建 ${name}`,
-        lossText: '该节点的磁盘将被删除，随后以相同的规格和名称重新创建。',
-        text: '该节点的磁盘将被删除，随后以相同的名称和规格重新创建。',
-        submit: (name: string) => `销毁并重建 ${name}`
+        lossText: (_name: string) => '该节点的磁盘将被删除，随后以相同的规格和名称重新创建。',
+        text: (_name: string) => '该节点的磁盘将被删除，随后以相同的名称和规格重新创建。',
+        submit: (name: string) => `销毁并重建 ${name}`, looking: '正在检查该节点上的资源'
+    },
+    recovering: {
+        title: (name: string) => `以 ${name} 恢复集群`,
+        lossText: (name: string) => `etcd 的在线成员未过半数，集群已停止响应。仅在确定其他 server 无法重新上线时执行此操作。执行后，集群将以 ${name} 上的 etcd 数据继续运行。`,
+        text: (name: string) => `集群已停止响应。执行后，${name} 将成为 etcd 的唯一成员，集群以其现有的 etcd 数据继续运行。`,
+        submit: (name: string) => `以 ${name} 恢复集群`, looking: '正在检查集群状态'
     },
     activity: {anyway: (what: string) => `仍然${what}`, title: '操作记录', running: '正在执行', past: '历史记录', none: '当前没有正在执行的操作', noneText: '添加、移除、重建和启动节点等耗时操作将在此处显示进度，并保留历史记录。', by: (name: string) => `操作人：${name}`, supervisor: 'k3nest', command: 'k3nest 命令行', cancel: '撤销', steps: '步骤', log: '日志', noLog: '暂无日志', stopped: '操作已停止，请选择后续处理方式。',
         choice: {continue: '继续', retry: '重试', restore: '恢复原状', force: '强制继续', cancel: '取消操作'},

@@ -4,6 +4,7 @@ import {Inject} from 'lakutata/decorator/di'
 import type {ClusterRanges, MachineIntroduction, MachineOrder, NodeView, Operation, Plan, StructureChange, StructurePlan} from 'shared'
 import type {Permission} from 'shared/access'
 import type {Audit} from '../components/Audit.js'
+import type {ClusterRecovery} from '../components/ClusterRecovery.js'
 import type {ExternalMachines} from '../components/ExternalMachines.js'
 import type {HostCapacity} from '../components/HostCapacity.js'
 import type {NodeLifecycle} from '../components/NodeLifecycle.js'
@@ -50,6 +51,9 @@ export class NodeController extends Controller {
 
     @Inject('structure')
     protected readonly structure: Structure
+
+    @Inject('recovery')
+    protected readonly recovery: ClusterRecovery
 
     @Inject('guard')
     protected readonly guard: Guard
@@ -177,6 +181,32 @@ export class NodeController extends Controller {
             vouch: ({steps}: Plan): void => vouch(isInstalled() || steps.includes('leaveCluster'))
         }, NEVER))
         this.audit.record({action: 'node.rebuild', result: 'done', session: session, target: name, operation: id, params: allow.length ? {lost: allow.join(', ')} : {}})
+        return Result.status(202, {operation: id})
+    }
+
+    /**
+     * What going on with this server alone would do, when the others are lost
+     */
+    @GET('/nodes/:name/recover/plan', NodeNameDTO, requires('nodes.rebuild'))
+    public async planRecovery({name}: NodeNameDTO): Promise<Plan> {
+        return this.limited((): Promise<Plan> => this.recovery.plan(name, this.requestSignal))
+    }
+
+    /**
+     * Go on with this server alone: the others are no part of the cluster any more
+     * @param input
+     */
+    @POST('/nodes/:name/recover', ConfirmedDTO, requires('nodes.change'))
+    public async recover({name, plan, allow, confirm}: ConfirmedDTO): Promise<StatusResult> {
+        const session: Session = this.current.session
+        const {id} = await this.limited((): Promise<Operation> => this.recovery.recover(name, {
+            by: this.by,
+            plan: plan,
+            allow: allow,
+            ...(confirm === undefined ? {} : {confirm: confirm}),
+            vouch: (): void => this.vouch('nodes.change')
+        }, NEVER))
+        this.audit.record({action: 'cluster.recover', result: 'done', session: session, target: name, operation: id})
         return Result.status(202, {operation: id})
     }
 

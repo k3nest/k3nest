@@ -1,8 +1,8 @@
-import type {NodeView, Operation, OperationKind, OperationStep, Reason, StepCode, StepState} from 'shared'
+import {LEFT_OUT, type NodeView, type Operation, type OperationKind, type OperationStep, type Reason, type StepCode, type StepState} from 'shared'
 import type {Attention, Mark} from 'shared/health'
 import type {Words} from '../i18n'
 
-export type NodeWord = 'ready' | 'cordoned' | 'notReady' | 'silent' | 'off' | 'working' | 'leaving' | 'failed' | 'failedButReady' | 'unfinished' | 'apiGone' | 'unsure' | 'external' | 'pressed' | 'asking' | 'unknown' | 'starting' | 'changing' | 'rebuilding'
+export type NodeWord = 'ready' | 'cordoned' | 'notReady' | 'silent' | 'off' | 'working' | 'leaving' | 'failed' | 'failedButReady' | 'unfinished' | 'apiGone' | 'unsure' | 'external' | 'pressed' | 'asking' | 'unknown' | 'starting' | 'changing' | 'rebuilding' | 'recovering' | 'leftOut'
 
 export interface NodeState {
     mark: Mark
@@ -14,7 +14,7 @@ export interface NodeState {
     since?: string
 }
 
-const WORDS: Partial<Record<OperationKind, NodeWord>> = {'node.remove': 'leaving', 'node.start': 'starting', 'node.role': 'changing', 'node.resize': 'changing', 'node.rebuild': 'rebuilding'}
+const WORDS: Partial<Record<OperationKind, NodeWord>> = {'node.remove': 'leaving', 'node.start': 'starting', 'node.role': 'changing', 'node.resize': 'changing', 'node.rebuild': 'rebuilding', 'cluster.recover': 'recovering'}
 
 /**
  * What a node is, from what the supervisor and Kubernetes say together. Where the two disagree, the words say so
@@ -26,6 +26,7 @@ export function stateOf(node: NodeView, operation: Operation | undefined, said?:
     if (operation && isAsking(operation)) return {mark: operation.state === 'failed' ? 'failed' : 'warning', word: 'asking'}
     if (operation?.state === 'waiting') return {mark: 'warning', word: WORDS[operation.kind] ?? 'working'}
     if (node.installation === 'failed') {
+        if (node.failure?.code === LEFT_OUT) return {mark: 'failed', word: 'leftOut'}
         if (node.kubernetes?.ready) return {mark: 'warning', word: 'failedButReady'}
         return {mark: 'failed', word: node.machine?.state === 'stopped' ? 'unfinished' : 'failed'}
     }
@@ -41,14 +42,15 @@ export function stateOf(node: NodeView, operation: Operation | undefined, said?:
 }
 
 export type SegmentCode = 'files' | 'prepare' | 'power' | 'copy' | 'wait' | 'install' | 'ready' | 'move' | 'off' | 'leave' | 'erase'
-    | 'access' | 'tailnet' | 'test' | 'leaveTailnet' | 'etcd' | 'role' | 'resize'
+    | 'access' | 'tailnet' | 'test' | 'leaveTailnet' | 'etcd' | 'role' | 'resize' | 'servers' | 'reset'
 
 const SEGMENTS: Record<StepCode, SegmentCode> = {
     k3sFiles: 'files',
     prepare: 'prepare', start: 'power', reach: 'power', copy: 'copy', waitServer: 'wait', install: 'install', waitReady: 'ready', sync: 'ready',
     cordon: 'move', drain: 'move', powerOff: 'off', leaveCluster: 'leave', deleteDisk: 'erase', forget: 'erase',
     access: 'access', tailnet: 'tailnet', podTest: 'test', leaveTailnet: 'leaveTailnet',
-    leaveEtcd: 'etcd', switchRole: 'role', resize: 'resize'
+    leaveEtcd: 'etcd', switchRole: 'role', resize: 'resize',
+    stopServers: 'servers', resetEtcd: 'reset'
 }
 
 export interface Segment {

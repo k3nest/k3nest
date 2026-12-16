@@ -11,9 +11,9 @@ const room = (available: string | number | undefined, promised: string | number 
 
 const gib = (value: string | number | undefined): string => `${value ?? '?'} GiB`
 
-const KINDS_EN: Record<string, string> = {'node.add': 'being added', 'node.join': 'being added', 'node.remove': 'being removed', 'node.rebuild': 'being rebuilt', 'node.role': 'its role is being changed', 'node.resize': 'its size is being changed', 'node.start': 'being started'}
+const KINDS_EN: Record<string, string> = {'node.add': 'being added', 'node.join': 'being added', 'node.remove': 'being removed', 'node.rebuild': 'being rebuilt', 'node.role': 'its role is being changed', 'node.resize': 'its size is being changed', 'node.start': 'being started', 'cluster.recover': 'the cluster is being recovered'}
 
-const KINDS_ZH: Record<string, string> = {'node.add': '添加', 'node.join': '添加', 'node.remove': '移除', 'node.rebuild': '重建', 'node.role': '更改角色', 'node.resize': '调整资源', 'node.start': '启动'}
+const KINDS_ZH: Record<string, string> = {'node.add': '添加', 'node.join': '添加', 'node.remove': '移除', 'node.rebuild': '重建', 'node.role': '更改角色', 'node.resize': '调整资源', 'node.start': '启动', 'cluster.recover': '恢复集群'}
 
 /**
  * What the supervisor says of nodes: why one failed, why something cannot be done, what was found before something is done
@@ -168,6 +168,21 @@ export const NODE_REASONS_EN = {
     E_ROUTE_NOT_APPROVED: () => 'The network has the machine, but does not carry its pods',
     E_PODS_APART: () => 'Ready, but pods do not reach each other',
     E_COMMAND_FAILED: () => 'A command failed',
+    E_LEFT_OUT: ({node}) => `The cluster was recovered on ${node}, without this server`,
+    E_GIVEN_UP: () => 'It was ended to recover the cluster',
+    E_RESET: () => 'The members of etcd could not be reset',
+    RECOVER_NOT_SERVER: ({node}) => `${node} is not a member of etcd: the cluster cannot be recovered on it`,
+    RECOVER_NOT_NEEDED: () => 'etcd has its majority: this operation does not help here',
+    RECOVER_INCOMPLETE: ({node}) => `${node} does not have all the data of etcd yet`,
+    RECOVER_TOO_EARLY: ({minutes}) => `The API server has been silent for less than ${minutes} minutes: the cluster may still be starting. Try again later`,
+    SERVERS_LEFT_OUT: ({count}) => `${Number(count) === 1 ? '1 server leaves the cluster, and the local volumes on it' : `${count} servers leave the cluster, and the local volumes on them`} can no longer be accessed`,
+    SERVER_ON: () => 'virtual machine running, will be shut down together with its pods',
+    SERVER_OFF: () => 'virtual machine stopped',
+    SERVER_OUTSIDE: () => 'external machine, will leave the network for external nodes',
+    RECOVER_LAST_WRITES: ({node}) => `The last changes to the resources of the cluster before the failure may not have reached ${node}; those that did not are permanently lost`,
+    RECOVER_SPLITS: ({nodes}) => `The external servers ${nodes} have the majority of etcd. If only the connection to them is lost, the cluster still runs there, and recovering it here makes two separate clusters`,
+    RECOVER_START_INSTEAD: ({nodes}) => `Servers whose virtual machine is stopped: ${nodes}. Where the disk is intact, start the machine instead: once more than half of the members of etcd are online, the cluster recovers by itself`,
+    OPERATION_GIVEN_UP: ({node, kind}) => `The unfinished operation on ${node} will be ended (${KINDS_EN[kind ?? ''] ?? kind})`,
     E_KUBE: () => 'Kubernetes refused it'
 } satisfies Record<string, Say>
 
@@ -321,5 +336,20 @@ export const NODE_REASONS_ZH: Record<keyof typeof NODE_REASONS_EN, Say> = {
     E_ROUTE_NOT_APPROVED: () => '网络已接纳该机器，但未转发其容器组的流量',
     E_PODS_APART: () => '节点已就绪，但容器组之间无法互通',
     E_COMMAND_FAILED: () => '命令执行失败',
+    E_LEFT_OUT: ({node}) => `集群已以 ${node} 上的 etcd 数据恢复，未包含该 server`,
+    E_GIVEN_UP: () => '因恢复集群而终止',
+    E_RESET: () => 'etcd 成员重置失败',
+    RECOVER_NOT_SERVER: ({node}) => `${node} 不是 etcd 成员，无法以其恢复集群`,
+    RECOVER_NOT_NEEDED: () => 'etcd 的在线成员已过半数，此操作不适用于当前情况',
+    RECOVER_INCOMPLETE: ({node}) => `${node} 上的 etcd 数据尚未同步完整，无法以其恢复集群`,
+    RECOVER_TOO_EARLY: ({minutes}) => `API Server 无响应的时间不足 ${minutes} 分钟，集群可能仍在启动，请稍后再试`,
+    SERVERS_LEFT_OUT: ({count}) => `${count} 个 server 将不再属于集群，其上的本地存储卷将无法访问`,
+    SERVER_ON: () => '虚拟机正在运行，将关机，其上的容器组随之停止',
+    SERVER_OFF: () => '虚拟机已停止',
+    SERVER_OUTSIDE: () => '外部机器，将退出外部节点网络',
+    RECOVER_LAST_WRITES: ({node}) => `故障前对集群资源的最后更改可能尚未同步到 ${node}，未同步的更改将永久丢失`,
+    RECOVER_SPLITS: ({nodes}) => `外部 server（${nodes}）占 etcd 成员的多数。如仅是网络连接中断，集群仍在其上运行，此时执行恢复将形成两个相互独立的集群`,
+    RECOVER_START_INSTEAD: ({nodes}) => `以下 server 的虚拟机已停止：${nodes}。如磁盘完好，请先启动虚拟机：etcd 的在线成员过半数后，集群将自行恢复，无须执行此操作`,
+    OPERATION_GIVEN_UP: ({node, kind}) => `${node} 尚未完成的操作将被终止：${KINDS_ZH[kind ?? ''] ?? kind}`,
     E_KUBE: () => 'Kubernetes 拒绝了该请求'
 }
