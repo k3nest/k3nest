@@ -117,7 +117,7 @@ export const en = {
         services: 'Services', servicesNote: 'A lasting address for this workload.', addService: 'Add a Service', noServices: 'No Service leads to this workload', serviceKind: 'Type', serviceOf: {ClusterIP: 'Inside the cluster (ClusterIP)', Headless: 'Headless', NodePort: 'Node port (NodePort)', LoadBalancer: 'Load balancer (LoadBalancer)', ExternalName: 'External name (ExternalName)'} as Record<string, string>, headlessNote: 'No cluster IP: the name leads to the pods themselves.', sticky: 'Session affinity', stickyNote: 'Requests of one client go to the same pod.',
         portName: 'Port name', protocol: 'Protocol', port: 'Service port', target: 'Container port', nodePort: 'Node port', automatic: 'Automatic', addPort: 'Add a port', dropService: (name: string) => `Delete Service ${name}`,
         ingresses: 'Ingresses', ingressesNote: 'HTTP requests from outside go to a Service, by host and path.', addIngress: 'Add an Ingress', noIngresses: 'No Ingress leads to this workload', className: 'Ingress class', host: 'Host', anyHost: 'Empty: any host', addHost: 'Add a host', dropHost: 'Delete this host', route: 'Path', match: 'Match', matchOf: {Prefix: 'Prefix', Exact: 'Exact', ImplementationSpecific: 'As the controller decides'} as Record<string, string>, addPath: 'Add a path', otherBackend: 'Leads to another resource, kept as it is', tls: 'TLS certificates', tlsHosts: 'Hosts, separated by commas', tlsSecret: 'Secret of the certificate', addTls: 'Add a certificate', dropIngress: (name: string) => `Delete Ingress ${name}`, needsService: 'Add a Service first',
-        review: 'Review the changes', checking: 'Checking', reviewText: 'Accepted by Kubernetes. Saving changes the following:', restarts: 'The pods are recreated one by one.', recreates: 'The strategy is to recreate: the service is interrupted during the update.', back: 'Back to the editor', saving: 'Saving', saved: 'Saved', partly: 'Some changes were not saved. What was saved stays.', what: {create: 'Create', change: 'Change', remove: 'Delete'}, conflict: 'This place was changed while it was being edited, and nothing was saved there. The changes have to be made again after reading.', reload: 'Read again and edit', leave: 'There are unsaved changes. They are lost when you leave.', discard: 'Discard the changes', refused: 'Kubernetes has refused this change',
+        review: 'Review the changes', checking: 'Checking', reviewText: 'Accepted by Kubernetes. Saving changes the following:', restarts: 'The pods are recreated as their update strategy says.', recreates: 'The strategy is to recreate: the service is interrupted during the update.', back: 'Back to the editor', saving: 'Saving', saved: 'Saved', partly: 'Some changes were not saved. What was saved stays.', what: {create: 'Create', change: 'Change', remove: 'Delete'}, conflict: 'This place was changed while it was being edited, and nothing was saved there. The changes have to be made again after reading.', reload: 'Read again and edit', leave: 'There are unsaved changes. They are lost when you leave.', discard: 'Discard the changes', refused: 'Kubernetes has refused this change',
         problem: {
             required: 'Required', name: 'Lower case letters, digits and hyphens only, at most 63', port: 'A port from 1 to 65535, or its name', quantity: 'Not a quantity, such as 500m, 1 or 256Mi', variable: 'Not a valid name', twice: 'There twice', mount: 'An absolute path that begins with /', number: 'A whole number', share: 'A whole number or a percentage', host: 'Not a valid host name', path: 'A path begins with /', nodePort: 'Node ports are from 30000 to 32767', unknownService: 'There is no such Service', noMount: 'Not mounted', selector: 'The labels of the selector cannot be changed or deleted', unportable: 'Lower case letters, digits and hyphens only, at most 15'
         }
@@ -127,7 +127,7 @@ export const en = {
         addWord: 'Add a row', dropWord: (number: number) => `Delete row ${number}`, word: (number: number) => `Row ${number}`, elsewhere: 'taken from another resource', ports: 'Container ports', addPort: 'Add a port', dropPort: 'Delete this port', port: 'Port', protocol: 'Protocol', portName: 'Name',
         probes: 'Health checks', probe: {livenessProbe: 'Liveness probe', readinessProbe: 'Readiness probe', startupProbe: 'Startup probe'}, probeNote: {livenessProbe: 'Restarts the container when it fails', readinessProbe: 'Sends no traffic to the pod while it fails', startupProbe: 'Holds back the other probes until it succeeds'},
         way: 'Check by', ways: {none: 'No check', http: 'HTTP request', tcp: 'TCP connection', exec: 'Command', other: 'Another way (kept as it is)'}, path: 'Path', portOrName: 'Port or its name', probeCommand: 'Command of the check', delay: 'Initial delay', period: 'Interval', timeout: 'Timeout', failures: 'Failures allowed', seconds: 's', times: '×',
-        unchanged: 'Nothing has been changed', changed: (count: number) => count === 1 ? '1 change' : `${count} changes`, restarts: 'The pods are recreated one by one after saving.', yaml: 'Volumes, scheduling and other settings can be edited as YAML.',
+        unchanged: 'Nothing has been changed', changed: (count: number) => count === 1 ? '1 change' : `${count} changes`, restarts: 'The pods are recreated after saving, as their update strategy says.', yaml: 'Volumes, scheduling and other settings can be edited as YAML.',
         yamlTitle: (name: string) => `Edit the YAML of ${name}`, yamlOpen: 'Edit YAML', next: 'Check and review', back: 'Back to the editor', save: 'Save', saved: 'Saved', checking: 'Checking', none: 'Nothing has changed', review: 'Accepted by Kubernetes. Saving changes the following:',
         fault: {syntax: (line: number | undefined, text: string) => `${line ? `Line ${line}: ` : ''}this is no valid YAML. ${text}`, other: 'The text must be one complete object', identity: 'apiVersion, kind, name and namespace cannot be changed'}, conflict: 'The object was changed while it was being edited, and nothing was saved. What has changed:', again: 'Edit the current object'
     },
@@ -147,11 +147,11 @@ export const en = {
             local: {name: 'Local directory', text: 'Data stays on the disk of the node the pod runs on, and only that node can use it.'},
             nfs: {name: 'NFS', text: 'Uses an existing NFS server, such as a NAS. Several nodes can read and write at once.'},
             smb: {name: 'SMB', text: 'Uses a Windows share or Samba (SMB/CIFS). Several nodes can read and write at once.'},
-            longhorn: {name: 'Longhorn', text: 'Distributed block storage: each volume keeps a copy on several nodes, so a node can fail without losing data. All nodes are on one host, so this does not protect against a failing disk of the host. Longhorn recommends 4 GiB of memory per node.'}
+            longhorn: {name: 'Longhorn', text: 'Distributed block storage: each volume keeps a copy on several nodes, so a node can fail without losing data. The disks of the virtual machines are on one host, so this does not protect against a failing disk of the host. Longhorn recommends 4 GiB of memory per node.'}
         } as Record<'local' | 'nfs' | 'smb' | 'longhorn', { name: string, text: string }>,
         otherText: 'Another installed CSI driver.', builtIn: 'Comes with k3s', installed: 'Installed', notInstalled: 'Not installed', install: 'Install',
-        classes: 'Storage classes', classesText: 'A persistent volume claim gets its volume from its storage class. Claims that name none use the default class.', noDriver: 'Install the NFS or SMB driver above before creating a storage class for it.',
-        provisioner: 'Driver', usual: 'Default', reclaim: 'Reclaim policy', binding: 'Binding', expansion: 'Expandable', yes: 'Yes',
+        classes: 'Storage classes', classesText: 'A persistent volume claim gets its volume from its storage class. Claims that name none use the default class.', noDriver: 'Install the NFS or SMB driver from the page Add-ons before creating a storage class for it.',
+        provisioner: 'Provisioner', driver: 'Driver', usual: 'Default', reclaim: 'Reclaim policy', binding: 'Binding', expansion: 'Expandable', yes: 'Yes',
         reclaimOf: {Delete: 'Delete', Retain: 'Retain'} as Record<string, string>, bindingOf: {Immediate: 'Immediate', WaitForFirstConsumer: 'When a pod is scheduled'} as Record<string, string>,
         makeUsual: (name: string) => `Make ${name} the default`,
         newClass: 'Create a storage class', create: 'Create', made: (name: string) => `Storage class ${name} was created`,
@@ -266,7 +266,7 @@ export const en = {
     },
     segment: {
         files: 'Download k3s', prepare: 'Make the virtual machine', power: 'Power on', copy: 'Copy k3s', wait: 'Wait for server', install: 'Install', ready: 'Wait until ready',
-        move: 'Move pods', off: 'Power off', leave: 'Leave cluster', erase: 'Delete disk',
+        move: 'Evict pods', off: 'Power off', leave: 'Leave cluster', erase: 'Delete disk',
         access: 'Access account', tailnet: 'Join the network', test: 'Pods reach each other', leaveTailnet: 'Leave the network', etcd: 'Leave etcd', role: 'Change role', resize: 'Change size', servers: 'Stop the other servers', reset: 'Reset etcd members', hostCopy: 'Copy headscale', hostInstall: 'Install headscale', hostJoin: 'Join the network'
     },
     track: {
@@ -358,7 +358,7 @@ export const en = {
         changes: (count: number) => `${s(count, 'change')} not applied yet`, comma: ', ', look: 'Review and apply', lookNew: 'Review and create',
         applyTitle: 'Apply the changes', createTitle: 'Create the cluster', apply: 'Apply', create: 'Create', back: 'Back', checking: 'Checking the changes', ordered: 'The changes were ordered and are carried out one after the other',
         ranges: 'Addresses of the cluster', rangesShort: 'Addresses of the cluster', rangesFixed: 'They cannot be changed once the cluster is created.', rangesSaved: 'The addresses are saved', save: 'Save',
-        rangeOf: {pods: 'Pods', services: 'Services', machines: 'Virtual machines'}, machinesNote: 'Set by NET_PREFIX, an option of the container',
+        rangeOf: {pods: 'Pods', services: 'Services', machines: 'Virtual machines'}, machinesNote: 'Set by NET_PREFIX, an environment variable of the container',
         rangeWrong: (example: string, from: number, to: number) => `A range with a prefix length of ${from} to ${to}, such as ${example}`,
         typeCount: (count: string) => `The changes of ${count} nodes lose data. Type ${count} to confirm`,
         step: {
@@ -388,8 +388,8 @@ export const en = {
     },
     draining: {
         title: (name: string) => `Drain ${name}`,
-        lossText: (name: string) => `${name} takes no new pods. Its pods are evicted, and their controllers make them again on other nodes. Pods without a controller are deleted and not made again. The node takes no new pods until scheduling is resumed.`,
-        text: (name: string) => `${name} takes no new pods. Its pods are evicted, and their controllers make them again on other nodes. The node takes no new pods until scheduling is resumed.`,
+        lossText: (name: string) => `${name} takes no new pods. Its pods are evicted, and their controllers make them again for other available nodes. Pods without a controller are deleted and not made again. The node takes no new pods until scheduling is resumed.`,
+        text: (name: string) => `${name} takes no new pods. Its pods are evicted, and their controllers make them again for other available nodes. The node takes no new pods until scheduling is resumed.`,
         submit: (name: string) => `Drain ${name}`, looking: 'Looking at the pods of the node'
     },
     marks: {
@@ -422,13 +422,13 @@ export const en = {
         restart: (name: string) => `Restart ${name}`, scale: (name: string) => `Scale ${name}`, start: (name: string) => `Start ${name}`, image: (name: string) => `Change the image of ${name}`,
         pause: (name: string) => `Pause the updates of ${name}`, resume: (name: string) => `Resume the updates of ${name}`, autoscale: (name: string) => `Autoscaling of ${name}`, remove: (name: string) => `Delete ${name}`,
         rollBack: (name: string) => `Roll back ${name}`, layer: (name: string) => `Layer of ${name}`,
-        restartText: 'The pods are recreated one by one with the same configuration.', restartOne: 'There is only 1 replica: the service may be briefly interrupted.',
-        restartNodes: 'The pods are recreated node by node with the same configuration.',
+        restartText: 'The pods are recreated with the same configuration, as their update strategy says.', restartOne: 'There is only 1 replica: the service may be briefly interrupted.',
+        restartNodes: 'The pods of the nodes are recreated with the same configuration, as their update strategy says.',
         replicas: 'Replicas', now: (count: number) => `now ${count}`, toZero: (count: number) => `The workload stops and no longer serves requests. The current count of ${count} is kept for the next start.`,
-        imageOf: (name: string) => `Image of ${name}`, imageText: 'The new image is pulled, and the pods are replaced one by one.', init: 'init container',
+        imageOf: (name: string) => `Image of ${name}`, imageText: 'The new image is pulled, and the pods are replaced as their update strategy says.', init: 'init container',
         versions: 'Revisions', version: (number: number) => `Version ${number}`, present: 'current', same: 'No change to the pods', noVersions: 'Kubernetes has no earlier version to roll back to',
-        rollBackText: 'The pod configuration changes as follows, and the pods are replaced one by one.', nothing: 'none', more: (count: number) => `and ${count} more`,
-        pauseText: 'While the updates are paused, changes to the pod configuration have no effect and the running pods stay as they are. They all take effect once the updates are resumed.', resumeText: 'The changes made to the pod configuration in the meantime take effect, and the pods are replaced one by one.',
+        rollBackText: 'The pod configuration changes as follows, and the pods are replaced as their update strategy says.', nothing: 'none', more: (count: number) => `and ${count} more`,
+        pauseText: 'While the updates are paused, changes to the pod configuration have no effect and the running pods stay as they are. They all take effect once the updates are resumed.', resumeText: 'The changes made to the pod configuration in the meantime take effect, and the pods are replaced as their update strategy says.',
         removeText: 'The workload and its pods are deleted. This cannot be undone.', removeStays: 'These related resources stay: Services, Ingresses, ConfigMaps, Secrets, persistent volume claims and the autoscaler.', removeType: (name: string) => `Type ${name} to confirm`, removed: 'Deletion requested',
         layerText: 'A layer is stored as a label on the workload and triggers no restart.',
         goRestart: 'Restart', goScale: (count: number) => `Scale to ${count}`, goStop: 'Stop', goStart: (count: number) => `Start ${count}`, goImage: 'Apply', goPause: 'Pause', goResume: 'Resume', goRemove: 'Delete', goRollBack: (number: number) => `Roll back to version ${number}`, goLayer: 'Save',
@@ -516,7 +516,7 @@ export const en = {
             PersistentVolumeClaim: 'The data may be lost for good: a storage class with the reclaim policy Delete deletes it too. A claim in use is deleted once its pods have stopped.',
             Namespace: 'Everything in the namespace is deleted with it: workloads, Services, configuration and volume claims. This cannot be undone.', StorageClass: 'Volumes that exist are not affected. New claims of this class get no volume.',
             PersistentVolume: 'This cannot be undone, and the data on the volume may be lost. A volume in use is deleted once it is released.', CustomResourceDefinition: 'All objects of this kind are deleted in every namespace. This cannot be undone. What depends on them may stop working.',
-            Pod: 'Pods of a workload are made anew, others are not. Data that is not on a volume is lost, and requests in progress may fail.'
+            Pod: 'Pods of a workload are made anew, others are not. The data in the containers and in temporary directories is lost, and requests in progress may fail.'
         } as Record<string, string>
     },
     logs: {
@@ -540,7 +540,7 @@ export const en = {
         containersReady: (ready: number, total: number) => `${ready}/${total} containers ready`, usage: 'Current usage', cpu: 'CPU', memory: 'Memory', settings: 'Configuration', previous: 'Previous run',
         remove: 'Delete pod', removeOf: (name: string) => `Delete pod ${name}`, removeGo: 'Delete',
         removeText: {again: (owner: string) => `This pod is managed by ${owner}. A new pod is created automatically once it is deleted.`, job: (owner: string) => `This pod is managed by ${owner}. A new pod is created if the job has not finished.`, never: 'This pod is not managed by any workload. It is not created again once it is deleted.'},
-        removeNote: 'Data that is not stored in a volume is lost, and requests in progress may be interrupted.', removed: 'Deletion requested'
+        removeNote: 'The data in the containers and in temporary directories is lost, and requests in progress may be interrupted.', removed: 'Deletion requested'
     },
     lists: {
         select: {

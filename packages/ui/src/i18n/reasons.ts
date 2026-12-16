@@ -113,7 +113,7 @@ export const REASONS_ZH: Texts = catalogue({
     claimNotBound: () => '存储卷尚未就绪',
     unschedulable: ({cause}) => of({
         cpu: '节点 CPU 资源不足', memory: '节点内存资源不足', pods: '节点容器组数量已达上限', ports: '所需端口在所有节点上均被占用', selector: '没有满足调度条件的节点', taint: '所有节点均存在无法容忍的污点',
-        cordoned: '所有节点均已停止调度', volume: '所需存储卷位于其他节点'
+        cordoned: '所有节点均不可调度', volume: '所需存储卷位于其他节点'
     }, cause, '没有可调度的节点'),
     sandboxFailed: () => '容器组网络创建失败',
     mountFailed: ({volume}) => `存储卷${volume ? ` ${volume} ` : ''}挂载失败`,
@@ -130,7 +130,7 @@ export const REASONS_ZH: Texts = catalogue({
     jobFailed: ({cause}) => of({tries: '任务失败，重试次数已用尽', deadline: '任务执行超时'}, cause, '任务失败'),
     lastRunFailed: ({at}, format) => `上次运行失败，${ago(at, format)}`,
     retrying: ({failed}) => `第 ${Number(failed) + 1} 次尝试`,
-    nodeLost: ({node}) => node ? `${node} 失联` : '失联',
+    nodeLost: ({node}) => node ? `${node} 无响应` : '无响应',
     nodeNotReady: ({node}) => node ? `${node} 未就绪` : '未就绪',
     nodePressure: ({node, resource}) => `${node ? `${node} 的` : ''}${of({memory: '内存', disk: '磁盘', processes: '进程数'}, resource, '资源')}不足`,
     claimLost: () => '存储卷及其数据已丢失',
@@ -155,9 +155,9 @@ export const REASONS_ZH: Texts = catalogue({
     stopped: () => '副本数为 0',
     fitsNoNode: () => '没有匹配的节点',
     suspended: () => '已暂停',
-    cordoned: () => '已停止调度',
+    cordoned: () => '不可调度',
     completed: () => '已完成',
     evicted: () => '因节点资源不足被驱逐',
     podFailed: ({exitCode}) => `异常退出${exitCode === undefined ? '' : `，退出码 ${exitCode}`}`,
-    event: ({reason}) => String(reason ?? '告警')
+    event: ({reason}) => String(reason ?? '警告')
 }, NODE_REASONS_ZH, CODES_ZH)

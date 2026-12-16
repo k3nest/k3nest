@@ -137,7 +137,7 @@ function ClassWindow({drivers, onClose}: { drivers: readonly ClassDriver[], onCl
             foot={<div className={s.foot}><Push isDisabled={busy} onPress={onClose}>{t.action.cancel}</Push><Push look="main" isPending={busy} onPress={() => void make()}>{t.storage.create}</Push></div>}>
             <div className={s.form}>
                 <Field label={t.editor.name} code autoFocus autoComplete="off" value={draft.name} onChange={(name: string) => put({name})} wrong={wrong('name')} note={t.editor.fixed}/>
-                <Select label={t.storage.provisioner} value={draft.driver} onChange={(driver: string) => put({driver: driver as ClassDriver})} options={drivers.map((name: ClassDriver) => ({id: name, text: t.storage.driverOf[name].name}))}/>
+                <Select label={t.storage.driver} value={draft.driver} onChange={(driver: string) => put({driver: driver as ClassDriver})} options={drivers.map((name: ClassDriver) => ({id: name, text: t.storage.driverOf[name].name}))}/>
                 {draft.driver === 'nfs' ? (
                     <>
                         <Field label={t.storage.server} code autoComplete="off" value={draft.server} placeholder="nas.example.com" onChange={(server: string) => put({server})} wrong={wrong('server')} note={t.storage.serverNote}/>

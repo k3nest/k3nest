@@ -633,6 +633,7 @@ describe('The life of nodes', {timeout: 60000}, (): void => {
 
         it('moves the pods of the only server away, which stays the server and takes no new ones', async (): Promise<void> => {
             fill(pod({name: 'web-1', node: 'node1', owner: 'ReplicaSet/web'}), pod({name: 'svclb', node: 'node1', owner: 'DaemonSet/svclb'}))
+            assert.deepStrictEqual((await supervisor.lifecycle.planDrain('node1', signal)).findings.map(({code, level}: Finding): string => `${code} ${level}`), ['PODS_MOVE note', 'PODS_GO_ON note'])
             const operation: Operation = await settled(await drain('node1'))
             assert.deepStrictEqual([operation.state, operation.steps.map(({code}: OperationStep): string => code)], ['succeeded', ['cordon', 'drain']])
             assert.deepStrictEqual([world.kubernetes.podsOf('node1'), world.kubernetes.podsOf('node2')], [['svclb'], ['web-1-again']])

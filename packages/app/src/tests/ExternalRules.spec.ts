@@ -142,6 +142,8 @@ describe('A machine of somebody', (): void => {
         assert.deepStrictEqual(removal.steps, ['cordon', 'drain', 'leaveCluster', 'leaveTailnet', 'forget'])
         assert.ok(removal.startable)
         assert.ok(removal.findings.some(({code, level}: Finding): boolean => code === 'MACHINE_KEEPS' && level === 'note'), 'it says that the machine is left as it is')
+        const volume = {metadata: {name: 'pvc-1'}, spec: {claimRef: {namespace: 'shop', name: 'data'}, nodeAffinity: {required: {nodeSelectorTerms: [{matchExpressions: [{key: 'kubernetes.io/hostname', operator: 'In', values: ['lan-box']}]}]}}}}
+        assert.deepStrictEqual(codes(planRemoval({kind: 'node.remove', node, cluster: true, kubernetes: {...kubernetes, volumes: [volume]}, alive: true}).findings, 'loss'), ['VOLUMES_LEFT'], 'the data stays on the machine: it is lost to the cluster only')
         const silent = planRemoval({kind: 'node.remove', node, cluster: true, kubernetes, alive: false})
         assert.deepStrictEqual(silent.steps, ['cordon', 'leaveCluster', 'leaveTailnet', 'forget'])
         const never = planRemoval({kind: 'node.remove', node: {...node, installation: 'pending'}, cluster: true, kubernetes: {...kubernetes, nodes: []}, alive: false})

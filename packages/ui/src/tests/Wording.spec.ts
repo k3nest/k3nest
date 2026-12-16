@@ -9,12 +9,30 @@ const read = (file: string): string => readFileSync(path.join(SOURCES, file), 'u
 /**
  * Turns of speech that do not belong in a product, and promises of what is not built
  */
-const SPOKEN: readonly string[] = ['还没', '没看懂', '没有看懂', '以后', '将来', '再说', '看一下', '过会儿', '照旧', '东西', '搞', '弄', '太多', '太忙', '好了', '卡住', '你', '咱', '吧', '哦', '啦']
+const SPOKEN: readonly string[] = ['还没', '没看懂', '没有看懂', '以后', '将来', '再说', '看一下', '过会儿', '照旧', '东西', '搞', '弄', '太多', '太忙', '好了', '卡住', '你', '咱', '吧', '哦', '啦', '防不了', '填好', '这台']
+
+/**
+ * Names that were used beside the ones the rest of the pages have
+ */
+const OTHER_NAMES: Readonly<Record<string, string>> = {'告警': '警告', '凭证': '凭据', '失联': '无响应', '无须': '无需', '负载均衡类型': 'LoadBalancer 类型', '迁移容器组': '驱逐容器组', '建立快照': '创建快照', '污点容忍': '容忍度'}
+
+const TEXTS: readonly string[] = ['i18n/zh.ts', 'i18n/codes.ts', 'i18n/nodeReasons.ts', 'i18n/reasons.ts']
 
 describe('The Chinese words', () => {
-    for (const file of ['i18n/zh.ts', 'i18n/codes.ts', 'i18n/nodeReasons.ts', 'i18n/reasons.ts']) it(`are written, not spoken: ${file}`, () => {
+    for (const file of TEXTS) it(`are written, not spoken: ${file}`, () => {
         const found: string[] = read(file).split('\n').flatMap((line: string, i: number) => SPOKEN.filter((word: string) => line.includes(word)).map((word: string) => `${i + 1}: ${word}`))
         assert.deepEqual(found, [])
+    })
+
+    for (const file of TEXTS) it(`name one thing in one way: ${file}`, () => {
+        const found: string[] = read(file).split('\n').flatMap((line: string, i: number) => Object.entries(OTHER_NAMES).filter(([wrong]: [string, string]) => line.includes(wrong)).map(([wrong, right]: [string, string]) => `${i + 1}: ${wrong}, elsewhere ${right}`))
+        assert.deepEqual(found, [])
+    })
+
+    for (const file of TEXTS) it(`end with a full stop where they have one inside: ${file}`, () => {
+        const texts: string[] = [...read(file).matchAll(/'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\\n]|\\.)*)`/g)].map((found: RegExpMatchArray) => found[1] ?? found[2])
+        //What follows a colon or stands in a placeholder at the end brings its own
+        assert.deepEqual(texts.filter((text: string) => text.includes('。') && !/[。：}]$/.test(text)), [])
     })
 })
 

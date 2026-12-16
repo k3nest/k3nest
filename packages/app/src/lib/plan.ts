@@ -120,7 +120,8 @@ function planExternalRemoval(facts: RemovalFacts): Plan {
         findings.push(silent(node))
         return finish(kind, node.name, findings, ['leaveCluster', ...end])
     }
-    findings.push(...contentOf(facts, kubernetes))
+    //Nothing is deleted there: what is on its disk is lost to the cluster only
+    findings.push(...contentOf(facts, kubernetes).map((finding: Finding): Finding => finding.code === 'VOLUMES_LOST' ? {...finding, code: 'VOLUMES_LEFT'} : finding))
     if (!facts.alive) findings.push({code: 'NODE_SILENT', level: 'loss', group: 'cluster', allow: 'unreachable', params: {node: node.name}})
     return finish(kind, node.name, findings, [...leaving(facts), 'leaveCluster', ...end])
 }
@@ -225,7 +226,10 @@ export function planDrain({node, busy, kubernetes, alive}: ChangeFacts): Plan {
     else if (!kubernetes) blocker('API_SILENT')
     else if (!alive) blocker('NODE_NOT_ANSWERING')
     if (kubernetes) findings.push(...contentOf({node: node} as RemovalFacts, kubernetes).map(({allow, ...finding}: Finding): Finding =>
-        finding.code === 'VOLUMES_LOST' ? {...finding, code: 'VOLUMES_WAIT', level: 'warning'} : {...finding, ...(allow ? {allow: allow} : {})}))
+        finding.code === 'VOLUMES_LOST' ? {...finding, code: 'VOLUMES_WAIT', level: 'warning'}
+            //Those of DaemonSets and the static ones go on there
+            : finding.code === 'PODS_STAY' ? {...finding, code: 'PODS_GO_ON'}
+                : {...finding, ...(allow ? {allow: allow} : {})}))
     return finish('node.drain', node.name, findings, ['cordon', 'drain'])
 }
 
