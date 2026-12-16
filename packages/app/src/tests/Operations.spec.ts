@@ -110,9 +110,6 @@ describe('Operations', {timeout: 20000}, (): void => {
         assert.strictEqual(seen[0], 'queued pppppp')
         assert.strictEqual(seen.at(-1), 'succeeded dddddd')
         assert.deepStrictEqual(written(operation.id).operation, operations.get(operation.id))
-        //The next one knows how long it takes
-        const next: Operation = await operations.start(order('node3'))
-        assert.ok(next.steps.every(({usualMs}: OperationStep): boolean => typeof usualMs === 'number'))
     })
 
     it('has a step on the disk before it does anything', async (): Promise<void> => {

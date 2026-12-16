@@ -3,15 +3,16 @@ import {Configurable, Inject} from 'lakutata/decorator/di'
 import {existsSync} from 'node:fs'
 import {rm} from 'node:fs/promises'
 import {setTimeout as sleep} from 'node:timers/promises'
-import type {Finding, Operation, Plan, Reason, StepCode} from 'shared'
+import type {Finding, NodeRole, Operation, Plan, Reason, StepCode} from 'shared'
 import type {KubeObject} from 'shared/health'
-import {ExternalMachineException, BusyException, CapacityException, NotConfirmedException, NotNowException, OnlyServerException, PlanChangedException, RefusedException} from '../exceptions/RefusedException.js'
+import {BusyException, CapacityException, ExternalMachineException, NoServerException, NotConfirmedException, NotNowException, OnlyServerException, PlanChangedException, RefusedException} from '../exceptions/RefusedException.js'
 import {StepException} from '../exceptions/StepException.js'
 import {sortPods} from '../lib/drain.js'
-import {ClusterDownException, type Eviction, type KubernetesAccess, NODES, passwordOf} from '../lib/kubernetes.js'
+import {ClusterDownException, type Eviction, isReadySince, type KubernetesAccess, LEASES, NODES, passwordOf} from '../lib/kubernetes.js'
+import {forgetJoin} from '../lib/k3s.js'
 import {isVm, type MachineSize, type NodeRecord} from '../lib/nodes.js'
 import {isPastLimit, type OperationRecord, type Procedure, type StepContext} from '../lib/operations.js'
-import {finish, installationSteps, planRemoval} from '../lib/plan.js'
+import {type ChangeFacts, finish, installationSteps, planRemoval, planResize, planRole} from '../lib/plan.js'
 import {abortable} from '../lib/signals.js'
 import type {BaseImages} from './BaseImages.js'
 import type {ClusterNodes} from './ClusterNodes.js'
@@ -29,6 +30,31 @@ import type {Provisioner} from './Provisioner.js'
 import type {Seeds} from './Seeds.js'
 
 const SUPERVISOR: Operation['by'] = {kind: 'supervisor'}
+
+/**
+ * What k3s says about its etcd on a Node, and what it is told there
+ */
+const ETCD = {
+    label: 'node-role.kubernetes.io/etcd',
+    name: 'etcd.k3s.cattle.io/node-name',
+    address: 'etcd.k3s.cattle.io/node-address',
+    remove: 'etcd.k3s.cattle.io/remove',
+    removed: 'etcd.k3s.cattle.io/removed-node-name'
+} as const
+
+/**
+ * What the same set of changes does beside something: whether it makes a server before, whether any node is left at the end, and
+ * whether this is the last one that goes, and the cluster with it
+ */
+export interface Planned {
+    server: boolean
+    /**
+     * How many virtual machines it adds before: they take the next names
+     */
+    machines: number
+    others: boolean
+    last?: boolean
+}
 
 /**
  * Says on a Node which operation has cordoned it
@@ -173,6 +199,7 @@ export class NodeLifecycle extends Component {
             cordon: (context: StepContext): Promise<void> => this.cordon(context),
             drain: (context: StepContext): Promise<void> => this.drain(context),
             powerOff: (context: StepContext): Promise<void> => this.powerOff(context),
+            leaveEtcd: (context: StepContext): Promise<void> => this.leaveEtcd(context),
             leaveCluster: (context: StepContext): Promise<void> => this.leaveCluster(context),
             deleteDisk: (context: StepContext): Promise<void> => this.deleteDisk(context),
             forget: (context: StepContext): Promise<void> => this.forget(context),
@@ -216,17 +243,52 @@ export class NodeLifecycle extends Component {
             },
             undo: (context: StepContext): Promise<void> => this.takeBack(context),
             onFailure: async ({node, operation}: StepContext, reason: Reason): Promise<'ask' | 'end'> => {
-                if (!isPastLimit(operation)) return 'ask'
+                //What is half deleted can only be deleted
+                if (operation.steps.find(({code}): boolean => code === 'deleteDisk')!.state !== 'done') return 'ask'
                 await this.reportFailure(node, reason)
                 return 'end'
             },
             onRestart: async ({operation}: OperationRecord): Promise<'go on' | 'ask' | 'end'> => {
                 if (!isPastLimit(operation)) return 'ask'
-                const deleted: boolean = operation.steps.find(({limit}): boolean => !!limit)!.state === 'done'
+                const deleted: boolean = operation.steps.find(({code}): boolean => code === 'deleteDisk')!.state === 'done'
                 if (!deleted || !this.machines.hasDisk(operation.node!)) return 'go on'
                 await this.reportFailure(operation.node!, {code: 'E_INTERRUPTED', raw: 'its installation was interrupted'})
                 return 'end'
             }
+        })
+        this.operations.define('node.role', {
+            steps: {
+                leaveEtcd: leave.leaveEtcd,
+                switchRole: (context: StepContext): Promise<void> => this.switchRole(context),
+                waitReady: (context: StepContext): Promise<void> => this.waitForRole(context)
+            },
+            undo: (context: StepContext): Promise<void> => this.registry.recordLeaving(context.node, false),
+            //Once its former role is taken away, it is a node that was not finished, in the new one: to be rebuilt or removed
+            onFailure: async ({node, input, operation}: StepContext, reason: Reason): Promise<'ask' | 'end'> => {
+                if (operation.steps.find(({code}): boolean => code === 'switchRole')!.state === 'pending') return 'ask'
+                await this.registry.recordRole(node, input.role as NodeRole)
+                await this.reportFailure(node, reason)
+                return 'end'
+            },
+            onRestart: async ({operation}: OperationRecord): Promise<'go on' | 'ask'> => isPastLimit(operation) ? 'go on' : 'ask'
+        })
+        this.operations.define('node.resize', {
+            steps: {
+                cordon: leave.cordon,
+                drain: leave.drain,
+                powerOff: leave.powerOff,
+                resize: (context: StepContext): Promise<void> => this.resize(context),
+                start: install.start,
+                reach: install.reach,
+                waitReady: (context: StepContext): Promise<void> => this.whileRunning(context, async (signal: AbortSignal): Promise<void> => {
+                    await this.waitForReturn(context, signal)
+                    await this.restoreMarks(context, true)
+                    await this.registry.recordLeaving(context.node, false)
+                })
+            },
+            undo: (context: StepContext): Promise<void> => this.resizeBack(context),
+            onFailure: async (): Promise<'ask'> => 'ask',
+            onRestart: async (): Promise<'ask'> => 'ask'
         })
         this.operations.define('node.start', {
             steps: {
@@ -252,24 +314,28 @@ export class NodeLifecycle extends Component {
      * What adding nodes would do
      * @param size of each; what is left out is as the cluster was made with
      * @param count
+     * @param role of each
      * @param signal
+     * @param planned what the same set of changes does before
      */
-    public async planAdd(size: Partial<MachineSize>, count: number, signal: AbortSignal): Promise<Plan> {
+    public async planAdd(size: Partial<MachineSize>, count: number, role: NodeRole, signal: AbortSignal, planned: Pick<Planned, 'server' | 'machines'> = {server: false, machines: 0}): Promise<Plan> {
         this.checkOpen()
         const whole: MachineSize = this.sizeOf(size)
         const {architecture} = this.host.plan
         const {server} = this.registry
         const findings: Finding[] = [
-            {code: 'NAMES', level: 'ok', group: 'name', params: {names: this.registry.nextNames(count, await this.knownNames(signal)).join(', '), count: count, cpus: whole.cpus, memory: whole.memory, disk: whole.disk}}
+            {code: 'NAMES', level: 'ok', group: 'name', params: {names: this.registry.nextNames(planned.machines + count, await this.knownNames(signal)).slice(planned.machines).join(', '), count: count, cpus: whole.cpus, memory: whole.memory, disk: whole.disk}}
         ]
-        if (server.failure) findings.push({code: 'SERVER_FAILED', level: 'blocker', group: 'cluster', params: {node: server.name}})
-        else if (this.clusterNodes.failure) findings.push({code: 'SERVER_NOT_READY', level: 'warning', group: 'cluster', params: {node: server.name}})
+        if (!server && planned.server) findings.push({code: 'SERVER_PLANNED', level: 'ok', group: 'cluster'})
+        else if (!server) findings.push(role === 'server' ? {code: 'FIRST_SERVER', level: 'ok', group: 'cluster'} : {code: 'NO_SERVER', level: 'blocker', group: 'cluster'})
+        else if (server.failure) findings.push({code: 'SERVER_FAILED', level: 'blocker', group: 'cluster', params: {node: server.name}})
+        else if (server.installation !== 'complete' || this.clusterNodes.failure) findings.push({code: 'SERVER_NOT_READY', level: 'warning', group: 'cluster', params: {node: server.name}})
         else findings.push({code: 'SERVER_READY', level: 'ok', group: 'cluster', params: {node: server.name}})
         const version: string = await this.releases.version()
         const cached: boolean = existsSync(this.baseImages.file) && this.releases.has(version, architecture)
         findings.push({code: cached ? 'FILES_CACHED' : 'FILES_TO_DOWNLOAD', level: cached ? 'ok' : 'note', group: 'host', params: {version: version}})
         findings.push(...await this.capacity.assess(whole, count))
-        return finish('node.add', JSON.stringify([whole, count]), findings, installationSteps({role: 'agent'}))
+        return finish('node.add', JSON.stringify([whole, count, role]), findings, installationSteps(!server && role === 'server' && !planned.server))
     }
 
     /**
@@ -281,18 +347,34 @@ export class NodeLifecycle extends Component {
      * vouch: see Confirmation
      * @param signal
      */
-    public async add(size: Partial<MachineSize>, count: number, by: Operation['by'], options: { plan?: string, force?: boolean, vouch?: (plan: Plan) => void }, signal: AbortSignal): Promise<Operation[]> {
-        const plan: Plan = await this.planAdd(size, count, signal)
+    public async add(size: Partial<MachineSize>, count: number, role: NodeRole, by: Operation['by'], options: { plan?: string, force?: boolean, vouch?: (plan: Plan) => void }, signal: AbortSignal): Promise<Operation[]> {
+        const plan: Plan = await this.planAdd(size, count, role, signal)
         if (options.plan !== undefined && options.plan !== plan.hash) throw new PlanChangedException('The situation has changed since the plan was made: look at it again')
         const blockers: Finding[] = plan.findings.filter(({level, group}: Finding): boolean => level === 'blocker' && !(options.force && group === 'host'))
         if (blockers.some(({code}: Finding): boolean => code === 'SERVER_FAILED')) throw new RefusedException('The server of the cluster is not installed: rebuild it first')
+        if (blockers.some(({code}: Finding): boolean => code === 'NO_SERVER')) throw new NoServerException('There is no cluster yet: add a server first')
         if (blockers.length) throw new CapacityException('This host has no room for it: {problems}', {problems: blockers.map(({code}: Finding): string => code).join(', ')})
         options.vouch?.(plan)
+        return this.enlist(size, count, role, by, {force: !!options.force}, signal)
+    }
+
+    /**
+     * Put new nodes in the list and order their installation. Servers come one after the other: etcd takes one new member at a
+     * time
+     * @param size
+     * @param count
+     * @param role
+     * @param by
+     * @param options force: although the host has no room; after: what has to be done before
+     * @param signal
+     */
+    public async enlist(size: Partial<MachineSize>, count: number, role: NodeRole, by: Operation['by'], {force, after = []}: { force: boolean, after?: string[] }, signal: AbortSignal): Promise<Operation[]> {
         const operations: Operation[] = []
         for (let added: number = 0; added < count; added++) {
-            const node: NodeRecord = await this.registry.add(this.sizeOf(size), this.host.plan.architecture, by, await this.knownNames(signal))
+            const node: NodeRecord = await this.registry.add(this.sizeOf(size), role, this.host.plan.architecture, by, await this.knownNames(signal))
             await this.dnsmasq.update()
-            operations.push(await this.install(node.name, by, {force: !!options.force}))
+            const former: Operation | undefined = role === 'server' ? operations.at(-1) : undefined
+            operations.push(await this.install(node.name, by, {force: force}, former ? [former.id] : after))
         }
         return operations
     }
@@ -302,17 +384,19 @@ export class NodeLifecycle extends Component {
      * @param name
      * @param by
      * @param input
+     * @param after what has to be done before
      */
-    public async install(name: string, by: Operation['by'] = SUPERVISOR, input: { force: boolean } = {force: true}): Promise<Operation> {
+    public async install(name: string, by: Operation['by'] = SUPERVISOR, input: { force: boolean } = {force: true}, after: string[] = []): Promise<Operation> {
         const node: NodeRecord = this.registry.vm(name)
         return this.operations.start({
             kind: 'node.add',
             node: name,
             by: by,
-            steps: installationSteps(node),
+            steps: installationSteps(this.registry.founds(name)),
             input: input,
-            //The others wait for the server: it never waits for them
-            ...(node.role === 'agent' ? {lane: 'install'} : {})
+            after: after,
+            //The others wait for the one that makes the cluster: it never waits for them
+            ...(this.registry.founds(name) ? {} : {lane: 'install'})
         })
     }
 
@@ -321,12 +405,74 @@ export class NodeLifecycle extends Component {
      * @param name
      * @param kind
      * @param signal
+     * @param planned what the same set of changes does before
      */
-    public async planRemoval(name: string, kind: 'node.remove' | 'node.rebuild', signal: AbortSignal): Promise<Plan> {
+    public async planRemoval(name: string, kind: 'node.remove' | 'node.rebuild', signal: AbortSignal, planned?: Planned): Promise<Plan> {
+        this.checkOpen()
+        return this.planNow(this.registry.get(name), kind, signal, this.busy(name), planned)
+    }
+
+    protected busy(name: string): Finding | undefined {
+        const other: Operation | undefined = this.operations.of(name)
+        return other && {code: 'NODE_BUSY', level: 'blocker', group: 'cluster', params: {node: name, operation: other.id, kind: other.kind}}
+    }
+
+    /**
+     * What another role would do to a node
+     * @param name
+     * @param role
+     * @param signal
+     * @param planned what the same set of changes does before
+     */
+    public async planRole(name: string, role: NodeRole, signal: AbortSignal, planned?: Planned): Promise<Plan> {
+        return planRole(await this.changeFacts(name, signal), role, !!planned?.server)
+    }
+
+    /**
+     * What another size would do to a virtual machine
+     * @param name
+     * @param size
+     * @param signal
+     */
+    public async planResize(name: string, size: MachineSize, signal: AbortSignal): Promise<Plan> {
+        const facts: ChangeFacts = await this.changeFacts(name, signal)
+        return planResize(facts, size, isVm(facts.node) ? await this.capacity.assessResize(name, facts.node.vm, size) : [])
+    }
+
+    protected async changeFacts(name: string, signal: AbortSignal): Promise<ChangeFacts> {
         this.checkOpen()
         const node: NodeRecord = this.registry.get(name)
-        const other: Operation | undefined = this.operations.of(name)
-        return this.planNow(node, kind, signal, other && {code: 'NODE_BUSY', level: 'blocker', group: 'cluster', params: {node: name, operation: other.id, kind: other.kind}})
+        const busy: Finding | undefined = this.busy(name)
+        const list = (path: string): Promise<KubeObject[]> => this.kubernetes.list(path, signal)
+        const read: KubeObject[][] | undefined = this.registry.server?.installation === 'complete' ? await Promise.all([
+            list(NODES),
+            list('/api/v1/pods'),
+            list('/apis/policy/v1/poddisruptionbudgets')
+        ]).catch((error: Error): undefined => {
+            if (error instanceof ClusterDownException) return undefined
+            throw error
+        }) : undefined
+        await this.clusterNodes.refresh(signal)
+        return {
+            node: node,
+            ...(busy ? {busy: busy} : {}),
+            ...(read ? {kubernetes: {nodes: read[0], pods: read[1], volumes: [], budgets: read[2]}} : {}),
+            alive: (!isVm(node) || this.machines.isRunning(name)) && !!this.clusterNodes.of(name)?.ready,
+            servers: this.registry.servers.filter(({installation}: NodeRecord): boolean => installation === 'complete').length
+        }
+    }
+
+    /**
+     * Order what a plan of a role or a size says
+     * @param plan
+     * @param node
+     * @param input
+     * @param by
+     * @param after what has to be done before
+     */
+    public async change({kind, steps}: Plan, node: string, input: { role: NodeRole } | { size: MachineSize }, by: Operation['by'], after: string[]): Promise<Operation> {
+        this.log.warn('%s: %s, as ordered', node, 'role' in input ? `it becomes ${input.role}` : `it gets ${input.size.cpus} CPU, ${input.size.memory} MiB and ${input.size.disk}`)
+        return this.operations.start({kind: kind, node: node, by: by, steps: steps, input: {...input}, lane: 'room', after: after})
     }
 
     /**
@@ -348,15 +494,28 @@ export class NodeLifecycle extends Component {
         if (plan.confirm === 'typed' && confirmation.confirm !== name) throw new NotConfirmedException('Something would be lost: the name of the node has to be given')
         //Nothing is waited for from here until the order is taken
         confirmation.vouch?.(plan)
+        return this.takeOut(plan, name, confirmation.by)
+    }
+
+    /**
+     * Order what a plan to remove or rebuild a node says
+     * @param plan that was confirmed
+     * @param name
+     * @param by
+     * @param after what has to be done before
+     */
+    public async takeOut(plan: Plan, name: string, by: Operation['by'], after: string[] = []): Promise<Operation> {
+        const {kind} = plan
         this.log.warn('%s is being %s, as ordered', name, kind === 'node.remove' ? 'removed' : 'rebuilt')
         const inCluster: boolean = plan.steps.includes('leaveCluster')
-        const lane: OperationOrder['lane'] | undefined = inCluster ? 'room' : kind === 'node.rebuild' && this.registry.get(name).role === 'agent' ? 'install' : undefined
+        const lane: OperationOrder['lane'] | undefined = inCluster ? 'room' : kind === 'node.rebuild' && !this.registry.founds(name) ? 'install' : undefined
         return this.operations.start({
             kind: kind,
             node: name,
-            by: confirmation.by,
+            by: by,
             steps: plan.steps,
             input: {accepted: lossesOf(plan), force: true},
+            after: after,
             ...(lane ? {lane: lane} : {})
         })
     }
@@ -415,9 +574,12 @@ export class NodeLifecycle extends Component {
         if (!this.#open) throw new NotNowException('The supervisor is starting: try again in a moment')
     }
 
-    protected sizeOf({cpus, memory, disk}: Partial<MachineSize>): MachineSize {
-        const {created} = this.registry
-        return {cpus: cpus ?? created.cpus, memory: memory ?? created.memory, disk: disk ?? created.disk}
+    /**
+     * The size of a new virtual machine: what is left out is as the options of the container say
+     */
+    public sizeOf({cpus, memory, disk}: Partial<MachineSize>): MachineSize {
+        const {nodeSize} = this.spec
+        return {cpus: cpus ?? nodeSize.cpus, memory: memory ?? nodeSize.memory, disk: disk ?? nodeSize.disk}
     }
 
     /**
@@ -425,19 +587,20 @@ export class NodeLifecycle extends Component {
      * Node that somebody else has made
      */
     protected async knownNames(signal: AbortSignal): Promise<Set<string>> {
-        if (this.registry.server.installation === 'complete') await this.clusterNodes.refresh(signal)
+        if (this.registry.server?.installation === 'complete') await this.clusterNodes.refresh(signal)
         return this.clusterNodes.names ?? new Set()
     }
 
-    protected async planNow(node: NodeRecord, kind: 'node.remove' | 'node.rebuild', signal: AbortSignal, busy?: Finding): Promise<Plan> {
-        const cluster: boolean = this.registry.server.installation === 'complete'
+    protected async planNow(node: NodeRecord, kind: 'node.remove' | 'node.rebuild', signal: AbortSignal, busy?: Finding, planned?: Planned): Promise<Plan> {
+        const cluster: boolean = this.registry.server?.installation === 'complete'
         const list = (path: string): Promise<KubeObject[]> => this.kubernetes.list(path, signal)
         const down = (error: Error): undefined => {
             if (error instanceof ClusterDownException) return undefined
             throw error
         }
-        //The server is never removed: there is nothing to look at
-        const nodes: KubeObject[] | undefined = cluster && node.role === 'agent' ? await list(NODES).catch(down) : undefined
+        const lastServer: boolean = node.role === 'server' && (planned?.last || !planned?.server && !this.registry.joinAddress(node.name))
+        //With the last server goes everything: there is nothing to look at
+        const nodes: KubeObject[] | undefined = cluster && !lastServer ? await list(NODES).catch(down) : undefined
         const known: boolean = !!nodes?.some(({metadata}: KubeObject): boolean => metadata.name === node.name)
         const content = known ? await Promise.all([
             list('/api/v1/pods'),
@@ -449,7 +612,8 @@ export class NodeLifecycle extends Component {
             kind: kind,
             node: node,
             cluster: cluster,
-            lastAgent: this.registry.nodes.filter(({role}: NodeRecord): boolean => role === 'agent').length === 1,
+            lastServer: lastServer,
+            others: planned?.others ?? this.registry.nodes.length > 1,
             ...(busy ? {busy: busy} : {}),
             ...(nodes && content ? {kubernetes: {nodes: nodes, pods: content[0], volumes: content[1], budgets: content[2]}} : {}),
             alive: (!isVm(node) || this.machines.isRunning(node.name)) && !!this.clusterNodes.of(node.name)?.ready
@@ -489,9 +653,11 @@ export class NodeLifecycle extends Component {
     protected async waitForServer(context: StepContext, signal: AbortSignal): Promise<void> {
         for (; ; await sleep(Math.min(this.interval, 3000), undefined, {signal: signal})) {
             const {server} = this.registry
-            if (server.installation === 'complete' && await this.kubernetes.isReady(signal)) return context.waiting()
+            //The one that was to make the cluster was given up
+            if (this.registry.founds(context.node)) return context.waiting()
+            if (this.registry.joinAddress(context.node) && await this.kubernetes.isReady(signal)) return context.waiting()
             //It waits all the same: the server can be rebuilt
-            if (server.failure) context.waiting({code: 'WAIT_SERVER', params: {node: server.name}, raw: `${server.name}, the server, is not installed`})
+            if (server?.failure) context.waiting({code: 'WAIT_SERVER', params: {node: server.name}, raw: `${server.name}, the server, is not installed`})
             else context.waiting()
         }
     }
@@ -502,7 +668,7 @@ export class NodeLifecycle extends Component {
     protected async cancelInstallation({node: name}: StepContext): Promise<void> {
         const node: NodeRecord | undefined = this.registry.find(name)
         if (!node) return
-        if (this.machines.hasDisk(name) || node.role === 'server') return this.reportFailure(name, {code: 'E_CANCELLED', raw: 'its installation was cancelled'})
+        if (this.machines.hasDisk(name)) return this.reportFailure(name, {code: 'E_CANCELLED', raw: 'its installation was cancelled'})
         await this.seeds.remove(name)
         await this.registry.forget(name)
         await this.dnsmasq.update()
@@ -565,6 +731,8 @@ export class NodeLifecycle extends Component {
      * Let no new pod onto the node, and remember what it was like
      */
     protected async cordon(context: StepContext): Promise<void> {
+        //From now on k3nest turns to another server, and nodes join that one
+        await this.registry.recordLeaving(context.node, true)
         const path: string = `${NODES}/${context.node}`
         const node: KubeObject | undefined = await this.ask(context, (signal: AbortSignal): Promise<KubeObject | undefined> => this.kubernetes.get(path, signal))
         if (!node) return
@@ -581,7 +749,9 @@ export class NodeLifecycle extends Component {
      */
     protected async drain(context: StepContext): Promise<void> {
         const {node: name, signal} = context
-        const accepted: Set<string> = new Set(context.memory.accepted as string[] | undefined ?? context.input.accepted as string[])
+        //The node comes back with all it has: what nothing makes again stays there
+        const comesBack: boolean = context.operation.kind === 'node.resize'
+        const accepted: Set<string> = new Set(context.memory.accepted as string[] | undefined ?? (context.input.accepted ?? []) as string[])
         const accept = async (losses: string[]): Promise<void> => {
             const unknown: string[] = losses.filter((loss: string): boolean => !accepted.has(loss))
             if (!unknown.length) return
@@ -591,9 +761,9 @@ export class NodeLifecycle extends Component {
         }
         //From here on no pod comes: what has come since the plan was made is seen now
         const node: NodeRecord = this.registry.get(name)
-        await accept(lossesOf(await this.ask(context, async (): Promise<Plan> => {
+        if (!comesBack) await accept(lossesOf(await this.ask(context, async (): Promise<Plan> => {
             const plan: Plan = await this.planNow(node, context.operation.kind as 'node.remove' | 'node.rebuild', signal)
-            if (plan.findings.some(({code}: Finding): boolean => code === 'API_DOWN')) throw new ClusterDownException('The Kubernetes API does not answer')
+            if (plan.findings.some(({code}: Finding): boolean => ['API_DOWN', 'SERVER_API_SILENT'].includes(code))) throw new ClusterDownException('The Kubernetes API does not answer')
             return plan
         })))
         let most: number = 0
@@ -603,7 +773,8 @@ export class NodeLifecycle extends Component {
         const told: Set<string> = new Set()
         for (; ; await sleep(this.interval, undefined, {signal: signal})) {
             const pods: KubeObject[] = await this.ask(context, (): Promise<KubeObject[]> => this.kubernetes.list(`/api/v1/pods?fieldSelector=spec.nodeName%3D${name}`, signal))
-            const {move, unmanaged} = sortPods(pods)
+            const {move, unmanaged: alone} = sortPods(pods)
+            const unmanaged: KubeObject[] = comesBack ? [] : alone
             await accept(unmanaged.map((pod: KubeObject): string => lossOf('unmanaged', pod.metadata)))
             const left: KubeObject[] = [...move, ...unmanaged]
             most = Math.max(most, left.length)
@@ -659,32 +830,45 @@ export class NodeLifecycle extends Component {
     protected async powerOff({node, operation, signal}: StepContext): Promise<void> {
         this.#inspections.get(node)?.abort()
         this.nodeAccess.disconnect(node)
+        //k3nest turns to another server meanwhile, where there is one
+        if (operation.kind === 'node.resize') await this.registry.recordLeaving(node, true)
         //One that never joined holds nothing: it may not even have booted far enough to power off
-        if (operation.steps.some(({code}): boolean => code === 'leaveCluster')) await abortable(this.machines.powerOff(node), signal)
+        if (operation.steps.some(({code}): boolean => code === 'leaveCluster' || code === 'resize')) await abortable(this.machines.powerOff(node), signal)
         else await this.machines.kill(node)
     }
 
     /**
      * Make Kubernetes forget the node. Its machine is off: a kubelet that runs would come back by itself
      */
+    /**
+     * Take a server out of etcd while it runs, by the annotation k3s has for it: its Node stays, with its pods. It does
+     * not join again when k3s is started there: see forgetJoin()
+     */
+    protected async leaveEtcd(context: StepContext): Promise<void> {
+        const {node: name, signal} = context
+        if (!this.registry.joinAddress(name)) throw new StepException('E_ONLY_SERVER', '{node} is the only server: without it there is no cluster', {node: name})
+        await this.registry.recordLeaving(name, true)
+        const path: string = `${NODES}/${name}`
+        for (const deadline: number = Date.now() + this.patience; ; await sleep(Math.min(this.interval, 1000), undefined, {signal: signal})) {
+            const node: KubeObject | undefined = await this.ask(context, (stop: AbortSignal): Promise<KubeObject | undefined> => this.kubernetes.get(path, stop))
+            const {annotations = {}, labels = {}} = node?.metadata ?? {}
+            if (!node || labels[ETCD.label] === undefined || annotations[ETCD.removed] && !annotations[ETCD.name]) return
+            //k3s takes it away when etcd has refused: it is asked again
+            if (annotations[ETCD.remove] !== 'true') await this.ask(context, (stop: AbortSignal): Promise<void> => this.kubernetes.patch(path, {metadata: {annotations: {[ETCD.remove]: 'true'}}}, stop))
+            //Its machine must not go off yet: the others might be left without a majority
+            if (Date.now() > deadline) throw new StepException('E_ETCD_STAYS', '{node} did not leave etcd within {minutes} minutes', {node: name, minutes: Math.round(this.patience / 60000)})
+        }
+    }
+
     protected async leaveCluster(context: StepContext): Promise<void> {
         const path: string = `${NODES}/${context.node}`
         const node: KubeObject | undefined = await this.ask(context, (signal: AbortSignal): Promise<KubeObject | undefined> => this.kubernetes.get(path, signal))
         if (node) await this.rememberMarks(context, node)
         await this.deleteNode(context)
-        await this.writeServer(context.signal)
     }
 
     protected async deleteNode(context: StepContext): Promise<void> {
         for (const former of [`${NODES}/${context.node}`, passwordOf(context.node)]) await this.ask(context, (signal: AbortSignal): Promise<boolean> => this.kubernetes.delete(former, signal))
-    }
-
-    /**
-     * Make the server write its disk. What Kubernetes has confirmed may still be in the memory of its machine only: when the
-     * power goes then, it is as if it had never been asked for (seen: a node that was removed, back in the cluster)
-     */
-    protected async writeServer(signal: AbortSignal): Promise<void> {
-        await this.nodeAccess.run(this.registry.server.name, 'sync', {signal: signal, timeout: 120000})
     }
 
     /**
@@ -709,6 +893,70 @@ export class NodeLifecycle extends Component {
         await this.dnsmasq.update()
     }
 
+    // -------------------------------------------------------------------------------------------------- changing
+
+    /**
+     * Give a node the other role, where it is
+     */
+    protected async switchRole(context: StepContext): Promise<void> {
+        const {node: name, input, signal} = context
+        await context.remember({switched: new Date().toISOString()})
+        if (isVm(this.registry.get(name))) await this.provisioner.switchRole(name, input.role as NodeRole, signal)
+        else await this.externalMachines.switchRole(name, input.role as NodeRole, signal)
+    }
+
+    /**
+     * Wait until a node is there in its new role: its kubelet has renewed its lease since, and a server is a member of etcd
+     */
+    protected async waitForRole(context: StepContext): Promise<void> {
+        const {node: name, input, memory, signal} = context
+        const role = input.role as NodeRole
+        const path: string = `${NODES}/${name}`
+        for (const deadline: number = Date.now() + this.returnTimeout; ; await sleep(Math.min(this.interval, 3000), undefined, {signal: signal})) {
+            if (Date.now() > deadline) throw new StepException('E_NOT_READY', '{node} was not ready after {minutes} minutes', {node: name, minutes: Math.round(this.returnTimeout / 60000)})
+            const [node, lease] = await this.ask(context, (stop: AbortSignal): Promise<(KubeObject | undefined)[]> => Promise.all([this.kubernetes.get(path, stop), this.kubernetes.get(`${LEASES}/${name}`, stop)]))
+            if (!node || !lease || !isReadySince(node, [lease], new Date(memory.switched as string))) continue
+            if (role === 'agent' || node.metadata.annotations?.[ETCD.address]) break
+        }
+        //k3s leaves these on one that is no server any more. With the name it had in etcd still there, it would not be taken out
+        //of etcd when it is removed as a server later
+        if (role === 'agent') await this.ask(context, (stop: AbortSignal): Promise<void> => this.kubernetes.patch(path, {metadata: {
+            labels: {[ETCD.label]: null, 'node-role.kubernetes.io/control-plane': null},
+            annotations: {[ETCD.remove]: null, [ETCD.removed]: null, [ETCD.name]: null, [ETCD.address]: null}
+        }}, stop))
+        if (role === 'server') await this.nodeAccess.runAsRoot(name, forgetJoin(), {signal: signal, timeout: 60000})
+        await this.nodeAccess.run(name, 'sync', {signal: signal, timeout: 120000})
+        await this.externalMachines.dropToken(name, signal)
+        await this.registry.recordRole(name, role)
+        await this.clusterNodes.refresh(signal)
+        this.log.info('%s is %s now', name, role === 'server' ? 'a server' : 'an agent')
+    }
+
+    /**
+     * Give a virtual machine that is off its new size
+     */
+    protected async resize(context: StepContext): Promise<void> {
+        const size = context.input.size as MachineSize
+        //After an end of the supervisor it may run again
+        if (this.machines.isRunning(context.node)) await this.powerOff(context)
+        await context.remember({former: context.memory.former ?? this.registry.vm(context.node).vm})
+        await this.machines.growDisk(context.node, size.disk)
+        await this.registry.recordSize(context.node, size)
+    }
+
+    /**
+     * Give a virtual machine back the processors and the memory it had: it may not even start with the new ones. Its disk stays
+     * as large as it has become
+     */
+    protected async resizeBack(context: StepContext): Promise<void> {
+        const former = context.memory.former as MachineSize | undefined
+        if (former) {
+            if (this.machines.isRunning(context.node)) await this.powerOff(context)
+            await this.registry.recordSize(context.node, {...former, disk: this.registry.vm(context.node).vm.disk})
+        }
+        await this.takeBack(context)
+    }
+
     /**
      * The way back from a removal, as long as the disk is there: the node runs and takes pods again, with what it had. The
      * pods that were moved away stay where they are
@@ -716,11 +964,11 @@ export class NodeLifecycle extends Component {
     protected async takeBack(context: StepContext): Promise<void> {
         const {node: name} = context
         if (this.registry.get(name).installation === 'pending') return
+        await this.registry.recordLeaving(name, false)
         //A machine of somebody was never powered off
         if (!isVm(this.registry.get(name))) {
             await this.restoreMarks(context, true)
-            await this.writeServer(context.signal)
-            return void await this.clusterNodes.refresh(context.signal)
+                return void await this.clusterNodes.refresh(context.signal)
         }
         //The power button was pressed: the guest goes off all the same
         if (this.machines.isStopping(name)) await abortable(this.machines.ended(name), context.signal)
@@ -728,7 +976,6 @@ export class NodeLifecycle extends Component {
         await this.startMachine(name)
         if (wasOff) await this.provisioner.reach(name, context.signal)
         await this.restoreMarks(context, true)
-        await this.writeServer(context.signal)
         if (wasOff) await this.waitForReturn(context, context.signal)
         else await this.clusterNodes.refresh(context.signal)
     }

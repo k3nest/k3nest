@@ -1,7 +1,8 @@
 import type {NodeView, Operation, OperationKind, OperationStep, Reason, StepCode, StepState} from 'shared'
 import type {Attention, Mark} from 'shared/health'
+import type {Words} from '../i18n'
 
-export type NodeWord = 'ready' | 'cordoned' | 'notReady' | 'silent' | 'off' | 'working' | 'leaving' | 'failed' | 'failedButReady' | 'unfinished' | 'apiGone' | 'unsure' | 'external' | 'pressed' | 'asking' | 'unknown' | 'starting'
+export type NodeWord = 'ready' | 'cordoned' | 'notReady' | 'silent' | 'off' | 'working' | 'leaving' | 'failed' | 'failedButReady' | 'unfinished' | 'apiGone' | 'unsure' | 'external' | 'pressed' | 'asking' | 'unknown' | 'starting' | 'changing' | 'rebuilding'
 
 export interface NodeState {
     mark: Mark
@@ -13,7 +14,7 @@ export interface NodeState {
     since?: string
 }
 
-const WORDS: Partial<Record<OperationKind, NodeWord>> = {'node.remove': 'leaving', 'node.start': 'starting'}
+const WORDS: Partial<Record<OperationKind, NodeWord>> = {'node.remove': 'leaving', 'node.start': 'starting', 'node.role': 'changing', 'node.resize': 'changing', 'node.rebuild': 'rebuilding'}
 
 /**
  * What a node is, from what the supervisor and Kubernetes say together. Where the two disagree, the words say so
@@ -39,14 +40,15 @@ export function stateOf(node: NodeView, operation: Operation | undefined, said?:
     return node.kubernetes.schedulable ? {mark: 'ok', word: 'ready'} : {mark: 'idle', word: 'cordoned'}
 }
 
-export type SegmentCode = 'image' | 'files' | 'network' | 'prepare' | 'power' | 'copy' | 'wait' | 'install' | 'ready' | 'move' | 'off' | 'leave' | 'erase'
-    | 'access' | 'tailnet' | 'test' | 'leaveTailnet'
+export type SegmentCode = 'files' | 'prepare' | 'power' | 'copy' | 'wait' | 'install' | 'ready' | 'move' | 'off' | 'leave' | 'erase'
+    | 'access' | 'tailnet' | 'test' | 'leaveTailnet' | 'etcd' | 'role' | 'resize'
 
 const SEGMENTS: Record<StepCode, SegmentCode> = {
-    baseImage: 'image', k3sFiles: 'files', network: 'network',
+    k3sFiles: 'files',
     prepare: 'prepare', start: 'power', reach: 'power', copy: 'copy', waitServer: 'wait', install: 'install', waitReady: 'ready', sync: 'ready',
     cordon: 'move', drain: 'move', powerOff: 'off', leaveCluster: 'leave', deleteDisk: 'erase', forget: 'erase',
-    access: 'access', tailnet: 'tailnet', podTest: 'test', leaveTailnet: 'leaveTailnet'
+    access: 'access', tailnet: 'tailnet', podTest: 'test', leaveTailnet: 'leaveTailnet',
+    leaveEtcd: 'etcd', switchRole: 'role', resize: 'resize'
 }
 
 export interface Segment {
@@ -97,15 +99,6 @@ export function currentStep(operation: Operation): OperationStep | undefined {
     return operation.steps.find((step: OperationStep) => step.state === 'running' || step.state === 'failed') ?? operation.steps.find((step: OperationStep) => step.state === 'pending') ?? operation.steps.at(-1)
 }
 
-/**
- * Whether it takes more than twice as long as the last time. That is worth a look, and no failure: only the supervisor
- * decides about one
- */
-export function slow(operation: Operation, now: number): boolean {
-    const step: OperationStep | undefined = currentStep(operation)
-    return !!step?.usualMs && step.state === 'running' && !!step.startedAt && now - Date.parse(step.startedAt) > 2 * step.usualMs && step.usualMs > 3000
-}
-
 export function isOver({state, choices}: Operation): boolean {
     return state === 'succeeded' || state === 'cancelled' || state === 'failed' && !choices?.length
 }
@@ -130,4 +123,12 @@ export function saidOf(attention: Attention[] | undefined): Map<string, Attentio
 export function besideName(reason: Reason): Reason {
     if (reason.code === 'nodeNotReady' && reason.raw) return {code: 'raw', raw: reason.raw}
     return {...reason, params: {...reason.params, node: ''}}
+}
+
+/**
+ * How the nodes are, in one sentence. While Kubernetes does not answer nobody knows
+ */
+export function summaryOf(nodes: readonly NodeView[], {t}: Words): string {
+    if (nodes.every(({kubernetes}: NodeView) => !kubernetes)) return t.nodes.unknownOf(nodes.length)
+    return t.nodes.summary(nodes.filter(({installation, kubernetes}: NodeView) => installation === 'installed' && kubernetes?.ready).length, nodes.length)
 }

@@ -3,7 +3,8 @@ import assert from 'node:assert'
 import {Component} from 'lakutata'
 import {readdirSync, readFileSync} from 'node:fs'
 import {setTimeout as sleep} from 'node:timers/promises'
-import type {NodeView, Operation, OperationKind, Plan, Role} from 'shared'
+import type {NodeView, Operation, OperationKind, Plan, Role, StructureChange} from 'shared'
+import type {StructureConfirmation} from '../components/Structure.js'
 import type {Audit} from '../components/Audit.js'
 import type {Confirmation} from '../components/NodeLifecycle.js'
 import {BusyException, OperationUnknownException, PlanChangedException} from '../exceptions/RefusedException.js'
@@ -32,8 +33,7 @@ const OPERATIONS: Readonly<Record<string, Operation>> = {
     removing01: operation('removing01', 'node2', 'node.remove'),
     rebuilding: operation('rebuilding', 'node3', 'node.rebuild'),
     starting01: operation('starting01', 'node2', 'node.start'),
-    adding0001: operation('adding0001', 'node4', 'node.add'),
-    creating01: operation('creating01', '', 'cluster.create')
+    adding0001: operation('adding0001', 'node4', 'node.add')
 }
 
 const planOf = (kind: OperationKind, inCluster: boolean): Plan => ({kind: kind, hash: 'h', findings: [], steps: inCluster ? ['leaveCluster', 'deleteDisk'] : ['deleteDisk'], startable: true, confirm: 'simple'})
@@ -42,6 +42,8 @@ const planOf = (kind: OperationKind, inCluster: boolean): Plan => ({kind: kind, 
  * The life of nodes as far as the actions see it: a plan takes its time, then whoever ordered is looked at once more
  */
 class PlayedLifecycle extends Component {
+    public sizeOf = (): object => ({cpus: 2, memory: 2048, disk: '20G'})
+
     public async planAdd(...args: unknown[]): Promise<Plan> {
         await held
         ordered.push(['planAdd', args[0], args[1]])
@@ -53,10 +55,10 @@ class PlayedLifecycle extends Component {
         return {...planOf(kind, name !== 'failed'), hash: `${name} ${kind}`}
     }
 
-    public async add(size: object, count: number, by: Operation['by'], options: { plan?: string, force?: boolean, vouch?: (plan: Plan) => void }): Promise<Operation[]> {
+    public async add(size: object, count: number, role: string, by: Operation['by'], options: { plan?: string, force?: boolean, vouch?: (plan: Plan) => void }): Promise<Operation[]> {
         await held
         options.vouch?.(planOf('node.add', false))
-        ordered.push(['add', size, count, by, options.plan, options.force])
+        ordered.push(['add', size, count, role, by, options.plan, options.force])
         return Array.from({length: count}, (_: unknown, index: number): Operation => operation(`adding000${index}`, `node${index + 4}`, 'node.add'))
     }
 
@@ -110,6 +112,28 @@ class PlayedCapacity extends Component {
 class Nothing extends Component {
 }
 
+class PlayedStructure extends Component {
+    public async plan(changes: StructureChange[]): Promise<object> {
+        ordered.push(['planStructure', changes])
+        return {hash: '0123456789abcdef', findings: [], parts: [], startable: true}
+    }
+
+    public readonly ranges: object = {pods: '10.42.0.0/16', services: '10.43.0.0/16', machines: '10.89.0.0/24'}
+
+    public async apply(changes: StructureChange[], {vouch, ...confirmation}: StructureConfirmation, _signal: AbortSignal, told: (operation: Operation, change: StructureChange) => void): Promise<Operation[]> {
+        await held
+        vouch?.()
+        ordered.push(['structure', changes, confirmation])
+        return changes.map((change: StructureChange, index: number): Operation => {
+            const ordered: Operation = operation(`changing0${index}`, 'node' in change ? change.node : `new${index}`, 'node.role')
+            told(ordered, change)
+            return ordered
+        })
+    }
+}
+
+const HASH: string = '0123456789abcdef'
+
 /**
  * The actions on nodes and operations behind the real door, for a viewer, an operator and an administrator
  */
@@ -122,7 +146,7 @@ describe('Nodes behind the door', {timeout: 60000}, (): void => {
         ui = await UI.launch({
             nodes: {
                 lifecycle: {class: PlayedLifecycle}, operations: {class: PlayedOperations}, nodeViews: {class: PlayedViews}, capacity: {class: PlayedCapacity},
-                reconciler: {class: Nothing}, host: {class: Nothing}, externalMachines: {class: Nothing}
+                reconciler: {class: Nothing}, host: {class: Nothing}, externalMachines: {class: Nothing}, structure: {class: PlayedStructure}
             }
         })
         browsers.administrator = await ui.administrator()
@@ -139,7 +163,9 @@ describe('Nodes behind the door', {timeout: 60000}, (): void => {
 
     const post = (body: unknown): Request => ({method: 'POST', body: body})
 
-    const removal = (name: string, method: 'DELETE' | 'POST'): Request => ({method: method, body: {plan: 'h', allow: ['localVolumes'], confirm: name}})
+    const change = (...changes: object[]): Request => post({changes: changes, plan: HASH})
+
+    const rebuild = (name: string): Request => ({method: 'POST', body: {plan: 'h', allow: ['localVolumes'], confirm: name}})
 
     const outcome = ({status, body}: Answer): string => `${status}${body.errno ? ` ${body.errno}` : ''}${body.params?.permission ? ` ${body.params.permission}` : ''}`
 
@@ -163,28 +189,28 @@ describe('Nodes behind the door', {timeout: 60000}, (): void => {
     }
 
     it('lets each role do what it may, and nobody else', async (): Promise<void> => {
-        const add: Request = post({memory: 4096})
+        const add: Request = change({do: 'add', role: 'agent', memory: 4096})
         //What, then the answers for a viewer, an operator and an administrator
         const cases: [string, Request, string, string, string][] = [
             ['/api/nodes', {}, '200', '200', '200'],
             ['/api/nodes/node2', {}, '200', '200', '200'],
             ['/api/host', {}, '200', '200', '200'],
-            ['/api/nodes/node2/plan?for=remove', {}, '403 E_FORBIDDEN nodes.rebuild', '403 E_FORBIDDEN nodes.rebuild', '200'],
+            ['/api/nodes/node2/rebuild/plan', {}, '403 E_FORBIDDEN nodes.rebuild', '403 E_FORBIDDEN nodes.rebuild', '200'],
             ['/api/operations', {}, '200', '200', '200'],
             ['/api/operations/removing01', {}, '200', '200', '200'],
             ['/api/operations/removing01/log?after=12', {}, '200', '200', '200'],
-            ['/api/nodes/plan', add, '403 E_FORBIDDEN nodes.add', '403 E_FORBIDDEN nodes.add', '200'],
-            ['/api/nodes', add, '403 E_FORBIDDEN nodes.add', '403 E_FORBIDDEN nodes.add', '202'],
-            ['/api/nodes/node2', removal('node2', 'DELETE'), '403 E_FORBIDDEN nodes.remove', '403 E_FORBIDDEN nodes.remove', '202'],
-            ['/api/nodes/node2/rebuild', removal('node2', 'POST'), '403 E_FORBIDDEN nodes.rebuild', '403 E_FORBIDDEN nodes.rebuild', '202'],
-            ['/api/nodes/failed/rebuild', removal('failed', 'POST'), '403 E_FORBIDDEN nodes.rebuild', '403 E_FORBIDDEN nodes.rebuild', '202'],
+            ['/api/structure', add, '403 E_FORBIDDEN nodes.add', '403 E_FORBIDDEN nodes.add', '202'],
+            ['/api/structure/plan', post({changes: [{do: 'role', node: 'node2', role: 'server'}]}), '403 E_FORBIDDEN nodes.add', '403 E_FORBIDDEN nodes.add', '200'],
+            ['/api/structure', change({do: 'role', node: 'node2', role: 'server'}), '403 E_FORBIDDEN nodes.add', '403 E_FORBIDDEN nodes.add', '202'],
+            ['/api/structure', change({do: 'remove', node: 'node2'}), '403 E_FORBIDDEN nodes.add', '403 E_FORBIDDEN nodes.add', '202'],
+            ['/api/nodes/node2/rebuild', rebuild('node2'), '403 E_FORBIDDEN nodes.rebuild', '403 E_FORBIDDEN nodes.rebuild', '202'],
+            ['/api/nodes/failed/rebuild', rebuild('failed'), '403 E_FORBIDDEN nodes.rebuild', '403 E_FORBIDDEN nodes.rebuild', '202'],
             ['/api/nodes/node2/power', post({action: 'start'}), '403 E_FORBIDDEN nodes.power', '202', '202'],
             ['/api/operations/starting01/decide', post({choice: 'retry'}), '403 E_FORBIDDEN operations.decide', '202', '202'],
             ['/api/operations/adding0001/decide', post({choice: 'cancel'}), '403 E_FORBIDDEN operations.decide', '403 E_FORBIDDEN nodes.add', '202'],
             ['/api/operations/removing01/decide', post({choice: 'force'}), '403 E_FORBIDDEN operations.decide', '403 E_FORBIDDEN nodes.remove', '202'],
             ['/api/operations/removing01/decide', post({choice: 'cancel'}), '403 E_FORBIDDEN operations.decide', '403 E_FORBIDDEN nodes.remove', '202'],
-            ['/api/operations/rebuilding/decide', post({choice: 'continue'}), '403 E_FORBIDDEN operations.decide', '403 E_FORBIDDEN nodes.rebuild', '202'],
-            ['/api/operations/creating01/decide', post({choice: 'cancel'}), '403 E_FORBIDDEN operations.decide', '403 E_FORBIDDEN nodes.remove', '202']
+            ['/api/operations/rebuilding/decide', post({choice: 'continue'}), '403 E_FORBIDDEN operations.decide', '403 E_FORBIDDEN nodes.rebuild', '202']
         ]
         for (const [path, request, ...wanted] of cases) for (const [position, role] of (['viewer', 'operator', 'administrator'] as const).entries()) {
             ordered.length = 0
@@ -195,21 +221,24 @@ describe('Nodes behind the door', {timeout: 60000}, (): void => {
 
     it('has no action on a node or an operation that nobody looked at here', async (): Promise<void> => {
         const {actions} = (await ui.app.getObject('entrypoint') as unknown as { getHttpActions(): { actions: { route: string, groups: string[] }[] } }).getHttpActions()
-        const found: string[] = actions.filter(({route}): boolean => /^\/api\/(nodes|host|operations)/.test(route)).map(({route, groups}): string => `${route.replace(/\/$/, '')} ${groups.join()}`).sort()
+        const found: string[] = actions.filter(({route}): boolean => /^\/api\/(nodes|host|operations|structure|machines)/.test(route)).map(({route, groups}): string => `${route.replace(/\/$/, '')} ${groups.join()}`).sort()
         assert.deepStrictEqual(found, [
             '/api/host cluster.view',
+            '/api/machines/introduce nodes.add',
+            '/api/machines/plan nodes.add',
             '/api/nodes cluster.view',
-            '/api/nodes nodes.add',
             '/api/nodes/:name cluster.view',
-            '/api/nodes/:name nodes.remove',
-            '/api/nodes/:name/plan nodes.rebuild',
             '/api/nodes/:name/power nodes.power',
             '/api/nodes/:name/rebuild nodes.rebuild',
-            '/api/nodes/plan nodes.add',
+            '/api/nodes/:name/rebuild/plan nodes.rebuild',
             '/api/operations cluster.view',
             '/api/operations/:id cluster.view',
             '/api/operations/:id/decide operations.decide',
-            '/api/operations/:id/log cluster.view'
+            '/api/operations/:id/log cluster.view',
+            '/api/structure nodes.add',
+            '/api/structure/plan nodes.add',
+            '/api/structure/ranges cluster.view',
+            '/api/structure/ranges nodes.add'
         ])
     })
 
@@ -217,27 +246,30 @@ describe('Nodes behind the door', {timeout: 60000}, (): void => {
         const alice: Browser = as('administrator')
         await forgetPassword(alice)
         const cases: [string, Request, string][] = [
-            ['/api/nodes/node2', removal('node2', 'DELETE'), '403 E_CONFIRM'],
-            ['/api/nodes/node2/rebuild', removal('node2', 'POST'), '403 E_CONFIRM'],
+            ['/api/nodes/node2/rebuild', rebuild('node2'), '403 E_CONFIRM'],
+            ['/api/structure', change({do: 'add', role: 'agent'}, {do: 'role', node: 'node2', role: 'server'}), '403 E_CONFIRM'],
+            ['/api/structure', change({do: 'remove', node: 'node2'}), '403 E_CONFIRM'],
             ['/api/operations/removing01/decide', post({choice: 'force'}), '403 E_CONFIRM'],
             ['/api/operations/removing01/decide', post({choice: 'retry'}), '403 E_CONFIRM'],
             ['/api/operations/rebuilding/decide', post({choice: 'continue'}), '403 E_CONFIRM']
         ]
         for (const [path, request, wanted] of cases) assert.strictEqual(outcome(await alice.send(path, request)), wanted, path)
         assert.deepStrictEqual(ordered, [])
+        //New machines of this host take nothing away
+        assert.strictEqual(outcome(await alice.send('/api/structure', change({do: 'add', role: 'agent'}))), '202')
         //Nothing is lost with a node that was never finished, nor by going back
-        assert.strictEqual(outcome(await alice.send('/api/nodes/failed/rebuild', removal('failed', 'POST'))), '202')
+        assert.strictEqual(outcome(await alice.send('/api/nodes/failed/rebuild', rebuild('failed'))), '202')
         assert.strictEqual(outcome(await alice.send('/api/operations/removing01/decide', post({choice: 'cancel'}))), '202')
         assert.strictEqual(outcome(await alice.send('/api/operations/adding0001/decide', post({choice: 'retry'}))), '202')
         //One that has failed, and has joined the cluster since, runs something: the plan says so
-        assert.strictEqual(outcome(await alice.send('/api/nodes/failed2/rebuild', removal('failed2', 'POST'))), '403 E_CONFIRM')
+        assert.strictEqual(outcome(await alice.send('/api/nodes/failed2/rebuild', rebuild('failed2'))), '403 E_CONFIRM')
         assert.strictEqual((await typePassword(alice)).status, 200)
         for (const [path, request] of cases) assert.strictEqual(outcome(await alice.send(path, request)), '202', path)
     })
 
     it('takes no order of somebody whose session has ended while the plan was made', async (): Promise<void> => {
         const orders: [string, Request][] = [
-            ['/api/nodes/node2', removal('node2', 'DELETE')], ['/api/nodes/node2/rebuild', removal('node2', 'POST')], ['/api/nodes', post({})]
+            ['/api/nodes/node2/rebuild', rebuild('node2')], ['/api/structure', change({do: 'add', role: 'agent'})]
         ]
         for (const [path, request] of orders) {
             const browser: Browser = ui.browser()
@@ -257,30 +289,32 @@ describe('Nodes behind the door', {timeout: 60000}, (): void => {
 
     it('takes what the page sends, and nothing else', async (): Promise<void> => {
         const alice: Browser = as('administrator')
-        assert.deepStrictEqual((await alice.send('/api/nodes', post({memory: 4096, disk: '30G', count: 2, plan: 'h', force: true, by: {kind: 'command'}}))).body.data, {operations: ['adding0000', 'adding0001']})
-        await alice.send('/api/nodes/node2', removal('node2', 'DELETE'))
-        //Forcing is for the command, and who it is says the session
-        assert.deepStrictEqual(ordered, [
-            ['add', {memory: 4096, disk: '30G'}, 2, {kind: 'user', name: 'alice'}, 'h', undefined],
-            ['node.remove', 'node2', {by: {kind: 'user', name: 'alice'}, plan: 'h', allow: ['localVolumes'], confirm: 'node2'}]
-        ])
-        for (const wrong of [{cpus: 0}, {cpus: 1.5}, {memory: 1}, {disk: '20G,x=y'}, {disk: '20'}, {count: 100}, {kind: 'external'}]) {
-            assert.strictEqual(outcome(await alice.send('/api/nodes', post(wrong))), '400 E_INVALID_VALUE', JSON.stringify(wrong))
-        }
-        for (const path of ['/api/nodes/..%2Fx', '/api/nodes/node2/plan?for=anything', '/api/operations/..%2f..%2fetc']) assert.strictEqual((await alice.send(path)).status, 400, path)
+        await alice.send('/api/nodes/node2/rebuild', rebuild('node2'))
+        //Who it is says the session
+        assert.deepStrictEqual(ordered, [['node.rebuild', 'node2', {by: {kind: 'user', name: 'alice'}, plan: 'h', allow: ['localVolumes'], confirm: 'node2'}]])
+        for (const path of ['/api/nodes/..%2Fx', '/api/operations/..%2f..%2fetc']) assert.strictEqual((await alice.send(path)).status, 400, path)
         assert.strictEqual(outcome(await alice.send('/api/operations/removing01/decide', post({choice: 'destroy'}))), '400 E_INVALID_VALUE')
         assert.strictEqual(outcome(await alice.send('/api/operations/unknown001/decide', post({choice: 'force'}))), '404 E_OPERATION_UNKNOWN')
         //What is in the address of a write is not read: addresses are logged, and can be sent by a link
-        assert.strictEqual(outcome(await alice.send('/api/nodes/node2?plan=h', {method: 'DELETE'})), '400 E_INVALID_VALUE')
+        assert.strictEqual(outcome(await alice.send('/api/nodes/node2/rebuild?plan=h', {method: 'POST'})), '400 E_INVALID_VALUE')
+        ordered.length = 0
+        const sent: Request = post({changes: [{do: 'add', role: 'server', disk: '30G', node: 'x', machine: undefined}, {do: 'remove', node: 'node2', role: 'agent'}], plan: HASH, allow: ['node2/unmanaged'], confirm: 'node2'})
+        assert.strictEqual(outcome(await alice.send('/api/structure', sent)), '202')
+        assert.deepStrictEqual(ordered, [['structure', [{do: 'add', role: 'server', count: 1, disk: '30G'}, {do: 'remove', node: 'node2'}], {by: {kind: 'user', name: 'alice'}, plan: HASH, allow: ['node2/unmanaged'], confirm: 'node2'}]])
+        //A change without what belongs to it is refused before anything is read
+        ordered.length = 0
+        for (const wrong of [{do: 'add'}, {do: 'role', node: 'node2'}, {do: 'resize', node: 'node2', cpus: 2}, {do: 'remove'}, {do: 'join'}, {do: 'restart', node: 'node2'}, {do: 'add', role: 'agent', cpus: 0}, {do: 'add', role: 'agent', cpus: 1.5}, {do: 'add', role: 'agent', memory: 1}, {do: 'add', role: 'agent', disk: '20G,x=y'}, {do: 'add', role: 'agent', disk: '20'}, {do: 'add', role: 'agent', count: 100}, {do: 'add', role: 'boss'}, {do: 'role', node: '../x', role: 'server'}]) assert.strictEqual(outcome(await alice.send('/api/structure', change(wrong))), '400 E_INVALID_VALUE', JSON.stringify(wrong))
+        assert.strictEqual(outcome(await alice.send('/api/structure', change())), '400 E_INVALID_VALUE', 'no change')
+        assert.deepStrictEqual(ordered, [])
     })
 
     it('says with a code and its parameters why something is refused', async (): Promise<void> => {
         const alice: Browser = as('administrator')
         failure = new BusyException('{node} is busy', {node: 'node2', operation: 'x'})
-        const {status, body} = await alice.send('/api/nodes/node2', removal('node2', 'DELETE'))
+        const {status, body} = await alice.send('/api/nodes/node2/rebuild', rebuild('node2'))
         assert.deepStrictEqual([status, body.errno, body.params], [409, 'E_BUSY', {node: 'node2', operation: 'x'}])
         failure = new PlanChangedException('changed')
-        assert.strictEqual(outcome(await alice.send('/api/nodes/node2', removal('node2', 'DELETE'))), '409 E_PLAN_CHANGED')
+        assert.strictEqual(outcome(await alice.send('/api/nodes/node2/rebuild', rebuild('node2'))), '409 E_PLAN_CHANGED')
     })
 
     it('lists the operations in pages', async (): Promise<void> => {
@@ -295,7 +329,7 @@ describe('Nodes behind the door', {timeout: 60000}, (): void => {
     it('makes few plans at the same time', async (): Promise<void> => {
         let release: () => void
         held = new Promise((resolve: () => void): void => void (release = resolve))
-        const plan = (): Promise<Answer> => as('administrator').send('/api/nodes/node2/plan?for=remove')
+        const plan = (): Promise<Answer> => as('administrator').send('/api/nodes/node2/rebuild/plan')
         const waiting: Promise<Answer>[] = [plan(), plan()]
         await sleep(100)
         assert.strictEqual(outcome(await plan()), '429 E_LIMIT')
@@ -308,8 +342,8 @@ describe('Nodes behind the door', {timeout: 60000}, (): void => {
     it('writes down who ordered and decided what, and who was not let', async (): Promise<void> => {
         const before: number = (await entries()).length
         const [alice, olga] = [as('administrator'), as('operator')]
-        await alice.send('/api/nodes', post({memory: 2048}))
-        await alice.send('/api/nodes/node2', removal('node2', 'DELETE'))
+        await alice.send('/api/structure', change({do: 'add', role: 'agent', memory: 2048}))
+        await alice.send('/api/nodes/node2/rebuild', rebuild('node2'))
         await alice.send('/api/nodes/failed/rebuild', post({plan: 'h'}))
         await alice.send('/api/operations/removing01/decide', post({choice: 'force'}))
         await olga.send('/api/nodes/node2/power', post({action: 'start'}))
@@ -317,8 +351,8 @@ describe('Nodes behind the door', {timeout: 60000}, (): void => {
         const said: string[] = (await entries()).slice(before).map(({name, action, result, target, operation: id, reason, memory, lost, choice, kind}): string =>
             [name, action, result, target, id, reason, memory, lost, choice, kind].filter((part: unknown): boolean => part !== undefined).join(' '))
         assert.deepStrictEqual(said, [
-            'alice node.add done node4 adding0000 2048',
-            'alice node.remove done node2 removing02 localVolumes',
+            'alice node.role done new0 changing00 2048',
+            'alice node.rebuild done node2 removing02 localVolumes',
             'alice node.rebuild done failed removing02',
             'alice operation.decide done node2 removing01 force node.remove',
             'olga node.start done node2 starting02',

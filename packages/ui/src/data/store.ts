@@ -200,10 +200,28 @@ export function usePermission(permission: Permission): boolean {
     return useSnapshot(mayOf).includes(permission)
 }
 
+const noneOf = (snapshot: Snapshot): boolean => snapshot.nodesKnown && !snapshot.nodes.length
+
+/**
+ * Whether there is no cluster yet: nobody has added a node. Nothing is wrong then, there is only nothing to show
+ */
+export function useNoCluster(): boolean {
+    return useSnapshot(noneOf)
+}
+
 /**
  * Whether nodes can be added from here
  */
 export function useCanAdd(): boolean {
-    const some: boolean = useNodes().length > 0
-    return usePermission('nodes.add') && some
+    const known: boolean = useNodesKnown()
+    return usePermission('nodes.add') && known
+}
+
+const knownOf = (snapshot: Snapshot): boolean => snapshot.nodesKnown
+
+/**
+ * Whether the list of the nodes has come. A cluster that has none yet is made by adding some
+ */
+export function useNodesKnown(): boolean {
+    return useSnapshot(knownOf)
 }

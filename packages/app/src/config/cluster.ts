@@ -25,6 +25,7 @@ import {ImageCache} from '../components/ImageCache.js'
 import {SeedServer} from '../components/SeedServer.js'
 import {ExternalMachines} from '../components/ExternalMachines.js'
 import {Tailnet} from '../components/Tailnet.js'
+import {Structure} from '../components/Structure.js'
 import {TailnetRouter} from '../components/TailnetRouter.js'
 import {BRIDGE, RUN_DIRECTORY} from '../lib/constants.js'
 import {NodeTerminals} from '../web/NodeTerminals.js'
@@ -43,7 +44,6 @@ export function clusterOptions(env: Environment): Record<string, string | number
     const number = (value: string | undefined): number | undefined => value ? Number(value) : undefined
     const options: Record<string, string | number | undefined> = {
         storage: env.STORAGE,
-        nodes: number(env.NODES),
         guestArch: env.GUEST_ARCH,
         nodeCpus: number(env.NODE_CPUS),
         nodeMemory: number(env.NODE_MEM),
@@ -102,6 +102,7 @@ export function clusterComponents(env: Environment, ownPorts: { UI_PORT: number,
         tailnet: {class: Tailnet, directory: `${spec.storage ?? '/storage'}/cluster/tailnet`},
         tailnetRouter: {class: TailnetRouter},
         externalMachines: {class: ExternalMachines},
+        structure: {class: Structure},
         //Not an adapter of the entrypoint: every HTTP adapter serves all the HTTP actions, so the bridge would serve the
         //API of the UI to the guests and their pods
         seedServer: {

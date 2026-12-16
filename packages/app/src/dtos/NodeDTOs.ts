@@ -31,6 +31,9 @@ export class NewNodesDTO extends DTO {
 
     @Expect(DTO.Number().integer().min(1).max(20).default(1))
     public count: number
+
+    @Expect(DTO.String().valid('server', 'agent').default('agent'))
+    public role: 'server' | 'agent'
 }
 
 /**
@@ -112,6 +115,9 @@ export class MachineOrderDTO extends MachineAddressDTO {
     @Expect(DTO.String().pattern(MACHINE_NAME).required())
     public name: string
 
+    @Expect(DTO.String().valid('server', 'agent').default('agent'))
+    public role: 'server' | 'agent'
+
     @Expect(DTO.String().pattern(/^[a-z_][a-z0-9_.-]{0,31}$/).required())
     public user: string
 
@@ -123,9 +129,4 @@ export class MachineOrderDTO extends MachineAddressDTO {
 
     @Expect(DTO.String().max(1024).optional())
     public passphrase?: string
-}
-
-export class AddMachineDTO extends MachineOrderDTO {
-    @Expect(DTO.String().pattern(/^[0-9a-f]{16}$/).required())
-    public plan: string
 }

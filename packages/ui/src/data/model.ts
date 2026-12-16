@@ -15,6 +15,7 @@ import type {ClusterData, ClusterOverview, Grouping, KubeObject, LayerSpec, Layo
 import type {HelmApi} from '../helm/model'
 import type {TailnetApi} from '../tailnet/model'
 import type {MachinesApi} from '../nodes/machines'
+import type {StructureApi} from '../structure/api'
 
 /**
  * Where the connection is broken: between the browser and k3nest, or between k3nest and the API of the cluster. The third
@@ -69,6 +70,10 @@ export interface Snapshot {
     may: readonly Permission[]
     cluster: ClusterOverview | undefined
     nodes: NodeView[]
+    /**
+     * Whether the list of the nodes has come: without it, no nodes mean nothing
+     */
+    nodesKnown: boolean
     load: Record<string, NodeLoad>
     operations: Operation[]
     /**
@@ -103,11 +108,6 @@ export interface Sizes {
     defaults: NewNodes
     most: NewNodes
 }
-
-/**
- * The two ways to destroy a node
- */
-export type Taking = 'node.remove' | 'node.rebuild'
 
 /**
  * What is on the screen, and has to be loaded for it: one namespace, all of them with their pods, or the nodes with what they
@@ -257,19 +257,14 @@ export interface Source {
      * What new nodes are like, and how far the host goes
      */
     sizes(): Promise<Sizes>
-    planAddition(order: NewNodes, signal?: AbortSignal): Promise<Plan>
+    planRebuild(node: string): Promise<Plan>
     /**
+     * Destroy a node and build it again
      * @param plan the hash of the one that was shown
-     */
-    addNodes(order: NewNodes, plan: string): Promise<void>
-    planTaking(node: string, kind: Taking): Promise<Plan>
-    /**
-     * Remove a node, or destroy it and build it again
-     * @param plan the one that was shown
      * @param allow the losses that were accepted
      * @param confirm the name of the node, as it was typed
      */
-    takeNode(node: string, plan: Plan, allow: string[], confirm: string): Promise<void>
+    rebuildNode(node: string, plan: string, allow: string[], confirm: string): Promise<void>
     startNode(node: string): Promise<void>
     /**
      * Answer an operation: it was interrupted, has failed, waits for something, or shall be cancelled
@@ -313,6 +308,10 @@ export interface Source {
      * External machines, where the supervisor has nodes
      */
     readonly machines?: MachinesApi
+    /**
+     * Changes of the structure of the cluster, several at once
+     */
+    readonly structure?: StructureApi
     /**
      * Save the log of a container as a file. Not there where nothing can be saved
      */

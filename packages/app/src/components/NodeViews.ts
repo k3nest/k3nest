@@ -117,8 +117,10 @@ export class NodeViews extends Component {
                 console: permitted(installation === 'complete' ? undefined : {code: 'E_NOT_INSTALLED'}),
                 power: permitted({code: 'E_EXTERNAL'}),
                 rebuild: permitted({code: 'E_EXTERNAL'}),
+                //Whether the only server may go is for the whole set of changes to say
                 remove: permitted(busy),
-                drain: permitted({code: 'E_NOT_YET'})
+                role: permitted(installation === 'complete' ? busy : {code: 'E_NOT_INSTALLED'}),
+                resize: permitted({code: 'E_EXTERNAL'})
             }
         }
     }
@@ -132,7 +134,7 @@ export class NodeViews extends Component {
         const kubernetes: NodeView['kubernetes'] | undefined = this.clusterNodes.of(name)
         const busy: Reason | undefined = operation && {code: 'E_BUSY', params: {operation: operation.id, kind: operation.kind}}
         const permitted = (refused: Reason | undefined): Permitted => refused ? {allowed: false, reason: refused} : {allowed: true}
-        const onlyServer: Reason | undefined = role === 'server' ? {code: 'E_ONLY_SERVER'} : undefined
+        const onlyServer: Reason | undefined = this.onlyServer(node)
         return {
             name: name,
             kind: kind,
@@ -149,10 +151,19 @@ export class NodeViews extends Component {
                 console: permitted(running ? undefined : {code: 'E_STOPPED'}),
                 power: permitted(busy ?? (state !== 'installed' ? {code: 'E_NOT_INSTALLED'} : running ? {code: 'E_RUNNING'} : undefined)),
                 rebuild: permitted((state === 'installed' ? onlyServer : undefined) ?? busy),
-                remove: permitted(onlyServer ?? busy),
-                drain: permitted({code: 'E_NOT_YET'})
+                //Whether the only server may go is for the whole set of changes to say
+                remove: permitted(busy),
+                role: permitted(installation === 'complete' ? busy : {code: 'E_NOT_INSTALLED'}),
+                resize: permitted(installation === 'complete' ? busy : {code: 'E_NOT_INSTALLED'})
             }
         }
+    }
+
+    /**
+     * Without it the other nodes are nothing
+     */
+    protected onlyServer({name, role}: NodeRecord): Reason | undefined {
+        return role === 'server' && !this.registry.joinAddress(name) && this.registry.nodes.length > 1 ? {code: 'E_ONLY_SERVER'} : undefined
     }
 
     protected progressOf({failure}: NodeRecord, operation: Operation | undefined): InstallState {

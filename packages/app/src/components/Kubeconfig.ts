@@ -1,3 +1,4 @@
+import {rm} from 'node:fs/promises'
 import {Component, type ILogger} from 'lakutata'
 import {Inject} from 'lakutata/decorator/di'
 import {setTimeout as sleep} from 'node:timers/promises'
@@ -32,6 +33,13 @@ export class Kubeconfig extends Component {
     }
 
     /**
+     * The cluster is gone
+     */
+    public async forget(): Promise<void> {
+        await rm(this.file, {force: true})
+    }
+
+    /**
      * Wait until the Kubernetes API is ready, 20 minutes at most, and copy its kubeconfig
      * @param signal
      */
@@ -40,7 +48,7 @@ export class Kubeconfig extends Component {
         for (let attempt: number = 0; attempt < ATTEMPTS; attempt++) {
             signal.throwIfAborted()
             try {
-                const content: string = await this.nodeAccess.run(this.registry.server.name, 'sudo k3s kubectl get --raw=/readyz >/dev/null 2>&1 && sudo cat /etc/rancher/k3s/k3s.yaml', {signal: signal, timeout: 60000})
+                const content: string = await this.nodeAccess.run(this.registry.main.name, 'sudo k3s kubectl get --raw=/readyz >/dev/null 2>&1 && sudo cat /etc/rancher/k3s/k3s.yaml', {signal: signal, timeout: 60000})
                 if (content.trim()) {
                     await writeDurably(this.file, content)
                     this.log.info('The Kubernetes API is ready, kubeconfig of the administrator: %s', this.file)
@@ -52,7 +60,7 @@ export class Kubeconfig extends Component {
             }
             await sleep(INTERVAL, undefined, {signal: signal})
         }
-        this.log.warn('The Kubernetes API of node 1 was not ready in time, the kubeconfig is not exported: %s', failure)
+        this.log.warn('The Kubernetes API was not ready in time, the kubeconfig is not exported: %s', failure)
         return false
     }
 }

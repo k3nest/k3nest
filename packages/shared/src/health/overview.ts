@@ -41,6 +41,13 @@ const NAMESPACE_LISTS: readonly (keyof ClusterData)[] = ['pods', 'services', 'in
 const SYSTEM_NAMESPACES: ReadonlySet<string> = new Set(['kube-system', 'kube-public', 'kube-node-lease'])
 
 /**
+ * How the namespaces begin in which k3nest lets pods talk to each other when a machine has joined. They are there for a minute
+ */
+export const CHECK_NAMESPACE: string = 'k3nest-check-'
+
+const isSystem = (name: string): boolean => SYSTEM_NAMESPACES.has(name) || name.startsWith(CHECK_NAMESPACE)
+
+/**
  * What was found out about one namespace
  */
 interface Found {
@@ -330,7 +337,7 @@ export function clusterOverview(data: ClusterData, options: Pick<OverviewOptions
         const counts: Record<Mark, number> = countMarks(all)
         const summary: NamespaceSummary = {
             name: name,
-            system: SYSTEM_NAMESPACES.has(name),
+            system: isSystem(name),
             total: views.length,
             counts: counts,
             mark: worstOf(counts),

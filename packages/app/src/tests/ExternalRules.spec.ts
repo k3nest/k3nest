@@ -8,6 +8,7 @@ import type {ExternalNode} from '../lib/nodes.js'
 import {planRemoval} from '../lib/plan.js'
 
 const CONTEXT: CheckContext = {
+    role: 'agent',
     ranges: [{range: '10.89.0.0/24', what: 'bridge'}, {range: '10.42.0.0/16', what: 'pods'}, {range: '10.43.0.0/16', what: 'services'}, {range: '100.64.0.0/10', what: 'tailnet'}],
     now: 1_800_000_000,
     machines: new Map([['aaaa', 'lan-box']])
@@ -38,7 +39,7 @@ const fit = (changes: string): Finding[] => {
 
 describe('A machine of somebody', (): void => {
     it('runs scripts that sh reads', (): void => {
-        for (const script of [checkScript(), accountScript('ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB k3nest box')]) {
+        for (const script of [checkScript(), accountScript('ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB k3nest box', 'agent')]) {
             const checked = spawnSync('sh', ['-n'], {input: script, encoding: 'utf8'})
             assert.strictEqual(checked.status, 0, checked.stderr)
         }
@@ -91,16 +92,18 @@ describe('A machine of somebody', (): void => {
     })
 
     it('makes the account with a key that may open a terminal but forward nothing, and checks sudo before it counts', (): void => {
-        const script: string = accountScript('ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB k3nest box')
+        const script: string = accountScript('ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB k3nest box', 'agent')
         assert.match(script, /'restrict,pty ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB k3nest box'/)
         assert.match(script, /passwd -l k3nest/)
         assert.ok(script.indexOf('visudo -cf') < script.indexOf('mv /etc/sudoers.d/k3nest.part'), 'checked before it is in place')
     })
 
     it('joins with a token of its own, through the network, without the ports of ServiceLB', (): void => {
-        const text: string = externalConfiguration({server: '10.89.0.11', token: 'K10abc::xyz123.0123456789abcdef', name: 'lan-box', url: 'https://hs.example'})
+        const text: string = externalConfiguration({join: '10.89.0.11', lines: ['token: "K10abc::xyz123.0123456789abcdef"'], name: 'lan-box', address: '100.64.0.3', url: 'https://hs.example'})
         assert.match(text, /^server: "https:\/\/10\.89\.0\.11:6443"$/m)
         assert.match(text, /^vpn-auth: "name=tailscale,joinKey=managed-by-k3nest,controlServerURL=https:\/\/hs\.example"$/m)
+        assert.match(text, /^node-ip: "100\.64\.0\.3"$/m, 'etcd would take an address nobody else reaches')
+        assert.doesNotMatch(externalConfiguration({join: undefined, lines: [], name: 'a', address: '100.64.0.3', url: 'https://hs.example'}), /^server:/m, 'the first one joins nobody')
         assert.doesNotMatch(text, /enablelb|agent-token/)
         assert.strictEqual(tokenIdOf('K10abc::xyz123.0123456789abcdef'), 'xyz123')
         assert.strictEqual(tokenIdOf('xyz123.0123456789abcdef'), 'xyz123')
@@ -130,15 +133,15 @@ describe('A machine of somebody', (): void => {
             added: {at: '2026-12-15T00:00:00Z', by: {kind: 'supervisor'}}
         }
         const kubernetes = {nodes: [{metadata: {name: 'lan-box'}, status: {conditions: [{type: 'Ready', status: 'True'}]}}], pods: [], volumes: [], budgets: []}
-        const removal = planRemoval({kind: 'node.remove', node, cluster: true, lastAgent: false, kubernetes, alive: true})
+        const removal = planRemoval({kind: 'node.remove', node, cluster: true, kubernetes, alive: true})
         assert.deepStrictEqual(removal.steps, ['cordon', 'drain', 'leaveCluster', 'leaveTailnet', 'forget'])
         assert.ok(removal.startable)
         assert.ok(removal.findings.some(({code, level}: Finding): boolean => code === 'MACHINE_KEEPS' && level === 'note'), 'it says that the machine is left as it is')
-        const silent = planRemoval({kind: 'node.remove', node, cluster: true, lastAgent: false, kubernetes, alive: false})
+        const silent = planRemoval({kind: 'node.remove', node, cluster: true, kubernetes, alive: false})
         assert.deepStrictEqual(silent.steps, ['cordon', 'leaveCluster', 'leaveTailnet', 'forget'])
-        const never = planRemoval({kind: 'node.remove', node: {...node, installation: 'pending'}, cluster: true, lastAgent: false, kubernetes: {...kubernetes, nodes: []}, alive: false})
+        const never = planRemoval({kind: 'node.remove', node: {...node, installation: 'pending'}, cluster: true, kubernetes: {...kubernetes, nodes: []}, alive: false})
         assert.deepStrictEqual(never.steps, ['leaveTailnet', 'forget'])
-        const rebuilt = planRemoval({kind: 'node.rebuild', node, cluster: true, lastAgent: false, kubernetes, alive: true})
+        const rebuilt = planRemoval({kind: 'node.rebuild', node, cluster: true, kubernetes, alive: true})
         assert.ok(!rebuilt.startable)
         assert.deepStrictEqual(codes(rebuilt.findings, 'blocker'), ['EXTERNAL_NO_REBUILD'])
     })

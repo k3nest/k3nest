@@ -1,6 +1,6 @@
 import type {ILogger} from 'lakutata'
 import type {IncomingMessage, ServerResponse} from 'node:http'
-import type {NodeView, Operation, Plan} from 'shared'
+import type {NodeView, Operation, Plan, StructureChange, StructurePlan} from 'shared'
 import {type Permission, PERMISSIONS, permissionToDecide} from 'shared/access'
 import type {KubeObject} from 'shared/health'
 import {type Choice, Fleet, FLEET_HOST, type FleetOrder, type FleetVolume} from 'shared/samples'
@@ -84,7 +84,7 @@ export class PlayedNodes {
                 return (): unknown => this.#followers.delete(listener)
             }
         })
-        for (const prefix of ['/api/nodes', '/api/operations', '/api/host']) {
+        for (const prefix of ['/api/nodes', '/api/operations', '/api/host', '/api/structure']) {
             guard.mount(prefix, {permission: 'cluster.view', handle: (request: IncomingMessage, response: ServerResponse, session: Session): Promise<void> => this.handle(request, response, session)})
         }
         setInterval((): void => {
@@ -134,37 +134,40 @@ export class PlayedNodes {
             if (!session.may(permission)) throw new AccessException('E_FORBIDDEN', {permission: permission})
             if (PERMISSIONS[permission].fresh === 'always') session.requireFresh()
         }
-        if (what === 'host') return {cpus: FLEET_HOST.cpus, memoryAvailable: FLEET_HOST.memory, memoryTotal: FLEET_HOST.memory, memoryPromised: 0, cpusGiven: 6, diskFree: FLEET_HOST.disk * GIB, diskPromised: 0, kvm: true}
+        if (what === 'host') return {cpus: FLEET_HOST.cpus, memoryAvailable: FLEET_HOST.memory, memoryTotal: FLEET_HOST.memory, memoryPromised: 0, cpusGiven: 6, diskFree: FLEET_HOST.disk * GIB, diskPromised: 0, kvm: true, defaults: {cpus: 2, memory: 2048, disk: '20G'}}
+        if (what === 'structure') {
+            if (name === 'ranges') return {pods: '10.42.0.0/16', services: '10.43.0.0/16', machines: '10.89.0.0/24'}
+            need('nodes.add')
+            const changes = body.changes as StructureChange[]
+            const plan: StructurePlan = this.#fleet.planStructure(changes)
+            if (name === 'plan') return plan
+            for (const change of changes) need(({add: 'nodes.add', join: 'nodes.add.external', role: 'nodes.change', resize: 'nodes.change', remove: 'nodes.remove'} as const)[change.do])
+            if (body.plan !== plan.hash) throw refused('E_PLAN_CHANGED', 'The situation has changed since the plan was made: look at it again')
+            if (plan.confirm !== undefined && body.confirm !== plan.confirm) throw refused('E_NOT_CONFIRMED', 'What would be lost was not accepted')
+            return {operations: this.#fleet.applyStructure(changes, by, now)}
+        }
         if (what === 'operations') return this.operation(method, name, action, query, body, session, need)
         if (method === 'GET' && !name) return this.#fleet.views
-        if (method === 'POST' && (!name || name === 'plan')) {
-            need('nodes.add')
-            const order: FleetOrder = {count: Number(body.count ?? 1), cpus: Number(body.cpus ?? 2), memory: Number(body.memory ?? 2048), disk: parseInt(String(body.disk ?? '20G'))}
-            const plan: Plan = this.#fleet.planAddition(order)
-            if (name) return plan
-            if (body.plan !== undefined && body.plan !== plan.hash) throw refused('E_PLAN_CHANGED', 'The situation has changed since the plan was made: look at it again')
-            if (!plan.startable) throw refused('E_CAPACITY', 'This host has no room for it', 422)
-            return {operations: this.#fleet.add(order, by, now)}
-        }
         const node: NodeView | undefined = this.#fleet.views.find((each: NodeView): boolean => each.name === name)
         if (!node) throw refused('E_NODE_UNKNOWN', `There is no ${name}`, 404)
         if (method === 'GET' && !action) return node
-        if (method === 'GET' && action === 'plan') need('nodes.rebuild')
-        if (method === 'GET' && action === 'plan') return this.#fleet.planRemoval(name, query.get('for') === 'rebuild' ? 'node.rebuild' : 'node.remove')
+        if (method === 'GET') {
+            need('nodes.rebuild')
+            return this.#fleet.planRemoval(name, 'node.rebuild')
+        }
         if (action === 'power') {
             need('nodes.power')
             if (!node.can.power.allowed) throw refused(node.can.power.reason!.code, `${name} cannot be started now`)
             return {operation: this.#fleet.start(name, by, now)}
         }
-        const kind: 'node.remove' | 'node.rebuild' = method === 'DELETE' ? 'node.remove' : 'node.rebuild'
-        need(method === 'DELETE' ? 'nodes.remove' : 'nodes.rebuild')
-        const plan: Plan = this.#fleet.planRemoval(name, kind)!
+        need('nodes.rebuild')
+        const plan: Plan = this.#fleet.planRemoval(name, 'node.rebuild')!
         if (!plan.startable) throw refused(plan.findings[0].code === 'ONLY_SERVER' ? 'E_ONLY_SERVER' : 'E_BUSY', `${name} cannot be taken now`)
         if (body.plan !== plan.hash) throw refused('E_PLAN_CHANGED', 'The situation has changed since the plan was made: look at it again')
         const missing: string[] = plan.findings.flatMap(({allow}): string[] => allow && !(body.allow as string[] | undefined)?.includes(allow) ? [allow] : [])
         if (missing.length || (plan.confirm === 'typed' && body.confirm !== name)) throw refused('E_NOT_CONFIRMED', 'What would be lost was not accepted')
         //As the real one: what lives on the disk of a node that works is asked for with the password
-        if (kind === 'node.rebuild' && node.installation === 'installed') session.requireFresh()
+        if (node.installation === 'installed') session.requireFresh()
         return {operation: this.#fleet.take(name, plan, by, now)}
     }
 

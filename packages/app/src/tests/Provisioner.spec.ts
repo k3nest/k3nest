@@ -12,6 +12,7 @@ import type {K3sRelease} from '../components/K3sReleases.js'
 import type {NodeCommandOptions} from '../components/NodeAccess.js'
 import {NodeRegistry} from '../components/NodeRegistry.js'
 import {Provisioner} from '../components/Provisioner.js'
+import {populate} from './fixtures/populate.js'
 
 const TOKENS = {server: 'the-server-token', agent: 'the-agent-token'}
 
@@ -107,7 +108,7 @@ describe('Provisioner', {timeout: 20000}, (): void => {
         await container.registerNamed('k3sReleases', FakeReleases)
         await container.registerNamed('registry', NodeRegistry)
         registry = await container.get<NodeRegistry>('registry')
-        await registry.create('aarch64', {kind: 'supervisor'})
+        await populate(registry, 2)
         nodes = await container.get<FakeNodes>('nodeAccess')
         provisioner = await container.set(Provisioner, {retryInterval: 10, installTimeout: 300})
     })
@@ -126,6 +127,9 @@ describe('Provisioner', {timeout: 20000}, (): void => {
 
     it('gives a token through the standard input only, and an agent never the one of the server', async (): Promise<void> => {
         await provisioner.install('node1', signal)
+        //Nobody joins a server that is not there: a node would make a cluster of its own, or wait for ever
+        await assert.rejects(provisioner.install('node2', signal), /no server to join/)
+        await registry.recordInstallation('node1', 'complete')
         await provisioner.install('node2', signal)
         assert.match(nodes.configurations.get('node1')!, new RegExp(`^token: "${TOKENS.server}"$`, 'm'))
         assert.match(nodes.configurations.get('node2')!, new RegExp(`^token: "${TOKENS.agent}"$`, 'm'))
@@ -136,6 +140,7 @@ describe('Provisioner', {timeout: 20000}, (): void => {
 
     it('makes the server forget the node that had the name before, never itself', async (): Promise<void> => {
         await provisioner.install('node1', signal)
+        await registry.recordInstallation('node1', 'complete')
         assert.deepStrictEqual(nodes.steps, ['node1:configure', 'node1:prepare', 'node1:install'])
         nodes.steps.length = 0
         await provisioner.install('node2', signal)
@@ -151,14 +156,15 @@ describe('Provisioner', {timeout: 20000}, (): void => {
     it('counts a node as installed last, once its disk is written', async (): Promise<void> => {
         registry.events.on('changed', (): unknown => nodes.steps.push('changed'))
         await provisioner.complete('node1', signal)
-        assert.deepStrictEqual(nodes.steps, ['node1:sync', 'node1:inspect', 'record v1.37.3+k3s1', 'changed'])
-        assert.strictEqual(registry.server.installation, 'complete')
+        assert.deepStrictEqual(nodes.steps, ['node1:configure', 'node1:sync', 'node1:inspect', 'record v1.37.3+k3s1', 'changed'])
+        assert.strictEqual(registry.server?.installation, 'complete')
         nodes.broken.add('node2:sync')
         await assert.rejects(provisioner.complete('node2', signal), {errno: 'E_DISK'})
         assert.strictEqual(registry.get('node2').installation, 'pending')
     })
 
     it('says what went wrong with a code, once, and without the tokens', async (): Promise<void> => {
+        await registry.recordInstallation('node1', 'complete')
         nodes.broken.add('node2:install').add('node2:send')
         await assert.rejects(provisioner.install('node2', signal), {errno: 'E_INSTALL', message: 'installing k3s failed: install failed with ***'})
         await assert.rejects(provisioner.copy('node2', release, signal, (): void => undefined), {errno: 'E_COPY'})
@@ -185,6 +191,7 @@ describe('Provisioner', {timeout: 20000}, (): void => {
     })
 
     it('never removes anything from a node', async (): Promise<void> => {
+        await registry.recordInstallation('node1', 'complete')
         await provisioner.copy('node2', release, signal, (): void => undefined)
         await provisioner.install('node2', signal)
         await provisioner.complete('node2', signal)

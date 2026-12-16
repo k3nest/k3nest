@@ -16,6 +16,7 @@ export type Permission =
     | 'nodes.add.external'
     | 'nodes.rebuild'
     | 'nodes.remove'
+    | 'nodes.change'
     | 'nodes.console'
     | 'operations.decide'
     | 'cluster.credentials'
@@ -53,7 +54,10 @@ export const PERMISSIONS: Readonly<Record<Permission, PermissionRule>> = {
     //A node that was never finished has nothing to lose: the action asks for the password when the node works
     'nodes.rebuild': {roles: ADMINISTRATORS, fresh: 'never'},
     'nodes.remove': {roles: ADMINISTRATORS, fresh: 'always'},
-    'nodes.console': {roles: ADMINISTRATORS, fresh: 'always'},
+    //Another role or another size: the node goes off, or leaves the control plane
+    'nodes.change': {roles: ADMINISTRATORS, fresh: 'always'},
+    //No password once more (the user's decision, 2026-12-15): who opens a shell is in the audit log
+    'nodes.console': {roles: ADMINISTRATORS, fresh: 'never'},
     //The action looks at the kind of the operation: who may give the order may decide about it
     'operations.decide': {roles: OPERATORS, fresh: 'never'},
     'cluster.credentials': {roles: ADMINISTRATORS, fresh: 'always'},
@@ -70,13 +74,14 @@ export const PERMISSIONS: Readonly<Record<Permission, PermissionRule>> = {
 /**
  * Who may decide about an operation: whoever may give the order
  */
-const ORDERS: Readonly<Partial<Record<OperationKind, Permission>>> = {
+const ORDERS: Readonly<Record<OperationKind, Permission>> = {
     'node.add': 'nodes.add',
     'node.join': 'nodes.add.external',
     'node.start': 'nodes.power',
-    'node.drain': 'nodes.power',
     'node.rebuild': 'nodes.rebuild',
-    'node.remove': 'nodes.remove'
+    'node.remove': 'nodes.remove',
+    'node.role': 'nodes.change',
+    'node.resize': 'nodes.change'
 }
 
 /**
@@ -84,8 +89,7 @@ const ORDERS: Readonly<Partial<Record<OperationKind, Permission>>> = {
  * @param kind
  */
 export function permissionToDecide(kind: OperationKind): Permission {
-    //Of one that is not in the list, the highest
-    return ORDERS[kind] ?? 'nodes.remove'
+    return ORDERS[kind]
 }
 
 /**

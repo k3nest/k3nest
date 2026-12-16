@@ -33,6 +33,13 @@ export class TailnetInUseException extends RefusedException {
 }
 
 /**
+ * There is no cluster yet: nobody has added a server
+ */
+export class NoServerException extends RefusedException {
+    public errno: string = 'E_NO_SERVER'
+}
+
+/**
  * There is no such operation
  */
 export class OperationUnknownException extends RefusedException {
@@ -81,6 +88,24 @@ export class ChoiceException extends RefusedException {
  */
 export class NotCancellableException extends RefusedException {
     public errno: string = 'E_NOT_CANCELLABLE'
+}
+
+/**
+ * The ranges for a new cluster are none, or have addresses in common
+ */
+export class RangesException extends RefusedException {
+    public errno: string = 'E_RANGES'
+
+    public readonly statusCode: number = 400
+}
+
+/**
+ * A change of the structure lacks what belongs to its kind
+ */
+export class IncompleteChangeException extends RefusedException {
+    public errno: string = 'E_INVALID_VALUE'
+
+    public readonly statusCode: number = 400
 }
 
 /**

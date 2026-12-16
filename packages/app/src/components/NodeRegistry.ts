@@ -3,8 +3,8 @@ import {Inject} from 'lakutata/decorator/di'
 import {EventEmitter} from 'node:events'
 import {existsSync} from 'node:fs'
 import {copyFile, mkdir, readdir, readFile} from 'node:fs/promises'
-import type {Architecture, Operation, Reason} from 'shared'
-import {CapacityException, ExternalMachineException, NodeUnknownException, RefusedException} from '../exceptions/RefusedException.js'
+import type {Architecture, NodeRole, Operation, Reason} from 'shared'
+import {CapacityException, ExternalMachineException, NoServerException, NodeUnknownException, RefusedException} from '../exceptions/RefusedException.js'
 import {SetupException} from '../exceptions/SetupException.js'
 import {writeDurably} from '../lib/durableFile.js'
 import {type ClusterRecord, EXTERNAL_NAME, type ExternalNode, type FixedNetwork, freeSlot, isExternal, isVm, LAST_SLOT, type MachineSize, NODE_NAME, type NodeRecord, type VmNode} from '../lib/nodes.js'
@@ -13,7 +13,7 @@ import type {ClusterSpec} from './ClusterSpec.js'
 /**
  * The option that sets each part of what cannot be changed
  */
-const OPTIONS: Record<keyof FixedNetwork, string> = {prefix: 'NET_PREFIX', domain: 'NET_DOMAIN', pods: 'POD_CIDR', services: 'SERVICE_CIDR'}
+const OPTIONS: Record<keyof FixedNetwork, [option: string, key: string]> = {prefix: ['NET_PREFIX', 'netPrefix'], domain: ['NET_DOMAIN', 'netDomain'], pods: ['POD_CIDR', 'podRange'], services: ['SERVICE_CIDR', 'serviceRange']}
 
 /**
  * The nodes of the cluster, kept in /storage/cluster/nodes.json: what is there counts, whatever the options of the container
@@ -62,9 +62,6 @@ export class NodeRegistry extends Component {
     }
 
     /**
-     * What the cluster was made with
-     */
-    /**
      * The virtual machines: what the machines, the seeds, the DHCP server and the capacity of the host are about
      */
     public get vms(): readonly VmNode[] {
@@ -81,18 +78,71 @@ export class NodeRegistry extends Component {
         return node
     }
 
-    public get created(): ClusterRecord['created'] {
-        return this.cluster.created
+    /**
+     * The servers, of either kind: they run the control plane and etcd
+     */
+    public get servers(): readonly NodeRecord[] {
+        return this.nodes.filter(({role}: NodeRecord): boolean => role === 'server')
     }
 
     /**
-     * The k3s server. It is made with the cluster, and never removed
+     * The servers one can turn to: the one that was chosen as it answers, then the others
      */
+    public get openServers(): readonly NodeRecord[] {
+        return this.servers.filter(isOpen).sort((one: NodeRecord, other: NodeRecord): number => Number(other.name === this.#turned) - Number(one.name === this.#turned))
+    }
+
+    #turned: string | undefined
+
     /**
-     * The server, which is always a virtual machine
+     * Turn to another server from now on: the one before does not answer. It is not written down, as any may be the one that
+     * answers after the next start
+     * @param name
      */
-    public get server(): VmNode {
-        return this.cluster.nodes.filter(isVm).find(({role}: VmNode): boolean => role === 'server')!
+    public turnTo(name: string): void {
+        this.#turned = name
+        this.events.emit('changed')
+    }
+
+    /**
+     * The server to turn to: one that is installed, or else the first that is being made. None while there is no cluster
+     */
+    public get server(): NodeRecord | undefined {
+        return this.openServers[0] ?? this.servers.find(({installation}: NodeRecord): boolean => installation === 'complete') ?? this.servers[0]
+    }
+
+    /**
+     * The same, where nothing can be done without one
+     */
+    public get main(): NodeRecord {
+        const {server} = this
+        if (!server) throw new NoServerException('There is no cluster yet: it has no server')
+        return server
+    }
+
+    /**
+     * Whether a node makes the cluster: the first server, while none is installed. Every other node joins
+     * @param name
+     */
+    public founds(name: string): boolean {
+        return !this.servers.some(({installation}: NodeRecord): boolean => installation === 'complete') && this.servers[0]?.name === name
+    }
+
+    /**
+     * The address of a server that is installed, for a node to join
+     * @param name the node that joins: never itself
+     */
+    public joinAddress(name: string): string | undefined {
+        const server: NodeRecord | undefined = this.openServers.find((node: NodeRecord): boolean => node.name !== name)
+        return server && this.addressOf(server)
+    }
+
+    /**
+     * Where a node is for the others: on the bridge, or in the network of the external nodes, once it has joined that
+     * @param node
+     */
+    public addressOf(node: NodeRecord): string | undefined {
+        return isVm(node) ? this.spec.nodeAddress(node.vm.slot) : node.external.tailnet?.address
     }
 
     public find(name: string): NodeRecord | undefined {
@@ -130,64 +180,48 @@ export class NodeRegistry extends Component {
             return
         }
         this.#cluster = this.parse(content)
-        for (const [key, option] of Object.entries(OPTIONS) as [keyof FixedNetwork, string][]) {
-            const [was, is] = [this.cluster.network[key], this.spec.network[key]]
-            if (was !== is) throw new SetupException('The cluster was made with {option}={was}, which cannot be changed, and {option} is {is} now. Set it to {was}, or use another volume for a new cluster', {
+        const network: FixedNetwork = {...this.cluster.network}
+        for (const [key, [option, name]] of Object.entries(OPTIONS) as [keyof FixedNetwork, [string, string]][]) {
+            const [was, is] = [network[key], this.spec.network[key]]
+            if (was === is || !this.spec.given.includes(name)) continue
+            //Nothing has an address yet
+            if (!this.cluster.nodes.length) network[key] = is
+            else throw new SetupException('The cluster was made with {option}={was}, which cannot be changed, and {option} is {is} now. Set it to {was}, or use another volume for a new cluster', {
                 option: option,
                 was: was,
                 is: is
             })
         }
-        const {created, nodes} = this.cluster
-        const sizes: ['nodes' | 'nodeCpus' | 'nodeMemory' | 'nodeDisk', string, unknown][] = [
-            ['nodes', 'NODES', created.nodes],
-            ['nodeCpus', 'NODE_CPUS', created.cpus],
-            ['nodeMemory', 'NODE_MEM', created.memory],
-            ['nodeDisk', 'NODE_DISK', created.disk]
-        ]
-        const ignored: string[] = sizes
-            .filter(([key, , was]): boolean => this.spec.given.includes(key) && this.spec[key] !== was)
-            .map(([key, option]): string => `${option}=${this.spec[key]}`)
-        if (ignored.length) this.log.warn('%s ignored: the cluster exists, with %d node(s). Add and remove nodes in the UI, or with k3nest node', ignored.join(', '), nodes.length)
+        await this.setNetwork(network)
     }
 
     /**
-     * Make the list of a new cluster, from the options of the container
-     * @param architecture
-     * @param by
+     * Make the list of a new cluster
      */
-    public async create(architecture: Architecture, by: Operation['by']): Promise<void> {
+    public async create(): Promise<void> {
         await mkdir(this.spec.clusterDirectory, {recursive: true, mode: 0o700})
-        const at: string = new Date().toISOString()
-        const size: MachineSize = {cpus: this.spec.nodeCpus, memory: this.spec.nodeMemory, disk: this.spec.nodeDisk}
         await this.change((): ClusterRecord => {
             if (this.#cluster) throw new Error('There is a cluster already')
             return {
                 version: 1,
-                nextIndex: this.spec.nodes + 1,
-                created: {at: at, nodes: this.spec.nodes, ...size},
+                nextIndex: 1,
+                created: {at: new Date().toISOString()},
                 network: this.spec.network,
-                nodes: Array.from({length: this.spec.nodes}, (_: unknown, position: number): NodeRecord => ({
-                    name: `node${position + 1}`,
-                    kind: 'vm',
-                    role: position ? 'agent' : 'server',
-                    architecture: architecture,
-                    installation: 'pending',
-                    vm: {index: position + 1, slot: position + 1, ...size},
-                    added: {at: at, by: by}
-                }))
+                //People say which nodes there are, and what each is (the user's decision, 2026-12-15)
+                nodes: []
             }
         })
     }
 
     /**
-     * Add an agent to the list, under a name that no node had before
+     * Add a virtual machine to the list, under a name that no node had before
      * @param size
+     * @param role
      * @param architecture
      * @param by
      * @param known the names that Kubernetes knows, which are passed over
      */
-    public async add(size: MachineSize, architecture: Architecture, by: Operation['by'], known: ReadonlySet<string>): Promise<VmNode> {
+    public async add(size: MachineSize, role: NodeRole, architecture: Architecture, by: Operation['by'], known: ReadonlySet<string>): Promise<VmNode> {
         let added: VmNode
         await this.change((cluster: ClusterRecord): ClusterRecord => {
             const index: number = nextIndex(cluster.nextIndex, known)
@@ -196,7 +230,7 @@ export class NodeRegistry extends Component {
             added = {
                 name: `node${index}`,
                 kind: 'vm',
-                role: 'agent',
+                role: role,
                 architecture: architecture,
                 installation: 'pending',
                 vm: {index: index, slot: slot, ...size},
@@ -208,16 +242,26 @@ export class NodeRegistry extends Component {
     }
 
     /**
-     * The names that the next nodes will have
-     * @param count
-     * @param known
+     * Give the cluster its ranges. Once it has a node they stay
+     * @param network
      */
+    public async setNetwork(network: FixedNetwork): Promise<void> {
+        const same: boolean = JSON.stringify(network) === JSON.stringify(this.cluster.network)
+        if (!same && this.nodes.length) throw new RefusedException('The cluster has nodes: its addresses cannot be changed any more')
+        this.spec.adopt(network)
+        if (!same) await this.change((cluster: ClusterRecord): ClusterRecord => ({...cluster, network: network}))
+    }
+
+    public get network(): FixedNetwork {
+        return this.cluster.network
+    }
+
     /**
      * Put an external machine in the list, as not installed: from before anything is changed on it
      * @param node
      */
-    public async addExternal(node: Omit<ExternalNode, 'kind' | 'role' | 'installation' | 'added'>, by: Operation['by']): Promise<ExternalNode> {
-        const added: ExternalNode = {...node, kind: 'external', role: 'agent', installation: 'pending', added: {at: new Date().toISOString(), by: by}}
+    public async addExternal(node: Omit<ExternalNode, 'kind' | 'installation' | 'added'>, by: Operation['by']): Promise<ExternalNode> {
+        const added: ExternalNode = {...node, kind: 'external', installation: 'pending', added: {at: new Date().toISOString(), by: by}}
         await this.change((cluster: ClusterRecord): ClusterRecord => {
             if (cluster.nodes.some(({name}: NodeRecord): boolean => name === node.name)) throw new RefusedException('There is a node {name} already', {name: node.name})
             return {...cluster, nodes: [...cluster.nodes, added]}
@@ -241,6 +285,11 @@ export class NodeRegistry extends Component {
         }))
     }
 
+    /**
+     * The names that the next nodes will have
+     * @param count
+     * @param known
+     */
     public nextNames(count: number, known: ReadonlySet<string>): string[] {
         const names: string[] = []
         for (let index: number = this.cluster.nextIndex; names.length < count; index++) names.push(`node${index = nextIndex(index, known)}`)
@@ -258,9 +307,54 @@ export class NodeRegistry extends Component {
             ...cluster,
             nodes: cluster.nodes.map((node: NodeRecord): NodeRecord => {
                 if (node.name !== name) return node
-                const {failure: _former, ...rest} = node
-                return {...rest, installation: installation, ...(failure ? {failure: failure} : {})}
+                const {failure: _former, leaving, ...rest} = node
+                //One that was built again is a node like any other, and can be joined
+                return {...rest, installation: installation, ...(failure ? {failure: failure} : {}), ...(leaving && installation !== 'complete' ? {leaving: true} : {})}
             })
+        }))
+    }
+
+    /**
+     * Say that a node is being taken out, or that it stays after all
+     * @param name
+     * @param leaving
+     */
+    public async recordLeaving(name: string, leaving: boolean): Promise<void> {
+        await this.change((cluster: ClusterRecord): ClusterRecord => ({
+            ...cluster,
+            nodes: cluster.nodes.map((node: NodeRecord): NodeRecord => {
+                if (node.name !== name) return node
+                const {leaving: _former, ...rest} = node
+                return leaving ? {...rest, leaving: true} : rest
+            })
+        }))
+    }
+
+    /**
+     * Record the role an installed node has now. It is open again for others to join
+     * @param name
+     * @param role
+     */
+    public async recordRole(name: string, role: NodeRole): Promise<void> {
+        await this.change((cluster: ClusterRecord): ClusterRecord => ({
+            ...cluster,
+            nodes: cluster.nodes.map((node: NodeRecord): NodeRecord => {
+                if (node.name !== name) return node
+                const {leaving: _former, ...rest} = node
+                return {...rest, role: role}
+            })
+        }))
+    }
+
+    /**
+     * Record the size a virtual machine has now
+     * @param name
+     * @param size
+     */
+    public async recordSize(name: string, {cpus, memory, disk}: MachineSize): Promise<void> {
+        await this.change((cluster: ClusterRecord): ClusterRecord => ({
+            ...cluster,
+            nodes: cluster.nodes.map((node: NodeRecord): NodeRecord => node.name === name && isVm(node) ? {...node, vm: {...node.vm, cpus: cpus, memory: memory, disk: disk}} : node)
         }))
     }
 
@@ -294,10 +388,9 @@ export class NodeRegistry extends Component {
             if (cluster.version !== 1) throw new Error(`its version is ${cluster.version}`)
             if (!Number.isInteger(cluster.nextIndex) || !cluster.created || !cluster.network || !Array.isArray(cluster.nodes)) throw new Error('something is missing in it')
             for (const node of cluster.nodes) {
-                const machine: boolean = isVm(node) ? NODE_NAME.test(node.name) && Number.isInteger(node.vm?.slot) : node.kind === 'external' && EXTERNAL_NAME.test(node.name) && node.role === 'agent' && typeof node.external?.host === 'string'
+                const machine: boolean = isVm(node) ? NODE_NAME.test(node.name) && Number.isInteger(node.vm?.slot) : node.kind === 'external' && EXTERNAL_NAME.test(node.name) && typeof node.external?.host === 'string'
                 if (!machine || !['pending', 'complete'].includes(node.installation)) throw new Error(`${node.name} is not a node`)
             }
-            if (cluster.nodes.filter(({role}: NodeRecord): boolean => role === 'server').length !== 1) throw new Error('it has to have one server')
             return cluster
         } catch (error) {
             throw new SetupException('{file} cannot be used: {reason}. The former version is in {file}.bak', {file: this.file, reason: (error as Error).message})
@@ -321,4 +414,11 @@ function nextIndex(from: number, known: ReadonlySet<string>): number {
     let index: number = from
     while (known.has(`node${index}`)) index++
     return index
+}
+
+/**
+ * Whether one can join a server and turn to it
+ */
+function isOpen({installation, leaving}: NodeRecord): boolean {
+    return installation === 'complete' && !leaving
 }

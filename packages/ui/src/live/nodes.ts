@@ -1,8 +1,8 @@
-import type {NodeView, Plan} from 'shared'
+import type {Plan} from 'shared'
 import type {Choice} from 'shared/samples'
 import {api} from '../api/http'
-import type {NewNodes, Sizes, Taking} from '../data/model'
-import {nodeViews} from './line'
+import type {Sizes} from '../data/model'
+import {gibibytesOf} from '../structure/draft'
 
 interface Host {
     cpus: number
@@ -14,6 +14,7 @@ interface Host {
      * Bytes
      */
     diskFree: number
+    defaults: { cpus: number, memory: number, disk: string }
 }
 
 const GIB: number = 2 ** 30
@@ -23,39 +24,24 @@ const GIB: number = 2 ** 30
  */
 const MOST: number = 20
 
-const sizeOf = (disk: string): number => {
-    const [, value, unit] = /^(\d+)([MGT])/.exec(disk) ?? ['', '20', 'G']
-    return Math.round(Number(value) * {M: 1 / 1024, G: 1, T: 1024}[unit as 'M' | 'G' | 'T'])
-}
-
-const order = ({count, cpus, memory, disk}: NewNodes): object => ({count, cpus, memory, disk: `${disk}G`})
-
 const pathOf = (node: string): string => `/api/nodes/${encodeURIComponent(node)}`
 
 /**
- * New nodes are like the last one that was made, unless somebody says otherwise
+ * What new nodes are like unless somebody says otherwise, and how far the host goes
  */
 export async function sizes(): Promise<Sizes> {
-    const host: Host = await api<Host>('/api/host')
-    const like = (nodeViews.get() ?? []).findLast(({machine}: NodeView) => machine)?.machine
-    const [cpus, memory, disk] = [like?.cpus ?? 2, like?.memory ?? 2048, sizeOf(like?.disk ?? '20G')]
+    const {cpus: cores, memoryTotal, diskFree, defaults: {cpus, memory, disk}}: Host = await api<Host>('/api/host')
     return {
-        defaults: {count: 1, cpus: Math.min(cpus, host.cpus), memory, disk},
+        //In the steps of the fields: what they show is what is made
+        defaults: {count: 1, cpus: Math.min(cpus, cores), memory: Math.ceil(memory / 512) * 512, disk: Math.ceil(gibibytesOf(disk) / 10) * 10},
         //The disks are thin: all of them together may promise more than there is
-        most: {count: MOST, cpus: Math.max(host.cpus, 1), memory: Math.max(memory, Math.floor(host.memoryTotal / 1024) * 1024), disk: Math.max(disk, 100, Math.floor(host.diskFree / GIB / 10) * 10)}
+        most: {count: MOST, cpus: Math.max(cores, 1), memory: Math.max(memory, Math.floor(memoryTotal / 1024) * 1024), disk: Math.max(gibibytesOf(disk), 100, Math.floor(diskFree / GIB / 10) * 10)}
     }
 }
 
-export const planAddition = (wanted: NewNodes, signal?: AbortSignal): Promise<Plan> => api<Plan>('/api/nodes/plan', {method: 'POST', body: order(wanted), ...signal ? {signal} : {}})
+export const planRebuild = (node: string): Promise<Plan> => api<Plan>(`${pathOf(node)}/rebuild/plan`)
 
-export const addNodes = (wanted: NewNodes, plan: string): Promise<void> => api('/api/nodes', {method: 'POST', body: {...order(wanted), plan}})
-
-export const planTaking = (node: string, kind: Taking): Promise<Plan> => api<Plan>(`${pathOf(node)}/plan?for=${kind === 'node.remove' ? 'remove' : 'rebuild'}`)
-
-export function takeNode(node: string, plan: Plan, allow: string[], confirm: string): Promise<void> {
-    const body: object = {plan: plan.hash, allow, confirm}
-    return plan.kind === 'node.remove' ? api(pathOf(node), {method: 'DELETE', body}) : api(`${pathOf(node)}/rebuild`, {method: 'POST', body})
-}
+export const rebuildNode = (node: string, plan: string, allow: string[], confirm: string): Promise<void> => api(`${pathOf(node)}/rebuild`, {method: 'POST', body: {plan, allow, confirm}})
 
 export const startNode = (node: string): Promise<void> => api(`${pathOf(node)}/power`, {method: 'POST', body: {action: 'start'}})
 

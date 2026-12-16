@@ -1,7 +1,7 @@
 import {layoutOf, type Layout} from 'shared/health'
 import type {Snapshot, Source, Trouble} from './model'
 
-const EMPTY: Snapshot = {link: {state: 'browser'}, may: [], cluster: undefined, nodes: [], load: {}, operations: [], tooOpen: [], rights: {}}
+const EMPTY: Snapshot = {link: {state: 'browser'}, may: [], cluster: undefined, nodes: [], nodesKnown: false, load: {}, operations: [], tooOpen: [], rights: {}}
 const NOTHING: Trouble = {}
 const NO_LAYOUT: Layout = layoutOf(undefined, '')
 
@@ -15,10 +15,8 @@ export const unreachable: Source = {
     trouble: () => NOTHING,
     namespace: () => undefined,
     sizes: () => Promise.reject(new Error('There is no connection')),
-    planAddition: () => Promise.reject(new Error('There is no connection')),
-    addNodes: () => Promise.reject(new Error('There is no connection')),
-    planTaking: () => Promise.reject(new Error('There is no connection')),
-    takeNode: () => Promise.reject(new Error('There is no connection')),
+    planRebuild: () => Promise.reject(new Error('There is no connection')),
+    rebuildNode: () => Promise.reject(new Error('There is no connection')),
     startNode: () => Promise.reject(new Error('There is no connection')),
     decide: () => Promise.reject(new Error('There is no connection')),
     operationLog: () => Promise.resolve({text: '', size: 0}),

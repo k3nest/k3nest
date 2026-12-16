@@ -2,12 +2,13 @@
 
 import {useEffect, useState, type ReactNode} from 'react'
 import {Link} from '../lib/Link'
-import {Loader, Lock, SearchX, Unplug, type LucideIcon} from 'lucide-react'
+import {Boxes, Loader, Lock, SearchX, Unplug, type LucideIcon} from 'lucide-react'
 import type {Reason} from 'shared'
 import {useScreen} from '../lib/size'
 import type {Link as Connection, Snapshot} from '../data/model'
 import {useSnapshot} from '../data/store'
 import {useWords, type Words} from '../i18n'
+import {Page} from '../shell/Page'
 import s from './Empty.module.css'
 
 /**
@@ -30,6 +31,21 @@ export function NoNamespace({name}: { name: string }) {
             <p>{t.empty.noNamespaceText}</p>
             <Link className={s.link} href="/cluster/">{t.place.cluster}</Link>
         </EmptyState>
+    )
+}
+
+/**
+ * What stands in the place of every page about the cluster while there is none
+ */
+export function NoCluster() {
+    const {t} = useWords()
+    return (
+        <Page name={t.place.cluster}>
+            <EmptyState icon={Boxes} title={t.structure.empty}>
+                <p>{t.structure.emptyText}</p>
+                <Link className={s.link} href="/nodes/">{t.sub.nodeList}</Link>
+            </EmptyState>
+        </Page>
     )
 }
 

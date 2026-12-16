@@ -139,6 +139,50 @@ export class ClusterApi extends Component implements PersonalApi {
      */
     #content: string = ''
 
+    /**
+     * Where the server is now, when it is not where it was configured, and where the connection goes
+     */
+    #host: string | undefined
+
+    #connected: string | undefined
+
+    protected get host(): string {
+        return this.#host ?? this.address
+    }
+
+    /**
+     * The API is at another server from now on
+     * @param address
+     */
+    public locate(address: string): void {
+        if (address === this.host) return
+        this.#host = address
+        this.#wake.abort()
+    }
+
+    /**
+     * Whether the API answers at another server. The connection stays where it is
+     * @param address
+     * @param signal
+     */
+    public async answers(address: string, signal: AbortSignal): Promise<boolean> {
+        const limited: AbortSignal = AbortSignal.any([signal, AbortSignal.timeout(this.checkTimeout)])
+        const cluster: KubeCluster = KubeClient.connect({host: address, port: this.port, connectTimeout: this.checkTimeout, answerTimeout: this.checkTimeout}, readKubeconfig(await readFile(this.kubeconfig, 'utf8')), {
+            unreachable: (): void => undefined,
+            unauthorized: (): void => undefined
+        })
+        try {
+            const answer: IncomingMessage = await cluster.supervisor.send({url: '/readyz', signal: limited})
+            await readAnswer(answer, 64 * 1024)
+            return answer.statusCode === 200
+        } catch {
+            signal.throwIfAborted()
+            return false
+        } finally {
+            cluster.destroy()
+        }
+    }
+
     #token: (GatewayToken & { renew: number }) | undefined
 
     /**
@@ -263,7 +307,7 @@ export class ClusterApi extends Component implements PersonalApi {
         //Nobody without a name of k3nest gets one
         impersonation(person)
         if (this.#state.state !== 'ready' || !this.#token || this.#token.expires <= Date.now()) throw this.unavailable()
-        return {server: `https://${this.address}:${this.port}`, authority: readKubeconfig(this.#content).authority, token: this.#token.token}
+        return {server: `https://${this.host}:${this.port}`, authority: readKubeconfig(this.#content).authority, token: this.#token.token}
     }
 
     /**
@@ -357,12 +401,13 @@ export class ClusterApi extends Component implements PersonalApi {
      */
     protected async connect(): Promise<void> {
         const content: string = await readFile(this.kubeconfig, 'utf8')
-        if (this.#cluster && content === this.#content) return
+        const host: string = this.host
+        if (this.#cluster && content === this.#content && host === this.#connected) return
         this.#cluster?.destroy()
         this.unfollow()
         this.#token = this.#examined = undefined
         this.#cluster = KubeClient.connect(
-            {host: this.address, port: this.port, connectTimeout: this.connectTimeout, answerTimeout: this.answerTimeout},
+            {host: host, port: this.port, connectTimeout: this.connectTimeout, answerTimeout: this.answerTimeout},
             readKubeconfig(content),
             {
                 unreachable: (): void => this.#wake.abort(),
@@ -375,6 +420,7 @@ export class ClusterApi extends Component implements PersonalApi {
             }
         )
         this.#content = content
+        this.#connected = host
     }
 
     protected succeeded(): void {

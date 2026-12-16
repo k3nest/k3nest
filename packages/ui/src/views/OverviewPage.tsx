@@ -12,6 +12,7 @@ import {Overview} from '../overview/Overview'
 import {useWords} from '../i18n'
 import {IconPush} from '../parts/Push'
 import {overviewHref} from '../shell/nav'
+import {useNoCluster, useNodesKnown} from '../data/store'
 import {SpacePage} from '../shell/SpacePage'
 
 /**
@@ -19,10 +20,14 @@ import {SpacePage} from '../shell/SpacePage'
  */
 export function Landing() {
     const router = useRouter()
+    const known: boolean = useNodesKnown()
+    const none: boolean = useNoCluster()
     useEffect(() => {
         const last: string | undefined = lastNamespace()
-        router.replace(last ? overviewHref(last) : '/cluster/')
-    }, [router])
+        //Where nobody says which nodes there are, it goes on all the same
+        const timer = setTimeout(() => router.replace(none ? '/nodes/' : last ? overviewHref(last) : '/cluster/'), known ? 0 : 1500)
+        return () => clearTimeout(timer)
+    }, [router, known, none])
     return null
 }
 

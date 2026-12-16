@@ -58,17 +58,25 @@ export interface NodeView {
     /**
      * null while the Kubernetes API does not answer
      */
-    kubernetes: { ready: boolean, schedulable: boolean, version: string } | null
+    kubernetes: {
+        ready: boolean
+        schedulable: boolean
+        version: string
+        /**
+         * What the kubelet found on its machine, the memory in MiB. Of a machine that is not ours nothing else says it
+         */
+        capacity?: { cpus: number, memory: number }
+    } | null
     /**
      * The operation running on it
      */
     operation: string | null
-    can: Record<'console' | 'power' | 'rebuild' | 'remove' | 'drain', Permitted>
+    can: Record<'console' | 'power' | 'rebuild' | 'remove' | 'role' | 'resize', Permitted>
 }
 
 // ------------------------------------------------------------------------------------------------------- operations
 
-export type OperationKind = 'node.add' | 'node.join' | 'node.remove' | 'node.rebuild' | 'node.drain' | 'node.start' | 'cluster.create'
+export type OperationKind = 'node.add' | 'node.join' | 'node.remove' | 'node.rebuild' | 'node.role' | 'node.resize' | 'node.start'
 
 export type OperationState = 'queued' | 'running' | 'waiting' | 'interrupted' | 'cancelling' | 'succeeded' | 'failed' | 'cancelled'
 
@@ -78,10 +86,10 @@ export type StepState = 'pending' | 'running' | 'done' | 'failed' | 'skipped'
  * The steps of the operations, in no order. The words for them are in the UI
  */
 export type StepCode =
-    | 'baseImage' | 'k3sFiles' | 'network'
-    | 'prepare' | 'start' | 'reach' | 'copy' | 'waitServer' | 'install' | 'waitReady' | 'sync'
+    | 'k3sFiles' | 'prepare' | 'start' | 'reach' | 'copy' | 'waitServer' | 'install' | 'waitReady' | 'sync'
     | 'cordon' | 'drain' | 'powerOff' | 'leaveCluster' | 'deleteDisk' | 'forget'
     | 'access' | 'tailnet' | 'podTest' | 'leaveTailnet'
+    | 'leaveEtcd' | 'switchRole' | 'resize'
 
 export interface OperationStep {
     code: StepCode
@@ -89,10 +97,6 @@ export interface OperationStep {
     startedAt?: string
     endedAt?: string
     progress?: { done: number, total?: number, unit: 'bytes' | 'pods' }
-    /**
-     * How long it took the last time, in milliseconds
-     */
-    usualMs?: number
     /**
      * From this step on there is no way back
      */
@@ -189,7 +193,61 @@ export interface MachineOrder extends MachineCredentials {
     port: number
     hostKey: string
     name: string
+    role: NodeRole
 }
+
+// --------------------------------------------------------------------------------------------- the structure of the cluster
+
+/**
+ * The addresses of the cluster. They are fixed once it has a node
+ */
+export interface ClusterRanges {
+    pods: string
+    services: string
+    /**
+     * Of the virtual machines: an option of the container
+     */
+    machines: string
+}
+
+/**
+ * One change of the structure of the cluster, as a person puts it together on the page
+ */
+export type StructureChange =
+    | { do: 'add', role: NodeRole, count: number, cpus?: number, memory?: number, disk?: string }
+    | { do: 'join', machine: MachineOrder }
+    | { do: 'role', node: string, role: NodeRole }
+    | { do: 'resize', node: string, cpus: number, memory: number, disk: string }
+    | { do: 'remove', node: string }
+
+/**
+ * What a set of changes would do, in the order in which they are carried out
+ */
+export interface StructurePlan {
+    hash: string
+    /**
+     * What is about the set as a whole
+     */
+    findings: Finding[]
+    parts: {
+        /**
+         * Which of the changes that were sent
+         */
+        change: number
+        nodes: string[]
+        plan: Plan
+    }[]
+    startable: boolean
+    /**
+     * What has to be typed when something is lost: the name of the node it is lost with, or the number of the nodes
+     */
+    confirm?: string
+}
+
+/**
+ * The key of a loss in a set of changes
+ */
+export const lossKey = (node: string, allow: string): string => `${node}/${allow}`
 
 /**
  * The names of external nodes: as Kubernetes takes them, short, and never one of a virtual machine

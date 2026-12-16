@@ -30,7 +30,7 @@ export const zh: Messages = {
         nodes: '节点', activity: '操作记录', settings: '设置', resources: '资源', search: '搜索'
     },
     sub: {
-        nodeList: '节点列表', tailnet: '外部节点网络',
+        nodeList: '集群结构', tailnet: '外部节点网络',
         ingressClasses: '入口类', ports: '节点端口', drivers: '存储驱动', storageClasses: '存储类', persistentVolumes: '存储卷',
         releases: '已安装', charts: 'Chart', repositories: '仓库',
         services: 'Service', ingresses: 'Ingress', policies: '网络策略', configMaps: 'ConfigMap', secrets: 'Secret', claims: '存储卷声明', snapshots: '卷快照'
@@ -40,8 +40,8 @@ export const zh: Messages = {
         operation: '正在执行的操作'
     },
     link: {
-        title: '连接状态', live: '实时', lost: '已断开', you: '当前浏览器', connected: '已连接', allNodes: '全部就绪', someNodes: '部分节点异常',
-        browser: '与 k3nest 的连接已断开', api: 'API Server 无响应',
+        title: '连接状态', live: '实时', lost: '连接异常', you: '当前浏览器', connected: '已连接', allNodes: '全部就绪', someNodes: '部分节点异常',
+        browser: '与 k3nest 的连接已断开', api: 'API Server 不可用',
         starting: '集群正在启动', stopping: 'k3nest 正在停止，虚拟机将随后关机',
         rights: (names: string) => `管理员已关闭 ${names} 的操作员权限，但权限收回尚未完成，操作员目前仍可修改其中的资源。k3nest 将持续重试。`, everywhere: '部分命名空间', stay: '连接恢复前无法打开其他页面',
         polling: '每 10 秒刷新', pollingText: '当前浏览器无法与 k3nest 建立实时连接，数据每 10 秒刷新一次，日志无法实时跟随。可能的原因：设备未信任 k3nest 的证书，或同时打开的页面过多。',
@@ -49,7 +49,7 @@ export const zh: Messages = {
         until: (time: string) => `数据截至 ${time}`,
         trying: (span: string) => span ? `正在重新连接（${span}）` : '正在重新连接',
         back: (span: string) => `连接已恢复，中断时长 ${span}`,
-        look: (node: string) => `查看 ${node}`
+        look: '查看节点'
     },
     overview: {
         total: (count: number) => `${count} 个工作负载`,
@@ -241,70 +241,68 @@ export const zh: Messages = {
     palette: {title: '搜索', hint: '搜索工作负载、命名空间、节点或页面', found: '搜索结果', pages: '页面', actions: '操作', theme: '切换浅色或深色主题', none: (text: string) => `未找到与“${text}”匹配的结果`},
     keys: {title: '键盘快捷键', palette: '打开搜索', filter: '筛选当前页面', move: '在概要图中移动', open: '打开详情页', actions: '打开操作菜单', close: '关闭窗口或清除筛选条件', keys: '显示快捷键列表'},
     node: {
-        ready: '就绪', cordoned: '已停止调度', notReady: '未就绪', silent: '无响应', off: '虚拟机已停止', working: '正在安装', leaving: '正在移除', failed: '安装未完成',
-        failedButReady: '安装未完成，但节点已加入集群并接收调度', unfinished: '安装未完成，虚拟机未启动', apiGone: '状态未知，虚拟机运行中', unsure: '状态未知', external: '外部节点', pressed: '就绪，存在告警', asking: '等待确认', unknown: '未加入集群', starting: '正在启动'
+        rebuilding: '正在重建', ready: '就绪', cordoned: '不可调度', notReady: '未就绪', silent: '无响应', off: '虚拟机已停止', working: '正在安装', leaving: '正在移除', failed: '安装失败',
+        failedButReady: '安装失败，但节点已加入集群并接收调度', unfinished: '安装失败，虚拟机未启动', apiGone: '状态未知，虚拟机运行中', unsure: '状态未知', external: '外部节点', pressed: '就绪，存在告警', asking: '等待确认', unknown: '未加入集群', starting: '正在启动', changing: '正在更改'
     },
     segment: {
-        image: '系统镜像', files: 'k3s 文件', network: '网络', prepare: '准备', power: '开机', copy: '传输文件', wait: '等待 server', install: '安装', ready: '就绪',
-        move: '迁移', off: '关机', leave: '移出集群', erase: '删除磁盘',
-        access: '建立访问账号', tailnet: '加入网络', test: '容器组互通测试', leaveTailnet: '退出网络'
+        files: '下载 k3s', prepare: '准备虚拟机', power: '开机', copy: '传输文件', wait: '等待 server', install: '安装', ready: '等待就绪',
+        move: '迁移容器组', off: '关机', leave: '移出集群', erase: '删除磁盘',
+        access: '建立访问账号', tailnet: '加入网络', test: '容器组互通测试', leaveTailnet: '退出网络', etcd: '退出 etcd', role: '更改角色', resize: '调整资源'
     },
     track: {
-        limit: '该步骤开始后不可恢复', slow: '耗时超出预期',
-        usual: (span: string) => `通常耗时 ${span}`,
+        limit: '该步骤开始后，操作无法取消',
         step: (at: number, of: number, name: string) => `${at}/${of} ${name}`,
         label: (name: string, at: number, of: number) => `第 ${at} 步，共 ${of} 步：${name}`
     },
     operation: {
-        'node.add': '添加节点', 'node.join': '添加外部节点', 'node.remove': '移除节点', 'node.rebuild': '重建节点', 'node.drain': '迁移容器组', 'node.start': '启动节点', 'cluster.create': '创建集群'
+        'node.add': '添加节点', 'node.join': '添加外部节点', 'node.remove': '移除节点', 'node.rebuild': '重建节点', 'node.role': '更改角色', 'node.resize': '调整资源', 'node.start': '启动节点'
     },
     operationDone: {
-        'node.add': '已就绪', 'node.join': '已加入集群', 'node.remove': '已移除', 'node.rebuild': '已重建', 'node.drain': '容器组已迁移', 'node.start': '已启动', 'cluster.create': '集群已就绪'
+        'node.add': '已就绪', 'node.join': '已加入集群', 'node.remove': '已移除', 'node.rebuild': '已重建', 'node.role': '角色已更改', 'node.resize': '资源已调整', 'node.start': '已启动'
     },
     operationFailed: {
-        'node.add': '添加失败', 'node.join': '添加失败', 'node.remove': '移除失败', 'node.rebuild': '重建失败', 'node.drain': '容器组迁移失败', 'node.start': '启动失败', 'cluster.create': '集群创建失败'
+        'node.add': '添加失败', 'node.join': '添加失败', 'node.remove': '移除失败', 'node.rebuild': '重建失败', 'node.role': '角色更改失败', 'node.resize': '资源调整失败', 'node.start': '启动失败'
     },
     operationState: {queued: '排队中', running: '执行中', waiting: '等待确认', interrupted: '已中断', cancelling: '正在取消', succeeded: '已完成', failed: '失败', cancelled: '已取消'},
     nodes: {
-        unknown: '暂无节点信息', unknownText: '获取到节点状态后将在此处显示。',
-        add: '添加节点', server: 'server', agent: 'agent', cards: '卡片', rows: '列表',
+        unknownOf: (total: number) => `共 ${total} 个节点，状态未知`, noHistory: '暂无操作记录', add: '添加节点',
         summary: (ready: number, total: number) => ready === total ? `共 ${total} 个节点，全部就绪` : `共 ${total} 个节点，${ready} 个就绪`,
         cpus: (count: number) => `${count} 核`,
         pods: (count: number) => `${count} 个容器组`,
-        address: '地址', version: 'k3s 版本', disk: '磁盘', role: '角色', state: '状态', name: '名称', machine: '规格', used: '资源用量',
-        remove: '移除…', rebuild: '销毁并重建…', details: '详情',
+        address: '地址', version: 'k3s 版本', disk: '磁盘', role: '角色', machine: '规格',
+        remove: '移除', rebuild: '销毁并重建…',
         stopped: (step: string) => `停止于“${step}”`,
         started: (time: string) => `开始时间：${time}`,
         machineOn: '虚拟机仍在运行，磁盘未改动', machineOff: '虚拟机未启动',
-        lastLines: 'k3s 日志末尾', noRetry: '系统不会自动重试，请选择后续操作：', lastLine: '串口最新输出',
-        allHistory: '查看全部', podsHere: '该节点上的容器组', noPods: '该节点上没有容器组', carries: '该节点上的工作负载', gone: '节点不存在', goneText: '该节点可能已被移除，相关信息见“操作记录”。', back: '返回节点列表', history: '操作历史'
+        lastLines: 'k3s 日志末尾', noRetry: '系统不会自动重试，须由管理员处理。', lastLine: '串口最新输出',
+        allHistory: '查看全部', podsHere: '该节点上的容器组', noPods: '该节点上没有容器组', carries: '该节点上的工作负载', gone: '节点不存在', goneText: '该节点可能已被移除，相关信息见“操作记录”。', back: '返回集群结构'
     },
     tailnet: {
         title: '外部节点网络',
         status: '网络状态',
-        intro: '局域网或云上的机器可作为外部节点加入集群。外部节点与虚拟机之间通过 Tailscale 网络通信，该网络由自建的 headscale 控制服务器管理；k3nest 不使用 Tailscale 的官方服务与官方中继。容器作为路由器加入该网络，并通告虚拟机及其容器组的网段。',
+        intro: '局域网或云上的机器可作为外部节点加入集群。外部节点与虚拟机之间通过 Tailscale 网络通信，该网络由自建的 headscale 控制服务器管理；k3nest 不使用 Tailscale 的官方服务与官方中继。k3nest 容器作为路由器加入该网络，并通告虚拟机及其容器组的网段。',
         state: {off: '未设置', joining: '正在加入', on: '已加入', failed: '未能加入'},
         server: '控制服务器', version: 'headscale 版本', tag: '标签', router: '路由器', address: '网络地址', online: '在线', offline: '离线',
         routes: '通告的网段', approved: '已批准', waiting: '待批准', relays: '中继', official: 'Tailscale 官方中继', noRelays: '尚未获取中继信息', keyExpires: 'API 密钥有效期至',
-        notHere: '当前环境未运行集群，容器无法作为路由器。',
+        notHere: '当前环境未运行集群，k3nest 容器无法作为路由器。',
         settings: '设置', change: '更改设置',
         url: '控制服务器地址', urlNote: 'headscale 的访问地址，例如 https://hs.example.org',
         name: '集群名称', nameNote: (name: string) => `路由器以 ${name}-router 加入网络，网络成员带有标签 tag:${name}`,
-        key: 'API 密钥', keyNote: '在 headscale 所在主机执行 headscale apikeys create 生成。该密钥拥有控制服务器的全部权限，k3nest 仅将其保存在容器内，不会显示、记录或发送至控制服务器以外的地址。',
+        key: 'API 密钥', keyNote: '在 headscale 所在主机执行 headscale apikeys create 生成。该密钥拥有控制服务器的全部权限，仅保存在 k3nest 容器内，不会显示、记录或发送至控制服务器以外的地址。',
         keyKept: '留空则沿用已保存的密钥',
-        wrong: {url: '请输入以 http:// 或 https:// 开头的地址', name: '仅可包含小写字母、数字和连字符，以字母开头，2 至 42 个字符', key: '格式不正确'},
-        test: '测试', tested: '测试结果', stale: '设置已更改，请重新测试', save: '保存并加入', saved: '设置已保存，容器正在加入网络',
-        retry: '重新加入', retried: '容器正在重新加入网络',
-        forget: '退出网络…', forgetTitle: '退出外部节点网络', forgetText: '容器将退出该网络，删除路由与防火墙规则，并删除已保存的设置和 API 密钥。', forgetSubmit: '退出网络', forgotten: '容器已退出外部节点网络'
+        wrong: {url: '请输入以 http:// 或 https:// 开头的地址', name: '仅可包含小写字母、数字和连字符，以字母开头，2 至 42 个字符', key: '请输入有效的 API 密钥。更改控制服务器地址后须重新输入'},
+        test: '测试', tested: '测试结果', stale: '设置已更改，请重新测试', save: '保存并加入', saved: '设置已保存，k3nest 容器正在加入网络',
+        retry: '重新加入', retried: 'k3nest 容器正在重新加入网络',
+        forget: '退出网络…', forgetTitle: '退出外部节点网络', forgetText: 'k3nest 容器将退出该网络，删除路由与防火墙规则，并删除已保存的设置和 API 密钥。', forgetSubmit: '退出网络', forgotten: 'k3nest 容器已退出外部节点网络'
     },
     machine: {
-        title: '添加节点', kind: '节点类型', vm: '虚拟机', external: '外部机器',
-        needsNetwork: '添加外部机器前，须先设置外部节点网络。', toNetwork: '前往设置',
-        host: '地址', hostNote: '容器可访问的 IP 地址或主机名', port: 'SSH 端口',
+        kind: '节点类型', vm: '虚拟机', external: '外部机器',
+        needsNetwork: '外部节点网络尚未就绪，暂时无法添加外部机器。', toNetwork: '查看外部节点网络',
+        host: '地址', hostNote: 'k3nest 容器可访问的 IP 地址或主机名', port: 'SSH 端口',
         user: '用户', userNote: '可使用 sudo 的用户，或 root', auth: '登录方式', password: '密码', key: '私钥', passphrase: '私钥密码', sudoPassword: 'sudo 密码',
         sudoNote: 'sudo 要求输入密码时填写', secretNote: '仅用于创建 k3nest 的访问账号，之后即被丢弃，不会保存或记录',
         name: '节点名称', nameNote: '在集群中的名称。机器自身的主机名不会改变',
-        wrong: {host: '请输入 IP 地址或主机名', port: '请输入 1 至 65535 之间的端口号', user: '用户名格式不正确', password: '请输入密码', key: '请粘贴 PEM 或 OpenSSH 格式的私钥', name: '仅可包含小写字母、数字和连字符，且不能是 node 加数字'},
+        wrong: {host: '请输入 IP 地址或主机名', port: '请输入 1 至 65535 之间的端口号', user: '用户名格式不正确', password: '请输入密码', key: '请粘贴 PEM 或 OpenSSH 格式的私钥', name: '仅可包含小写字母、数字和连字符，且不能是 node 加数字', taken: '该名称已被使用'},
         next: '下一步', back: '上一步', same: '指纹一致，继续',
         whoText: (address: string) => `${address} 出示了以下主机密钥。此时尚未发送任何密码或私钥。`,
         algorithm: '算法', fingerprint: '指纹',
@@ -312,36 +310,49 @@ export const zh: Messages = {
         checking: '正在登录并检查该机器，不会做任何改动',
         found: '检查结果',
         submit: (name: string) => name ? `添加 ${name}` : '添加',
-        added: (name: string) => `正在添加 ${name}`,
         externalKind: '外部机器', reached: 'SSH 地址', system: '操作系统', tailnet: '网络地址'
+    },
+    structure: {
+        rangesWill: (pods: string, services: string) => `集群网段：容器组 ${pods}，Service ${services}。集群创建后无法更改。`, end: '删除集群', applyAndRemove: (what: string) => `应用并移除 ${what}`, countOf: (count: number) => `${count} 个节点`, machines: (count: number) => `添加 ${count} 台虚拟机`, busy: (names: string) => `${names} 正在执行其他操作，完成后方可应用`, dropped: (names: string) => `${names} 的更改已不适用，已从待应用的更改中去除`, replaced: (name: string, was: string) => `${name} 原有的更改（${was}）已被取代`, addServer: '添加 server', begin: {server: '至少需要一个 server', agent: '可选，也可稍后添加'}, unregistered: (name: string) => `${name} 将被移除`, destroyed: (name: string) => `${name} 将被移除，其虚拟机及磁盘将被删除`, about: {server: '运行控制面和 etcd，也运行工作负载', agent: '仅运行工作负载'},
+        empty: '集群尚未创建', emptyText: '添加节点并指定至少一个 server 后即可创建集群。', none: '没有节点', dropHere: '将节点拖到此处，或点击“添加节点”',
+        newVm: (number?: number) => number ? `新虚拟机 ${number}` : '新虚拟机', newNode: '新节点…', moveTo: '迁移到', moveToNew: (name: string) => `将 ${name} 迁移到新节点`,
+        drag: (name: string) => `拖动 ${name}`, toRole: (role: string) => `改为 ${role}`, resize: '调整资源…', resizeTitle: (name: string) => `调整 ${name} 的资源`, diskGrows: '磁盘只能增大。',
+        leave: '移除', drop: '取消添加', undo: '撤销此更改', undoAll: '全部撤销', plan: '加入规划', becomes: (size: string) => `改为 ${size}`,
+        tag: {new: '待添加', role: (role: string) => `待改为 ${role}`, size: '待调整资源', leaving: '待移除'},
+        changes: (count: number) => `${count} 项更改尚未应用`, comma: '、', look: '查看并应用', lookNew: '查看并创建',
+        applyTitle: '应用更改', createTitle: '创建集群', apply: '应用', create: '创建', back: '返回', checking: '正在检查这些更改', ordered: '更改已提交，正在依次执行',
+        ranges: '集群网段', rangesShort: '集群网段', rangesFixed: '集群创建后无法更改。', rangesSaved: '网段已保存', save: '保存',
+        rangeOf: {pods: '容器组', services: 'Service', machines: '虚拟机'}, machinesNote: '由容器的启动选项 NET_PREFIX 指定',
+        rangeWrong: (example: string, from: number, to: number) => `请输入前缀长度为 ${from} 至 ${to} 的网段，例如 ${example}`,
+        typeCount: (count: string) => `有 ${count} 个节点的更改将丢失数据，请输入 ${count} 以确认`,
+        step: {
+            create: (name: string) => `在 ${name} 上创建集群`, add: (names: string, role: string) => `添加 ${names}（${role}）`, role: (name: string, role: string) => `将 ${name} 改为 ${role}`,
+            resize: (name: string) => `调整 ${name} 的资源`, remove: (name: string) => `移除 ${name}`, overSsh: (host: string) => `通过 SSH 在 ${host} 上安装 k3s`,
+            machine: (size: string) => `创建虚拟机：${size}`, sizes: (was: string, size: string) => `${was} 改为 ${size}`, destroyed: '移出集群，并删除虚拟机及其磁盘', unregistered: '移出集群和外部节点网络'
+        }
     },
     adding: {
         title: '添加节点',
-        count: '数量', cpus: 'CPU', memory: '内存', disk: '磁盘', more: '增加', fewer: '减少',
-        left: '添加后宿主机的剩余资源', names: (names: string) => `新节点：${names}`, version: (version: string) => `k3s ${version}，与 server 一致`,
-        thin: '磁盘空间按实际写入量占用，各节点磁盘上限之和可超过当前可用空间。',
-        short: '宿主机可用内存不足', tight: '宿主机剩余内存较少',
-        submit: (count: number) => `添加 ${count} 个节点`,
-        free: (value: string) => `可用 ${value}`
+        count: '数量', cpus: 'CPU', memory: '内存', disk: '磁盘', more: '增加', fewer: '减少'
     },
     removing: {
-        title: (name: string) => `移除节点 ${name}`,
-        lost: '将永久丢失', moved: '将迁移至其他节点', note: '说明', stuck: '可能阻塞', steps: '执行步骤',
+        
+        lost: '以下后果须逐项确认', note: '说明', steps: '执行步骤',
         type: (name: string) => `请输入 ${name} 以确认`,
-        submit: (name: string) => `移除 ${name} 并删除其磁盘`,
+        
         ticks: (count: number) => `尚有 ${count} 项未确认`,
-        typeFirst: (name: string) => `请输入节点名称 ${name}`,
-        wayBack: '删除磁盘之前可随时撤销', wayBackExternal: '移出集群之前可随时撤销', submitExternal: (name: string) => `移除 ${name}`, looking: '正在检查该节点上的资源', password: '请输入密码'
+        
+        wayBack: (step: string) => `“${step}”开始后，操作无法取消`, looking: '正在检查该节点上的资源', 
     },
     rebuilding: {
         title: (name: string) => `销毁并重建 ${name}`,
         lossText: '该节点的磁盘将被删除，随后以相同的规格和名称重新创建。',
-        text: '该节点从未加入集群，未承载任何工作负载。其磁盘将被删除，随后以相同规格重新创建。',
+        text: '该节点的磁盘将被删除，随后以相同的名称和规格重新创建。',
         submit: (name: string) => `销毁并重建 ${name}`
     },
-    activity: {title: '操作记录', running: '正在执行', past: '历史记录', none: '当前没有正在执行的操作', noneText: '添加、移除、重建和启动节点等耗时操作将在此处显示进度，并保留历史记录。', by: (name: string) => `操作人：${name}`, supervisor: 'k3nest', command: 'k3nest 命令行', cancel: '撤销', steps: '步骤', log: '日志', noLog: '暂无日志', stopped: '操作已暂停，确认后方可继续。',
-        choice: {continue: '继续', retry: '重试', restore: '恢复原状', force: '强制继续', cancel: '撤销'},
-        restoreText: '已执行的步骤将被撤销。', forceText: {WAIT_BUDGET: '忽略中断预算（PodDisruptionBudget），直接删除上述容器组。', WAIT_PODS: '不再等待容器组终止，容器组将随节点一同停止。', WAIT_NEW_LOSSES: '上述数据将永久丢失。', other: '跳过等待，直接执行后续步骤。'}},
+    activity: {anyway: (what: string) => `仍然${what}`, title: '操作记录', running: '正在执行', past: '历史记录', none: '当前没有正在执行的操作', noneText: '添加、移除、重建和启动节点等耗时操作将在此处显示进度，并保留历史记录。', by: (name: string) => `操作人：${name}`, supervisor: 'k3nest', command: 'k3nest 命令行', cancel: '撤销', steps: '步骤', log: '日志', noLog: '暂无日志', stopped: '操作已停止，请选择后续处理方式。',
+        choice: {continue: '继续', retry: '重试', restore: '恢复原状', force: '强制继续', cancel: '取消操作'},
+        restoreText: '已执行的步骤将被撤销。', forceText: {WAIT_BUDGET: '忽略干扰预算（PodDisruptionBudget），直接删除上述容器组。', WAIT_PODS: '不再等待容器组终止，容器组将随节点一同停止。', WAIT_NEW_LOSSES: '上述数据将永久丢失。', other: '跳过等待，直接执行后续步骤。'}},
     settings: {
         look: '外观', theme: '主题', system: '跟随系统', light: '浅色', dark: '深色', language: '语言', transparency: '透明效果', transparencyNote: '导航栏和菜单以半透明方式显示', keys: '单键快捷键',
         keysNote: '例如按 / 筛选，按 ? 显示快捷键列表', about: '关于 k3nest', aboutText: '在单个容器中运行的多节点 k3s 集群', licences: '第三方软件许可', licencesCount: (count: number) => `共 ${count} 个软件包`, licencesMain: '主要组件', licencesAll: '全部软件包', licencesSystem: '系统组件', licencesSystemNote: '许可证全文位于容器内的 /usr/share/doc。', licencesDownloaded: '首次启动时下载', licencesVarious: '多种许可证', licencesLost: '许可证列表加载失败'

@@ -4,6 +4,7 @@ import {randomInt} from 'node:crypto'
 import {EventEmitter} from 'node:events'
 import {appendFile, mkdir, open, readdir, readFile, rm, stat} from 'node:fs/promises'
 import type {Operation, OperationKind, OperationStep, Reason, StepCode} from 'shared'
+import {limitOf} from 'shared/structure'
 import {BusyException, ChoiceException, NotCancellableException, NotNowException, OperationUnknownException} from '../exceptions/RefusedException.js'
 import {throttled} from '../lib/download.js'
 import {writeDurably} from '../lib/durableFile.js'
@@ -12,14 +13,6 @@ import {type Choice, hasReached, isOpen, isPastLimit, type Lane, type OperationR
 import {reasonOf} from '../lib/reasons.js'
 import type {ClusterSpec} from './ClusterSpec.js'
 import type {Secrets} from './Secrets.js'
-
-/**
- * Whether there is no way back from a step on: the disk is deleted, or, of a machine that is not ours and has none here, its
- * node is unregistered
- * @param code
- * @param steps all of the operation
- */
-const isLimit = (code: StepCode, steps: readonly StepCode[]): boolean => code === 'deleteDisk' || code === 'leaveCluster' && !steps.includes('deleteDisk')
 
 /**
  * How many operations are kept once they are over
@@ -36,6 +29,11 @@ const LOG_LIMIT: number = 1024 * 1024
  */
 const INTERRUPTED: Reason = {code: 'E_INTERRUPTED', raw: 'it was interrupted by the end of the supervisor'}
 
+/**
+ * Why an operation does not begin: one that had to come before has not succeeded
+ */
+const HELD: string = 'WAIT_BEFORE'
+
 export interface OperationOrder {
     kind: OperationKind
     node?: string
@@ -46,6 +44,10 @@ export interface OperationOrder {
     steps: StepCode[]
     input?: Record<string, unknown>
     lane?: Lane
+    /**
+     * The operations that have to have succeeded before it begins. When one has not, somebody decides
+     */
+    after?: string[]
 }
 
 /**
@@ -242,14 +244,11 @@ export class Operations extends Component {
             ...(order.node ? {node: order.node} : {}),
             by: order.by,
             state: 'queued',
-            steps: order.steps.map((code: StepCode): OperationStep => {
-                const usual: number | undefined = this.usual(order.kind, code)
-                return {code: code, state: 'pending', ...(usual === undefined ? {} : {usualMs: usual}), ...(isLimit(code, order.steps) ? {limit: true} : {})}
-            }),
+            steps: order.steps.map((code: StepCode): OperationStep => ({code: code, state: 'pending', ...(code === limitOf(order.steps) ? {limit: true} : {})})),
             cancellable: !!this.#procedures[order.kind]?.undo,
             createdAt: new Date().toISOString()
         }
-        const entry: Running = this.enter({operation: operation, input: order.input ?? {}, memory: {}, ...(order.lane ? {lane: order.lane} : {})})
+        const entry: Running = this.enter({operation: operation, input: order.input ?? {}, memory: {}, ...(order.lane ? {lane: order.lane} : {}), ...(order.after?.length ? {after: order.after} : {})})
         this.queue(entry)
         this.schedule()
         await entry.written
@@ -326,6 +325,7 @@ export class Operations extends Component {
         } else {
             //The step that has failed stays as it is until it runs again: a deletion that had begun is never seen as still to come
             delete operation.error
+            if (operation.waitingFor?.code === HELD) delete entry.record.after
             this.queue(entry)
             this.schedule()
         }
@@ -405,19 +405,50 @@ export class Operations extends Component {
             .filter(({record, running}: Running): boolean => record.operation.state === 'queued' && !running)
             .sort((one: Running, other: Running): number => one.record.operation.id < other.record.operation.id ? -1 : 1)
         for (const entry of queued) {
-            const {operation, lane} = entry.record
+            const {operation, lane, after = []} = entry.record
+            const before: (Operation | undefined)[] = after.map((id: string): Operation | undefined => this.#entries.get(id)?.record.operation)
+            const open: Operation | undefined = before.find((other: Operation | undefined): other is Operation => !!other && isOpen(other))
+            if (open) {
+                this.wait(entry, open)
+                continue
+            }
+            const failed: number = before.findIndex((other: Operation | undefined): boolean => other?.state !== 'succeeded')
+            if (failed >= 0) {
+                this.hold(entry, before[failed])
+                continue
+            }
             const beside: Running[] = lane ? active.filter(({record}: Running): boolean => record.lane === lane) : []
             const limit: number = lane === 'install' ? this.installations : 1
             if (beside.length >= limit) {
-                const waitingFor: Reason = {code: 'WAIT_QUEUED', params: {operation: beside[0].record.operation.id, kind: beside[0].record.operation.kind}}
-                if (operation.waitingFor?.params?.operation === waitingFor.params!.operation) continue
-                operation.waitingFor = waitingFor
-                void this.save(entry)
+                this.wait(entry, beside[0].record.operation)
                 continue
             }
             active.push(entry)
             this.launch(entry, (): Promise<void> => this.run(entry))
         }
+    }
+
+    /**
+     * Say which operation one that is queued waits for
+     */
+    protected wait(entry: Running, {id, kind}: Operation): void {
+        const {operation} = entry.record
+        if (operation.waitingFor?.params?.operation === id) return
+        operation.waitingFor = {code: 'WAIT_QUEUED', params: {operation: id, kind: kind}}
+        void this.save(entry)
+    }
+
+    /**
+     * What had to be done before was not: whether this is still wanted is for a person to say
+     */
+    protected hold(entry: Running, before: Operation | undefined): void {
+        const {operation} = entry.record
+        operation.state = 'interrupted'
+        operation.waitingFor = {code: HELD, params: {kind: before?.kind ?? '', node: before?.node ?? ''}, raw: `${before?.kind ?? 'what came before'}${before?.node ? ` of ${before.node}` : ''} was not done`}
+        operation.choices = ['continue']
+        operation.cancellable = !!this.#procedures[operation.kind]?.undo
+        this.note(entry, `held: ${operation.waitingFor.raw}`)
+        void this.save(entry)
     }
 
     /**
@@ -479,8 +510,7 @@ export class Operations extends Component {
         step.state = 'failed'
         step.endedAt = new Date().toISOString()
         const pastLimit: boolean = isPastLimit(operation)
-        //What is half deleted can only be deleted: nothing else is offered
-        const next: 'ask' | 'end' = pastLimit && step.limit ? 'ask' : await procedure.onFailure(this.contextOf(entry, step, signal), reason).catch((error: Error): 'end' => {
+        const next: 'ask' | 'end' = await procedure.onFailure(this.contextOf(entry, step, signal), reason).catch((error: Error): 'end' => {
             this.log.error('%s: its failure cannot be recorded: %s', operation.node, error.message)
             return 'end'
         })
@@ -624,15 +654,6 @@ export class Operations extends Component {
             ...(params ? {params: Object.fromEntries(Object.entries(params).map(([name, value]): [string, string | number] => [name, typeof value === 'string' ? this.secrets.redact(value) : value]))} : {}),
             ...(raw ? {raw: this.secrets.redact(raw)} : {})
         }
-    }
-
-    /**
-     * How long a step took in the last operation of the same kind that succeeded
-     */
-    protected usual(kind: OperationKind, code: StepCode): number | undefined {
-        const last: Operation | undefined = this.all.find((operation: Operation): boolean => operation.kind === kind && operation.state === 'succeeded' && hasReached(operation, code))
-        const step: OperationStep | undefined = last?.steps.find((found: OperationStep): boolean => found.code === code)
-        return step?.startedAt && step.endedAt ? Date.parse(step.endedAt) - Date.parse(step.startedAt) : undefined
     }
 
     /**

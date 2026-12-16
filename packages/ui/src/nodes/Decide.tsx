@@ -44,6 +44,8 @@ export function Decide({operation}: { operation: Operation }) {
         confirmed(() => orders().decide(operation.id, choice)).catch((failed: unknown) => setReason(reasonOf(failed))).finally(() => setBusy(undefined))
     }
     const asking: boolean = isAsking(operation)
+    //What had to come before was not done: going on all the same is nothing to be led into
+    const held: boolean = waitingFor?.code === 'WAIT_BEFORE'
     if (!waitingFor && !asking && !operation.cancellable && !reason) return null
     const force = t.activity.forceText
     return (
@@ -60,7 +62,7 @@ export function Decide({operation}: { operation: Operation }) {
             ) : may ? (
                 <div className={s.buttons}>
                     {choices.map((choice: Choice, i: number) => (
-                        <Push key={choice} small look={choice === 'force' ? 'bad' : i ? 'plain' : 'main'} isDisabled={!reachable || !!busy} isPending={busy === choice} onPress={() => choice === 'force' || choice === 'restore' ? setSure(choice) : go(choice)}>{t.activity.choice[choice]}</Push>
+                        <Push key={choice} small look={choice === 'force' ? 'bad' : i || held ? 'plain' : 'main'} isDisabled={!reachable || !!busy} isPending={busy === choice} onPress={() => choice === 'force' || choice === 'restore' ? setSure(choice) : go(choice)}>{held && choice === 'continue' ? t.activity.anyway(t.operation[operation.kind]) : t.activity.choice[choice]}</Push>
                     ))}
                     {operation.cancellable ? <Push small look="quiet" isDisabled={!reachable || !!busy} isPending={busy === 'cancel'} onPress={() => go('cancel')}>{t.activity.choice.cancel}</Push> : null}
                 </div>

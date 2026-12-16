@@ -9,6 +9,7 @@ import {stripVTControlCharacters} from 'node:util'
 import {syncDirectory} from '../lib/durableFile.js'
 import {ARCHITECTURES, qemuArguments} from '../lib/machine.js'
 import type {NodeRecord, VmNode} from '../lib/nodes.js'
+import {bytesOf} from '../lib/capacity.js'
 import {follow, run} from '../lib/process.js'
 import {qmp} from '../lib/qmp.js'
 import type {BaseImages} from './BaseImages.js'
@@ -102,6 +103,20 @@ export class Machines extends Component {
 
     public isRunning(name: string): boolean {
         return this.#running.has(name)
+    }
+
+    /**
+     * Give a machine that is off a larger disk. The system in it takes the room when it starts. It never gets a smaller one
+     * @param name
+     * @param size such as 40G
+     */
+    public async growDisk(name: string, size: string): Promise<void> {
+        if (this.#running.has(name)) throw new Error(`${name} is running: its disk cannot be changed`)
+        const disk: string = `${this.spec.nodeDirectory(name)}/disk.qcow2`
+        const present: number = (JSON.parse(await run('qemu-img', ['info', '--output=json', disk])) as { 'virtual-size': number })['virtual-size']
+        if (bytesOf(size) <= present) return
+        await run('qemu-img', ['resize', '-q', disk, size])
+        this.log.info('%s: its disk has %s now', name, size)
     }
 
     /**
@@ -297,15 +312,14 @@ export class Machines extends Component {
     }
 
     /**
-     * A node ended while nobody asked for it: a crash, or a guest that powered itself off. The others keep running, and the
-     * supervisor ends with the last one
+     * A node ended while nobody asked for it: a crash, or a guest that powered itself off. The supervisor goes on, also without
+     * any machine: the page is where a person sees it and starts it again, and external nodes may be there
      * @param name
      * @param reason
      */
     protected reportExit(name: string, reason: string): void {
         this.log.error('%s ended without a stop request (%s); %d node(s) still running', name, reason, this.#running.size)
         this.shutdown.reportFailure(`${name} ended without a stop request (${reason})`)
-        if (!this.#running.size) void this.shutdown.stop('every node has ended')
     }
 
     /**

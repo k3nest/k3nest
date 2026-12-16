@@ -122,10 +122,6 @@
     }
 }
 
-.usual {
-    color: var(--text-3);
-}
-
 .list {
     display: grid;
 }
@@ -179,5 +175,80 @@
         background: repeating-linear-gradient(115deg, var(--progress) 0 5px, transparent 5px 9px);
         animation: none !important;
         transform: none;
+    }
+}
+
+.whole {
+    display: grid;
+    gap: 7px;
+}
+
+.says {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-height: 1.5em;
+    color: var(--text-2);
+}
+
+.says b {
+    margin-right: auto;
+    color: var(--text);
+    font: var(--t-name);
+}
+
+.piece {
+    display: block;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--sunken);
+    overflow: hidden;
+}
+
+.piece i {
+    position: relative;
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--progress);
+    overflow: hidden;
+    transition: width 600ms ease-out;
+}
+
+/* Something is being done, also while a step does not say how far it is */
+.whole[data-state="running"] .piece i::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / .45), transparent);
+    animation: pass 1.8s linear infinite;
+}
+
+.whole[data-state="failed"] .piece i {
+    background: var(--bad);
+}
+
+.whole[data-state="waiting"] .piece i,
+.whole[data-state="interrupted"] .piece i {
+    background: var(--warn);
+}
+
+.whole[data-closed] .piece i {
+    background: var(--ok);
+}
+
+@keyframes pass {
+    from {
+        transform: translateX(-100%);
+    }
+
+    to {
+        transform: translateX(100%);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .piece i::after {
+        animation: none;
     }
 }

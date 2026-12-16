@@ -12,6 +12,7 @@ import {Machines} from '../components/Machines.js'
 import {NodeRegistry} from '../components/NodeRegistry.js'
 import type {MachinePlan} from '../lib/machine.js'
 import {qmp} from '../lib/qmp.js'
+import {populate} from './fixtures/populate.js'
 
 /**
  * Stand-ins for what needs a Linux host
@@ -89,7 +90,7 @@ describe('Machines', {timeout: 30000}, (): void => {
         for (const name of ['run', 'storage/logs', 'storage/nodes']) mkdirSync(path.join(directory, name), {recursive: true})
         await container.registerNamed('registry', NodeRegistry)
         registry = await container.get<NodeRegistry>('registry')
-        await registry.create('x86_64', {kind: 'supervisor'})
+        await populate(registry, 2, 'x86_64')
         shutdown = await container.get<FakeShutdown>('shutdown')
         machines = await container.set(Machines, {powerDownInterval: 400})
         for (const name of ['node1', 'node2']) {
@@ -188,7 +189,7 @@ describe('Machines', {timeout: 30000}, (): void => {
         assert.deepStrictEqual(running(), [false, false])
     })
 
-    it('reports a node that ends by itself, and stops the supervisor with the last one', async (): Promise<void> => {
+    it('reports a node that ends by itself, and goes on also without any: somebody has to see it', async (): Promise<void> => {
         await start(1)
         await qmp(`${directory}/run/node2.qmp`, 'system_powerdown')
         await until((): boolean => !running()[1])
@@ -198,6 +199,8 @@ describe('Machines', {timeout: 30000}, (): void => {
         await qmp(`${directory}/run/node1.qmp`, 'system_powerdown')
         await until((): boolean => !running()[0])
         assert.strictEqual(shutdown.failures.length, 2)
-        assert.strictEqual(shutdown.stops, 1)
+        assert.strictEqual(shutdown.stops, 0)
+        await machines.start('node1')
+        assert.deepStrictEqual(running(), [true, false])
     })
 })

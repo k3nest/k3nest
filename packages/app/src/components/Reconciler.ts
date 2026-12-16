@@ -5,7 +5,7 @@ import {mkdir} from 'node:fs/promises'
 import {setTimeout as sleep} from 'node:timers/promises'
 import type {Operation, StepCode} from 'shared'
 import {SetupException} from '../exceptions/SetupException.js'
-import type {NodeRecord} from '../lib/nodes.js'
+import {isVm, type NodeRecord} from '../lib/nodes.js'
 import {hasReached, isOpen, type StepContext} from '../lib/operations.js'
 import type {BaseImages} from './BaseImages.js'
 import type {ClusterNodes} from './ClusterNodes.js'
@@ -16,6 +16,7 @@ import type {HostCapacity} from './HostCapacity.js'
 import type {K3sReleases} from './K3sReleases.js'
 import type {Kubeconfig} from './Kubeconfig.js'
 import type {Machines} from './Machines.js'
+import type {ClusterApi} from './ClusterApi.js'
 import type {Network} from './Network.js'
 import type {Tailnet} from './Tailnet.js'
 import type {TailnetRouter} from './TailnetRouter.js'
@@ -31,7 +32,7 @@ const READY_TIMEOUT: number = 20 * 60000
 /**
  * What the supervisor is doing. The words for it are made where it is shown
  */
-export type Phase = 'preparing' | 'files' | 'network' | 'starting' | 'installing' | 'waiting' | 'running' | 'stopping'
+export type Phase = 'preparing' | 'files' | 'network' | 'empty' | 'starting' | 'installing' | 'waiting' | 'running' | 'stopping'
 
 /**
  * Brings the cluster up, in the background, once the supervisor has launched: the first time it lasts minutes, and a stop
@@ -61,6 +62,9 @@ export class Reconciler extends Component {
 
     @Inject('network')
     protected readonly network: Network
+
+    @Inject('clusterApi')
+    protected readonly clusterApi: ClusterApi
 
     @Inject('tailnet')
     protected readonly tailnet: Tailnet
@@ -105,6 +109,21 @@ export class Reconciler extends Component {
     @Configurable(DTO.Number().integer().min(1))
     protected readonly stopPatience: number = 15000
 
+    /**
+     * How often to look whether the server at hand answers where there are several, and how long it may not, in milliseconds
+     */
+    @Configurable(DTO.Number().integer().min(1))
+    protected readonly serverInterval: number = 5000
+
+    @Configurable(DTO.Number().integer().min(1))
+    protected readonly serverPatience: number = 15000
+
+    /**
+     * How often to look whether the nodes are ready while the cluster starts, in milliseconds
+     */
+    @Configurable(DTO.Number().integer().min(1))
+    protected readonly lookInterval: number = 3000
+
     readonly #abort: AbortController = new AbortController()
 
     #work: Promise<unknown> = Promise.resolve()
@@ -127,24 +146,6 @@ export class Reconciler extends Component {
         //Every open live channel listens
         this.events.setMaxListeners(0)
         this.shutdown.register('the cluster', (): Promise<boolean> => this.stop())
-        this.operations.define('cluster.create', {
-            //Before any node is made: what goes wrong with a download is never the failure of a node
-            steps: {
-                baseImage: ({signal, progress}: StepContext): Promise<void> => this.baseImages.ensure(signal, (done: number, total?: number): void => progress(done, total)),
-                k3sFiles: async ({signal, progress}: StepContext): Promise<void> => {
-                    await this.releases.current(this.host.plan.architecture, signal, (done: number, total?: number): void => progress(done, total))
-                },
-                network: async ({operation}: StepContext): Promise<void> => {
-                    await this.secrets.ensure(false)
-                    await this.network.setup()
-                    await this.registry.create(this.host.plan.architecture, operation.by)
-                    await this.dnsmasq.start()
-                }
-            },
-            onFailure: async (): Promise<'end'> => 'end',
-            //The next start makes another one: what was downloaded is still there
-            onRestart: async (): Promise<'end'> => 'end'
-        })
     }
 
     protected enter(phase: Phase): void {
@@ -186,8 +187,11 @@ export class Reconciler extends Component {
             if (node.installation === 'complete' || node.failure || this.machines.hasDisk(node.name) || this.operations.of(node.name)) continue
             installations.push(await this.lifecycle.install(node.name))
         }
-        this.enter('installing')
-        const server: Promise<boolean> = this.serverInstalled(signal).then((): Promise<boolean> => this.kubeconfig.export(signal))
+        const server: Promise<void> = this.serverInstalled(signal)
+        const following: Promise<void> = this.followServer(signal)
+        following.catch((): void => undefined)
+        const turning: Promise<void> = this.watchServers(signal)
+        turning.catch((): void => undefined)
         const watching: Promise<void> = server.then((): Promise<void> => this.clusterNodes.watch(signal))
         //Awaited at the end: until then, what makes it fail makes the rest fail too
         watching.catch((): void => undefined)
@@ -204,24 +208,20 @@ export class Reconciler extends Component {
         this.clusterNodes.events.on('changed', prepare)
         signal.addEventListener('abort', (): unknown => this.clusterNodes.events.off('changed', prepare), {once: true})
         prepare()
-        await watching
+        await Promise.all([watching, following, turning])
     }
 
     /**
-     * Make a new cluster, up to the list of its nodes
+     * Get ready for a cluster that people will make: the network and the secrets are there, the nodes are not
      */
     protected async create(signal: AbortSignal): Promise<void> {
-        this.enter('files')
+        this.enter('network')
         await this.operations.abandon()
-        const steps: StepCode[] = ['baseImage', 'k3sFiles', 'network']
-        const {id} = await this.operations.start({kind: 'cluster.create', by: {kind: 'supervisor'}, steps: steps})
-        const {state, error} = await this.operations.settled(id)
+        await this.secrets.ensure(false)
+        await this.network.setup()
+        await this.registry.create()
+        await this.dnsmasq.start()
         signal.throwIfAborted()
-        if (state !== 'succeeded') throw new Error(error?.raw ?? state)
-        const {nodes, created} = this.registry
-        for (const {code, level, params} of await this.capacity.assess(created, 0)) {
-            if (level === 'blocker') this.log.warn('This host is too small for %d node(s) of this size (%s): %s. A node may be ended when something runs out', nodes.length, code, JSON.stringify(params))
-        }
     }
 
     /**
@@ -229,7 +229,7 @@ export class Reconciler extends Component {
      */
     protected async prepare(signal: AbortSignal): Promise<void> {
         this.enter('files')
-        await this.baseImages.ensure(signal)
+        if (this.registry.vms.length) await this.baseImages.ensure(signal)
         this.enter('network')
         await this.secrets.ensure(true)
         await this.network.setup()
@@ -242,10 +242,11 @@ export class Reconciler extends Component {
      */
     protected async startNodes(signal: AbortSignal): Promise<string[]> {
         const started: string[] = []
-        const {server} = this.registry
-        if (server.installation === 'complete' && !this.machines.hasDisk(server.name)) throw new SetupException(
+        const {servers} = this.registry
+        const lost = (node: NodeRecord): boolean => isVm(node) && node.installation === 'complete' && !this.machines.hasDisk(node.name)
+        if (servers.length && servers.every(lost)) throw new SetupException(
             'The disk of {node}, the server, is gone, and the cluster with it. Restore it, or delete {nodes} and {cluster} to make a new cluster',
-            {node: server.name, nodes: `${this.spec.storage}/nodes`, cluster: this.spec.clusterDirectory}
+            {node: servers.map(({name}: NodeRecord): string => name).join(', '), nodes: `${this.spec.storage}/nodes`, cluster: this.spec.clusterDirectory}
         )
         for (const {name, installation, failure} of this.registry.vms) {
             signal.throwIfAborted()
@@ -303,10 +304,64 @@ export class Reconciler extends Component {
     }
 
     /**
-     * Wait until the server is installed. One that has failed can be rebuilt
+     * Wait until there is a server and it is installed: people add it, and one that has failed can be rebuilt
      */
     protected async serverInstalled(signal: AbortSignal): Promise<void> {
-        while (this.registry.server.installation !== 'complete') await once(this.registry.events, 'changed', {signal: signal})
+        while (this.registry.server?.installation !== 'complete') {
+            this.enter(this.registry.server ? 'installing' : 'empty')
+            await once(this.registry.events, 'changed', {signal: signal})
+        }
+    }
+
+    /**
+     * Turn to another server when the one at hand does not answer: with several of them the cluster goes on without it, and so do
+     * the pages and everything k3nest does
+     */
+    protected async watchServers(signal: AbortSignal): Promise<void> {
+        for (let turned: number = 0; !signal.aborted; await sleep(this.serverInterval, undefined, {signal: signal})) {
+            const [present, ...others]: readonly NodeRecord[] = this.registry.openServers
+            const {state, since} = this.clusterApi.state
+            //A server that has just been turned to needs a moment, as any
+            if (!others.length || state === 'ready' || Date.now() - Math.max(Date.parse(since), turned) < this.serverPatience) continue
+            for (const {name} of others) {
+                const address: string | undefined = this.registry.addressOf(this.registry.get(name))
+                if (!address || !await this.clusterApi.answers(address, signal)) continue
+                this.log.warn('%s does not answer: k3nest turns to %s', present.name, name)
+                turned = Date.now()
+                this.registry.turnTo(name)
+                break
+            }
+        }
+    }
+
+    /**
+     * Go with the server as long as the supervisor runs: it may be on another machine tomorrow. The connection to the API and the
+     * published ports lead to the one that is there, and the kubeconfig is copied from it
+     */
+    protected async followServer(signal: AbortSignal): Promise<void> {
+        let exported: string = ''
+        let exporting: Promise<void> | undefined
+        while (!signal.aborted) {
+            const changed: Promise<unknown> = once(this.registry.events, 'changed', {signal: signal})
+            //What comes while this works is seen in the next round
+            changed.catch((): void => undefined)
+            const {server} = this.registry
+            const address: string | undefined = server && this.registry.addressOf(server)
+            await this.network.forwardTo(address)
+            if (address) this.clusterApi.locate(address)
+            if (!server) {
+                exported = ''
+                await this.kubeconfig.forget()
+            } else if (server.installation === 'complete' && exported !== `${server.name} ${server.added.at}`) {
+                const from: string = `${server.name} ${server.added.at}`
+                //Not waited for: a server that does not answer must not keep k3nest from turning to another one
+                exporting ??= this.kubeconfig.export(signal).then((done: boolean): void => {
+                    if (done) exported = from
+                }).finally((): void => void (exporting = undefined))
+                exporting.catch((): void => undefined)
+            }
+            await changed
+        }
     }
 
     /**
@@ -314,7 +369,7 @@ export class Reconciler extends Component {
      */
     protected async waitUntilReady(signal: AbortSignal): Promise<void> {
         let ready: string[] = []
-        for (const deadline: number = Date.now() + READY_TIMEOUT; Date.now() < deadline; await sleep(3000, undefined, {signal: signal})) {
+        for (const deadline: number = Date.now() + READY_TIMEOUT; Date.now() < deadline; await sleep(this.lookInterval, undefined, {signal: signal})) {
             await this.clusterNodes.refresh(signal)
             //The external nodes come back by themselves, or not: the cluster does not wait for them
             const nodes: readonly NodeRecord[] = this.registry.vms

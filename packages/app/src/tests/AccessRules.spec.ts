@@ -26,7 +26,7 @@ describe('The rules of the door', (): void => {
         assert.deepStrictEqual(permissionsOf('operator'), ['cluster.view', 'nodes.logs', 'nodes.power', 'operations.decide'])
         assert.deepStrictEqual(permissionsOf('administrator'), Object.keys(PERMISSIONS))
         const fresh: string[] = (Object.keys(PERMISSIONS) as Permission[]).filter((permission: Permission): boolean => PERMISSIONS[permission].fresh === 'always')
-        assert.deepStrictEqual(fresh, ['nodes.add.external', 'nodes.remove', 'nodes.console', 'cluster.credentials', 'cluster.upgrade'])
+        assert.deepStrictEqual(fresh, ['nodes.add.external', 'nodes.remove', 'nodes.change', 'cluster.credentials', 'cluster.upgrade'])
     })
 
     it('refuses an action that does not say what it needs, even to an administrator', async (): Promise<void> => {

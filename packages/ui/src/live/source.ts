@@ -17,12 +17,13 @@ import {count, kinds} from './discovery'
 import {helmApi} from './helm'
 import {tailnetApi} from './tailnet'
 import {machinesApi} from './machines'
+import {structureApi} from './structure'
 import {saveLayout} from './layouts'
 import {blocked} from './channel'
 import {download, logs} from './logs'
 import type {ListSpec, ListState} from '../data/list'
 import {listOf, type Kept} from './kept'
-import {addNodes, decide, operationLog, planAddition, planTaking, sizes, startNode, takeNode} from './nodes'
+import {decide, operationLog, planRebuild, rebuildNode, sizes, startNode} from './nodes'
 import {node, owner, plain, pod, workload} from './project'
 import {alter, alterSecret, make, open, removeEach, removeScaler, removeWorkload, replace, save, saveScaler} from './manage'
 import {terminals} from './terminals'
@@ -133,7 +134,7 @@ class Live implements Source {
 
     readonly #layouts: Map<string, Layout> = new Map()
 
-    #snapshot: Snapshot = {link: {state: 'up'}, may: [], cluster: undefined, nodes: [], load: {}, operations: [], tooOpen: [], rights: {}}
+    #snapshot: Snapshot = {link: {state: 'up'}, may: [], cluster: undefined, nodes: [], nodesKnown: false, load: {}, operations: [], tooOpen: [], rights: {}}
 
     #timer: ReturnType<typeof setTimeout> | undefined
 
@@ -237,6 +238,8 @@ class Live implements Source {
 
     public machines = machinesApi
 
+    public structure = structureApi
+
     public layout = (namespace: string): Layout => {
         const layout: Layout = share(this.#layouts.get(namespace), layoutOf(this.#cluster.layouts?.state.items, namespace))
         this.#layouts.set(namespace, layout)
@@ -247,13 +250,9 @@ class Live implements Source {
 
     public sizes = sizes
 
-    public planAddition = planAddition
+    public planRebuild = planRebuild
 
-    public addNodes = addNodes
-
-    public planTaking = planTaking
-
-    public takeNode = takeNode
+    public rebuildNode = rebuildNode
 
     public startNode = startNode
 
@@ -355,7 +354,8 @@ class Live implements Source {
         const {up, heard} = reach.get()
         if (!up) return {state: 'browser', since: new Date(heard).toISOString()}
         const api: ApiState | undefined = apiState.get()
-        if (!api || api.state === 'ready') return {state: 'up', ...isLive() ? {} : {polling: true}}
+        //Without any node there is no API that could answer, and nothing is wrong
+        if (!api || api.state === 'ready' || nodeViews.get()?.length === 0) return {state: 'up', ...isLive() ? {} : {polling: true}}
         const reason: Reason | undefined = api.reason
         const now: string | undefined = doing.get()
         return {
@@ -396,6 +396,7 @@ class Live implements Source {
             link, person, may: who.state === 'in' || who.state === 'covered' ? who.view.permissions : [],
             cluster: this.#ready('*all') ? clusterOverview(this.#data('*all'), {now: this.#at()}) : before.cluster,
             nodes: (nodeViews.get() ?? []) as NodeView[],
+            nodesKnown: nodeViews.get() !== undefined,
             load: this.#loads(),
             operations: operations.get() ?? [],
             tooOpen: tooOpen.get(),

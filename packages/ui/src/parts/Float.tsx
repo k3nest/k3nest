@@ -156,7 +156,7 @@ export function Window(props: WindowProps) {
         )
     }
     return (
-        <ModalOverlay isOpen={open} onOpenChange={change} isDismissable={!alert} data-dims className={s.backdrop}>
+        <ModalOverlay isOpen={open} onOpenChange={change} isDismissable={!alert && !firm} data-dims className={s.backdrop}>
             <Modal className={cx('glass-over', s.window)} style={{maxWidth: width}}>
                 <Dialog className={s.dialog} role={role} aria-label={name}>{body}</Dialog>
             </Modal>

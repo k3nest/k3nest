@@ -15,7 +15,6 @@ import {useWords, type Words} from '../i18n'
 import {PopTrigger} from '../parts/Float'
 import {StatusMark} from '../parts/StatusMark'
 import {useWorstNode} from './Navigation'
-import {nodeHref} from './nav'
 import {notice, told} from './notice'
 import s from './LinkState.module.css'
 
@@ -100,7 +99,6 @@ export function LinkBanner() {
     }, [down])
     const waited: string = useClock((now: number) => link.since ? format.exact(now - Date.parse(link.since)) : '')
     if (down && late) {
-        const server: NodeView | undefined = nodes.find((node: NodeView) => node.role === 'server')
         return (
             <div className={s.banner} role="alert">
                 <Unplug size={16} strokeWidth={2} aria-hidden/>
@@ -112,7 +110,7 @@ export function LinkBanner() {
                     {link.phase ? null : <span className="num">{t.link.trying(waited)}</span>}
                     {held ? <span>{t.link.stay}</span> : null}
                 </p>
-                {link.state === 'api' && server && !link.phase ? <Link href={nodeHref(server.name)}>{t.link.look(server.name)}</Link> : null}
+                {link.state === 'api' && !link.phase ? <Link href="/nodes/">{t.link.look}</Link> : null}
             </div>
         )
     }

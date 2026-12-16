@@ -7,10 +7,11 @@ import {asked} from '../change/asked'
 import {removing} from '../change/removing'
 import {creating} from '../create/creating'
 import {keeping} from '../keep/keeping'
-import {useSnapshot} from '../data/store'
+import {useNoCluster, useSnapshot} from '../data/store'
 import type {Snapshot} from '../data/model'
 import {useScreen} from '../lib/size'
 import {useWords} from '../i18n'
+import {NoCluster} from '../overview/Empty'
 import {Capsule} from './Capsule'
 import {CommandPalette} from './CommandPalette'
 import {Keys} from './Keys'
@@ -57,6 +58,7 @@ export function Shell({children}: { children: ReactNode }) {
     //The half that has no data of its own any more is frozen: without a browser connection everything, without the API only
     //what the cluster says
     const frozen: boolean = link === 'api' && !below
+    const none: boolean = useNoCluster()
     useEffect(() => {
         document.documentElement.dataset.nav = away ? 'none' : form
     }, [form, away])
@@ -68,7 +70,7 @@ export function Shell({children}: { children: ReactNode }) {
             <div className={s.shell} data-form={away ? 'none' : form} data-frozen={link === 'browser' ? link : undefined}>
                 {form === 'side' ? away ? null : <Sidebar onHide={() => hide(true)}/> : form === 'rail' ? <SideRail short={short}/> : null}
                 <div className={s.content} data-frozen={frozen ? link : undefined}>
-                    <NavigationHidden value={away ? () => hide(false) : undefined}>{children}</NavigationHidden>
+                    <NavigationHidden value={away ? () => hide(false) : undefined}>{none && !below && path !== '/' ? <NoCluster/> : children}</NavigationHidden>
                 </div>
                 {short ? null : <Capsule form={form === 'tabs' ? 'bar' : form === 'rail' ? 'middle' : 'corner'} solid={DENSE.has(path)}/>}
                 {form === 'tabs' ? <TabBar solid={DENSE.has(path)}/> : null}

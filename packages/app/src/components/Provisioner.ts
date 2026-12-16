@@ -4,11 +4,11 @@ import {createReadStream} from 'node:fs'
 import {stat} from 'node:fs/promises'
 import path from 'node:path'
 import {setTimeout as sleep} from 'node:timers/promises'
-import type {Reason} from 'shared'
+import type {NodeRole, Reason} from 'shared'
 import {CommandFailedException} from '../exceptions/CommandFailedException.js'
 import {StepException} from '../exceptions/StepException.js'
 import {changedBy, preparationScript} from '../lib/preparation.js'
-import {installedVersion, k3sConfiguration} from '../lib/k3s.js'
+import {CONFIGURATION, forgetJoin, installedVersion, k3sConfiguration, leaveRole, SERVICES} from '../lib/k3s.js'
 import {type KubernetesAccess, NODES, passwordOf} from '../lib/kubernetes.js'
 import type {NodeRecord, VmNode} from '../lib/nodes.js'
 import {reasonOf} from '../lib/reasons.js'
@@ -17,8 +17,6 @@ import type {Artifact, K3sRelease, K3sReleases} from './K3sReleases.js'
 import type {NodeAccess} from './NodeAccess.js'
 import type {NodeRegistry} from './NodeRegistry.js'
 import type {Secrets} from './Secrets.js'
-
-export const CONFIGURATION: string = '/etc/rancher/k3s/config.yaml'
 
 
 export const IMAGES: string = '/var/lib/rancher/k3s/agent/images'
@@ -169,27 +167,53 @@ export class Provisioner extends Component {
     public async install(name: string, signal: AbortSignal): Promise<void> {
         const node: VmNode = this.registry.vm(name)
         await this.step('E_INSTALL', 'installing k3s', async (): Promise<void> => {
+            const join: string | undefined = this.registry.joinAddress(name)
+            if (!join && !this.registry.founds(name)) throw new Error('there is no server to join')
             //The server remembers the password of each node, and refuses another machine by the same name
-            if (node.role === 'agent') for (const former of [`${NODES}/${name}`, passwordOf(name)]) await this.kubernetes.delete(former, signal)
-            //Through the standard input: the configuration carries a token
-            await this.nodeAccess.runAsRoot(name, [
-                `mkdir -p ${path.posix.dirname(CONFIGURATION)}`,
-                'umask 077',
-                `cat > ${CONFIGURATION}.part`,
-                `mv ${CONFIGURATION}.part ${CONFIGURATION}`
-            ], {input: k3sConfiguration(this.spec, node, this.registry.server, await this.secrets.tokens()), signal: signal, timeout: 60000})
-            //The image cache, read by k3s when it starts, and what Longhorn needs of the system
-            await this.prepareNode(name, signal)
-            await this.nodeAccess.runAsRoot(name, [
-                //k3s imports the images again at each start without this file
-                `touch ${IMAGES}/.cache.json`,
-                `export INSTALL_K3S_SKIP_DOWNLOAD=true INSTALL_K3S_SKIP_START=true INSTALL_K3S_EXEC=${node.role}`,
-                `${INSTALLER} > ${INSTALL_LOG} 2>&1 || { tail -n 5 ${INSTALL_LOG} >&2; exit 1; }`,
-                //Not waited for: an agent may say that it has started five minutes after its node is ready, as its network
-                //policy controller waits for a heartbeat later than its own start, and they are five minutes apart
-                `systemctl start --no-block ${this.service(node)}`
-            ], {signal: signal, timeout: 120000})
+            if (!this.registry.founds(name)) for (const former of [`${NODES}/${name}`, passwordOf(name)]) await this.kubernetes.delete(former, signal)
+            await this.setUp(node, join, signal)
         }, signal)
+    }
+
+    /**
+     * Give an installed node the other role, where it is. One that becomes an agent has left etcd before
+     * @param name
+     * @param role
+     * @param signal
+     */
+    public async switchRole(name: string, role: NodeRole, signal: AbortSignal): Promise<void> {
+        const node: VmNode = this.registry.vm(name)
+        await this.step('E_INSTALL', 'changing the role', async (): Promise<void> => {
+            const join: string | undefined = this.registry.joinAddress(name)
+            if (!join) throw new Error('there is no server to join')
+            await this.nodeAccess.runAsRoot(name, leaveRole(role), {signal: signal, timeout: 180000})
+            await this.setUp({...node, role: role}, join, signal)
+        }, signal)
+    }
+
+    /**
+     * Write the configuration of k3s, and start it in the role of the node
+     */
+    protected async setUp(node: VmNode, join: string | undefined, signal: AbortSignal): Promise<void> {
+        const {name} = node
+        //Through the standard input: the configuration carries a token
+        await this.nodeAccess.runAsRoot(name, [
+            `mkdir -p ${path.posix.dirname(CONFIGURATION)}`,
+            'umask 077',
+            `cat > ${CONFIGURATION}.part`,
+            `mv ${CONFIGURATION}.part ${CONFIGURATION}`
+        ], {input: k3sConfiguration(this.spec, node, join, await this.secrets.tokens()), signal: signal, timeout: 60000})
+        //The image cache, read by k3s when it starts, and what Longhorn needs of the system
+        await this.prepareNode(name, signal)
+        await this.nodeAccess.runAsRoot(name, [
+            //k3s imports the images again at each start without this file
+            `touch ${IMAGES}/.cache.json`,
+            `export INSTALL_K3S_SKIP_DOWNLOAD=true INSTALL_K3S_SKIP_START=true INSTALL_K3S_EXEC=${node.role}`,
+            `${INSTALLER} > ${INSTALL_LOG} 2>&1 || { tail -n 5 ${INSTALL_LOG} >&2; exit 1; }`,
+            //Not waited for: an agent may say that it has started five minutes after its node is ready, as its network
+            //policy controller waits for a heartbeat later than its own start, and they are five minutes apart
+            `systemctl start --no-block ${this.service(node)}`
+        ], {signal: signal, timeout: 120000})
     }
 
     /**
@@ -214,7 +238,7 @@ export class Provisioner extends Component {
         let reason: string = ''
         for (const deadline: number = Date.now() + this.installTimeout; Date.now() < deadline; await sleep(Math.min(2000, this.retryInterval), undefined, {signal: signal})) {
             try {
-                await this.nodeAccess.runAsRoot(this.registry.server.name, [
+                await this.nodeAccess.runAsRoot(this.registry.main.name, [
                     //The service of the server is up before its database is complete: the definitions of its own resources
                     //come last
                     'k3s kubectl wait --for=condition=Established crd/addons.k3s.cattle.io crd/helmcharts.helm.cattle.io --timeout=10s',
@@ -243,8 +267,9 @@ export class Provisioner extends Component {
      * @param signal
      */
     public async complete(name: string, signal: AbortSignal): Promise<void> {
-        await this.step('E_DISK', 'writing its disk', (): Promise<string> => this.nodeAccess.run(name, 'sync', {signal: signal, timeout: 120000}), signal)
         const {role} = this.registry.get(name)
+        if (role === 'server') await this.step('E_INSTALL', 'writing the configuration', (): Promise<string> => this.nodeAccess.runAsRoot(name, forgetJoin(), {signal: signal, timeout: 60000}), signal)
+        await this.step('E_DISK', 'writing its disk', (): Promise<string> => this.nodeAccess.run(name, 'sync', {signal: signal, timeout: 120000}), signal)
         if (role === 'server') {
             const output: string = await this.nodeAccess.run(name, 'sudo k3s --version', {signal: signal, timeout: 60000})
             await this.releases.recordVersion(installedVersion(output) ?? this.spec.k3sVersion)
@@ -261,7 +286,7 @@ export class Provisioner extends Component {
     }
 
     protected service({role}: NodeRecord): string {
-        return role === 'server' ? 'k3s' : 'k3s-agent'
+        return SERVICES[role]
     }
 
     /**

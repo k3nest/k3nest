@@ -38,6 +38,10 @@ export interface VmNode {
      * Why the installation did not complete
      */
     failure?: Reason
+    /**
+     * It is being taken out: nobody joins it or turns to it any more
+     */
+    leaving?: true
     vm: VirtualMachine
     added: { at: string, by: Operation['by'] }
 }
@@ -45,18 +49,22 @@ export interface VmNode {
 /**
  * A machine of somebody that joined the cluster from outside, through the network of the external nodes. k3nest enters it
  * over SSH, as its own account with a key made for this machine only; what it put there is in /var/lib/k3nest/manifest.json
- * on the machine. An agent, never a server
+ * on the machine
  */
 export interface ExternalNode {
     name: string
     kind: 'external'
-    role: 'agent'
+    role: NodeRole
     architecture: Architecture
     /**
      * pending until it was ready and its pods reached the others
      */
     installation: 'pending' | 'complete'
     failure?: Reason
+    /**
+     * It is being taken out: nobody joins it or turns to it any more
+     */
+    leaving?: true
     external: {
         /**
          * Where its SSH server was reached directly
@@ -112,7 +120,7 @@ export interface ClusterRecord {
      * The number of the next node. It only grows
      */
     nextIndex: number
-    created: { at: string, nodes: number } & MachineSize
+    created: { at: string }
     network: FixedNetwork
     nodes: NodeRecord[]
 }
@@ -144,4 +152,12 @@ export function freeSlot(index: number, nodes: readonly NodeRecord[]): number | 
     if (index <= LAST_SLOT && !taken.has(index)) return index
     for (let slot: number = 1; slot <= LAST_SLOT; slot++) if (!taken.has(slot)) return slot
     return undefined
+}
+
+/**
+ * The command that does something as root in a node, whatever quotes there are in it
+ * @param lines
+ */
+export function asRoot(lines: readonly string[]): string {
+    return `sudo sh -euc '${lines.join('; ').replaceAll("'", "'\\''")}'`
 }

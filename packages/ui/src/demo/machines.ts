@@ -1,5 +1,4 @@
 import type {MachineIntroduction, Plan} from 'shared'
-import {ApiError} from '../api/http'
 import type {MachinesApi} from '../nodes/machines'
 
 /**
@@ -21,6 +20,5 @@ export const demoMachines: MachinesApi = {
         steps: ['k3sFiles', 'access', 'copy', 'tailnet', 'install', 'waitReady', 'podTest', 'sync'],
         startable: true,
         confirm: 'simple'
-    }),
-    add: () => Promise.reject(new ApiError({code: 'E_FORBIDDEN'}, 403))
+    })
 }

@@ -3,7 +3,7 @@ import {Configurable, Inject} from 'lakutata/decorator/di'
 import {EventEmitter} from 'node:events'
 import {setTimeout as sleep} from 'node:timers/promises'
 import type {NodeView, Reason} from 'shared'
-import type {KubeObject} from 'shared/health'
+import {type KubeObject, quantityOf} from 'shared/health'
 import {isReadySince, type KubernetesAccess, LEASES, NODES} from '../lib/kubernetes.js'
 import {reasonOf} from '../lib/reasons.js'
 import type {ClusterApi} from './ClusterApi.js'
@@ -114,7 +114,8 @@ export class ClusterNodes extends Component {
                 //An external machine runs without the supervisor: what counts is a lease renewed since it started
                 ready: isReadySince(node, leases, this.registry.find(node.metadata.name)?.kind === 'external' ? this.#since : this.machines.startedAt(node.metadata.name)),
                 schedulable: !node.spec?.unschedulable,
-                version: String(node.status?.nodeInfo?.kubeletVersion ?? '')
+                version: String(node.status?.nodeInfo?.kubeletVersion ?? ''),
+                ...capacityOf(node)
             }]))
         } catch (error) {
             signal.throwIfAborted()
@@ -156,4 +157,13 @@ export class ClusterNodes extends Component {
     protected fingerprint(): string {
         return JSON.stringify([this.#failure?.code, [...this.#nodes ?? []], [...this.#ranges]])
     }
+}
+
+/**
+ * How large the machine of a node is, as its kubelet found it
+ */
+function capacityOf({status}: KubeObject): { capacity?: { cpus: number, memory: number } } {
+    const {cpu, memory} = (status?.capacity ?? {}) as { cpu?: string, memory?: string }
+    const [cpus, bytes]: (number | undefined)[] = [quantityOf(cpu), quantityOf(memory)]
+    return cpus && bytes ? {capacity: {cpus: cpus, memory: Math.round(bytes / 1024 ** 2)}} : {}
 }

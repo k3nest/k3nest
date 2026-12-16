@@ -15,7 +15,7 @@ describe('ClusterSpec', (): void => {
 
     it('refuses the values that mean nothing, or something else to a shell', async (): Promise<void> => {
         const refused: Record<string, string>[] = [
-            {NODES: '0'}, {NODES: '100'}, {NODES: 'two'}, {NODES: '1.5'},
+            {NODE_CPUS: '0'}, {NODE_CPUS: 'two'}, {NODE_CPUS: '1.5'},
             {GUEST_ARCH: 'arm64'}, {VHOST: 'yes'}, {NODE_DISK: '20 GB'}, {SEED_PORT: '0x'}, {API_PORT: '70000'},
             {NET_PREFIX: '10.89'}, {NET_PREFIX: '10.89.256'}, {NET_PREFIX: '10.89.0.0'},
             {NET_DOMAIN: 'a b'}, {NET_DOMAIN: '$(id)'}, {NET_DOMAIN: 'a..b'},

@@ -4,7 +4,8 @@ Run a whole multi-node k3s cluster from one container: the nodes are QEMU/KVM vi
 on a network inside the container.
 
 **Status: early development.** The container brings up a k3s cluster, keeps it across restarts and shuts it down cleanly.
-Nodes can be added, removed and rebuilt while it runs. The management UI is being built. There is no release yet.
+Nodes are added, removed, rebuilt, resized and given another role while it runs. The management UI is being built. There is
+no release yet.
 
 ## Layout
 
@@ -38,19 +39,22 @@ docker run -d --name k3nest -v k3nest:/storage \
   --device /dev/kvm --device /dev/vhost-net --device /dev/net/tun --cap-add NET_ADMIN \
   -p 80:80 -p 127.0.0.1:6443:6443 -p 41641:41641/udp --stop-timeout 180 k3nest:0.0.1
 docker exec k3nest k3nest admin link                                      # opens the management UI once, on http://localhost
+docker exec k3nest k3nest node add --role server --yes                    # or on the page Nodes: a new cluster has no node
 docker exec k3nest k3nest node list                                       # its nodes; "k3nest status" for a program
 kubectl --kubeconfig <(docker exec k3nest cat /storage/cluster/kubeconfig) get nodes
 docker stop k3nest                                                        # powers the nodes off, then exits with 0
 ```
 
-- The first start downloads an Ubuntu cloud image (about 620 MB) and a k3s release with its images (about 230 MB) into
+- A new cluster is empty. Its nodes are the ones you add, with the role you give them: virtual machines of this host, machines
+  of your own elsewhere (see External nodes), or both. The first server makes the cluster.
+- The first node to be added downloads an Ubuntu cloud image (about 620 MB) and a k3s release with its images (about 230 MB) into
   `/storage`. The nodes get them from there: adding or rebuilding one needs no internet.
 - A node whose installation fails or is interrupted, be it by a `docker stop`, is reported and left alone, while the others
   go on. `k3nest node list` says why. Rebuild it, or remove it.
 - The container needs a network of its own: it refuses to start with `--network host`.
 - Add `-p 8080:8080 -p 8443:8443` to reach the applications of the cluster from outside, HTTP and HTTPS. A new cluster has no
   ingress controller: install Traefik on the page Network, which needs no internet, or any other one with Helm.
-  Both ports lead to the first node. 80 is the management UI.
+  Both ports lead to a server. 80 is the management UI.
 - Helm begins with the chart repositories of cert-manager (`jetstack`), Prometheus (`prometheus-community`), Grafana
   (`grafana-community`), CloudNativePG (`cnpg`), Valkey (`valkey`) and the storage drivers for NFS and SMB (`csi-driver-nfs`,
   `csi-driver-smb`), which the page Storage installs. They are written down at the first start, and their
@@ -64,7 +68,8 @@ docker stop k3nest                                                        # powe
 ### Nodes
 
 ```bash
-docker exec k3nest k3nest node add --count 2 --memory 4096    # shows whether this host has room, and does nothing
+docker exec k3nest k3nest node add --count 2 --memory 4096    # shows whether this host has room, and does nothing; agents,
+                                                              # or servers with --role server
 docker exec k3nest k3nest node add --count 2 --memory 4096 --yes
 docker exec k3nest k3nest node remove node2                   # shows what would move, wait or be lost
 docker exec k3nest k3nest node remove node2 --yes --lose localVolumes
@@ -77,17 +82,24 @@ docker exec k3nest k3nest operation <id> cancel               # or continue, for
 - Without `--yes`, a command only shows its plan. What would be lost has to be named, one by one, with `--lose`.
 - Removing and rebuilding first move the pods away, with the rules of `kubectl drain`. A PodDisruptionBudget that does not
   allow it is waited for; after five minutes the operation asks what to do.
-- Until the disk is deleted, an operation can be taken back. When the container ends in the middle, it waits for a decision
+- Until the disk is deleted, or a server has left etcd, an operation can be taken back. When the container ends in the middle, it waits for a decision
   after the next start; only a deletion that had begun is finished.
-- The first node is the k3s server: it is never removed, nor rebuilt once the cluster is made.
-- The nodes are in `/storage/cluster/nodes.json`. `NODES` and the `NODE_` variables are for a new cluster only. The number of
-  a node that was removed is not used again.
+- The only server of a cluster is never removed as long as there are other nodes. Add another one first, or make an agent a
+  server: the control plane moves with it. The database is etcd, also with a single server.
+- On the page Nodes the nodes stand by their role. Dragging one to the other role, adding, resizing and removing are only
+  planned there, and done in one go after you have seen what they do. They are carried out one after the other, new nodes
+  first; when one of them does not succeed, the rest waits for a decision.
+- A node that gets another role stays the same node, and its containers go on. A virtual machine that gets another size is
+  shut down and started again; its disk can only grow. While one of two servers is off, Kubernetes does not answer.
+- The nodes are in `/storage/cluster/nodes.json`. The `NODE_` variables say what a new node is like unless you say otherwise. The
+  number of a node that was removed is not used again.
 - To start all over, stop the container and delete `/storage/nodes` and `/storage/cluster`.
 
 ### External nodes
 
-Machines on your network or in the cloud can join the cluster as agents. They reach the virtual machines through a Tailscale
-network of your own headscale server; neither the services nor the relays of Tailscale itself are used.
+Machines on your network or in the cloud can join the cluster as servers or agents, also without any virtual machine. They
+reach each other and the virtual machines through a Tailscale network of your own headscale server; neither the services nor
+the relays of Tailscale itself are used.
 
 1. In the UI, under Nodes → Network for external nodes, give the address of headscale, a name for the cluster and an API key
    (`headscale apikeys create`). The test changes nothing; saving makes the container a member of the network, as
@@ -98,8 +110,8 @@ network of your own headscale server; neither the services nor the relays of Tai
    checked without changing anything: Debian 12 or Ubuntu 22.04 and later with systemd and cgroup v2, x86_64 or arm64, and
    no Kubernetes, k3s or Tailscale on it already.
 3. k3nest makes an account `k3nest` there with a key of its own and sudo, and forgets the password. It copies k3s and
-   Tailscale from the container (the machine downloads nothing), joins it to the network, installs k3s as an agent with a
-   join token of its own, approves the range of its pods, and tests that pods on both sides reach each other.
+   Tailscale from the container (the machine downloads nothing), joins it to the network, installs k3s in its role (an
+   agent with a join token of its own), approves the range of its pods, and tests that pods on both sides reach each other.
 
 Whoever administers the cluster can do anything on such a machine. Removing the node moves its pods away and unregisters it,
 in the cluster and in the network. The machine itself is not touched: k3s, Tailscale and the account stay on it, and it can
@@ -109,13 +121,12 @@ be added again only once they are taken off there.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `NODES` | `2` | The number of nodes of a new cluster. The first is the k3s server, the others are agents |
-| `NODE_CPUS`, `NODE_MEM`, `NODE_DISK` | `2`, `2048`, `20G` | The processors, the memory in MiB and the disk of each node of a new cluster |
+| `NODE_CPUS`, `NODE_MEM`, `NODE_DISK` | `2`, `2048`, `20G` | The processors, the memory in MiB and the disk of a new node, unless you say otherwise |
 | `K3S_VERSION` | `v1.37.3+k3s1` | The k3s release of a new cluster. Nodes added later get the version of the server |
 | `K3S_DOWNLOAD_URL` | GitHub | Where the releases are downloaded from: `<url>/<version>/<file>` |
 | `K3S_INSTALLER_URL` | the k3s sources | The address of the `install.sh` of k3s, which `K3S_DOWNLOAD_URL` does not cover |
-| `NET_PREFIX`, `NET_DOMAIN` | `10.89.0`, `k3nest.internal` | The internal network, a /24, and its domain. Fixed once the cluster is made |
-| `POD_CIDR`, `SERVICE_CIDR` | `10.42.0.0/16`, `10.43.0.0/16` | The addresses of the pods and of the services. Fixed once the cluster is made |
+| `NET_PREFIX`, `NET_DOMAIN` | `10.89.0`, `k3nest.internal` | The internal network, a /24, and its domain. Fixed once there is a node |
+| `POD_CIDR`, `SERVICE_CIDR` | `10.42.0.0/16`, `10.43.0.0/16` | The addresses of the pods and of the services. Fixed once there is a node; until then they can be chosen on the page Nodes too |
 | `API_PORT` | `6443` | The port of the container forwarded to the Kubernetes API |
 | `HTTP_PORT`, `HTTPS_PORT` | `8080`, `8443` | The ports of the container forwarded to the ports 80 and 443 of the cluster, where its ingress controller listens; `0` for none |
 | `HTTP_PUBLIC_PORT`, `HTTPS_PUBLIC_PORT` | the same | The ports of the host you published them at, for the links to the applications: `80` with `-p 80:8080` |

@@ -10,7 +10,7 @@
  * Without the conditions every pod looks as if it were not ready
  */
 export * from './types.js'
-export {namespaceOverview, clusterOverview, type OverviewOptions} from './overview.js'
+export {CHECK_NAMESPACE, namespaceOverview, clusterOverview, type OverviewOptions} from './overview.js'
 export {REASONS, reasonInfo, type Judgement, type ReasonCode, type ReasonInfo} from './reasons.js'
 export {surroundings, type Surroundings} from './surroundings.js'
 export {judgePod, podView} from './pods.js'

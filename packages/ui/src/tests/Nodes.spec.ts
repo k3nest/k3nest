@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import {describe, it} from 'node:test'
 import type {NodeView, Operation, OperationStep, StepCode, StepState} from 'shared'
-import {isOver, segmentsOf, slow, stateOf, type Segment} from '../nodes/state.ts'
+import {isOver, segmentsOf, stateOf, type Segment} from '../nodes/state.ts'
 
 function node(extra: Partial<NodeView> = {}): NodeView {
     const allowed = {allowed: true}
     return {
         name: 'node2', kind: 'vm', role: 'agent', architecture: 'aarch64', address: '10.89.0.12', installation: 'installed', machine: {state: 'running', cpus: 2, memory: 2048, disk: '20G'},
-        kubernetes: {ready: true, schedulable: true, version: 'v1'}, operation: null, can: {console: allowed, power: allowed, rebuild: allowed, remove: allowed, drain: allowed}, ...extra
+        kubernetes: {ready: true, schedulable: true, version: 'v1'}, operation: null, can: {console: allowed, power: allowed, rebuild: allowed, remove: allowed, role: allowed, resize: allowed}, ...extra
     }
 }
 
@@ -78,11 +78,5 @@ describe('the build track', () => {
 
     it('gives a step it does not know a part of its own', () => {
         assert.deepEqual(track(steps(['tailnet' as StepCode, 'running'])), ['tailnet running'])
-    })
-
-    it('calls slow what takes twice as long as the last time', () => {
-        const running: Operation = operation({steps: [{code: 'install', state: 'running', startedAt: new Date(0).toISOString(), usualMs: 20_000}]})
-        assert.equal(slow(running, 39_000), false)
-        assert.equal(slow(running, 41_000), true)
     })
 })

@@ -209,10 +209,13 @@ export function tailnetRules(bridge: string): Rule[] {
         {table: 'filter', chain: 'INPUT', rule: ['-i', TAILNET_INTERFACE, '-j', CHAINS.input], first: true},
         {table: 'filter', chain: CHAINS.forward, rule: answers},
         {table: 'filter', chain: CHAINS.forward, rule: ['-i', TAILNET_INTERFACE, '-d', bridge, '-p', 'tcp', '--dport', '22', '-j', 'REJECT']},
+        //A published port that leads to a server in the network
+        {table: 'filter', chain: CHAINS.forward, rule: ['-o', TAILNET_INTERFACE, '-m', 'conntrack', '--ctstate', 'DNAT', '-j', 'ACCEPT']},
         {table: 'filter', chain: CHAINS.forward, rule: ['-j', CHAINS.external]},
         {table: 'filter', chain: CHAINS.forward, rule: ['-j', 'REJECT']},
         {table: 'filter', chain: 'FORWARD', rule: ['-i', TAILNET_INTERFACE, '-j', CHAINS.forward], first: true},
         {table: 'filter', chain: 'FORWARD', rule: ['-o', TAILNET_INTERFACE, '-j', CHAINS.forward], first: true},
+        {table: 'nat', chain: 'POSTROUTING', rule: ['-o', TAILNET_INTERFACE, '-m', 'conntrack', '--ctstate', 'DNAT', '-j', 'MASQUERADE'], first: true},
         {table: 'nat', chain: 'POSTROUTING', rule: ['-s', bridge, '-o', TAILNET_INTERFACE, '-j', 'RETURN'], first: true}
     ]
 }

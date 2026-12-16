@@ -13,6 +13,7 @@ import {Window} from '../parts/Float'
 import {Push} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
 import {Refused} from '../session/Card'
+import {confirmed} from '../session/Confirm'
 import {Refusal, useAgain} from '../session/again'
 import {tell} from '../shell/notice'
 import {inputOf, sameInput, type TailnetApi, type TailnetInput} from './model'
@@ -122,7 +123,7 @@ function SettingsForm({api, view, onSaved}: { api: TailnetApi, view: TailnetView
         if (!valid) return
         setTesting(true)
         setReason(undefined)
-        api.test(input).then((result: TailnetTest) => setTest({for: input, result}), (error: unknown) => setReason(reasonOf(error))).finally(() => setTesting(false))
+        confirmed(() => api.test(input)).then((result: TailnetTest | undefined) => result && setTest({for: input, result}), (error: unknown) => setReason(reasonOf(error))).finally(() => setTesting(false))
     }
     const save = (): void => {
         setSaving(true)
@@ -213,7 +214,8 @@ function Tailnet({api, may, words, t}: { api: TailnetApi, may: boolean, words: W
     const retry = (): void => {
         setRetrying(true)
         setFailure(undefined)
-        api.retry().then(() => {
+        confirmed(() => api.retry().then(() => true)).then((done: boolean | undefined) => {
+            if (!done) return
             tell(t.tailnet.retried)
             again()
         }, (error: unknown) => setFailure(reasonOf(error))).finally(() => setRetrying(false))

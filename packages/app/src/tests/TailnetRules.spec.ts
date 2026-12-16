@@ -31,6 +31,7 @@ describe('The container in the network of the external nodes', (): void => {
         assert.deepStrictEqual(forward, [
             '-m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT',
             '-i tailscale0 -d 10.89.0.0/24 -p tcp --dport 22 -j REJECT',
+            '-o tailscale0 -m conntrack --ctstate DNAT -j ACCEPT',
             `-j ${CHAINS.external}`,
             '-j REJECT'
         ])
@@ -42,7 +43,7 @@ describe('The container in the network of the external nodes', (): void => {
             '-i tailscale0 -o k3br0 -s 100.64.0.4 -j ACCEPT',
             '-i k3br0 -o tailscale0 -d 100.64.0.4 -j ACCEPT'
         ])
-        const nat = tailnetRules('10.89.0.0/24').find(({table}) => table === 'nat')!
+        const nat = tailnetRules('10.89.0.0/24').find(({rule}) => rule.at(-1) === 'RETURN')!
         assert.deepStrictEqual(nat.rule, ['-s', '10.89.0.0/24', '-o', 'tailscale0', '-j', 'RETURN'], 'the kubelets keep their addresses')
         assert.ok(nat.first, 'before the MASQUERADE of the bridge')
     })

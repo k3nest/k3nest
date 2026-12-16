@@ -94,7 +94,7 @@ describe('The door of the UI', {timeout: 60000}, (): void => {
                 if (issued.target.path !== '/endless') response.end()
             }
         })
-        tickets.accept('danger', {permission: 'nodes.console', check: (target: Target): Target => target, channel: (): void => undefined})
+        tickets.accept('danger', {permission: 'cluster.credentials', check: (target: Target): Target => target, channel: (): void => undefined})
         alice = await ui.administrator()
     })
 
@@ -403,7 +403,7 @@ describe('The door of the UI', {timeout: 60000}, (): void => {
         const dave: Browser = await ui.person('dave', 'viewer')
         assert.deepStrictEqual((await dave.send('/api/session')).body.data.permissions, ['cluster.view'])
         const refused: Answer = await dave.send('/api/tickets', {method: 'POST', body: {kind: 'channel', target: {type: 'danger'}}})
-        assert.deepStrictEqual([refused.status, refused.body.errno, refused.body.params], [403, 'E_FORBIDDEN', {permission: 'nodes.console'}])
+        assert.deepStrictEqual([refused.status, refused.body.errno, refused.body.params], [403, 'E_FORBIDDEN', {permission: 'cluster.credentials'}])
         //The password was typed a moment ago
         await ticket(alice, 'channel', {type: 'danger'})
         const session = (await ui.object<Sessions>('sessions')).byCookie(alice.cookie.split('=')[1]) as unknown as { confirm(typed: boolean): void }

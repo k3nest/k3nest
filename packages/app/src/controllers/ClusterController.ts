@@ -76,13 +76,13 @@ export class ClusterController extends Controller {
     }
 
     @ServiceAction({cmd: 'node.add.plan'}, NewNodesDTO)
-    public async planAdd({count, ...size}: NewNodesDTO): Promise<Plan> {
-        return this.lifecycle.planAdd(size, count, NEVER)
+    public async planAdd({count, role, kind: _kind, ...size}: NewNodesDTO): Promise<Plan> {
+        return this.lifecycle.planAdd(size, count, role, NEVER)
     }
 
     @ServiceAction({cmd: 'node.add'}, ForceAddNodesDTO)
-    public async add({count, plan, force, ...size}: ForceAddNodesDTO): Promise<Operation[]> {
-        const operations: Operation[] = await this.lifecycle.add(size, count, COMMAND, {force: force, ...(plan === undefined ? {} : {plan: plan})}, NEVER)
+    public async add({count, plan, force, role, kind: _kind, ...size}: ForceAddNodesDTO): Promise<Operation[]> {
+        const operations: Operation[] = await this.lifecycle.add(size, count, role, COMMAND, {force: force, ...(plan === undefined ? {} : {plan: plan})}, NEVER)
         return operations.map((operation: Operation): Operation => this.noted(operation))
     }
 

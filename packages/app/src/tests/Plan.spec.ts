@@ -84,7 +84,6 @@ describe('The plan of a removal', (): void => {
         kind: 'node.remove',
         node: record('node2'),
         cluster: true,
-        lastAgent: false,
         alive: true,
         kubernetes: {nodes: [node('node1', {memory: '4Gi'}), node('node2')], pods: [], volumes: [], budgets: [], ...content},
         ...changes
@@ -120,12 +119,20 @@ describe('The plan of a removal', (): void => {
 
     it('never removes the only server, nor rebuilds it once it is installed', (): void => {
         for (const kind of ['node.remove', 'node.rebuild'] as const) {
-            const plan: Plan = planRemoval(facts({kind: kind, node: record('node1', {role: 'server'})}))
+            const plan: Plan = planRemoval(facts({kind: kind, node: record('node1', {role: 'server'}), lastServer: true, others: true}))
             assert.deepStrictEqual([plan.startable, codes(plan)], [false, ['ONLY_SERVER']])
         }
+        //A server leaves etcd while it runs, an agent goes off first: its kubelet would come back by itself
+        const leaving: Plan = planRemoval(facts({node: record('node2', {role: 'server'}), lastServer: false, others: true}))
+        assert.ok(leaving.steps.indexOf('leaveEtcd') >= 0 && leaving.steps.indexOf('leaveEtcd') < leaving.steps.indexOf('powerOff'), leaving.steps.join())
+        const agent: Plan = planRemoval(facts({node: record('node2')}))
+        assert.ok(agent.steps.indexOf('powerOff') < agent.steps.indexOf('leaveCluster') && !agent.steps.includes('leaveEtcd'), agent.steps.join())
         const failed: NodeRecord = record('node1', {role: 'server', installation: 'pending'})
-        assert.strictEqual(planRemoval(facts({node: failed, cluster: false})).startable, false)
-        const rebuild: Plan = planRemoval(facts({kind: 'node.rebuild', node: failed, cluster: false, kubernetes: undefined}))
+        assert.strictEqual(planRemoval(facts({node: failed, cluster: false, lastServer: true, others: true})).startable, false)
+        //As the last node it may go, and with another server it is a node like any
+        assert.deepStrictEqual(codes(planRemoval(facts({node: record('node1', {role: 'server'}), lastServer: true, others: false}))), ['CLUSTER_LOST'])
+        assert.ok(!codes(planRemoval(facts({node: record('node1', {role: 'server'}), lastServer: false, others: true}))).includes('ONLY_SERVER'))
+        const rebuild: Plan = planRemoval(facts({kind: 'node.rebuild', node: failed, cluster: false, kubernetes: undefined, lastServer: true, others: true}))
         assert.deepStrictEqual([rebuild.startable, rebuild.confirm, rebuild.steps], [true, 'simple', ['powerOff', 'deleteDisk', 'prepare', 'start', 'reach', 'copy', 'install', 'waitReady', 'sync']])
     })
 

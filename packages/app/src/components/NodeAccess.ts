@@ -8,7 +8,7 @@ import {CommandFailedException} from '../exceptions/CommandFailedException.js'
 import {HostKeyChangedException} from '../exceptions/HostKeyChangedException.js'
 import {StepException} from '../exceptions/StepException.js'
 import {EXTERNAL_USER, fingerprintOf, HOST_KEY_ALGORITHMS, keyAlgorithmOf, type HostKey} from '../lib/external.js'
-import {isExternal, type NodeRecord} from '../lib/nodes.js'
+import {asRoot, isExternal, type NodeRecord} from '../lib/nodes.js'
 import type {ClusterSpec} from './ClusterSpec.js'
 import type {NodeRegistry} from './NodeRegistry.js'
 import type {Secrets} from './Secrets.js'
@@ -334,7 +334,7 @@ export class NodeAccess extends Component {
      * @param options
      */
     public async runAsRoot(name: string, lines: string[], options: NodeCommandOptions = {}): Promise<string> {
-        return this.run(name, `sudo sh -euc '${lines.join('; ')}'`, options)
+        return this.run(name, asRoot(lines), options)
     }
 
     protected async execute(name: string, command: string, options: NodeCommandOptions): Promise<string> {

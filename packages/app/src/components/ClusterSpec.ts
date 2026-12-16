@@ -1,19 +1,12 @@
 import {Component, DTO} from 'lakutata'
 import {Configurable} from 'lakutata/decorator/di'
 import type {Architecture} from 'shared'
+import {POD_RANGE, SERVICE_RANGE} from 'shared/structure'
 import {SetupException} from '../exceptions/SetupException.js'
 import {INGRESS_PORTS, RUN_DIRECTORY} from '../lib/constants.js'
-import type {FixedNetwork} from '../lib/nodes.js'
+import type {FixedNetwork, MachineSize} from '../lib/nodes.js'
 import {CACHE_PORT, CACHE_SIZE, CACHED_REGISTRIES, REGISTRY_LIST, REGISTRY_NAME} from '../lib/imageCache.js'
 import {isNetwork, overlap} from '../lib/ranges.js'
-
-/**
- * An IPv4 range, of a length between two
- */
-function range(from: number, to: number): RegExp {
-    const lengths: string = Array.from({length: to - from + 1}, (_: unknown, position: number): number => from + position).join('|')
-    return new RegExp(`^(25[0-5]|2[0-4]\\d|1?\\d?\\d)(\\.(25[0-5]|2[0-4]\\d|1?\\d?\\d)){3}/(${lengths})$`)
-}
 
 /**
  * The options of the container, with the names, the addresses and the paths derived from them. The nodes are not here: they
@@ -29,12 +22,6 @@ export class ClusterSpec extends Component {
 
     @Configurable(DTO.String().pattern(/^\/[\w./-]+$/))
     public readonly runDirectory: string = RUN_DIRECTORY
-
-    /**
-     * The number of nodes of a new cluster, and the size of each. A cluster that exists has its nodes in nodes.json
-     */
-    @Configurable(DTO.Number().integer().min(1).max(99))
-    public readonly nodes: number = 2
 
     /**
      * The options that were set, rather than left as they are here
@@ -76,13 +63,13 @@ export class ClusterSpec extends Component {
     /**
      * The addresses of the pods. Each node takes a /24 of it
      */
-    @Configurable(DTO.String().pattern(range(8, 22)))
+    @Configurable(DTO.String().pattern(POD_RANGE))
     public readonly podRange: string = '10.42.0.0/16'
 
     /**
      * The addresses of the services
      */
-    @Configurable(DTO.String().pattern(range(12, 24)))
+    @Configurable(DTO.String().pattern(SERVICE_RANGE))
     public readonly serviceRange: string = '10.43.0.0/16'
 
     /**
@@ -168,10 +155,21 @@ export class ClusterSpec extends Component {
     public readonly shutdownTimeout: number = 150
 
     protected async init(): Promise<void> {
+        this.check(this.network)
+        //They reach the nodes, in registries.yaml
+        const wrong: string | undefined = this.cacheRegistries.split(',').find((name: string): boolean => !REGISTRY_NAME.test(name))
+        if (wrong !== undefined) throw new SetupException('IMAGE_CACHE_REGISTRIES names {value}, which is not the name of a registry', {value: wrong})
+        if ([this.seedPort, 53].includes(this.cachePort)) throw new SetupException('IMAGE_CACHE_PORT is {value}, which is taken', {value: this.cachePort})
+    }
+
+    /**
+     * Refuse ranges that are none, or that have addresses in common
+     */
+    protected check({prefix, pods, services}: FixedNetwork): void {
         const ranges: [string, string][] = [
-            ['NET_PREFIX', `${this.netPrefix}.0/24`],
-            ['POD_CIDR', this.podRange],
-            ['SERVICE_CIDR', this.serviceRange],
+            ['NET_PREFIX', `${prefix}.0/24`],
+            ['POD_CIDR', pods],
+            ['SERVICE_CIDR', services],
             //The addresses of Tailscale, which the machines of other places will join through
             ['the addresses of Tailscale', '100.64.0.0/10']
         ]
@@ -186,10 +184,15 @@ export class ClusterSpec extends Component {
                 otherValue: otherValue
             })
         }
-        //They reach the nodes, in registries.yaml
-        const wrong: string | undefined = this.cacheRegistries.split(',').find((name: string): boolean => !REGISTRY_NAME.test(name))
-        if (wrong !== undefined) throw new SetupException('IMAGE_CACHE_REGISTRIES names {value}, which is not the name of a registry', {value: wrong})
-        if ([this.seedPort, 53].includes(this.cachePort)) throw new SetupException('IMAGE_CACHE_PORT is {value}, which is taken', {value: this.cachePort})
+    }
+
+    /**
+     * Go on with the network the cluster has, which a person may have chosen: the options count where they were given
+     * @param network
+     */
+    public adopt(network: FixedNetwork): void {
+        this.check(network)
+        Object.assign(this, {netPrefix: network.prefix, netDomain: network.domain, podRange: network.pods, serviceRange: network.services})
     }
 
     /**
@@ -197,6 +200,13 @@ export class ClusterSpec extends Component {
      */
     public get network(): FixedNetwork {
         return {prefix: this.netPrefix, domain: this.netDomain, pods: this.podRange, services: this.serviceRange}
+    }
+
+    /**
+     * What a new virtual machine is like, unless somebody says otherwise
+     */
+    public get nodeSize(): MachineSize {
+        return {cpus: this.nodeCpus, memory: this.nodeMemory, disk: this.nodeDisk}
     }
 
     public get gateway(): string {

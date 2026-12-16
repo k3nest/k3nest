@@ -8,7 +8,8 @@ import {useOperations} from '../data/store'
 import {now, useClock} from '../lib/clock'
 import {cx} from '../lib/cx'
 import {useWords} from '../i18n'
-import {isOver, segmentsOf, slow, type Segment} from '../nodes/state'
+import {isOver} from '../nodes/state'
+import {BuildBar} from '../parts/BuildTrack'
 import {StatusMark} from '../parts/StatusMark'
 import {useDoing} from './Navigation'
 import s from './Capsule.module.css'
@@ -47,15 +48,14 @@ export function Capsule({form, solid}: { form: 'corner' | 'middle' | 'bar', soli
         document.documentElement.dataset.capsule = form
         return () => void delete document.documentElement.dataset.capsule
     }, [there, form])
-    const late: boolean = useClock((now: number) => !!first && slow(first, now))
     if (!first) return null
-    const mark: Mark = first.state === 'failed' ? 'failed' : first.state === 'waiting' || first.state === 'interrupted' || late ? 'warning' : first.state === 'succeeded' ? 'ok' : first.state === 'cancelled' ? 'idle' : 'progress'
+    const mark: Mark = first.state === 'failed' ? 'failed' : first.state === 'waiting' || first.state === 'interrupted' ? 'warning' : first.state === 'succeeded' ? 'ok' : first.state === 'cancelled' ? 'idle' : 'progress'
     return (
         <Link href="/activity/" className={cx('glass', s.capsule)} data-form={form} data-solid={solid || undefined} aria-label={t.shell.operation}
             onClick={() => first.state === 'failed' && setSeen((before: ReadonlySet<string>) => new Set([...before, first.id]))}>
             <StatusMark mark={mark} size={16}/>
-            <span className={s.words}><b>{first.node ?? ''}</b><span>{first.state === 'succeeded' ? t.operationDone[first.kind] : first.state === 'failed' ? t.operationFailed[first.kind] : late ? t.track.slow : doing(first)}</span></span>
-            <span className={s.steps} aria-hidden>{segmentsOf(first.steps).map((segment: Segment, i: number) => <i key={i} data-state={segment.state}/>)}</span>
+            <span className={s.words}><b>{first.node ?? ''}</b><span>{first.state === 'succeeded' ? t.operationDone[first.kind] : first.state === 'failed' ? t.operationFailed[first.kind] : doing(first)}</span></span>
+            <span className={s.steps} aria-hidden><BuildBar operation={first} bare closed={first.state === 'succeeded'}/></span>
             <Time operation={first}/>
             {open.length > 1 ? <span className={cx(s.more, 'num')}>+{open.length - 1}</span> : null}
         </Link>

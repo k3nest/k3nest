@@ -10,6 +10,10 @@ const REASONS: Record<string, string> = {
     SERVER_READY: '{node}, the server, is ready',
     SERVER_NOT_READY: '{node}, the server, does not answer now: the new nodes wait for it',
     SERVER_FAILED: '{node}, the server, is not installed: rebuild it first',
+    FIRST_SERVER: 'it makes the cluster',
+    WAIT_BEFORE: 'an earlier change was not completed: {kind} of {node}',
+    NO_SERVER: 'there is no cluster yet: add a server first (--role server)',
+    CLUSTER_LOST: '{node} is the last node: the cluster is lost with it, and all its data',
     FILES_CACHED: 'the base image and k3s {version} are in the storage',
     FILES_TO_DOWNLOAD: 'the base image or k3s {version} has to be downloaded first',
     MEMORY_OK: 'memory: {wanted} MiB wanted, {available} MiB available, {promised} MiB of them for the nodes there are',
@@ -26,7 +30,7 @@ const REASONS: Record<string, string> = {
     NODE_BUSY: '{node} has an operation that is not over: {kind} ({operation})',
     NOT_IN_CLUSTER: '{node} is not in the cluster: nothing runs on it',
     JOINED_LATER: 'the installation of {node} has failed, but it has joined the cluster since',
-    LAST_AGENT: '{node} is the only agent: everything runs on the server then',
+    SERVER_API_SILENT: 'a server can only be taken while the API answers: it has to leave etcd first',
     API_DOWN: 'the Kubernetes API does not answer: what runs on {node} is not known, is not moved away, and is lost',
     NODE_SILENT: '{node} does not answer to Kubernetes: its pods cannot be moved away, they end with it',
     PODS_MOVE: '{count} pod(s) are made again on other nodes',
@@ -60,15 +64,13 @@ export const KINDS: Record<OperationKind, string> = {
     'node.join': 'add an external machine',
     'node.remove': 'remove',
     'node.rebuild': 'rebuild',
-    'node.drain': 'drain',
-    'node.start': 'start',
-    'cluster.create': 'create the cluster'
+    'node.role': 'change the role',
+    'node.resize': 'change the size',
+    'node.start': 'start'
 }
 
 export const STEPS: Record<StepCode, string> = {
-    baseImage: 'get the base image',
     k3sFiles: 'get the files of k3s',
-    network: 'set up the network',
     prepare: 'make the disk',
     start: 'start the machine',
     reach: 'wait until it answers',
@@ -86,7 +88,10 @@ export const STEPS: Record<StepCode, string> = {
     access: 'make the access account',
     tailnet: 'join the network',
     podTest: 'let pods reach each other',
-    leaveTailnet: 'leave the network'
+    leaveTailnet: 'leave the network',
+    leaveEtcd: 'leave etcd',
+    switchRole: 'change the role',
+    resize: 'change the size'
 }
 
 export const STATES: Record<OperationState, string> = {

@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto'
-import type {Architecture, Finding} from 'shared'
+import type {Architecture, Finding, NodeRole} from 'shared'
 import type {ServerHostKeyAlgorithm} from 'ssh2'
+import {SERVICES} from './k3s.js'
 
 /**
  * The account of k3nest on an external machine. It has a key made for this machine only, and sudo; its password is locked
@@ -48,13 +49,18 @@ export function fingerprintOf(blob: Buffer): string {
 }
 
 /**
- * The ports an agent of k3s needs for itself: the kubelet, kube-proxy, the load balancer of k3s and the kubelet and
- * kube-proxy on the loopback, and tailscale. What holds one of them makes the installation fail
+ * The ports k3s needs for itself: the kubelet, kube-proxy, the load balancer of k3s and the kubelet and kube-proxy on the
+ * loopback, and tailscale. What holds one of them makes the installation fail
  */
 const NEEDED_PORTS: { port: number, protocol: 'tcp' | 'udp' }[] = [
     {port: 10250, protocol: 'tcp'}, {port: 10256, protocol: 'tcp'}, {port: 6444, protocol: 'tcp'},
     {port: 10248, protocol: 'tcp'}, {port: 10249, protocol: 'tcp'}, {port: 41641, protocol: 'udp'}
 ]
+
+/**
+ * And those of a server: the API, etcd with its metrics and its own HTTP, the controllers and the scheduler
+ */
+const SERVER_PORTS: { port: number, protocol: 'tcp' | 'udp' }[] = [6443, 2379, 2380, 2381, 2382, 10257, 10259].map((port: number) => ({port: port, protocol: 'tcp'}))
 
 /**
  * What is there of another Kubernetes or of Tailscale: an agent cannot be put beside it, and there is one tailscaled for
@@ -161,6 +167,10 @@ export interface CheckContext {
     /**
      * The ranges the cluster uses: they must not be those of the machine. With what they are, for the words
      */
+    /**
+     * What it is to become
+     */
+    role: NodeRole
     ranges: { range: string, what: 'bridge' | 'pods' | 'services' | 'tailnet' }[]
     /**
      * The time of the container when the script ran, in seconds
@@ -205,7 +215,7 @@ export function machineFindings(facts: MachineFacts, context: CheckContext): Fin
         const [protocol = '', address = ''] = line.split(' ')
         return {protocol: protocol, port: Number(address.slice(address.lastIndexOf(':') + 1))}
     })
-    const taken: string[] = NEEDED_PORTS.filter(({port, protocol}): boolean => listening.some((one): boolean => one.protocol === protocol && one.port === port)).map(({port, protocol}): string => `${port}/${protocol}`)
+    const taken: string[] = [...NEEDED_PORTS, ...context.role === 'server' ? SERVER_PORTS : []].filter(({port, protocol}): boolean => listening.some((one): boolean => one.protocol === protocol && one.port === port)).map(({port, protocol}): string => `${port}/${protocol}`)
     if (taken.length) add('MACHINE_PORTS', 'blocker', {ports: taken.join(', ')})
     const web: number[] = [80, 443].filter((port: number): boolean => listening.some((one): boolean => one.protocol === 'tcp' && one.port === port))
     if (web.length) add('MACHINE_WEB_PORTS', 'note', {ports: web.join(', ')})
@@ -253,7 +263,7 @@ export function rootPrefix(facts: MachineFacts): 'root' | 'sudo' | 'sudo with pa
  * of sudo
  * @param publicKey in the form of authorized_keys
  */
-export function accountScript(publicKey: string): string {
+export function accountScript(publicKey: string, role: NodeRole): string {
     return [
         'set -eu',
         `if id ${EXTERNAL_USER} >/dev/null 2>&1; then echo "the account ${EXTERNAL_USER} exists already" >&2; exit 1; fi`,
@@ -269,7 +279,7 @@ export function accountScript(publicKey: string): string {
         `chmod 440 /etc/sudoers.d/${EXTERNAL_USER}.part`,
         `mv /etc/sudoers.d/${EXTERNAL_USER}.part /etc/sudoers.d/${EXTERNAL_USER}`,
         `install -d -m 700 ${EXTERNAL_DIRECTORY}`,
-        `printf '%s\\n' '${JSON.stringify(MANIFEST)}' > ${EXTERNAL_DIRECTORY}/manifest.json`,
+        writeManifest(role),
         'echo account-made'
     ].join('\n') + '\n'
 }
@@ -277,18 +287,28 @@ export function accountScript(publicKey: string): string {
 /**
  * What k3nest puts on a machine, written down there for whoever runs it: it stays when the node is removed, and the checks
  * refuse a machine that has any of it
+ * @param role
  */
-export const MANIFEST = {
-    account: EXTERNAL_USER,
-    files: [
-        '/usr/local/bin/k3s', '/usr/local/bin/tailscale', '/usr/local/sbin/tailscaled',
-        '/etc/systemd/system/tailscaled.service', '/etc/systemd/system/tailscale-wait-online.service', '/etc/systemd/system/tailscale-online.target',
-        '/etc/default/tailscaled', '/etc/systemd/system/k3s-agent.service.d/k3nest.conf', `/etc/sudoers.d/${EXTERNAL_USER}`
-    ],
-    directories: ['/etc/rancher', '/var/lib/rancher', '/var/lib/kubelet', '/var/lib/tailscale', EXTERNAL_DIRECTORY],
-    units: ['k3s-agent', 'tailscaled', 'tailscale-wait-online'],
-    note: 'Put here by k3nest. It stays when the node is removed in k3nest: k3s goes with k3s-agent-uninstall.sh'
+export function manifestOf(role: NodeRole): object {
+    const service: string = SERVICES[role]
+    return {
+        account: EXTERNAL_USER,
+        files: [
+            '/usr/local/bin/k3s', '/usr/local/bin/tailscale', '/usr/local/sbin/tailscaled',
+            '/etc/systemd/system/tailscaled.service', '/etc/systemd/system/tailscale-wait-online.service', '/etc/systemd/system/tailscale-online.target',
+            '/etc/default/tailscaled', `/etc/systemd/system/${service}.service.d/k3nest.conf`, `/etc/sudoers.d/${EXTERNAL_USER}`
+        ],
+        directories: ['/etc/rancher', '/var/lib/rancher', '/var/lib/kubelet', '/var/lib/tailscale', EXTERNAL_DIRECTORY],
+        units: [service, 'tailscaled', 'tailscale-wait-online'],
+        note: `Put here by k3nest. It stays when the node is removed in k3nest: k3s goes with ${service}-uninstall.sh`
+    }
 }
+
+/**
+ * Writes that down
+ * @param role
+ */
+export const writeManifest = (role: NodeRole): string => `printf '%s\\n' '${JSON.stringify(manifestOf(role))}' > ${EXTERNAL_DIRECTORY}/manifest.json`
 
 /**
  * The unit of tailscaled as Tailscale ships it, with the programs where k3nest puts them
@@ -318,11 +338,14 @@ export const K3S_AFTER_TAILSCALE: string = '[Unit]\nAfter=tailscaled.service tai
  * ServiceLB take its ports 80 and 443
  * @param input
  */
-export function externalConfiguration({server, token, name, url}: { server: string, token: string, name: string, url: string }): string {
+export function externalConfiguration({join, lines, name, address, url}: { join: string | undefined, lines: string[], name: string, address: string, url: string }): string {
     return [
-        `server: "https://${server}:6443"`,
-        `token: "${token}"`,
+        ...join ? [`server: "https://${join}:6443"`] : [],
+        ...lines,
         `node-name: "${name}"`,
+        //Given beside vpn-auth too: etcd takes it, and would use the address of the machine in its own network otherwise (k3s v1.37,
+        //pkg/cli/server/server.go: PrivateIP)
+        `node-ip: "${address}"`,
         `vpn-auth: "name=tailscale,joinKey=managed-by-k3nest,controlServerURL=${url}"`,
         'node-label:',
         '  - "k3nest.dev/external=true"'

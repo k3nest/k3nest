@@ -11,11 +11,13 @@ import {setQuery, useNamespaceName, useQuery} from '../lib/address'
 import {cx} from '../lib/cx'
 import {useScreen} from '../lib/size'
 import {useWords, type Words} from '../i18n'
-import {Bar, Failure, Progress, useNodeItems} from '../nodes/NodeCard'
+import {Failure, Progress, UsageBars, useNodeItems} from '../nodes/NodeCard'
 import {NodePods} from '../nodes/NodePods'
-import {Nodes} from '../nodes/Nodes'
+import {without} from '../structure/draft'
+import {plan} from '../structure/plan'
+import {Structure} from '../structure/Structure'
 import {Decide} from '../nodes/Decide'
-import {TakeNode} from '../nodes/TakeNode'
+import {RebuildNode} from '../nodes/RebuildNode'
 import {isOver, stateOf, type NodeState} from '../nodes/state'
 import {EmptyState} from '../overview/Empty'
 import {Age} from '../parts/Age'
@@ -45,9 +47,9 @@ export function NodesPage() {
     //One part at a time: the sidebar names them, or the switch where there is no sidebar
     const part: NodesPart = useQuery('part') === 'tailnet' ? 'tailnet' : 'list'
     return (
-        <Page name={part === 'tailnet' ? t.sub.tailnet : t.place.nodes} actions={part === 'list' && size === 'compact' && !short && addable ? <IconPush icon={Plus} label={t.nodes.add} size={22} onPress={() => setQuery({add: '1'})}/> : null}>
+        <Page name={part === 'tailnet' ? t.sub.tailnet : t.sub.nodeList} actions={part === 'list' && size === 'compact' && !short && addable ? <IconPush icon={Plus} label={t.nodes.add} size={22} onPress={() => setQuery({add: '1'})}/> : null}>
             <div data-in-menu className={s.parts}><Choice<NodesPart> label={t.place.nodes} value={part} onChange={(next: NodesPart) => setQuery({part: next === 'list' ? undefined : next})} options={(Object.keys(NODE_PARTS) as NodesPart[]).map((id: NodesPart) => ({id, text: t.sub[NODE_PARTS[id]]}))}/></div>
-            {part === 'tailnet' ? <TailnetPart/> : <Nodes/>}
+            {part === 'tailnet' ? <TailnetPart/> : <Structure/>}
         </Page>
     )
 }
@@ -85,7 +87,11 @@ function One({name}: { name: string }) {
     const states: Map<string, NodeState> = useNodeStates()
     useWanted('nodes')
     const load: NodeLoad | undefined = useSnapshot(loadOf)[name]
-    const [removing, setRemoving] = useState<NodeView>()
+    //There is one way to remove a node: with whatever else changes in the cluster
+    const remove = (one: NodeView): void => {
+        plan.set(without(plan.get(), one.name))
+        go('/nodes/')
+    }
     const [rebuilding, setRebuilding] = useState<NodeView>()
     const [tab, setTab] = useState<string>('run')
     const there: boolean = !!orders().terminals
@@ -100,17 +106,17 @@ function One({name}: { name: string }) {
     const failed: Operation | undefined = node.installation === 'failed' && !running ? operations.find((each: Operation) => each.state === 'failed') : undefined
     const state: NodeState = states.get(node.name) ?? stateOf(node, running)
     const broken: boolean = node.installation === 'failed' && !running
-    const history: ReactNode = operations.length ? <ul className={s.history}>{operations.map((each: Operation) => <OperationLine key={each.id} operation={each}/>)}</ul> : <p className={s.none}>{t.activity.none}</p>
+    const history: ReactNode = operations.length ? <ul className={s.history}>{operations.map((each: Operation) => <OperationLine key={each.id} operation={each}/>)}</ul> : <p className={s.none}>{t.nodes.noHistory}</p>
     return (
-        <Page back={back} name={name} title={null} actions={<Menu node={node} onRemove={setRemoving} onRebuild={setRebuilding}/>}>
+        <Page back={back} name={name} title={null} actions={<Menu node={node} onRemove={remove} onRebuild={setRebuilding}/>}>
             <div className={s.page}>
                 <header className={s.head}>
                     <span className={s.name}><StatusMark mark={state.mark} size={22} silent/><h1>{node.name}</h1></span>
                     <span className={s.word} data-state={state.mark}>{t.node[state.word]}</span>
-                    <span className={s.role}>{node.kind === 'external' ? t.machine.externalKind : node.role}</span>
+                    <span className={s.role}>{node.kind === 'external' ? `${node.role} · ${t.machine.externalKind}` : node.role}</span>
                 </header>
                 {state.reason ? <p className={s.said} data-state={state.mark}>{words.reasons.text(state.reason, words)}{state.since ? <> · <Age at={state.since}/></> : null}</p> : null}
-                {broken ? <section className={s.box} data-state="failed"><Failure node={node} operation={failed} onRemove={setRemoving} onRebuild={setRebuilding}/></section> : null}
+                {broken ? <section className={s.box} data-state="failed"><Failure node={node} operation={failed} onRemove={remove} onRebuild={setRebuilding}/></section> : null}
                 {running ? (
                     <section className={s.box}>
                         <h2>{t.operation[running.kind]}<span><Elapsed operation={running}/></span></h2>
@@ -127,12 +133,7 @@ function One({name}: { name: string }) {
                             <div className={s.beside}>
                                 <section className={s.box}>
                                     <h2>{t.nodes.machine}</h2>
-                                    {node.machine ? (
-                                        <div className={s.bars}>
-                                            <Bar name={t.overview.cpu} used={load?.cpu} of={node.machine.cpus} text={`${load?.cpu === undefined ? '—' : load.cpu.toFixed(1)} / ${format.cores(node.machine.cpus)}`}/>
-                                            <Bar name={t.overview.memory} used={load?.memory} of={node.machine.memory * 2 ** 20} text={`${load?.memory === undefined ? '—' : (load.memory / 2 ** 30).toFixed(1)} / ${format.bytes(node.machine.memory * 2 ** 20)}`}/>
-                                        </div>
-                                    ) : null}
+                                    {node.machine ?? node.kubernetes?.capacity ? <div className={s.bars}><UsageBars node={node} load={load}/></div> : null}
                                     <dl className={s.facts}>
                                         {node.external ? <>
                                             <dt>{t.machine.reached}</dt><dd><code>{node.external.host}:{node.external.port}</code></dd>
@@ -157,8 +158,7 @@ function One({name}: { name: string }) {
                     {id: 'history', text: t.place.activity, body: history}
                 ]}/>
             </div>
-            <TakeNode kind="node.remove" node={removing} onClose={() => setRemoving(undefined)}/>
-            <TakeNode kind="node.rebuild" node={rebuilding} onClose={() => setRebuilding(undefined)}/>
+            <RebuildNode node={rebuilding} onClose={() => setRebuilding(undefined)}/>
         </Page>
     )
 }

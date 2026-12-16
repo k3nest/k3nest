@@ -74,6 +74,11 @@ export function budget(name: string, app: string, allowed: number, namespace: st
 }
 
 /**
+ * Where k3s says on a Node what is about its etcd
+ */
+const ETCD: string = 'etcd.k3s.cattle.io'
+
+/**
  * A Kubernetes in memory, with what matters to the life of nodes. Pods that are evicted are made again on another node that
  * takes pods
  */
@@ -120,6 +125,16 @@ export class FakeKubernetes implements KubernetesAccess {
         })
     }
 
+    /**
+     * A kubelet registers its node as a server, with what k3s says about its etcd
+     */
+    public registerServer(name: string): void {
+        this.register(name)
+        const {metadata} = this.nodes.get(name)!
+        metadata.labels = {...metadata.labels, 'node-role.kubernetes.io/etcd': 'true', 'node-role.kubernetes.io/control-plane': 'true'}
+        metadata.annotations = {...metadata.annotations, [`${ETCD}/node-name`]: `${name}-1a2b`, [`${ETCD}/node-address`]: '10.89.0.11'}
+    }
+
     public podsOf(node: string): string[] {
         return this.pods.filter(({spec}: KubeObject): boolean => spec!.nodeName === node).map(({metadata}: KubeObject): string => metadata.name)
     }
@@ -141,7 +156,9 @@ export class FakeKubernetes implements KubernetesAccess {
 
     public async get(path: string, _signal?: AbortSignal): Promise<KubeObject | undefined> {
         this.answer()
-        return structuredClone(this.nodes.get(path.split('/').at(-1)!))
+        const name: string = path.split('/').at(-1)!
+        if (path.includes('/leases/')) return this.nodes.has(name) ? {metadata: {name: name}, spec: {renewTime: new Date(Date.now() + 1000).toISOString()}} : undefined
+        return structuredClone(this.nodes.get(name))
     }
 
     public async patch(path: string, changes: object, signal?: AbortSignal): Promise<void> {
@@ -151,6 +168,12 @@ export class FakeKubernetes implements KubernetesAccess {
         const node: KubeObject | undefined = this.nodes.get(name)
         if (!node) throw new KubernetesException('NotFound', `nodes "${name}" not found`)
         merge(node, changes as Record<string, unknown>)
+        const annotations: Record<string, string> = node.metadata.annotations ?? {}
+        if (annotations[`${ETCD}/remove`] === 'true') {
+            annotations[`${ETCD}/removed-node-name`] = annotations[`${ETCD}/node-name`]
+            for (const gone of ['remove', 'node-name', 'node-address']) delete annotations[`${ETCD}/${gone}`]
+            this.calls.push(`etcd leaves ${name}`)
+        }
         this.calls.push(`patch ${name}`)
     }
 

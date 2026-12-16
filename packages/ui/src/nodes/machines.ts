@@ -13,5 +13,4 @@ export interface MachinesApi {
      * What adding it would do: it is entered with what was given, read and left as it was
      */
     plan(order: MachineOrder, signal?: AbortSignal): Promise<Plan>
-    add(order: MachineOrder, plan: string): Promise<void>
 }

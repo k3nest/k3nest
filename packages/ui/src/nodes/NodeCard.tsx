@@ -9,12 +9,13 @@ import {orders, usePermission, useReachable} from '../data/store'
 import {cx} from '../lib/cx'
 import {useWords, type Words} from '../i18n'
 import {Age} from '../parts/Age'
-import {BuildTrack, Elapsed, segmentName} from '../parts/BuildTrack'
+import {BuildBar, Elapsed, segmentName} from '../parts/BuildTrack'
 import {MenuPush, type Item} from '../parts/Float'
 import {Fold} from '../parts/Fold'
 import {IconPush, Push} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
 import {nodeHref} from '../shell/nav'
+import {gibibytesOf} from '../structure/draft'
 import {saying} from '../shell/notice'
 import {Decide} from './Decide'
 import {besideName, isAsking, isOver, segmentsOf, type NodeState, type Segment} from './state'
@@ -34,6 +35,23 @@ export interface NodeProps {
     fresh?: boolean
 }
 
+/**
+ * What the page of the structure adds to a card
+ */
+export interface NodeCardProps extends NodeProps {
+    /**
+     * By which it is dragged
+     */
+    grip?: ReactNode
+    menu?: ReactNode
+    /**
+     * What is planned for it, as a mark and in words
+     */
+    change?: string
+    tag?: ReactNode
+    planned?: string
+}
+
 export function Bar({name, used, of, text}: { name: string, used: number | undefined, of: number, text: string }) {
     const share: number = used === undefined ? 0 : used / of
     return (
@@ -42,6 +60,22 @@ export function Bar({name, used, of, text}: { name: string, used: number | undef
             <i data-full={share > .9 || undefined}><i style={{width: `${Math.min(100, share * 100)}%`}}/></i>
             <span className="num">{text}</span>
         </div>
+    )
+}
+
+/**
+ * What a node has, and how much of it is used: of a virtual machine as it was made, of any other as its kubelet found it.
+ * Nothing until that is known
+ */
+export function UsageBars({node: {machine, kubernetes}, load}: { node: NodeView, load: Pick<NodeLoad, 'cpu' | 'memory'> | undefined }) {
+    const {t, format} = useWords()
+    const size: { cpus: number, memory: number } | undefined = machine ?? kubernetes?.capacity
+    if (!size) return null
+    return (
+        <>
+            <Bar name={t.overview.cpu} used={load?.cpu} of={size.cpus} text={`${load?.cpu === undefined ? '—' : load.cpu.toFixed(1)} / ${format.cores(size.cpus)}`}/>
+            <Bar name={t.overview.memory} used={load?.memory} of={size.memory * 2 ** 20} text={`${load?.memory === undefined ? '—' : (load.memory / 2 ** 30).toFixed(1)} / ${format.bytes(size.memory * 2 ** 20)}`}/>
+        </>
     )
 }
 
@@ -79,7 +113,7 @@ export function Failure({node, operation, onRemove, onRebuild}: Pick<NodeProps, 
     const on: boolean = node.machine?.state === 'running'
     return (
         <div className={s.failure}>
-            {operation ? <BuildTrack operation={operation}/> : null}
+            {operation ? <BuildBar operation={operation}/> : null}
             <p className={s.why}>{node.failure ? reasons.text(node.failure, words) : t.node.failed}</p>
             <p className={s.where}>{[operation && t.nodes.started(format.moment(operation.createdAt)), at && t.nodes.stopped(segmentName(at, t)), node.kind === 'vm' && (on ? t.nodes.machineOn : t.nodes.machineOff)].filter(Boolean).join(' · ')}</p>
             {node.failure?.raw ? <Fold title={t.nodes.lastLines} quiet><pre>{node.failure.raw}</pre></Fold> : null}
@@ -116,47 +150,42 @@ function useArrived(node: NodeView, operation: Operation | undefined): Operation
 /**
  * One node: both halves of it, the machine of the container and the node of the cluster
  */
-export function NodeCard(props: NodeProps): ReactNode {
-    const {node, state, operation, load, leaving, fresh} = props
+export function NodeCard(props: NodeCardProps): ReactNode {
+    const {node, state, operation, load, leaving, fresh, grip, menu, change, tag, planned} = props
     const words: Words = useWords()
     const {t, format} = words
     const running: Operation | undefined = operation && isOver(operation) ? undefined : operation
     const arrived: Operation | undefined = useArrived(node, running)
-    const items: Item[] = useNodeItems(props)
     const failed: boolean = state.word === 'failed' || state.word === 'unfinished' || state.word === 'failedButReady'
     const machine = node.machine
     return (
-        <li className={s.card} data-state={state.mark} data-failed={failed || undefined} data-leaving={leaving || undefined} data-fresh={fresh || undefined} data-arrived={!!arrived || undefined} data-outside={node.kind === 'external' || undefined} id={node.name}>
+        <div className={s.card} data-change={change} data-state={state.mark} data-failed={failed || undefined} data-leaving={leaving || undefined} data-fresh={fresh || undefined} data-arrived={!!arrived || undefined} data-outside={node.kind === 'external' || undefined} id={node.name}>
             <header>
+                {grip}
                 <StatusMark mark={state.mark} size={17} silent/>
-                <h3><Link href={nodeHref(node.name)}>{node.name}</Link></h3>
-                <span className={s.word} data-state={state.mark}>{t.node[state.word]}</span>
-                <span className={s.role}>{node.kind === 'external' ? t.machine.externalKind : node.role}</span>
-                {items.length ? <MenuPush label={t.action.moreOf(node.name)} placement="bottom end" trigger={<IconPush icon={Ellipsis} label={t.action.moreOf(node.name)} className={s.menu}/>}
-                    sections={[false, true].map((bad: boolean) => ({items: items.filter((item: Item) => !!item.bad === bad)})).filter((section) => section.items.length)}/> : null}
+                <h3><Link href={nodeHref(node.name)} draggable={false}>{node.name}</Link></h3>
+                {tag}
+                {tag && state.mark === 'ok' ? null : <span className={s.word} data-state={state.mark}>{t.node[state.word]}</span>}
+                <span className={s.role}>{node.kind === 'external' ? t.machine.externalKind : t.machine.vm}</span>
+                {menu}
             </header>
             {failed ? <Failure {...props} operation={operation}/> : running || arrived ? (
                 <div className={s.work}>
-                    <BuildTrack operation={(running ?? arrived)!} closed={!running}/>
-                    <p className={s.times}>{running ? <Elapsed operation={running}/> : <span>{t.operationDone[arrived!.kind]}</span>}
-                        {running ? <Progress operation={running}/> : null}
-                    </p>
+                    <BuildBar operation={(running ?? arrived)!} closed={!running}>
+                        {running ? <><Progress operation={running}/><Elapsed operation={running}/></> : <span>{t.operationDone[arrived!.kind]}</span>}
+                    </BuildBar>
                     {running ? <Decide operation={running}/> : null}
                     {running && !isAsking(running) && running.kind !== 'node.remove' && load?.lastLine ? <p className={s.line} title={t.nodes.lastLine}>{load.lastLine}</p> : <p className={s.line}/>}
                 </div>
             ) : (
                 <div className={s.facts}>
                     {state.reason ? <p className={s.said} data-state={state.mark}>{words.reasons.text(besideName(state.reason), words)}{state.since ? <Age at={state.since}/> : null}</p> : null}
-                    {machine ? (
-                        <>
-                            <Bar name={t.overview.cpu} used={load?.cpu} of={machine.cpus} text={load?.cpu === undefined ? `— / ${machine.cpus}` : `${load.cpu.toFixed(1)} / ${format.cores(machine.cpus)}`}/>
-                            <Bar name={t.overview.memory} used={load?.memory} of={machine.memory * 2 ** 20} text={`${load?.memory === undefined ? '—' : (load.memory / 2 ** 30).toFixed(1)} / ${format.bytes(machine.memory * 2 ** 20)}`}/>
-                        </>
-                    ) : null}
-                    <p className={cx(s.small, 'num')}><span>{load?.pods === undefined ? '—' : t.nodes.pods(load.pods)}</span>{machine ? <span>{t.nodes.disk} {machine.disk}</span> : node.external ? <span>{node.external.os}</span> : null}<code>{node.address}</code></p>
+                    <UsageBars node={node} load={load}/>
+                    {planned ? <p className={cx(s.planned, 'num')}>{t.structure.becomes(planned)}</p> : null}
+                    <p className={cx(s.small, 'num')}><span>{load?.pods === undefined ? '—' : t.nodes.pods(load.pods)}</span>{machine ? <span>{t.nodes.disk} {gibibytesOf(machine.disk)} GiB</span> : node.external ? <span>{node.external.os}</span> : null}<code>{node.address}</code></p>
                 </div>
             )}
-        </li>
+        </div>
     )
 }
 

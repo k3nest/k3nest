@@ -1,15 +1,19 @@
 import {Controller, type HTTPContext, Result, type StatusResult} from 'lakutata/com/entrypoint'
-import {DELETE, GET, POST, Prefix} from 'lakutata/decorator/ctrl'
+import {GET, POST, Prefix, PUT} from 'lakutata/decorator/ctrl'
 import {Inject} from 'lakutata/decorator/di'
-import type {MachineIntroduction, MachineOrder, NodeView, Operation, Plan} from 'shared'
+import type {ClusterRanges, MachineIntroduction, MachineOrder, NodeView, Operation, Plan, StructureChange, StructurePlan} from 'shared'
 import type {Permission} from 'shared/access'
 import type {Audit} from '../components/Audit.js'
 import type {ExternalMachines} from '../components/ExternalMachines.js'
 import type {HostCapacity} from '../components/HostCapacity.js'
 import type {NodeLifecycle} from '../components/NodeLifecycle.js'
 import type {NodeViews} from '../components/NodeViews.js'
-import {AddMachineDTO, AddNodesDTO, ConfirmedDTO, MachineAddressDTO, MachineOrderDTO, NewNodesDTO, NodeNameDTO, NodePlanDTO, PowerDTO} from '../dtos/NodeDTOs.js'
+import type {Structure} from '../components/Structure.js'
+import {ConfirmedDTO, MachineAddressDTO, MachineOrderDTO, NodeNameDTO, PowerDTO} from '../dtos/NodeDTOs.js'
+import {RangesDTO, type StructureChangeDTO, StructureOrderDTO, StructurePlanDTO} from '../dtos/StructureDTOs.js'
+import {IncompleteChangeException} from '../exceptions/RefusedException.js'
 import type {HostFacts} from '../lib/capacity.js'
+import type {MachineSize} from '../lib/nodes.js'
 import {requires} from '../web/access.js'
 import {CurrentSession} from '../web/CurrentSession.js'
 import type {Guard} from '../web/Guard.js'
@@ -44,6 +48,9 @@ export class NodeController extends Controller {
     @Inject('externalMachines')
     protected readonly externalMachines: ExternalMachines
 
+    @Inject('structure')
+    protected readonly structure: Structure
+
     @Inject('guard')
     protected readonly guard: Guard
 
@@ -64,27 +71,11 @@ export class NodeController extends Controller {
     }
 
     /**
-     * What the host still has room for
+     * What the host still has room for, and what a new node is like unless somebody says otherwise
      */
     @GET('/host', requires('cluster.view'))
-    public async host(): Promise<HostFacts> {
-        return this.capacity.facts()
-    }
-
-    @POST('/nodes/plan', NewNodesDTO, requires('nodes.add'))
-    public async planAdd({count, ...size}: NewNodesDTO): Promise<Plan> {
-        return this.limited((): Promise<Plan> => this.lifecycle.planAdd(size, count, this.requestSignal))
-    }
-
-    @POST('/nodes', AddNodesDTO, requires('nodes.add'))
-    public async add({count, plan, kind: _kind, ...size}: AddNodesDTO): Promise<StatusResult> {
-        const session: Session = this.current.session
-        const operations: Operation[] = await this.limited((): Promise<Operation[]> => this.lifecycle.add(size, count, this.by, {
-            ...(plan === undefined ? {} : {plan: plan}),
-            vouch: (): void => this.vouch('nodes.add')
-        }, NEVER))
-        for (const {id, node} of operations) this.audit.record({action: 'node.add', result: 'done', session: session, target: node, operation: id, params: {...size}})
-        return Result.status(202, {operations: operations.map(({id}: Operation): string => id)})
+    public async host(): Promise<HostFacts & { defaults: MachineSize }> {
+        return {...await this.capacity.facts(), defaults: this.lifecycle.sizeOf({})}
     }
 
     /**
@@ -104,29 +95,62 @@ export class NodeController extends Controller {
     }
 
     /**
-     * Add a machine. Whoever administers the cluster can then do anything on it: the password has to have been typed in
-     * the last minutes
+     * The addresses of the cluster
      */
-    @POST('/machines', AddMachineDTO, requires('nodes.add.external'))
-    public async addMachine({plan, ...order}: AddMachineDTO): Promise<StatusResult> {
-        const session: Session = this.current.session
-        const {id} = await this.limited((): Promise<Operation> => this.externalMachines.join(orderOf(order), this.by, plan, (): void => this.vouch('nodes.add.external'), NEVER))
-        //Who, where and as whom: never with what entered it
-        this.audit.record({action: 'node.join', result: 'done', session: session, target: order.name, operation: id, params: {host: order.host, port: order.port, user: order.user}})
-        return Result.status(202, {operation: id})
+    @GET('/structure/ranges', requires('cluster.view'))
+    public async ranges(): Promise<ClusterRanges> {
+        return this.structure.ranges
     }
 
     /**
-     * What removing or rebuilding a node would do. Only for who may order it: a plan reads the pods of the whole cluster
+     * Choose the addresses of a cluster that has no node yet
      */
-    @GET('/nodes/:name/plan', NodePlanDTO, requires('nodes.rebuild'))
-    public async plan(input: NodePlanDTO): Promise<Plan> {
-        return this.limited((): Promise<Plan> => this.lifecycle.planRemoval(input.name, `node.${input.for}`, this.requestSignal))
+    @PUT('/structure/ranges', RangesDTO, requires('nodes.add'))
+    public async setRanges({pods, services}: RangesDTO): Promise<ClusterRanges> {
+        await this.structure.setRanges({pods: pods, services: services})
+        this.audit.record({action: 'structure.ranges', result: 'done', session: this.current.session, params: {pods: pods, services: services}})
+        return this.structure.ranges
     }
 
-    @DELETE('/nodes/:name', ConfirmedDTO, requires('nodes.remove'))
-    public async remove(input: ConfirmedDTO): Promise<StatusResult> {
-        return this.order('node.remove', input, (): void => this.vouch('nodes.remove'))
+    /**
+     * What a set of changes of the structure of the cluster would do
+     */
+    @POST('/structure/plan', StructurePlanDTO, requires('nodes.add'))
+    public async planStructure({changes}: StructurePlanDTO): Promise<StructurePlan> {
+        return this.limited((): Promise<StructurePlan> => this.structure.plan(changes.map(changeOf), this.requestSignal))
+    }
+
+    /**
+     * Carry out a set of changes. Each kind of them needs its own permission: whoever administers the cluster can do anything on a
+     * machine that is added, so the password has to have been typed in the last minutes
+     */
+    @POST('/structure', StructureOrderDTO, requires('nodes.add'))
+    public async applyStructure({changes: sent, plan, allow, confirm}: StructureOrderDTO): Promise<StatusResult> {
+        const session: Session = this.current.session
+        const changes: StructureChange[] = sent.map(changeOf)
+        const permissions: Set<Permission> = new Set(changes.map(({do: kind}: StructureChange): Permission => PERMISSION_OF[kind]))
+        const vouch = (): void => permissions.forEach((permission: Permission): void => this.vouch(permission))
+        //Already now, so that the password is asked for before the plan is made
+        vouch()
+        const operations: Operation[] = await this.limited((): Promise<Operation[]> => this.structure.apply(changes, {
+            by: this.by,
+            plan: plan,
+            allow: allow,
+            ...(confirm === undefined ? {} : {confirm: confirm}),
+            vouch: vouch
+            //Each as soon as it is ordered: should a later one fail, the ones before are under way
+        }, NEVER, ({id, kind, node}: Operation, change: StructureChange): void => this.audit.record({action: kind, result: 'done', session: session, target: node, operation: id, params: auditOf(change)})))
+        if (allow.length) this.audit.record({action: 'structure.losses', result: 'done', session: session, params: {lost: allow.join(', ')}})
+        return Result.status(202, {operations: operations.map(({id}: Operation): string => id)})
+    }
+
+    /**
+     * What building a node again would do. Only for who may order it: a plan reads the pods of the whole cluster. Removing one is a
+     * change of the structure
+     */
+    @GET('/nodes/:name/rebuild/plan', NodeNameDTO, requires('nodes.rebuild'))
+    public async planRebuild({name}: NodeNameDTO): Promise<Plan> {
+        return this.limited((): Promise<Plan> => this.lifecycle.planRemoval(name, 'node.rebuild', this.requestSignal))
     }
 
     /**
@@ -143,7 +167,17 @@ export class NodeController extends Controller {
         const isInstalled = (): boolean => this.views.get(input.name).installation === 'installed'
         //Already now, so that the password is asked for before the plan is made
         vouch(isInstalled())
-        return this.order('node.rebuild', input, ({steps}: Plan): void => vouch(isInstalled() || steps.includes('leaveCluster')))
+        const {name, plan, allow, confirm} = input
+        const session: Session = this.current.session
+        const {id} = await this.limited((): Promise<Operation> => this.lifecycle.remove(name, 'node.rebuild', {
+            by: this.by,
+            plan: plan,
+            allow: allow,
+            ...(confirm === undefined ? {} : {confirm: confirm}),
+            vouch: ({steps}: Plan): void => vouch(isInstalled() || steps.includes('leaveCluster'))
+        }, NEVER))
+        this.audit.record({action: 'node.rebuild', result: 'done', session: session, target: name, operation: id, params: allow.length ? {lost: allow.join(', ')} : {}})
+        return Result.status(202, {operation: id})
     }
 
     @POST('/nodes/:name/power', PowerDTO, requires('nodes.power'))
@@ -151,19 +185,6 @@ export class NodeController extends Controller {
         const session: Session = this.current.session
         const {id} = await this.lifecycle.start(name, this.by)
         this.audit.record({action: 'node.start', result: 'done', session: session, target: name, operation: id})
-        return Result.status(202, {operation: id})
-    }
-
-    protected async order(kind: 'node.remove' | 'node.rebuild', {name, plan, allow, confirm}: ConfirmedDTO, vouch: (plan: Plan) => void): Promise<StatusResult> {
-        const session: Session = this.current.session
-        const {id} = await this.limited((): Promise<Operation> => this.lifecycle.remove(name, kind, {
-            by: this.by,
-            plan: plan,
-            allow: allow,
-            ...(confirm === undefined ? {} : {confirm: confirm}),
-            vouch: vouch
-        }, NEVER))
-        this.audit.record({action: kind, result: 'done', session: session, target: name, operation: id, params: allow.length ? {lost: allow.join(', ')} : {}})
         return Result.status(202, {operation: id})
     }
 
@@ -197,14 +218,56 @@ export class NodeController extends Controller {
 }
 
 /**
+ * What each kind of change needs
+ */
+const PERMISSION_OF: Readonly<Record<StructureChange['do'], Permission>> = {
+    add: 'nodes.add',
+    join: 'nodes.add.external',
+    role: 'nodes.change',
+    resize: 'nodes.change',
+    remove: 'nodes.remove'
+}
+
+/**
+ * A change as the components take it: with all that belongs to it, and nothing else
+ */
+function changeOf({do: kind, node, role, count, cpus, memory, disk, machine}: StructureChangeDTO): StructureChange {
+    if (kind === 'add' && role) return {do: 'add', role: role, count: count ?? 1, ...cpus === undefined ? {} : {cpus: cpus}, ...memory === undefined ? {} : {memory: memory}, ...disk === undefined ? {} : {disk: disk}}
+    if (kind === 'join' && machine) return {do: 'join', machine: orderOf(machine)}
+    if (kind === 'role' && node && role) return {do: 'role', node: node, role: role}
+    if (kind === 'resize' && node && cpus && memory && disk) return {do: 'resize', node: node, cpus: cpus, memory: memory, disk: disk}
+    if (kind === 'remove' && node) return {do: 'remove', node: node}
+    throw new IncompleteChangeException('Something is missing in the change {change}', {change: kind})
+}
+
+/**
+ * What the audit log says of a change: never what enters a machine
+ */
+function auditOf(change: StructureChange): Record<string, string | number> {
+    switch (change.do) {
+        case 'join':
+            return {role: change.machine.role, host: change.machine.host, port: change.machine.port, user: change.machine.user}
+        case 'remove':
+            return {}
+        case 'role':
+            return {role: change.role}
+        case 'resize':
+            return {cpus: change.cpus, memory: change.memory, disk: change.disk}
+        case 'add':
+            return {role: change.role, ...change.cpus === undefined ? {} : {cpus: change.cpus}, ...change.memory === undefined ? {} : {memory: change.memory}, ...change.disk === undefined ? {} : {disk: change.disk}}
+    }
+}
+
+/**
  * The order as the components take it: only what was given
  */
-function orderOf({host, port, hostKey, name, user, password, privateKey, passphrase}: MachineOrderDTO): MachineOrder {
+function orderOf({host, port, hostKey, name, role, user, password, privateKey, passphrase}: MachineOrderDTO): MachineOrder {
     return {
         host: host,
         port: port,
         hostKey: hostKey,
         name: name,
+        role: role,
         user: user,
         ...password ? {password: password} : {},
         ...privateKey ? {privateKey: privateKey} : {},

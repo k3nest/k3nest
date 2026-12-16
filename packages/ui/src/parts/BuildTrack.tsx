@@ -1,5 +1,6 @@
 'use client'
 
+import type {ReactNode} from 'react'
 import type {Operation} from 'shared'
 import {cx} from '../lib/cx'
 import {useClock} from '../lib/clock'
@@ -35,13 +36,33 @@ export function BuildTrack({operation, bare, closed}: { operation: Operation, ba
 }
 
 /**
- * How long it has been running, beside the time it took last time
+ * The same in one piece, for a card: how many of the steps are done, and the name of the one that runs. Within a step it fills
+ * only where the amount is known
+ * @param bare the bar alone
+ * @param children what stands at the end of the line with the step
+ */
+export function BuildBar({operation, closed, bare, children}: { operation: Operation, closed?: boolean, bare?: boolean, children?: ReactNode }) {
+    const {t} = useWords()
+    const segments: Segment[] = segmentsOf(operation.steps)
+    const done: number = segments.filter(({state}: Segment) => state === 'done' || state === 'skipped').length
+    const now: Segment | undefined = segments.find(({state}: Segment) => state === 'running' || state === 'failed') ?? segments.find(({state}: Segment) => state === 'pending')
+    const at: number = now ? segments.indexOf(now) : segments.length - 1
+    const filled: number = closed ? 1 : (done + (now?.share ?? 0)) / Math.max(1, segments.length)
+    return (
+        <div className={s.whole} data-state={now?.state === 'failed' ? 'failed' : operation.state} data-closed={closed || undefined}>
+            <span className={s.piece} role="progressbar" aria-valuemin={0} aria-valuemax={segments.length} aria-valuenow={done} aria-label={t.track.label(now ? segmentName(now, t) : '', at + 1, segments.length)}><i style={{width: `${Math.max(3, filled * 100)}%`}}/></span>
+            {bare ? null : <p className={s.says}>{now && !closed ? <b className="num">{t.track.step(at + 1, segments.length, segmentName(now, t))}</b> : null}{children}</p>}
+        </div>
+    )
+}
+
+/**
+ * How long it has been running, or took
  */
 export function Elapsed({operation}: { operation: Operation }) {
-    const {t, format} = useWords()
-    const usual: number = operation.steps.reduce((sum: number, step) => sum + (step.usualMs ?? 0), 0)
+    const {format} = useWords()
     const text: string = useClock((now: number) => format.exact((operation.endedAt ? Date.parse(operation.endedAt) : now) - Date.parse(operation.createdAt)))
-    return <span className="num">{text}{usual > 0 && !operation.endedAt ? <span className={s.usual}> · {t.track.usual(format.exact(usual))}</span> : null}</span>
+    return <span className="num">{text}</span>
 }
 
 /**

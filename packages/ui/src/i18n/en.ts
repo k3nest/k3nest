@@ -31,7 +31,7 @@ export const en = {
         nodes: 'Nodes', activity: 'Activity', settings: 'Settings', resources: 'Resources', search: 'Search'
     },
     sub: {
-        nodeList: 'Nodes', tailnet: 'Network for external nodes',
+        nodeList: 'Structure', tailnet: 'Network for external nodes',
         ingressClasses: 'Ingress classes', ports: 'Ports of the nodes', drivers: 'Storage drivers', storageClasses: 'Storage classes', persistentVolumes: 'Persistent volumes',
         releases: 'Installed', charts: 'Charts', repositories: 'Repositories',
         services: 'Services', ingresses: 'Ingresses', policies: 'Network policies', configMaps: 'ConfigMaps', secrets: 'Secrets', claims: 'Volume claims', snapshots: 'Volume snapshots'
@@ -41,8 +41,8 @@ export const en = {
         operation: 'Running operation'
     },
     link: {
-        title: 'Connection', live: 'Live', lost: 'Disconnected', you: 'This browser', connected: 'Connected', allNodes: 'All ready', someNodes: 'Some nodes have problems',
-        browser: 'The connection to k3nest is lost', api: 'The API server does not respond',
+        title: 'Connection', live: 'Live', lost: 'Connection trouble', you: 'This browser', connected: 'Connected', allNodes: 'All ready', someNodes: 'Some nodes have problems',
+        browser: 'The connection to k3nest is lost', api: 'The API server is not available',
         starting: 'The cluster is starting', stopping: 'k3nest is stopping, the virtual machines will shut down',
         rights: (names: string) => `An administrator has revoked operator access to ${names}, but the change is not complete: operators can still modify its resources. k3nest keeps retrying.`, everywhere: 'some namespaces', stay: 'Other pages are unavailable until the connection is restored',
         polling: 'Every 10 s', pollingText: 'This browser cannot establish a live connection to k3nest. Data is refreshed every 10 seconds and logs cannot be followed. Possible causes: this device does not trust the certificate of k3nest, or too many pages are open.',
@@ -50,7 +50,7 @@ export const en = {
         until: (time: string) => `data as of ${time}`,
         trying: (span: string) => span ? `reconnecting (${span})` : 'reconnecting',
         back: (span: string) => `Connection restored after ${span}`,
-        look: (node: string) => `View ${node}`
+        look: 'Show the nodes'
     },
     overview: {
         total: (count: number) => s(count, 'workload'),
@@ -242,43 +242,41 @@ export const en = {
     palette: {title: 'Search', hint: 'Search workloads, namespaces, nodes or pages', found: 'Results', pages: 'Pages', actions: 'Actions', theme: 'Switch between light and dark', none: (text: string) => `No results for “${text}”`},
     keys: {title: 'Keyboard shortcuts', palette: 'Open search', filter: 'Filter this page', move: 'Move in the overview', open: 'Open the details', actions: 'Open the actions menu', close: 'Close, or clear the filter', keys: 'Show this list'},
     node: {
-        ready: 'Ready', cordoned: 'Takes no new pods', notReady: 'Not ready', silent: 'Not responding', off: 'Virtual machine stopped', working: 'Installing', leaving: 'Removing', failed: 'Installation incomplete',
-        failedButReady: 'Installation incomplete, but the node has joined the cluster and accepts pods', unfinished: 'Installation incomplete, virtual machine not started', apiGone: 'Status unknown, virtual machine running', unsure: 'Status unknown', external: 'External node', pressed: 'Ready, with warnings', asking: 'Awaiting confirmation', unknown: 'Not in the cluster', starting: 'Starting'
+        rebuilding: 'Rebuilding', ready: 'Ready', cordoned: 'Takes no new pods', notReady: 'Not ready', silent: 'Not responding', off: 'Virtual machine stopped', working: 'Installing', leaving: 'Removing', failed: 'Installation failed',
+        failedButReady: 'Installation failed, but the node has joined the cluster and accepts pods', unfinished: 'Installation failed, virtual machine not started', apiGone: 'Status unknown, virtual machine running', unsure: 'Status unknown', external: 'External node', pressed: 'Ready, with warnings', asking: 'Awaiting confirmation', unknown: 'Not in the cluster', starting: 'Starting', changing: 'Changing'
     },
     segment: {
-        image: 'System image', files: 'k3s files', network: 'Network', prepare: 'Prepare', power: 'Power on', copy: 'Copy k3s', wait: 'Wait for server', install: 'Install', ready: 'Ready',
+        files: 'Download k3s', prepare: 'Make the virtual machine', power: 'Power on', copy: 'Copy k3s', wait: 'Wait for server', install: 'Install', ready: 'Wait until ready',
         move: 'Move pods', off: 'Power off', leave: 'Leave cluster', erase: 'Delete disk',
-        access: 'Access account', tailnet: 'Join the network', test: 'Pods reach each other', leaveTailnet: 'Leave the network'
+        access: 'Access account', tailnet: 'Join the network', test: 'Pods reach each other', leaveTailnet: 'Leave the network', etcd: 'Leave etcd', role: 'Change role', resize: 'Change size'
     },
     track: {
-        limit: 'Cannot be undone once this step has started', slow: 'taking longer than expected',
-        usual: (span: string) => `usually ${span}`,
+        limit: 'The operation cannot be cancelled once this step has started',
         step: (at: number, of: number, name: string) => `${at}/${of} ${name}`,
         label: (name: string, at: number, of: number) => `Step ${at} of ${of}: ${name}`
     },
     operation: {
-        'node.add': 'Add node', 'node.join': 'Add external node', 'node.remove': 'Remove node', 'node.rebuild': 'Rebuild node', 'node.drain': 'Move pods', 'node.start': 'Start node', 'cluster.create': 'Create the cluster'
+        'node.add': 'Add node', 'node.join': 'Add external node', 'node.remove': 'Remove node', 'node.rebuild': 'Rebuild node', 'node.role': 'Change role', 'node.resize': 'Change size', 'node.start': 'Start node'
     },
     operationDone: {
-        'node.add': 'is ready', 'node.join': 'has joined', 'node.remove': 'is removed', 'node.rebuild': 'is rebuilt', 'node.drain': 'is drained', 'node.start': 'is started', 'cluster.create': 'The cluster is ready'
+        'node.add': 'is ready', 'node.join': 'has joined', 'node.remove': 'is removed', 'node.rebuild': 'is rebuilt', 'node.role': 'has its new role', 'node.resize': 'has its new size', 'node.start': 'is started'
     },
     operationFailed: {
-        'node.add': 'could not be added', 'node.join': 'could not be added', 'node.remove': 'could not be removed', 'node.rebuild': 'could not be rebuilt', 'node.drain': 'could not be drained', 'node.start': 'could not be started', 'cluster.create': 'The cluster could not be created'
+        'node.add': 'could not be added', 'node.join': 'could not be added', 'node.remove': 'could not be removed', 'node.rebuild': 'could not be rebuilt', 'node.role': 'could not change its role', 'node.resize': 'could not change its size', 'node.start': 'could not be started'
     },
     operationState: {queued: 'queued', running: 'running', waiting: 'awaiting confirmation', interrupted: 'interrupted', cancelling: 'cancelling', succeeded: 'completed', failed: 'failed', cancelled: 'cancelled'},
     nodes: {
-        unknown: 'No node information', unknownText: 'Nodes appear here once their status is available.',
-        add: 'Add node', server: 'server', agent: 'agent', cards: 'Cards', rows: 'Table',
+        unknownOf: (total: number) => `${s(total, 'node')}, status unknown`, noHistory: 'No operations yet', add: 'Add node',
         summary: (ready: number, total: number) => ready === total ? `${s(total, 'node')}, all ready` : `${s(total, 'node')}, ${ready} ready`,
         cpus: (count: number) => s(count, 'core'),
         pods: (count: number) => s(count, 'pod'),
-        address: 'Address', version: 'k3s version', disk: 'Disk', role: 'Role', state: 'Status', name: 'Name', machine: 'Size', used: 'Usage',
-        remove: 'Remove…', rebuild: 'Destroy and rebuild…', details: 'Details',
+        address: 'Address', version: 'k3s version', disk: 'Disk', role: 'Role', machine: 'Size',
+        remove: 'Remove', rebuild: 'Destroy and rebuild…',
         stopped: (step: string) => `Stopped at “${step}”`,
         started: (time: string) => `started ${time}`,
         machineOn: 'virtual machine running, disk unchanged', machineOff: 'virtual machine not started',
-        lastLines: 'End of the k3s log', noRetry: 'k3nest does not retry automatically. Choose how to proceed:', lastLine: 'Latest console output',
-        allHistory: 'Show all', podsHere: 'Pods on this node', noPods: 'No pods on this node', carries: 'Workloads on this node', gone: 'Node not found', goneText: 'The node may have been removed. See Activity for its history.', back: 'Back to the nodes', history: 'History'
+        lastLines: 'End of the k3s log', noRetry: 'Nothing is tried again by itself: an administrator decides what is next.', lastLine: 'Latest console output',
+        allHistory: 'Show all', podsHere: 'Pods on this node', noPods: 'No pods on this node', carries: 'Workloads on this node', gone: 'Node not found', goneText: 'The node may have been removed. See Activity for its history.', back: 'Back to the structure'
     },
     tailnet: {
         title: 'Network for external nodes',
@@ -299,13 +297,13 @@ export const en = {
         forget: 'Leave the network…', forgetTitle: 'Leave the network for external nodes', forgetText: 'The container leaves the network, its routes and firewall rules go, and the saved settings and API key are deleted.', forgetSubmit: 'Leave the network', forgotten: 'The container has left the network for external nodes'
     },
     machine: {
-        title: 'Add node', kind: 'Kind of node', vm: 'Virtual machine', external: 'External machine',
-        needsNetwork: 'Set up the network for external nodes before adding a machine.', toNetwork: 'Go to the settings',
+        kind: 'Kind of node', vm: 'Virtual machine', external: 'External machine',
+        needsNetwork: 'The network for external nodes is not ready: no machine can be added now.', toNetwork: 'Show the network',
         host: 'Address', hostNote: 'An IP address or host name the container reaches', port: 'SSH port',
         user: 'User', userNote: 'A user who may use sudo, or root', auth: 'Sign in with', password: 'Password', key: 'Private key', passphrase: 'Passphrase of the key', sudoPassword: 'Password for sudo',
         sudoNote: 'Where sudo asks for a password', secretNote: 'Used only to make the access account of k3nest, then forgotten: it is neither kept nor written down',
         name: 'Name of the node', nameNote: 'Its name in the cluster. The host name of the machine does not change',
-        wrong: {host: 'An IP address or a host name', port: 'A port from 1 to 65535', user: 'This is not a user name', password: 'The password is missing', key: 'Paste a private key in PEM or OpenSSH form', name: 'Lowercase letters, digits and hyphens, and not node followed by a number'},
+        wrong: {host: 'An IP address or a host name', port: 'A port from 1 to 65535', user: 'This is not a user name', password: 'The password is missing', key: 'Paste a private key in PEM or OpenSSH form', name: 'Lowercase letters, digits and hyphens, and not node followed by a number', taken: 'This name is taken'},
         next: 'Next', back: 'Back', same: 'The fingerprint matches',
         whoText: (address: string) => `${address} shows this host key. No password or key has been sent yet.`,
         algorithm: 'Algorithm', fingerprint: 'Fingerprint',
@@ -313,34 +311,47 @@ export const en = {
         checking: 'Signing in and looking at the machine, changing nothing',
         found: 'What was found',
         submit: (name: string) => name ? `Add ${name}` : 'Add',
-        added: (name: string) => `${name} is being added`,
         externalKind: 'External machine', reached: 'SSH address', system: 'Operating system', tailnet: 'Address in the network'
+    },
+    structure: {
+        rangesWill: (pods: string, services: string) => `Addresses: pods ${pods}, services ${services}. They cannot be changed once the cluster is created.`, end: 'Delete the cluster', applyAndRemove: (what: string) => `Apply and remove ${what}`, countOf: (count: number) => s(count, 'node'), machines: (count: number) => `Add ${s(count, 'virtual machine')}`, busy: (names: string) => `Something else is being done with ${names}: the changes can be applied after it`, dropped: (names: string) => `The change of ${names} means nothing any more and was dropped`, replaced: (name: string, was: string) => `The former change of ${name} (${was}) was replaced`, addServer: 'Add a server', begin: {server: 'At least one server is needed', agent: 'Optional, also later'}, unregistered: (name: string) => `${name} is removed`, destroyed: (name: string) => `${name} is removed, and its virtual machine is deleted`, about: {server: 'Run the control plane and etcd, and workloads too', agent: 'Run workloads only'},
+        empty: 'There is no cluster yet', emptyText: 'Add nodes, at least one of them a server, to create the cluster.', none: 'No nodes', dropHere: 'Drop a node here, or press “Add node”',
+        newVm: (number?: number) => number ? `New virtual machine ${number}` : 'New virtual machine', newNode: 'A new node…', moveTo: 'Move to', moveToNew: (name: string) => `Move ${name} to a new node`,
+        drag: (name: string) => `Drag ${name}`, toRole: (role: string) => `Make it ${role === 'agent' ? 'an agent' : 'a server'}`, resize: 'Change its size…', resizeTitle: (name: string) => `Change the size of ${name}`, diskGrows: 'A disk can only grow.',
+        leave: 'Remove', drop: 'Do not add it', undo: 'Undo this change', undoAll: 'Undo all', plan: 'Add to the plan', becomes: (size: string) => `becomes ${size}`,
+        tag: {new: 'new', role: (role: string) => `becomes ${role === 'agent' ? 'an agent' : 'a server'}`, size: 'new size', leaving: 'to be removed'},
+        changes: (count: number) => `${s(count, 'change')} not applied yet`, comma: ', ', look: 'Review and apply', lookNew: 'Review and create',
+        applyTitle: 'Apply the changes', createTitle: 'Create the cluster', apply: 'Apply', create: 'Create', back: 'Back', checking: 'Checking the changes', ordered: 'The changes were ordered and are carried out one after the other',
+        ranges: 'Addresses of the cluster', rangesShort: 'Addresses of the cluster', rangesFixed: 'They cannot be changed once the cluster is created.', rangesSaved: 'The addresses are saved', save: 'Save',
+        rangeOf: {pods: 'Pods', services: 'Services', machines: 'Virtual machines'}, machinesNote: 'Set by NET_PREFIX, an option of the container',
+        rangeWrong: (example: string, from: number, to: number) => `A range with a prefix length of ${from} to ${to}, such as ${example}`,
+        typeCount: (count: string) => `The changes of ${count} nodes lose data. Type ${count} to confirm`,
+        step: {
+            create: (name: string) => `Create the cluster on ${name}`, add: (names: string, role: string) => `Add ${names} (${role})`, role: (name: string, role: string) => `Make ${name} ${role === 'agent' ? 'an agent' : 'a server'}`,
+            resize: (name: string) => `Change the size of ${name}`, remove: (name: string) => `Remove ${name}`, overSsh: (host: string) => `k3s is installed on ${host} over SSH`,
+            machine: (size: string) => `A new virtual machine: ${size}`, sizes: (was: string, size: string) => `${was} becomes ${size}`, destroyed: 'It leaves the cluster, and its virtual machine is deleted with its disk', unregistered: 'It leaves the cluster and the network for external nodes'
+        }
     },
     adding: {
         title: 'Add node',
-        count: 'Count', cpus: 'Cores', memory: 'Memory', disk: 'Disk', more: 'more', fewer: 'less',
-        left: 'Remaining resources of the host', names: (names: string) => `New: ${names}`, version: (version: string) => `k3s ${version}, the same as the server`,
-        thin: 'Disks only use the space that is written, so their sizes may add up to more than is available.',
-        short: 'The host does not have enough memory', tight: 'The host has little memory left',
-        submit: (count: number) => count === 1 ? 'Add 1 node' : `Add ${count} nodes`,
-        free: (value: string) => `${value} free`
+        count: 'Count', cpus: 'Cores', memory: 'Memory', disk: 'Disk', more: 'more', fewer: 'less'
     },
     removing: {
-        title: (name: string) => `Remove ${name}`,
-        lost: 'Permanently lost', moved: 'Moves to other nodes', note: 'Notes', stuck: 'May block', steps: 'Steps',
+        
+        lost: 'Each of these has to be accepted', note: 'Notes', steps: 'Steps',
         type: (name: string) => `Type ${name} to confirm`,
-        submit: (name: string) => `Remove ${name} and its disk`,
+        
         ticks: (count: number) => count === 1 ? '1 item is not confirmed' : `${count} items are not confirmed`,
-        typeFirst: (name: string) => `Type the node name ${name}`,
-        wayBack: 'Can be undone until the disk is deleted', wayBackExternal: 'Can be undone until the node leaves the cluster', submitExternal: (name: string) => `Remove ${name}`, looking: 'Checking the resources on this node', password: 'Enter your password'
+        
+        wayBack: (step: string) => `It cannot be cancelled once “${step}” has started`, looking: 'Checking the resources on this node', 
     },
     rebuilding: {
         title: (name: string) => `Destroy and rebuild ${name}`,
         lossText: 'The disk of this node is deleted. The node is then created again with the same size and name.',
-        text: 'This node never joined the cluster and runs no workloads. Its disk is deleted, and it is created again with the same size.',
+        text: 'The disk of the node is deleted, then it is made again with the same name and size.',
         submit: (name: string) => `Destroy and rebuild ${name}`
     },
-    activity: {title: 'Activity', running: 'Running', past: 'History', none: 'No operation is running', noneText: 'Operations that take time, such as adding, removing, rebuilding and starting nodes, show their progress here and are kept as history.', by: (name: string) => `by ${name}`, supervisor: 'k3nest', command: 'the k3nest command', cancel: 'Undo', steps: 'Steps', log: 'Log', noLog: 'No log', stopped: 'The operation is paused and continues only once confirmed.',
+    activity: {anyway: (what: string) => `${what} all the same`, title: 'Activity', running: 'Running', past: 'History', none: 'No operation is running', noneText: 'Operations that take time, such as adding, removing, rebuilding and starting nodes, show their progress here and are kept as history.', by: (name: string) => `by ${name}`, supervisor: 'k3nest', command: 'the k3nest command', cancel: 'Undo', steps: 'Steps', log: 'Log', noLog: 'No log', stopped: 'The operation is paused and continues only once confirmed.',
         choice: {continue: 'Continue', retry: 'Retry', restore: 'Restore', force: 'Force', cancel: 'Undo'},
         restoreText: 'The steps completed so far are undone.', forceText: {WAIT_BUDGET: 'Ignores the PodDisruptionBudgets and deletes the pods above.', WAIT_PODS: 'Stops waiting for the pods; they end with the node.', WAIT_NEW_LOSSES: 'The data above is permanently lost.', other: 'Skips the wait and continues with the next steps.'}},
     settings: {

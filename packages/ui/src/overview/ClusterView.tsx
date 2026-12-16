@@ -14,8 +14,8 @@ import {cx} from '../lib/cx'
 import {useClock} from '../lib/clock'
 import {useScreen} from '../lib/size'
 import {useWords, type Words} from '../i18n'
-import {Bar} from '../nodes/NodeCard'
-import {besideName, type NodeState} from '../nodes/state'
+import {UsageBars} from '../nodes/NodeCard'
+import {besideName, type NodeState, summaryOf} from '../nodes/state'
 import {HealthLine} from '../parts/HealthLine'
 import {StatusMark} from '../parts/StatusMark'
 import {CLUSTER, hrefOf, nodeHref, overviewHref, type Place} from '../shell/nav'
@@ -81,25 +81,18 @@ function Machines() {
     const nodes: NodeView[] = useNodes()
     const states: Map<string, NodeState> = useNodeStates()
     const load: Record<string, NodeLoad> = useSnapshot(loadOf)
-    const ready: number = nodes.filter((node: NodeView) => states.get(node.name)?.mark === 'ok').length
     return (
         <section className={s.part}>
-            <h2><Link href="/nodes/">{t.place.nodes}</Link><span>{t.nodes.summary(ready, nodes.length)}</span></h2>
+            <h2><Link href="/nodes/">{t.place.nodes}</Link><span>{summaryOf(nodes, words)}</span></h2>
             <ul className={s.box}>
                 {nodes.map((node: NodeView) => {
                     const state: NodeState = states.get(node.name)!
-                    const {cpu, memory, pods} = load[node.name] ?? {}
-                    const {machine} = node
+                    const {pods} = load[node.name] ?? {}
                     return (
                         <li key={node.name}>
                             <Link href={nodeHref(node.name)} className={s.node}>
-                                <span className={s.who}><StatusMark mark={state.mark} size={15} silent/><b>{node.name}</b><span>{node.kind === 'external' ? t.machine.externalKind : node.role}</span><em data-state={state.mark}>{state.reason ? words.reasons.text(besideName(state.reason), words) : t.node[state.word]}</em></span>
-                                {machine ? (
-                                    <>
-                                        <Bar name={t.overview.cpu} used={cpu} of={machine.cpus} text={`${cpu === undefined ? '—' : cpu.toFixed(1)} / ${format.cores(machine.cpus)}`}/>
-                                        <Bar name={t.overview.memory} used={memory} of={machine.memory * 2 ** 20} text={`${memory === undefined ? '—' : (memory / 2 ** 30).toFixed(1)} / ${format.bytes(machine.memory * 2 ** 20)}`}/>
-                                    </>
-                                ) : null}
+                                <span className={s.who}><StatusMark mark={state.mark} size={15} silent/><b>{node.name}</b><span>{node.kind === 'external' ? `${node.role} · ${t.machine.externalKind}` : node.role}</span><em data-state={state.mark}>{state.reason ? words.reasons.text(besideName(state.reason), words) : t.node[state.word]}</em></span>
+                                <UsageBars node={node} load={load[node.name]}/>
                                 <span className={cx(s.small, 'num')}>{[pods === undefined ? '' : t.nodes.pods(pods), node.kubernetes?.version, node.address].filter(Boolean).map((text) => <span key={text}>{text}</span>)}</span>
                             </Link>
                         </li>

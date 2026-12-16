@@ -9,8 +9,5 @@ const PATIENT: number = 120_000
 
 export const machinesApi: MachinesApi = {
     introduce: (host, port, signal) => api<MachineIntroduction>('/api/machines/introduce', {method: 'POST', body: {host, port}, timeout: PATIENT, ...signal ? {signal} : {}}),
-    plan: (order, signal) => api<Plan>('/api/machines/plan', {method: 'POST', body: order, timeout: PATIENT, ...signal ? {signal} : {}}),
-    add: async (order, plan) => {
-        await api('/api/machines', {method: 'POST', body: {...order, plan}, timeout: PATIENT})
-    }
+    plan: (order, signal) => api<Plan>('/api/machines/plan', {method: 'POST', body: order, timeout: PATIENT, ...signal ? {signal} : {}})
 }

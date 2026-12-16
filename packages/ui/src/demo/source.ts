@@ -1,4 +1,5 @@
-import type {NodeView, Operation, Plan, Reason} from 'shared'
+import type {NodeView, Operation, Plan, Reason, StructureChange, StructurePlan} from 'shared'
+import type {StructureApi} from '../structure/api'
 import {permissionsOf, type Permission} from 'shared/access'
 import {
     clusterOverview, judgeNode, LAYOUT_KEY, LAYOUT_NAME, layoutOf, namespaceOverview, quantityOf, type ClaimView, type ClusterData, type ClusterOverview, type Grouping, type Judgement, type KubeObject, type LayerSpec, type Layout, type NamespaceOverview
@@ -7,7 +8,7 @@ import {advanceSample, changeSample, Fleet, FLEET_HOST, sampleCluster, SAMPLE_NA
 import {ApiError, pause} from '../api/http'
 import {applied} from '../change/apply'
 import {patchOf, revisionsOf, selectorOf, subjectOf, type Order, type Patch, type Subject, type Target} from '../change/orders'
-import type {Link, NewNodes, NodeLoad, Sizes, Snapshot, Source, Taking, Trouble} from '../data/model'
+import type {Link, NewNodes, NodeLoad, Sizes, Snapshot, Source, Trouble} from '../data/model'
 import {share} from '../lib/share'
 import type {Kind} from '../data/kinds'
 import type {Followed, ListSpec, ListState} from '../data/list'
@@ -101,25 +102,15 @@ class Demonstration implements Source {
 
     public sizes = (): Promise<Sizes> => Promise.resolve({defaults: {count: 1, cpus: 2, memory: 3072, disk: 20}, most: {count: 20, cpus: FLEET_HOST.cpus, memory: 16_384, disk: 500}})
 
-    public planAddition = async (order: NewNodes): Promise<Plan> => {
-        await pause(60)
-        return this.#fleet.planAddition(order)
-    }
-
-    public addNodes = async (order: NewNodes): Promise<void> => {
-        this.#fleet.add(order, ME, Date.now())
-        this.#publish()
-    }
-
-    public planTaking = async (node: string, kind: Taking): Promise<Plan> => {
+    public planRebuild = async (node: string): Promise<Plan> => {
         await pause(200)
-        const plan: Plan | undefined = this.#fleet.planRemoval(node, kind)
+        const plan: Plan | undefined = this.#fleet.planRemoval(node, 'node.rebuild')
         if (!plan) throw new ApiError({code: 'E_NODE_UNKNOWN'}, 404)
         return plan
     }
 
-    public takeNode = async (node: string, plan: Plan): Promise<void> => {
-        this.#fleet.take(node, plan, ME, Date.now())
+    public rebuildNode = async (node: string): Promise<void> => {
+        this.#fleet.take(node, this.#fleet.planRemoval(node, 'node.rebuild')!, ME, Date.now())
         this.#publish()
     }
 
@@ -167,6 +158,20 @@ class Demonstration implements Source {
     public tailnet = demoTailnet
 
     public machines = demoMachines
+
+    public structure: StructureApi = {
+        plan: async (changes: StructureChange[]): Promise<StructurePlan> => {
+            await pause(300)
+            return this.#fleet.planStructure(changes)
+        },
+        apply: async (changes: StructureChange[]): Promise<void> => {
+            await pause(200)
+            this.#fleet.applyStructure(changes, ME, Date.now())
+            this.#publish()
+        },
+        ranges: async () => ({pods: '10.42.0.0/16', services: '10.43.0.0/16', machines: '10.89.0.0/24'}),
+        setRanges: () => Promise.resolve()
+    }
 
     public layout = (namespace: string): Layout => {
         const layout: Layout = share(this.#known.get(namespace), layoutOf(this.#layouts, namespace))
@@ -366,7 +371,7 @@ class Demonstration implements Source {
         const before: Snapshot | undefined = this.#snapshot
         const cluster: ClusterOverview = clusterOverview({...this.#data, pods: [...this.#data.pods ?? [], ...this.#beyond.pods ?? []], podMetrics: [...this.#data.podMetrics ?? [], ...this.#beyond.podMetrics ?? []]}, {now: new Date(this.#until())})
         const nodes: NodeView[] = this.#link.state === 'api' ? this.#fleet.views.map((node: NodeView) => ({...node, kubernetes: null})) : this.#fleet.views
-        const next: Snapshot = {link: this.#link, person: {name: 'admin', role: 'administrator'}, may: ALL, cluster, nodes, load: this.#loads(), operations: this.#fleet.operations as Operation[], tooOpen: [], rights: Object.fromEntries(this.#data.namespaces?.map(({metadata}: KubeObject) => [metadata.name, true]) ?? [])}
+        const next: Snapshot = {link: this.#link, person: {name: 'admin', role: 'administrator'}, may: ALL, cluster, nodes, nodesKnown: true, load: this.#loads(), operations: this.#fleet.operations as Operation[], tooOpen: [], rights: Object.fromEntries(this.#data.namespaces?.map(({metadata}: KubeObject) => [metadata.name, true]) ?? [])}
         this.#snapshot = share(before, next)
         for (const listener of this.#listeners) listener()
     }

@@ -138,9 +138,9 @@ describe('k3nest command', (): void => {
         assert.match((await k3nest(port, 'node', 'add', '--memory', '8192')).stdout, /not enough memory: 9000 MiB wanted[\s\S]*It cannot be done\./)
         answers['node.add'] = [[operation({kind: 'node.add', node: 'node3'}), operation({kind: 'node.add', node: 'node4', id: 'mxm2yxpwnm'})]]
         messages.length = 0
-        const {code, stdout} = await k3nest(port, 'node', 'add', '--count', '2', '--disk', '30G', '--force', '--yes', '--no-wait')
+        const {code, stdout} = await k3nest(port, 'node', 'add', '--count', '2', '--disk', '30G', '--role', 'server', '--force', '--yes', '--no-wait')
         assert.strictEqual(code, 0)
-        assert.deepStrictEqual(messages[1], {cmd: 'node.add', disk: '30G', count: 2, force: true})
+        assert.deepStrictEqual(messages[1], {cmd: 'node.add', disk: '30G', count: 2, role: 'server', force: true})
         assert.match(stdout, /node3: operation mxm2yxpwnl\nnode4: operation mxm2yxpwnm\n$/)
     })
 

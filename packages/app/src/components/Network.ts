@@ -94,14 +94,26 @@ export class Network extends Component {
         await run('ip', ['link', 'set', BRIDGE, 'up'])
         await this.enableForwarding()
         await this.addRule(iptables, 'nat', ['POSTROUTING', '-s', `${this.spec.netPrefix}.0/24`, '!', '-o', BRIDGE, '-j', 'MASQUERADE'])
-        const server: string = this.spec.nodeAddress(1)
-        //The replies return through the connection tracking: no other rule is needed. LOCAL: only what is meant for the
-        //container itself, not what it passes on
-        for (const [, port, target] of this.forwardedPorts) await this.addRule(iptables, 'nat', [
-            'PREROUTING', '-p', 'tcp', '!', '-i', BRIDGE, '-m', 'addrtype', '--dst-type', 'LOCAL', '--dport', String(port), '-j', 'DNAT', '--to-destination', `${server}:${target}`
-        ])
-        this.log.info('Network: %s %s/24, NAT with %s, forwarded to %s: %s', BRIDGE, this.spec.gateway, iptables, server,
-            this.forwardedPorts.map(([, port, target]): string => port === target ? String(port) : `${port} to ${target}`).join(', '))
+        this.log.info('Network: %s %s/24, NAT with %s', BRIDGE, this.spec.gateway, iptables)
+    }
+
+    #forwarded: string | undefined
+
+    /**
+     * Lead the published ports to a server, wherever it is. The replies return through the connection tracking
+     * @param address none while there is no server
+     */
+    public async forwardTo(address: string | undefined): Promise<void> {
+        if (address === this.#forwarded) return
+        const iptables: string = await this.findIPTables()
+        //LOCAL: only what is meant for the container itself, not what it passes on
+        const ruleTo = (to: string, port: number, target: number): string[] => [
+            'PREROUTING', '-p', 'tcp', '!', '-i', BRIDGE, '-m', 'addrtype', '--dst-type', 'LOCAL', '--dport', String(port), '-j', 'DNAT', '--to-destination', `${to}:${target}`
+        ]
+        if (this.#forwarded) for (const [, port, target] of this.forwardedPorts) await succeeds(iptables, ['-t', 'nat', '-D', ...ruleTo(this.#forwarded, port, target)])
+        if (address) for (const [, port, target] of this.forwardedPorts) await this.addRule(iptables, 'nat', ruleTo(address, port, target))
+        this.#forwarded = address
+        if (address) this.log.info('Forwarded to %s: %s', address, this.forwardedPorts.map(([, port, target]): string => port === target ? String(port) : `${port} to ${target}`).join(', '))
     }
 
     /**

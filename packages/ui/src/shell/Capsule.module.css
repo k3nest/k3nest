@@ -60,34 +60,7 @@
 }
 
 .steps {
-    display: flex;
-    gap: 2px;
-}
-
-.steps i {
-    width: 10px;
-    height: 4px;
-    border-radius: 1.5px;
-    background: light-dark(rgb(20 26 40 / .16), rgb(255 255 255 / .2));
-}
-
-.steps i[data-state="done"] {
-    background: var(--progress);
-}
-
-.steps i[data-state="running"] {
-    background: var(--progress);
-    animation: beat 1.5s ease-in-out infinite;
-}
-
-.steps i[data-state="failed"] {
-    background: var(--bad);
-}
-
-@keyframes beat {
-    50% {
-        opacity: .3;
-    }
+    width: 88px;
 }
 
 .time {

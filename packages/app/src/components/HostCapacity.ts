@@ -3,7 +3,7 @@ import {Inject} from 'lakutata/decorator/di'
 import {readFile, stat, statfs} from 'node:fs/promises'
 import {availableParallelism, totalmem} from 'node:os'
 import type {Finding} from 'shared'
-import {assessCapacity, bytesOf, type HostFacts, memoryOf} from '../lib/capacity.js'
+import {assessAll, assessCapacity, bytesOf, type HostFacts, memoryOf} from '../lib/capacity.js'
 import type {MachineSize, NodeRecord} from '../lib/nodes.js'
 import type {ClusterSpec} from './ClusterSpec.js'
 import type {Host} from './Host.js'
@@ -36,6 +36,33 @@ export class HostCapacity extends Component {
      */
     public async assess(size: MachineSize, count: number, without?: string): Promise<Finding[]> {
         return assessCapacity(await this.facts(without), size, count)
+    }
+
+    /**
+     * Whether there is room for new nodes of several sizes together
+     * @param sizes
+     */
+    public async assessAll(sizes: readonly MachineSize[]): Promise<Finding[]> {
+        return assessAll(await this.facts(), sizes)
+    }
+
+    /**
+     * Whether a node may have another size. What it has now is given back first, and only what becomes more is asked for
+     * @param name
+     * @param from
+     * @param to
+     */
+    public async assessResize(name: string, from: MachineSize, to: MachineSize): Promise<Finding[]> {
+        const facts: HostFacts = await this.facts(name)
+        const pid: number | undefined = this.machines.processes.get(name)
+        const used: number = await stat(`${this.spec.nodeDirectory(name)}/disk.qcow2`).then(({blocks}): number => blocks * 512, (): number => 0)
+        const findings: Finding[] = assessCapacity({
+            ...facts,
+            memoryAvailable: facts.memoryAvailable + (pid ? await residentMemory(pid) : 0),
+            diskFree: facts.diskFree + used
+        }, to, 1)
+        const more: Record<string, boolean> = {MEMORY: to.memory > from.memory, DISK: bytesOf(to.disk) > bytesOf(from.disk), CPU: to.cpus > from.cpus}
+        return findings.filter(({code}: Finding): boolean => more[code.split('_')[0]])
     }
 
     /**

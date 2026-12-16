@@ -61,7 +61,7 @@ export class K3sReleases extends Component {
      * newer than its server; until then the one asked for
      */
     public async version(): Promise<string> {
-        if (!this.registry.exists || this.registry.server.installation === 'pending') return this.spec.k3sVersion
+        if (this.registry.server?.installation !== 'complete') return this.spec.k3sVersion
         return (await readFile(this.versionFile, 'utf8')).trim()
     }
 

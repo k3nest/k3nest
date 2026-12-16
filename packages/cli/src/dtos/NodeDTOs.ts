@@ -28,6 +28,9 @@ export class AddDTO extends OrderDTO {
     @Expect(DTO.Number().integer().min(1).default(1).description('How many nodes'))
     public count: number
 
+    @Expect(DTO.String().valid('server', 'agent').default('agent').description('server runs the control plane, agent the workloads. A new cluster begins with a server'))
+    public role: 'server' | 'agent'
+
     @Expect(DTO.Boolean().default(false).description('Also when this host has no room for it: a node may be ended when the memory runs out'))
     public force: boolean
 }

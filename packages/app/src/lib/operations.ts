@@ -22,6 +22,10 @@ export interface OperationRecord {
      */
     memory: Record<string, unknown>
     lane?: Lane
+    /**
+     * The operations that have to have succeeded before this one begins
+     */
+    after?: string[]
 }
 
 /**
@@ -84,8 +88,8 @@ export interface Procedure {
     undo?: (context: StepContext) => Promise<void>
 
     /**
-     * What becomes of an operation when a step has failed before the limit. ask: it stops there, and the person tries again
-     * or goes back. end: it is over
+     * What becomes of an operation when a step has failed. ask: it stops there, and the person tries again
+     * or, before the limit, goes back. end: it is over
      */
     onFailure: (context: StepContext, reason: Reason) => Promise<'ask' | 'end'>
 

@@ -87,11 +87,10 @@ export function whyOf({error, waitingFor}: Operation): string | undefined {
     return reason && textOf(reason).split('\n')[0]
 }
 
-export function stepText({code, state, startedAt, endedAt, progress, usualMs}: OperationStep): string {
+export function stepText({code, state, startedAt, endedAt, progress}: OperationStep): string {
     const seconds: number | undefined = startedAt ? Math.round(((endedAt ? Date.parse(endedAt) : Date.now()) - Date.parse(startedAt)) / 1000) : undefined
     const details: (string | undefined | false)[] = [
         seconds === undefined ? undefined : `${seconds} s`,
-        state === 'running' && usualMs !== undefined && `usually ${Math.round(usualMs / 1000)} s`,
         progress && (progress.unit === 'pods'
             ? `${progress.done} of ${progress.total ?? '?'} pods`
             : `${Math.round(progress.done / 1048576)}${progress.total ? ` of ${Math.round(progress.total / 1048576)}` : ''} MiB`)

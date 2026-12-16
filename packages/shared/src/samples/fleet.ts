@@ -1,4 +1,5 @@
-import type {Finding, NodeView, Operation, OperationKind, OperationStep, Permitted, Plan, Reason, StepCode} from '../index.js'
+import type {Finding, NodeRole, NodeView, Operation, OperationKind, OperationStep, Permitted, Plan, Reason, StepCode, StructureChange, StructurePlan} from '../index.js'
+import {conflictsOf, isAgent, limitOf, type Member, stagesOf} from '../structure/index.js'
 
 export type Choice = NonNullable<Operation['choices']>[number]
 
@@ -10,6 +11,7 @@ export interface FleetOrder {
     cpus: number
     memory: number
     disk: number
+    role?: NodeRole
 }
 
 /**
@@ -33,13 +35,19 @@ const VERSION: string = 'v1.37.3+k3s1'
  * How long each step takes here, in milliseconds. Some of it is faster than in life: nobody watches for a minute and a half
  */
 const TAKES: Record<StepCode, number> = {
-    baseImage: 8000, k3sFiles: 5000, network: 1000,
-    prepare: 1200, start: 2500, reach: 9000, copy: 6000, waitServer: 0, install: 14000, waitReady: 7000, sync: 1500,
+    k3sFiles: 5000, prepare: 1200, start: 2500, reach: 9000, copy: 6000, waitServer: 0, install: 14000, waitReady: 7000, sync: 1500,
     cordon: 800, drain: 12000, powerOff: 5000, leaveCluster: 1500, deleteDisk: 2200, forget: 500,
-    access: 2000, tailnet: 4000, podTest: 8000, leaveTailnet: 1500
+    access: 2000, tailnet: 4000, podTest: 8000, leaveTailnet: 1500,
+    leaveEtcd: 1500, switchRole: 6000, resize: 800
 }
 
 const INSTALL: StepCode[] = ['prepare', 'start', 'reach', 'copy', 'install', 'waitReady', 'sync']
+
+const JOIN: StepCode[] = ['k3sFiles', 'access', 'copy', 'tailnet', 'install', 'waitReady', 'podTest', 'sync']
+
+const ROLE: Record<NodeRole, StepCode[]> = {server: ['switchRole', 'waitReady'], agent: ['leaveEtcd', 'switchRole', 'waitReady']}
+
+const RESIZE: StepCode[] = ['cordon', 'drain', 'powerOff', 'resize', 'start', 'reach', 'waitReady']
 
 const LEAVE: StepCode[] = ['cordon', 'drain', 'powerOff', 'leaveCluster', 'deleteDisk']
 
@@ -70,7 +78,7 @@ const isOpen = ({state, choices}: Operation): boolean => !['succeeded', 'cancell
 function stepsOf(codes: readonly StepCode[], done: number, startedAt: number): OperationStep[] {
     let at: number = startedAt
     return codes.map((code: StepCode, index: number): OperationStep => {
-        const step: OperationStep = {code: code, state: index < done ? 'done' : index === done ? 'running' : 'pending', usualMs: TAKES[code], ...(code === 'deleteDisk' ? {limit: true} : {})}
+        const step: OperationStep = {code: code, state: index < done ? 'done' : index === done ? 'running' : 'pending', ...(code === limitOf(codes) ? {limit: true} : {})}
         if (index <= done) step.startedAt = iso(at)
         if (index < done) step.endedAt = iso(at += TAKES[code])
         return step
@@ -114,6 +122,11 @@ export class Fleet {
      */
     readonly #logs: Map<string, string> = new Map()
 
+    /**
+     * The operations that have to be over before one begins, and what it makes of its node
+     */
+    readonly #orders: Map<string, { after: string[], role?: NodeRole, size?: { cpus: number, memory: number, disk: string } }> = new Map()
+
     #next: number
 
     #count: number = 0
@@ -129,8 +142,7 @@ export class Fleet {
         this.#next = Math.max(0, ...indices) + 1
         const day: number = 24 * 3600000
         this.operations = [
-            this.record('node.add', names[names.length - 1], stepsOf(INSTALL, INSTALL.length, now - 1.1 * day), now - 1.1 * day, {state: 'succeeded', endedAt: iso(now - 1.1 * day + 42000)}),
-            this.record('cluster.create', undefined, stepsOf(['baseImage', 'k3sFiles', 'network'], 3, now - 9 * day), now - 9 * day, {by: {kind: 'supervisor'}, state: 'succeeded', endedAt: iso(now - 9 * day + 187000)})
+            this.record('node.add', names[names.length - 1], stepsOf(INSTALL, INSTALL.length, now - 1.1 * day), now - 1.1 * day, {state: 'succeeded', endedAt: iso(now - 1.1 * day + 42000)})
         ]
         if (calm) return
         //One that is being built, as somebody has just added it
@@ -157,7 +169,7 @@ export class Fleet {
             machine: {state: 'running', cpus: 2, memory: index === 1 ? 4096 : 3072, disk: '20G'},
             kubernetes: {ready: true, schedulable: true, version: VERSION},
             operation: null,
-            can: {console: {allowed: true}, power: refused('E_RUNNING'), rebuild: {allowed: true}, remove: {allowed: true}, drain: refused('E_NOT_YET')},
+            can: {console: {allowed: true}, power: refused('E_RUNNING'), rebuild: {allowed: true}, remove: {allowed: true}, role: {allowed: true}, resize: {allowed: true}},
             ...changes
         }
     }
@@ -185,7 +197,7 @@ export class Fleet {
         return this.nodes.map((node: NodeView): NodeView => {
             const operation: Operation | undefined = this.operations.find((each: Operation): boolean => each.node === node.name && isOpen(each))
             const busy: Permitted | undefined = operation && refused('E_BUSY', {operation: operation.id, kind: operation.kind})
-            const server: Permitted | undefined = node.role === 'server' ? refused('E_ONLY_SERVER') : undefined
+            const server: Permitted | undefined = node.role === 'server' && this.nodes.filter(({role}: NodeView): boolean => role === 'server').length === 1 ? refused('E_ONLY_SERVER') : undefined
             const installed: boolean = node.installation === 'installed'
             return {
                 ...node,
@@ -194,8 +206,9 @@ export class Fleet {
                     console: node.machine?.state === 'running' ? {allowed: true} : refused('E_STOPPED'),
                     power: busy ?? (!installed ? refused('E_NOT_INSTALLED') : node.machine?.state === 'running' ? refused('E_RUNNING') : {allowed: true}),
                     rebuild: (installed ? server : undefined) ?? busy ?? {allowed: true},
-                    remove: server ?? busy ?? {allowed: true},
-                    drain: refused('E_NOT_YET')
+                    remove: busy ?? {allowed: true},
+                    role: installed ? busy ?? {allowed: true} : refused('E_NOT_INSTALLED'),
+                    resize: node.kind === 'external' ? refused('E_EXTERNAL') : installed ? busy ?? {allowed: true} : refused('E_NOT_INSTALLED')
                 }
             }
         })
@@ -227,6 +240,15 @@ export class Fleet {
                 this.takenBack(operation, now)
                 changed = true
             }
+            if (operation.state === 'queued') {
+                const before: (Operation | undefined)[] = (this.#orders.get(operation.id)?.after ?? []).map((id: string): Operation | undefined => this.operations.find((each: Operation): boolean => each.id === id))
+                if (before.some((each: Operation | undefined): boolean => !!each && isOpen(each))) continue
+                const failed: Operation | undefined = before.find((each: Operation | undefined): each is Operation => !!each && each.state !== 'succeeded')
+                if (failed) this.update(operation.id, {state: 'interrupted', waitingFor: {code: 'WAIT_BEFORE', params: {kind: failed.kind, node: failed.node ?? ''}}, choices: ['continue']})
+                else this.update(operation.id, {state: 'running', waitingFor: undefined, steps: operation.steps.map((step: OperationStep, index: number): OperationStep => index ? step : {...step, state: 'running', startedAt: iso(now)})})
+                changed = true
+                continue
+            }
             if (operation.state !== 'running') continue
             const at: number = operation.steps.findIndex(({state}: OperationStep): boolean => state === 'running')
             const step: OperationStep | undefined = operation.steps[at]
@@ -244,7 +266,74 @@ export class Fleet {
         return changed
     }
 
-    public planAddition({count, cpus, memory, disk}: FleetOrder): Plan {
+    /**
+     * What a set of changes would do
+     */
+    public planStructure(changes: StructureChange[]): StructurePlan {
+        const members: Member[] = this.nodes.map(({name, role}: NodeView): Member => ({name: name, role: role}))
+        const findings: Finding[] = conflictsOf(changes, members)
+        const parts: StructurePlan['parts'] = stagesOf(changes, members).flat().map((index: number): StructurePlan['parts'][number] => {
+            const change: StructureChange = changes[index]
+            if (change.do === 'add') {
+                const plan: Plan = this.planAddition({count: change.count, cpus: change.cpus ?? 2, memory: change.memory ?? 2048, disk: parseInt(change.disk ?? '20G'), role: change.role})
+                return {change: index, nodes: String(plan.findings[0].params!.names).split(', '), plan: plan}
+            }
+            if (change.do === 'join') return {change: index, nodes: [change.machine.name], plan: this.simple('node.join', JOIN, [{code: 'MACHINE_NAME', level: 'ok', group: 'name', params: {name: change.machine.name}}])}
+            const {node: name} = change
+            const params: Record<string, string> = {node: name}
+            if (change.do === 'remove') return {change: index, nodes: [name], plan: this.planRemoval(name, 'node.remove', !findings.length)!}
+            if (change.do === 'role') return {change: index, nodes: [name], plan: this.simple('node.role', ROLE[change.role], [{code: 'ROLE_RESTARTS', level: 'note', group: 'cluster', params: params}])}
+            return {change: index, nodes: [name], plan: this.simple('node.resize', RESIZE, [{code: 'NODE_RESTARTS', level: 'note', group: 'cluster', params: params}, {code: 'PODS_MOVE', level: 'note', group: 'pods', params: {...params, count: this.podsOf(name)}}])}
+        })
+        const losing: string[] = parts.filter(({plan}): boolean => plan.confirm === 'typed').flatMap(({nodes}): string[] => nodes)
+        return {
+            hash: JSON.stringify([changes.map((change: StructureChange): unknown => change.do === 'join' ? change.machine.name : change), parts.map(({plan}): string => plan.hash)]),
+            findings: findings,
+            parts: parts,
+            startable: !!parts.length && !findings.length && parts.every(({plan}): boolean => plan.startable),
+            ...(losing.length ? {confirm: losing.length === 1 ? losing[0] : String(losing.length)} : {})
+        }
+    }
+
+    protected simple(kind: OperationKind, steps: StepCode[], findings: Finding[]): Plan {
+        return {kind: kind, hash: `${kind}/${steps.length}`, findings: findings, steps: steps, startable: true, confirm: 'simple'}
+    }
+
+    /**
+     * Carry out a set of changes: each waits for those before it
+     * @returns the operations, in order
+     */
+    public applyStructure(changes: StructureChange[], by: Operation['by'], now: number): string[] {
+        const all: string[] = []
+        let before: string[] = []
+        const order = (id: string, after: string[], what: { role?: NodeRole, size?: { cpus: number, memory: number, disk: string } } = {}): string => {
+            this.#orders.set(id, {after: after, ...what})
+            this.update(id, {state: 'queued'})
+            all.push(id)
+            return id
+        }
+        const parts = this.planStructure(changes).parts
+        for (const stage of stagesOf(changes, this.nodes.map(({name, role}: NodeView): Member => ({name: name, role: role})))) {
+            const ids: string[] = []
+            for (const index of stage) {
+                const change: StructureChange = changes[index]
+                const after: string[] = isAgent(change) ? before : ids.length ? [ids.at(-1)!] : before
+                if (change.do === 'add') for (const id of this.add({count: change.count, cpus: change.cpus ?? 2, memory: change.memory ?? 2048, disk: parseInt(change.disk ?? '20G'), role: change.role}, by, now)) ids.push(order(id, change.role === 'server' && ids.length ? [ids.at(-1)!] : after))
+                else if (change.do === 'join') {
+                    const {name, role, host, port} = change.machine
+                    this.nodes = [...this.nodes, {...this.machine(0), name: name, kind: 'external', role: role, architecture: 'x86_64', address: '100.64.0.7', machine: null, external: {host: host, port: port, os: 'Ubuntu 24.04.5 LTS', tailnet: '100.64.0.7'}, installation: 'waiting', kubernetes: {ready: false, schedulable: false, version: ''}}]
+                    ids.push(order(this.begin('node.join', name, JOIN, by, now, true), after))
+                } else {
+                    const {plan} = parts.find(({change: at}): boolean => at === index)!
+                    ids.push(order(this.begin(plan.kind, change.node, plan.steps, by, now, true), after, change.do === 'role' ? {role: change.role} : change.do === 'resize' ? {size: {cpus: change.cpus, memory: change.memory, disk: change.disk}} : {}))
+                }
+            }
+            before = ids
+        }
+        return all
+    }
+
+    public planAddition({count, cpus, memory, disk, role = 'agent'}: FleetOrder): Plan {
         const overhead: number = 256
         const machines: NonNullable<NodeView['machine']>[] = this.nodes.flatMap(({machine}: NodeView) => machine ? [machine] : [])
         const promised: number = machines.reduce((sum: number, machine): number => sum + machine.memory + overhead, 0)
@@ -258,7 +347,7 @@ export class Fleet {
         const crowded: boolean = cores.wanted + given > 2 * FLEET_HOST.cpus
         const findings: Finding[] = [
             {code: 'NAMES', level: 'ok', group: 'name', params: {names: Array.from({length: count}, (_: unknown, index: number): string => `node${this.#next + index}`).join(', '), count: count, cpus: cpus, memory: memory, disk: `${disk}G`}},
-            {code: 'SERVER_READY', level: 'ok', group: 'cluster', params: {node: 'node1'}},
+            this.nodes.length ? {code: 'SERVER_READY', level: 'ok', group: 'cluster', params: {node: 'node1'}} : {code: role === 'server' ? 'FIRST_SERVER' : 'SERVER_PLANNED', level: 'ok', group: 'cluster'},
             {code: 'FILES_CACHED', level: 'ok', group: 'host', params: {version: VERSION}},
             {code: short ? 'MEMORY_SHORT' : tight ? 'MEMORY_TIGHT' : 'MEMORY_OK', level: short ? 'blocker' : tight ? 'warning' : 'ok', group: 'host', params: {wanted: wanted, available: FLEET_HOST.memory, promised: promised, left: left, reserve: 512}},
             {code: disk * count > FLEET_HOST.disk ? 'DISK_TIGHT' : 'DISK_OK', level: disk * count > FLEET_HOST.disk ? 'warning' : 'ok', group: 'host', params: bytes},
@@ -267,10 +356,10 @@ export class Fleet {
         return {kind: 'node.add', hash: `${count}x${cpus}x${memory}x${disk}/${this.#next}`, findings: findings, steps: INSTALL, startable: !short, confirm: 'simple'}
     }
 
-    public add({count, cpus, memory, disk}: FleetOrder, by: Operation['by'], now: number): string[] {
+    public add({count, cpus, memory, disk, role = 'agent'}: FleetOrder, by: Operation['by'], now: number): string[] {
         return Array.from({length: count}, (_: unknown, added: number): string => {
             const index: number = this.#next++
-            this.nodes = [...this.nodes, this.machine(index, {installation: 'waiting', kubernetes: {ready: false, schedulable: false, version: ''}, machine: {state: 'stopped', cpus: cpus, memory: memory, disk: `${disk}G`}})]
+            this.nodes = [...this.nodes, this.machine(index, {role: role, installation: 'waiting', kubernetes: {ready: false, schedulable: false, version: ''}, machine: {state: 'stopped', cpus: cpus, memory: memory, disk: `${disk}G`}})]
             //They start one after the other, as on a machine without much to spare
             const operation: Operation = this.record('node.add', `node${index}`, stepsOf(INSTALL, 0, now + added * 2500), now, {by: by, cancellable: true})
             this.operations = [operation, ...this.operations]
@@ -278,7 +367,12 @@ export class Fleet {
         })
     }
 
-    public planRemoval(name: string, kind: 'node.remove' | 'node.rebuild'): Plan | undefined {
+    /**
+     * @param name
+     * @param kind
+     * @param replaced whether another server is there when this one goes
+     */
+    public planRemoval(name: string, kind: 'node.remove' | 'node.rebuild', replaced: boolean = false): Plan | undefined {
         const node: NodeView | undefined = this.views.find((each: NodeView): boolean => each.name === name)
         if (!node) return undefined
         const after: StepCode[] = kind === 'node.remove' ? ['forget'] : INSTALL
@@ -292,13 +386,11 @@ export class Fleet {
             confirm: findings.some(({level}: Finding): boolean => level === 'loss') ? 'typed' : 'simple'
         })
         if (node.operation) return plan([{code: 'NODE_BUSY', level: 'blocker', group: 'cluster', params: {...params, ...node.can.remove.reason?.params}}], ['powerOff', 'deleteDisk', ...after])
-        if (node.role === 'server') return plan([{code: 'ONLY_SERVER', level: 'blocker', group: 'cluster', params: params}], ['powerOff', 'deleteDisk', ...after])
+        if (node.role === 'server' && !node.can.rebuild.allowed && !replaced) return plan([{code: 'ONLY_SERVER', level: 'blocker', group: 'cluster', params: params}], ['powerOff', 'deleteDisk', ...after])
         if (!node.kubernetes?.version) return plan([{code: 'NOT_IN_CLUSTER', level: 'ok', group: 'cluster', params: params}], ['powerOff', 'deleteDisk', ...after])
         const silent: boolean = !node.kubernetes.ready
         const volumes: FleetVolume[] = this.volumesOf(name)
-        const last: boolean = kind === 'node.remove' && this.nodes.filter(({role}: NodeView): boolean => role === 'agent').length === 1
         return plan([
-            ...(last ? [{code: 'LAST_AGENT', level: 'warning' as const, group: 'cluster' as const, params: params}] : []),
             {code: 'PODS_MOVE', level: 'note', group: 'pods', params: {...params, count: this.podsOf(name)}},
             {code: 'PODS_STAY', level: 'note', group: 'pods', params: {...params, count: 3}},
             {code: 'PODS_UNMANAGED', level: 'loss', group: 'pods', allow: 'unmanaged', params: {...params, count: 1}, items: [{name: 'debug-shell-x7', namespace: 'shop'}]},
@@ -388,7 +480,7 @@ export class Fleet {
     protected takenBack({id, kind, node, steps}: Operation, now: number): void {
         this.update(id, {state: 'cancelled', endedAt: iso(now), steps: steps.map((step: OperationStep): OperationStep => step.state === 'done' || step.state === 'failed' ? step : {...step, state: 'skipped'})})
         this.note(id, now, 'cancelled')
-        if (kind === 'node.add') {
+        if (kind === 'node.add' || kind === 'node.join') {
             this.nodes = this.nodes.filter(({name}: NodeView): boolean => name !== node)
             return
         }
@@ -433,16 +525,19 @@ export class Fleet {
             ...(after ? {} : {state: 'succeeded', cancellable: false, endedAt: iso(now)})
         })
         this.note(id, now, `${code}: done`)
-        const machine: NonNullable<NodeView['machine']> = this.nodes.find((each: NodeView): boolean => each.name === name)!.machine!
+        const machine: NodeView['machine'] = this.nodes.find((each: NodeView): boolean => each.name === name)!.machine
+        const {role, size} = this.#orders.get(id) ?? {}
         if (code === 'cordon') this.change(name, {kubernetes: {ready: true, schedulable: false, version: VERSION}})
         if (code === 'drain') this.onMoved(name, 'left')
-        if (code === 'powerOff') this.change(name, {machine: {...machine, state: 'stopped'}, kubernetes: {ready: false, schedulable: false, version: ''}})
+        if (code === 'resize' && machine && size) this.change(name, {machine: {...machine, ...size}})
+        if (code === 'switchRole' && role) this.change(name, {role: role})
+        if (code === 'powerOff') this.change(name, {machine: machine && {...machine, state: 'stopped'}, kubernetes: {ready: false, schedulable: false, version: ''}})
         if (code === 'deleteDisk') this.change(name, {installation: 'waiting'})
-        if (code === 'start') this.change(name, {machine: {...machine, state: 'running'}})
+        if (code === 'start') this.change(name, {machine: machine && {...machine, state: 'running'}})
         if (code === 'copy') this.change(name, {installation: 'installing'})
         if (code === 'forget') this.nodes = this.nodes.filter((each: NodeView): boolean => each.name !== name)
         if (code === 'sync' || (code === 'waitReady' && !after)) {
-            this.change(name, {installation: 'installed', kubernetes: {ready: true, schedulable: true, version: VERSION}})
+            this.change(name, {installation: 'installed', kubernetes: {ready: true, schedulable: true, version: VERSION, ...(machine ? {} : {capacity: {cpus: 4, memory: 7936}})}})
             this.onMoved(name, 'joined')
         }
     }

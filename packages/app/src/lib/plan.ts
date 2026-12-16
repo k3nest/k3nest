@@ -1,15 +1,16 @@
 import {createHash} from 'node:crypto'
-import type {Finding, Plan, StepCode} from 'shared'
+import type {Finding, NodeRole, Plan, StepCode} from 'shared'
 import type {KubeObject} from 'shared/health'
 import {budgetsOf, controllerOf, hasScratchData, isReady, livesOn, sortPods, withoutRoom} from './drain.js'
-import type {NodeRecord} from './nodes.js'
+import {bytesOf} from './capacity.js'
+import {isVm, type MachineSize, type NodeRecord} from './nodes.js'
 
 /**
  * What installs a node that has a place in the list
- * @param node
+ * @param founds whether it makes the cluster: every other node waits for a server to join
  */
-export function installationSteps(node: Pick<NodeRecord, 'role'>): StepCode[] {
-    return ['prepare', 'start', 'reach', 'copy', ...(node.role === 'agent' ? ['waitServer' as const] : []), 'install', 'waitReady', 'sync']
+export function installationSteps(founds: boolean): StepCode[] {
+    return ['prepare', 'start', 'reach', 'copy', ...(founds ? [] : ['waitServer' as const]), 'install', 'waitReady', 'sync']
 }
 
 /**
@@ -23,9 +24,10 @@ export interface RemovalFacts {
      */
     cluster: boolean
     /**
-     * Whether it is the only agent
+     * Of a server: whether there is no other one that is installed, and whether there are other nodes at all
      */
-    lastAgent: boolean
+    lastServer?: boolean
+    others?: boolean
     /**
      * Why it cannot be done now, such as another operation
      */
@@ -54,35 +56,46 @@ const itemOf = ({metadata: {name, namespace}}: KubeObject): { name: string, name
  * @param facts
  */
 export function planRemoval(facts: RemovalFacts): Plan {
+    const last: Plan | undefined = planLastServer(facts)
+    if (last) return last
     if (facts.node.kind === 'external') return planExternalRemoval(facts)
     const {kind, node, kubernetes, busy} = facts
     const findings: Finding[] = busy ? [busy] : []
-    const rebuilt: StepCode[] = kind === 'node.rebuild' ? installationSteps(node) : ['forget']
+    const rebuilt: StepCode[] = kind === 'node.rebuild' ? installationSteps(false) : ['forget']
     const end: StepCode[] = ['deleteDisk', ...rebuilt]
-    if (node.role === 'server' && (kind === 'node.remove' || node.installation === 'complete')) {
-        findings.push({code: 'ONLY_SERVER', level: 'blocker', group: 'cluster', params: {node: node.name}})
-        return finish(kind, node.name, findings, ['powerOff', ...end])
-    }
     //What counts is what Kubernetes says, not our record: a node that has failed here may have joined later
     const known: KubeObject | undefined = kubernetes?.nodes.find(({metadata}: KubeObject): boolean => metadata.name === node.name)
     if (!facts.cluster || kubernetes && !known) {
         findings.push({code: 'NOT_IN_CLUSTER', level: 'ok', group: 'cluster', params: {node: node.name}})
         return finish(kind, node.name, findings, ['powerOff', ...end])
     }
-    if (facts.lastAgent && kind === 'node.remove') findings.push({code: 'LAST_AGENT', level: 'warning', group: 'cluster', params: {node: node.name}})
     if (!kubernetes) {
-        findings.push({code: 'API_DOWN', level: 'loss', group: 'cluster', allow: 'clusterDown', params: {node: node.name}})
+        findings.push(silent(node))
         return finish(kind, node.name, findings, ['powerOff', 'leaveCluster', ...end])
     }
     if (node.installation === 'pending') findings.push({code: 'JOINED_LATER', level: 'note', group: 'cluster', params: {node: node.name}})
     findings.push(...contentOf(facts, kubernetes))
     if (!facts.alive) findings.push({code: 'NODE_SILENT', level: 'loss', group: 'cluster', allow: 'unreachable', params: {node: node.name}})
-    return finish(kind, node.name, findings, ['cordon', ...(facts.alive ? ['drain' as const] : []), 'powerOff', 'leaveCluster', ...end])
+    return finish(kind, node.name, findings, [...leaving(facts), 'powerOff', 'leaveCluster', ...end])
 }
 
 /**
- * What runs on a node and what is kept there
+ * The only server: while there are other nodes it stays, as they are nothing without it. As the last node it goes, and the
+ * cluster with it. One that was never finished is made again like any node
  */
+function planLastServer({kind, node, busy, lastServer, others}: RemovalFacts): Plan | undefined {
+    if (node.role !== 'server' || !lastServer) return undefined
+    const findings: Finding[] = busy ? [busy] : []
+    const gone: StepCode[] = node.kind === 'vm' ? ['powerOff', 'deleteDisk'] : ['leaveTailnet']
+    if (kind === 'node.rebuild' && node.kind === 'vm' && node.installation === 'pending') return finish(kind, node.name, findings, [...gone, ...installationSteps(true)])
+    if (kind === 'node.rebuild' || others) {
+        findings.push({code: 'ONLY_SERVER', level: 'blocker', group: 'cluster', params: {node: node.name}})
+        return finish(kind, node.name, findings, [...gone, 'forget'])
+    }
+    if (node.installation === 'complete') findings.push({code: 'CLUSTER_LOST', level: 'loss', group: 'cluster', allow: 'cluster', params: {node: node.name}})
+    return finish(kind, node.name, findings, [...gone, 'forget'])
+}
+
 /**
  * An external node is removed by unregistering it, in the cluster and in the network. The machine is not ours and is not
  * touched: what k3nest put there stays, and adding it again is refused until somebody has taken that away
@@ -96,19 +109,112 @@ function planExternalRemoval(facts: RemovalFacts): Plan {
     }
     const end: StepCode[] = ['leaveTailnet', 'forget']
     findings.push({code: 'MACHINE_KEEPS', level: 'note', group: 'machine', params: {node: node.name}})
+    //Who has the machine has the cluster: the token of the servers, its authorities and all its data
+    if (node.role === 'server' && node.installation === 'complete') findings.push({code: 'MACHINE_HOLDS_CLUSTER', level: 'warning', group: 'machine', params: {node: node.name}})
     if (!facts.cluster || kubernetes && !kubernetes.nodes.some(({metadata}: KubeObject): boolean => metadata.name === node.name)) {
         findings.push({code: 'NOT_IN_CLUSTER', level: 'ok', group: 'cluster', params: {node: node.name}})
         return finish(kind, node.name, findings, end)
     }
     if (!kubernetes) {
-        findings.push({code: 'API_DOWN', level: 'loss', group: 'cluster', allow: 'clusterDown', params: {node: node.name}})
+        findings.push(silent(node))
         return finish(kind, node.name, findings, ['leaveCluster', ...end])
     }
     findings.push(...contentOf(facts, kubernetes))
     if (!facts.alive) findings.push({code: 'NODE_SILENT', level: 'loss', group: 'cluster', allow: 'unreachable', params: {node: node.name}})
-    return finish(kind, node.name, findings, ['cordon', ...(facts.alive ? ['drain' as const] : []), 'leaveCluster', ...end])
+    return finish(kind, node.name, findings, [...leaving(facts), 'leaveCluster', ...end])
 }
 
+/**
+ * Nobody can say what runs on a node. An agent may go all the same. A server may not: whether it is out of etcd cannot be seen,
+ * and the others would be left without a majority
+ */
+function silent({name, role}: NodeRecord): Finding {
+    return role === 'server' ? {code: 'SERVER_API_SILENT', level: 'blocker', group: 'cluster', params: {node: name}}
+        : {code: 'API_DOWN', level: 'loss', group: 'cluster', allow: 'clusterDown', params: {node: name}}
+}
+
+/**
+ * What comes before a node goes off. A server leaves etcd while it still runs: of two, the one that is left has no majority
+ * once the other is just off, and the whole cluster stands still (seen, 2026-12-15)
+ */
+function leaving({node, alive}: RemovalFacts): StepCode[] {
+    return ['cordon', ...(alive ? ['drain' as const] : []), ...(node.role === 'server' ? ['leaveEtcd' as const] : [])]
+}
+
+/**
+ * What is known of a node that is to get another role or another size
+ */
+export interface ChangeFacts {
+    node: NodeRecord
+    /**
+     * Why it cannot be done now, such as another operation
+     */
+    busy?: Finding
+    /**
+     * What Kubernetes says; undefined when it does not answer
+     */
+    kubernetes?: RemovalFacts['kubernetes']
+    /**
+     * Whether the node answers
+     */
+    alive: boolean
+    /**
+     * How many servers are installed
+     */
+    servers: number
+}
+
+/**
+ * What another role would do to a node. It stays in the cluster, and its containers go on: only k3s starts again
+ * @param facts
+ * @param role
+ * @param replaced whether the same set of changes makes another server before
+ */
+export function planRole({node, busy, kubernetes, alive, servers}: ChangeFacts, role: NodeRole, replaced: boolean): Plan {
+    const findings: Finding[] = busy ? [busy] : []
+    const params: Finding['params'] = {node: node.name}
+    const blocker = (code: string): void => void findings.push({code: code, level: 'blocker', group: 'cluster', params: params})
+    if (node.installation !== 'complete') blocker('NODE_NOT_INSTALLED')
+    else if (node.role === role) blocker('ROLE_SAME')
+    else if (!kubernetes) blocker('API_SILENT')
+    else if (!alive) blocker('NODE_NOT_ANSWERING')
+    if (node.role === 'server' && role === 'agent' && servers < 2 && !replaced) blocker('ONLY_SERVER')
+    findings.push({code: 'ROLE_RESTARTS', level: 'note', group: 'cluster', params: params})
+    return finish('node.role', `${node.name} ${role}`, findings, [...(role === 'agent' ? ['leaveEtcd' as const] : []), 'switchRole', 'waitReady'])
+}
+
+/**
+ * What another size would do to a node: it goes off and starts again. Its pods move to the other nodes before, where there are
+ * any; what nothing makes again stays, and goes on when the node is back. Nothing is lost
+ * @param facts
+ * @param to
+ * @param room what the host says about it
+ */
+export function planResize({node, busy, kubernetes, alive, servers}: ChangeFacts, to: MachineSize, room: Finding[]): Plan {
+    const findings: Finding[] = busy ? [busy] : []
+    const blocker = (code: string, params: Finding['params'] = {node: node.name}): void => void findings.push({code: code, level: 'blocker', group: 'machine', params: params})
+    const subject: string = `${node.name} ${JSON.stringify(to)}`
+    if (!isVm(node)) {
+        blocker('EXTERNAL_NO_RESIZE')
+        return finish('node.resize', subject, findings, [])
+    }
+    const {cpus, memory, disk} = node.vm
+    if (node.installation !== 'complete') blocker('NODE_NOT_INSTALLED')
+    if (bytesOf(to.disk) < bytesOf(disk)) blocker('DISK_SHRINKS', {node: node.name, from: disk, to: to.disk})
+    else if (to.cpus === cpus && to.memory === memory && bytesOf(to.disk) === bytesOf(disk)) blocker('SIZE_SAME')
+    findings.push(...room)
+    const others: boolean = !!kubernetes?.nodes.some((other: KubeObject): boolean => other.metadata.name !== node.name && isReady(other) && !other.spec?.unschedulable)
+    const drained: boolean = alive && others
+    findings.push({code: 'NODE_RESTARTS', level: 'note', group: 'cluster', params: {node: node.name}})
+    //etcd needs more than half of the servers
+    if (alive && node.role === 'server' && servers < 3) findings.push({code: 'API_PAUSES', level: 'warning', group: 'cluster', params: {node: node.name}})
+    if (kubernetes && drained) findings.push(...contentOf({node: node} as RemovalFacts, kubernetes).filter(({code}: Finding): boolean => ['PODS_MOVE', 'PODS_SCRATCH', 'PODS_WITHOUT_ROOM', 'BUDGET_BLOCKS', 'BUDGETS_OVERLAP'].includes(code)))
+    return finish('node.resize', subject, findings, [...(drained ? ['cordon' as const, 'drain' as const] : []), 'powerOff', 'resize', 'start', 'reach', 'waitReady'])
+}
+
+/**
+ * What runs on a node and what is kept there
+ */
 function contentOf({node: {name}}: RemovalFacts, {nodes, pods, volumes, budgets}: NonNullable<RemovalFacts['kubernetes']>): Finding[] {
     const findings: Finding[] = []
     const {move, unmanaged, stay} = sortPods(pods.filter((pod: KubeObject): boolean => pod.spec?.nodeName === name))

@@ -2,16 +2,18 @@ import {Component, DTO, type ILogger} from 'lakutata'
 import {Configurable, Inject} from 'lakutata/decorator/di'
 import {createHash} from 'node:crypto'
 import {createReadStream, existsSync} from 'node:fs'
-import {mkdir, readFile, stat, writeFile} from 'node:fs/promises'
+import {mkdir, readFile, rm, stat, writeFile} from 'node:fs/promises'
 import {setTimeout as sleep} from 'node:timers/promises'
-import {MACHINE_NAME, type Finding, type MachineCredentials, type MachineIntroduction, type MachineOrder, type Operation, type Plan, type Reason, type StepCode} from 'shared'
+import {MACHINE_NAME, type Finding, type MachineCredentials, type MachineIntroduction, type MachineOrder, type NodeRole, type Operation, type Plan, type Reason, type StepCode} from 'shared'
+import {CHECK_NAMESPACE} from 'shared/health'
 import {tagOf} from 'shared/tailnet'
 import ssh2 from 'ssh2'
 import {PlanChangedException, RefusedException} from '../exceptions/RefusedException.js'
 import {StepException} from '../exceptions/StepException.js'
 import {writeDurably} from '../lib/durableFile.js'
-import {accountScript, architectureOf, checkScript, EXTERNAL_DIRECTORY, externalConfiguration, type MachineFacts, factsOf, K3S_AFTER_TAILSCALE, machineFindings, rootPrefix, TAILSCALED_DEFAULTS, tailscaledUnit, tokenIdOf, waitOnlineUnit} from '../lib/external.js'
+import {accountScript, architectureOf, checkScript, EXTERNAL_DIRECTORY, externalConfiguration, type MachineFacts, factsOf, K3S_AFTER_TAILSCALE, machineFindings, rootPrefix, TAILSCALED_DEFAULTS, tailscaledUnit, tokenIdOf, waitOnlineUnit, writeManifest} from '../lib/external.js'
 import type {Headscale, Member} from '../lib/headscale.js'
+import {CONFIGURATION, leaveRole, serverLines, SERVICES} from '../lib/k3s.js'
 import {type KubernetesAccess, NODES, passwordOf} from '../lib/kubernetes.js'
 import {type ExternalNode, isExternal, type NodeRecord} from '../lib/nodes.js'
 import type {StepContext} from '../lib/operations.js'
@@ -23,14 +25,22 @@ import type {K3sRelease, K3sReleases} from './K3sReleases.js'
 import type {NodeAccess, OnceSession} from './NodeAccess.js'
 import type {NodeRegistry} from './NodeRegistry.js'
 import type {Operations} from './Operations.js'
-import {CONFIGURATION, IMAGES, INSTALL_LOG, INSTALLER, type Provisioner} from './Provisioner.js'
+import {IMAGES, INSTALL_LOG, INSTALLER, type Provisioner} from './Provisioner.js'
+import type {Secrets} from './Secrets.js'
 import type {Tailnet} from './Tailnet.js'
 import type {TailnetRouter} from './TailnetRouter.js'
 
 /**
  * The steps of adding a machine. Nothing is changed on it before access
  */
-export const JOIN_STEPS: StepCode[] = ['k3sFiles', 'access', 'copy', 'tailnet', 'install', 'waitReady', 'podTest', 'sync']
+/**
+ * What adds a machine
+ * @param founds whether it makes the cluster: every other one waits for a server to join, and tries the way of its pods to it
+ */
+export function joinSteps(founds: boolean): StepCode[] {
+    return founds ? ['k3sFiles', 'access', 'copy', 'tailnet', 'install', 'waitReady', 'sync']
+        : ['k3sFiles', 'access', 'copy', 'waitServer', 'tailnet', 'install', 'waitReady', 'podTest', 'sync']
+}
 
 /**
  * The one-time key of the network on the machine, while tailscale reads it
@@ -58,6 +68,9 @@ export class ExternalMachines extends Component {
 
     @Inject('registry')
     protected readonly registry: NodeRegistry
+
+    @Inject('secrets')
+    protected readonly secrets: Secrets
 
     @Inject('nodeAccess')
     protected readonly nodeAccess: NodeAccess
@@ -111,6 +124,7 @@ export class ExternalMachines extends Component {
                 }),
                 access: step((context: StepContext): Promise<void> => this.makeAccount(context)),
                 copy: step((context: StepContext): Promise<void> => this.copy(context)),
+                waitServer: step((context: StepContext): Promise<void> => this.waitForServer(context)),
                 tailnet: step((context: StepContext): Promise<void> => this.joinTailnet(context)),
                 install: step((context: StepContext): Promise<void> => this.install(context)),
                 waitReady: step((context: StepContext): Promise<void> => this.waitReady(context)),
@@ -120,6 +134,7 @@ export class ExternalMachines extends Component {
                     await this.clusterNodes.refresh(signal)
                 })
             },
+            undo: (context: StepContext): Promise<void> => this.giveUp(context),
             //Reported, never repaired: the machine is not ours
             onFailure: async ({node}: StepContext, reason: Reason): Promise<'end'> => {
                 this.#credentials.delete(node)
@@ -155,24 +170,27 @@ export class ExternalMachines extends Component {
     }
 
     /**
-     * Add a machine, as the person ordered it after having seen the plan
+     * What adding a machine would do, and how it is ordered then
      * @param order
-     * @param by
-     * @param hash of the plan that was shown
-     * @param vouch called at the last moment before anything is changed
      * @param signal
+     * @param planned whether the same set of changes makes the first server
      */
-    public async join(order: MachineOrder, by: Operation['by'], hash: string, vouch: (plan: Plan) => void, signal: AbortSignal): Promise<Operation> {
-        const {plan, facts} = await this.look(order, signal)
-        if (plan.hash !== hash) throw new PlanChangedException('The situation has changed since the plan was made: look at it again')
-        if (!plan.startable) throw new RefusedException('The machine cannot be added: {problems}', {problems: plan.findings.filter(({level}: Finding): boolean => level === 'blocker').map(({code}: Finding): string => code).join(', ')})
-        vouch(plan)
+    public async prepare(order: MachineOrder, signal: AbortSignal, planned: boolean): Promise<{ plan: Plan, start: (by: Operation['by'], after: string[]) => Promise<Operation> }> {
+        const {plan, facts} = await this.look(order, signal, planned)
+        return {plan: plan, start: (by: Operation['by'], after: string[]): Promise<Operation> => this.enlist(order, plan, facts, by, after)}
+    }
+
+    /**
+     * Put a machine in the list and order its installation
+     */
+    protected async enlist(order: MachineOrder, {steps}: Plan, facts: MachineFacts, by: Operation['by'], after: string[]): Promise<Operation> {
         const os: string = facts.os_name?.[0] || facts.os?.[0] || ''
         await mkdir(this.spec.nodeDirectory(order.name), {recursive: true, mode: 0o700})
         //The key that was confirmed, and no other, from now on
         await writeDurably(`${this.spec.nodeDirectory(order.name)}/ssh_host_key`, `${order.hostKey}\n`)
         await this.registry.addExternal({
             name: order.name,
+            role: order.role,
             architecture: architectureOf(facts.arch?.[0] ?? '')!,
             external: {host: order.host, port: order.port, machineId: facts.machine_id?.[0] ?? '', os: os}
         }, by)
@@ -185,13 +203,16 @@ export class ExternalMachines extends Component {
         })
         this.log.warn('%s (%s:%d) is being added as an external node, as ordered', order.name, order.host, order.port)
         //Nothing of what the person gave goes into the operation: it is written to the disk
-        return this.operations.start({kind: 'node.join', node: order.name, by: by, steps: JOIN_STEPS, lane: 'install'})
+        return this.operations.start({kind: 'node.join', node: order.name, by: by, steps: steps, after: after, ...steps.includes('waitServer') ? {lane: 'install' as const} : {}})
     }
 
-    protected async look(order: MachineOrder, signal: AbortSignal): Promise<{ plan: Plan, facts: MachineFacts }> {
+    protected async look(order: MachineOrder, signal: AbortSignal, planned: boolean = false): Promise<{ plan: Plan, facts: MachineFacts }> {
         const findings: Finding[] = []
         const blocker = (code: string, group: Finding['group'], params?: Record<string, string | number>): void => void findings.push({code: code, level: 'blocker', group: group, ...params ? {params: params} : {}})
         if (!this.tailnet.view().ready) blocker('TAILNET_NOT_READY', 'network')
+        const founds: boolean = !this.registry.server && !planned && order.role === 'server'
+        if (founds) findings.push({code: 'FIRST_SERVER', level: 'ok', group: 'cluster'})
+        else if (!this.registry.server && !planned) blocker('NO_SERVER', 'cluster')
         await this.clusterNodes.refresh(signal).catch((): void => undefined)
         if (!MACHINE_NAME.test(order.name)) blocker('NAME_INVALID', 'name', {name: order.name})
         else if (this.registry.find(order.name) || this.clusterNodes.names?.has(order.name)) blocker('NAME_TAKEN', 'name', {name: order.name})
@@ -223,6 +244,7 @@ export class ExternalMachines extends Component {
                 {range: this.spec.serviceRange, what: 'services'},
                 {range: '100.64.0.0/10', what: 'tailnet'}
             ],
+            role: order.role,
             now: Math.round(Date.now() / 1000),
             machines: machines
         }))
@@ -233,7 +255,7 @@ export class ExternalMachines extends Component {
             if (!existsSync(`${this.tailscaleFiles}/${architecture}/tailscaled`)) blocker('TAILSCALE_FILES_MISSING', 'host', {architecture: architecture})
         }
         findings.push({code: 'MACHINE_TRUST', level: 'warning', group: 'machine'})
-        return {plan: finish('node.join', `${order.name} ${order.host}:${order.port} ${order.hostKey}`, findings, JOIN_STEPS), facts: facts}
+        return {plan: finish('node.join', `${order.name} ${order.role} ${order.host}:${order.port} ${order.hostKey}`, findings, joinSteps(founds)), facts: facts}
     }
 
     // ---------------------------------------------------------------------------------------------------- steps
@@ -268,7 +290,7 @@ export class ExternalMachines extends Component {
         await writeDurably(`${directory}/ssh_key`, pair.private)
         await writeFile(`${directory}/ssh_key.pub`, `${pair.public}\n`)
         try {
-            const script: string = accountScript(pair.public)
+            const script: string = accountScript(pair.public, node.role)
             if (credentials.root === 'root') await session.run('sh -s', {input: script, timeout: 60000})
             else if (credentials.root === 'sudo') await session.run('sudo -n sh -s', {input: script, timeout: 60000})
             else await session.run("sudo -k -S -p '' sh -s", {input: `${credentials.password}\n${script}`, timeout: 60000})
@@ -335,39 +357,85 @@ export class ExternalMachines extends Component {
         if (status.state !== 'Running' || !address) throw new StepException('E_TAILNET_JOIN', '{node} is not in the network: tailscale is {state}', {node: name, state: status.state || 'without a state'})
         await this.registry.recordTailnet(name, {address: address, nodeKey: status.nodeKey})
         await this.router.admit()
-        //Over the network, as the agent will: the API of the server
-        const server6443: string = this.spec.nodeAddress(this.registry.server.vm.slot)
-        const answer: string = await this.nodeAccess.runAsRoot(name, [
-            `if command -v curl >/dev/null 2>&1; then curl -sk --max-time 15 https://${server6443}:6443/ping; else timeout 15 bash -c "</dev/tcp/${server6443}/6443" && echo pong; fi`
-        ], {signal: signal, timeout: 60000}).catch((error: Error): string => error.message)
-        if (!answer.includes('pong')) throw new StepException('E_TAILNET_NO_WAY', '{node} is in the network ({address}) but does not reach the server at {server}:6443: {reason}', {node: name, address: address, server: server6443, reason: answer.slice(0, 300)})
-        this.log.info('%s is in the network as %s, and reaches the server', name, address)
+        //Over the network, as it will when it joins: the API of a server. The one that makes the cluster has none to reach
+        const join: string | undefined = this.registry.joinAddress(name)
+        if (join) {
+            const answer: string = await this.nodeAccess.runAsRoot(name, [
+                `if command -v curl >/dev/null 2>&1; then curl -sk --max-time 15 https://${join}:6443/ping; else timeout 15 bash -c "</dev/tcp/${join}/6443" && echo pong; fi`
+            ], {signal: signal, timeout: 60000}).catch((error: Error): string => error.message)
+            if (!answer.includes('pong')) throw new StepException('E_TAILNET_NO_WAY', '{node} is in the network ({address}) but does not reach the server at {server}:6443: {reason}', {node: name, address: address, server: join, reason: answer.slice(0, 300)})
+        }
+        this.log.info('%s is in the network as %s', name, address)
     }
 
     /**
-     * k3s as an agent, with a join token of its own for one hour: the token of the agents would let it come back for ever
+     * Wait until there is a server to join, unless this machine is to make the cluster after all
      */
-    protected async install({node: name, signal}: StepContext): Promise<void> {
-        const server = this.registry.server
-        const created: string = await this.nodeAccess.runAsRoot(server.name, [`k3s token create --ttl 1h --description k3nest-${name}`], {signal: signal, timeout: 60000})
+    protected async waitForServer({node: name, signal, waiting}: StepContext): Promise<void> {
+        for (; ; await sleep(3000, undefined, {signal: signal})) {
+            if (this.registry.founds(name) || this.registry.joinAddress(name) && await this.kubernetes.isReady(signal)) return waiting()
+            const {server} = this.registry
+            if (server?.failure) waiting({code: 'WAIT_SERVER', params: {node: server.name}, raw: `${server.name}, the server, is not installed`})
+            else waiting()
+        }
+    }
+
+    /**
+     * What an agent joins with: a token of its own for one hour. The token of the agents would let it come back for ever
+     */
+    protected async joinToken(name: string, signal: AbortSignal): Promise<string> {
+        const created: string = await this.nodeAccess.runAsRoot(this.registry.main.name, [`k3s token create --ttl 1h --description k3nest-${name}`], {signal: signal, timeout: 60000})
         const token: string = created.trim().split('\n').at(-1) ?? ''
         const id: string | undefined = tokenIdOf(token)
         if (!id) throw new StepException('E_INSTALL', 'k3s made no join token for {node}', {node: name})
         this.#tokens.set(name, id)
+        return token
+    }
+
+    /**
+     * k3s in the role the person gave. A server has the tokens of the cluster, as every server has
+     */
+    protected async install({node: name, signal}: StepContext): Promise<void> {
+        const {role, external} = this.node(name)
+        const join: string | undefined = this.registry.joinAddress(name)
+        if (!join && !this.registry.founds(name)) throw new StepException('E_INSTALL', 'there is no server for {node} to join', {node: name})
         //The server remembers the password of each node, and refuses another machine by the same name
-        for (const former of [`${NODES}/${name}`, passwordOf(name)]) await this.kubernetes.delete(former, signal)
+        if (join) for (const former of [`${NODES}/${name}`, passwordOf(name)]) await this.kubernetes.delete(former, signal)
+        await this.setUp(name, role, join, external.tailnet!.address, signal)
+    }
+
+    /**
+     * Give an installed machine the other role, where it is. One that becomes an agent has left etcd before
+     * @param name
+     * @param role
+     * @param signal
+     */
+    public async switchRole(name: string, role: NodeRole, signal: AbortSignal): Promise<void> {
+        const {external} = this.node(name)
+        const join: string | undefined = this.registry.joinAddress(name)
+        if (!join) throw new StepException('E_INSTALL', 'there is no server for {node} to join', {node: name})
+        await this.nodeAccess.runAsRoot(name, [...leaveRole(role), writeManifest(role)], {signal: signal, timeout: 180000})
+        await this.setUp(name, role, join, external.tailnet!.address, signal)
+    }
+
+    /**
+     * Write the configuration of k3s, and start it in a role
+     */
+    protected async setUp(name: string, role: NodeRole, join: string | undefined, address: string, signal: AbortSignal): Promise<void> {
+        const service: string = SERVICES[role]
+        const lines: string[] = role === 'server' ? serverLines(this.spec, name, join, await this.secrets.tokens()) : [`token: "${await this.joinToken(name, signal)}"`]
         await this.nodeAccess.runAsRoot(name, ['mkdir -p /etc/rancher/k3s', 'umask 077', `cat > ${CONFIGURATION}.part`, `mv ${CONFIGURATION}.part ${CONFIGURATION}`], {
-            input: externalConfiguration({server: this.spec.nodeAddress(server.vm.slot), token: token, name: name, url: this.tailnet.settings!.url}),
+            input: externalConfiguration({join: join, lines: lines, name: name, address: address, url: this.tailnet.settings!.url}),
             signal: signal,
             timeout: 60000
         })
-        await this.nodeAccess.runAsRoot(name, ['mkdir -p /etc/systemd/system/k3s-agent.service.d', 'cat > /etc/systemd/system/k3s-agent.service.d/k3nest.conf'], {input: K3S_AFTER_TAILSCALE, signal: signal, timeout: 60000})
+        await this.nodeAccess.runAsRoot(name, [`mkdir -p /etc/systemd/system/${service}.service.d`, `cat > /etc/systemd/system/${service}.service.d/k3nest.conf`], {input: K3S_AFTER_TAILSCALE, signal: signal, timeout: 60000})
         await this.nodeAccess.runAsRoot(name, [
             `touch ${IMAGES}/.cache.json`,
-            'export INSTALL_K3S_SKIP_DOWNLOAD=true INSTALL_K3S_SKIP_START=true INSTALL_K3S_EXEC=agent',
+            `export INSTALL_K3S_SKIP_DOWNLOAD=true INSTALL_K3S_SKIP_START=true INSTALL_K3S_EXEC=${role}`,
             `${INSTALLER} > ${INSTALL_LOG} 2>&1 || { tail -n 5 ${INSTALL_LOG} >&2; exit 1; }`,
             'systemctl daemon-reload',
-            'systemctl start --no-block k3s-agent'
+            `systemctl start --no-block ${service}`
         ], {signal: signal, timeout: 180000}).catch((error: Error): never => {
             throw new StepException('E_INSTALL', 'installing k3s on {node} failed: {reason}', {node: name, reason: (error as { reason?: string }).reason ?? error.message})
         })
@@ -390,10 +458,15 @@ export class ExternalMachines extends Component {
         await this.dropToken(name, signal)
     }
 
-    protected async dropToken(name: string, signal: AbortSignal): Promise<void> {
+    /**
+     * The join token of a machine goes once it has joined
+     * @param name
+     * @param signal
+     */
+    public async dropToken(name: string, signal: AbortSignal): Promise<void> {
         const id: string | undefined = this.#tokens.get(name)
         if (!id) return
-        await this.nodeAccess.runAsRoot(this.registry.server.name, [`k3s token delete ${id}`], {signal: signal, timeout: 60000}).catch((error: Error): void => this.log.warn('The join token of %s could not be deleted, it ends within the hour: %s', name, error.message))
+        await this.nodeAccess.runAsRoot(this.registry.main.name, [`k3s token delete ${id}`], {signal: signal, timeout: 60000}).catch((error: Error): void => this.log.warn('The join token of %s could not be deleted, it ends within the hour: %s', name, error.message))
         this.#tokens.delete(name)
     }
 
@@ -402,10 +475,12 @@ export class ExternalMachines extends Component {
      * Services, with a megabyte that finds what a ping does not. The image is one k3s brings, so nothing is pulled
      */
     protected async testPods({node: name, signal}: StepContext): Promise<void> {
-        const server: string = this.registry.server.name
+        const server: string = this.registry.main.name
+        //The one that makes the cluster has no other to talk to
+        if (server === name) return
         const image: string = (await this.nodeAccess.runAsRoot(server, ['k3s ctr -n k8s.io images ls -q | grep -m1 mirrored-library-busybox || true'], {signal: signal, timeout: 60000})).trim()
         if (!image) throw new StepException('E_PODS_APART', 'there is no busybox image on {server} for the test', {server: server})
-        const namespace: string = `k3nest-check-${name}`.slice(0, 63).replace(/-+$/, '')
+        const namespace: string = `${CHECK_NAMESPACE}${name}`.slice(0, 63).replace(/-+$/, '')
         const kubectl = (lines: string[], input?: string): Promise<string> => this.nodeAccess.runAsRoot(server, lines, {...input === undefined ? {} : {input: input}, signal: signal, timeout: this.testTimeout})
         try {
             await kubectl(['k3s kubectl apply -f -'], podTest(namespace, image, {there: name, here: server}))
@@ -424,7 +499,7 @@ export class ExternalMachines extends Component {
      * The namespace of the test goes, also when the API does not answer for a while (seen under TCG, 2026-12-15)
      */
     protected async dropNamespace(namespace: string): Promise<void> {
-        const server: string = this.registry.server.name
+        const server: string = this.registry.main.name
         for (let attempt: number = 1; ; attempt++) {
             const gone: boolean = await this.nodeAccess.runAsRoot(server, [`k3s kubectl delete namespace ${namespace} --wait=false --ignore-not-found --request-timeout=20s`], {timeout: 60000})
                 .then((): boolean => true, (): boolean => false)
@@ -432,6 +507,18 @@ export class ExternalMachines extends Component {
             if (attempt >= 6) return void this.log.warn('The namespace %s of the test could not be deleted: delete it', namespace)
             await sleep(10000)
         }
+    }
+
+    /**
+     * Stop adding a machine. One that nothing was done to is taken off the list; any other stays there as not installed, for a
+     * person to remove: what was put on it is still there
+     */
+    protected async giveUp({node: name}: StepContext): Promise<void> {
+        this.#credentials.delete(name)
+        const directory: string = this.spec.nodeDirectory(name)
+        if (existsSync(`${directory}/ssh_key`)) return this.registry.recordInstallation(name, 'pending', {code: 'E_CANCELLED', raw: 'adding it was cancelled'})
+        await this.registry.forget(name)
+        await rm(directory, {recursive: true, force: true})
     }
 
     // ---------------------------------------------------------------------------------------------------- leaving
