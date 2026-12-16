@@ -36,6 +36,7 @@ import s from './Helm.module.css'
 
 const YamlEditor = lazy(() => import('../create/YamlEditor').then(({YamlEditor: editor}) => ({default: editor})))
 const ReadOnly = lazy(() => import('./ReadOnly'))
+const Readme = lazy(() => import('./Readme'))
 
 /**
  * A release that is there already, as the form begins with it
@@ -147,7 +148,7 @@ function Form({charts, former, first, where, then, proposed}: { charts: readonly
                         <Wrong>{bad === 'several' ? t.helm.wrong.several : bad === 'kind' ? t.helm.wrong.kind : bad}</Wrong>
                     </Group>
                     <Group title={t.helm.defaults} aside={<Choice<'values' | 'readme'> label={t.helm.defaults} value={beside} onChange={setBeside} options={[{id: 'values', text: t.helm.defaultValues}, {id: 'readme', text: t.helm.readme}]}/>}>
-                        {details.value ? beside === 'values' ? <div className={s.yaml}><Suspense fallback={null}><ReadOnly text={details.value.values} label={t.helm.defaultValues}/></Suspense></div> : <pre className={s.readme}>{details.value.readme.trim() || t.helm.noReadme}</pre>
+                        {details.value ? beside === 'values' ? <div className={s.yaml}><Suspense fallback={null}><ReadOnly text={details.value.values} label={t.helm.defaultValues}/></Suspense></div> : details.value.readme.trim() ? <Suspense fallback={null}><Readme key={chart} text={details.value.readme} label={t.helm.readme}/></Suspense> : <p className={s.text}>{t.helm.noReadme}</p>
                             : <p className={details.reason ? s.bad : s.text} role="status">{details.reason ? reasons.text(details.reason, words) : details.busy ? t.helm.fetching : t.helm.chooseFirst}</p>}
                         {details.reason?.raw ? <pre className={s.raw}>{details.reason.raw}</pre> : null}
                     </Group>

@@ -1,0 +1,136 @@
+.readme {
+    position: relative;
+    max-height: clamp(300px, 64dvh, 900px);
+    overflow: auto;
+    padding-right: 6px;
+    font: var(--t-ui);
+    line-height: 1.6;
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+}
+
+.readme > * + * {
+    margin-top: 12px;
+}
+
+.readme :is(h3, h4, h5, h6) {
+    margin-top: 20px;
+    font: var(--t-name);
+    color: var(--text);
+}
+
+.readme > :first-child {
+    margin-top: 0;
+}
+
+.readme h3[data-level="1"] {
+    font: var(--t-title);
+}
+
+.readme h4[data-level="2"] {
+    padding-bottom: 5px;
+    border-bottom: 1px solid var(--line);
+    font: var(--t-body);
+    font-weight: 600;
+}
+
+.readme a {
+    color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.readme :is(ul, ol) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding-left: 22px;
+}
+
+.readme ul {
+    list-style: disc;
+}
+
+.readme ol {
+    list-style: decimal;
+}
+
+.readme ul:has(> li > input) {
+    padding-left: 4px;
+    list-style: none;
+}
+
+.readme blockquote {
+    margin-inline: 0;
+    padding: 2px 0 2px 12px;
+    border-left: 3px solid var(--line);
+    color: var(--text-3);
+}
+
+.readme hr {
+    height: 1px;
+    border: 0;
+    background: var(--line);
+}
+
+.readme code {
+    padding: 1px 4px;
+    border-radius: 5px;
+    background: var(--hover);
+    font: var(--t-code);
+}
+
+.code {
+    position: relative;
+}
+
+.code pre {
+    padding: 10px 44px 10px 12px;
+    overflow-x: auto;
+    border-radius: var(--r-md);
+    background: var(--hover);
+}
+
+.code pre code {
+    padding: 0;
+    background: none;
+    white-space: pre;
+    overflow-wrap: normal;
+}
+
+.copy {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+}
+
+/* A table is as wide as it needs to be, and moves by itself */
+.table {
+    overflow-x: auto;
+    border-radius: var(--r-md);
+    box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.table table {
+    min-width: 100%;
+    border-collapse: collapse;
+}
+
+.table :is(th, td) {
+    min-width: 90px;
+    max-width: 420px;
+    padding: 7px 11px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+}
+
+.table tr:last-child td {
+    border-bottom: 0;
+}
+
+.table th {
+    font-weight: 600;
+    color: var(--text);
+    white-space: nowrap;
+}
