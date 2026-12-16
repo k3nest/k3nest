@@ -1,0 +1,18 @@
+.form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    padding: 14px 16px;
+    border-radius: var(--r-xl);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.form p {
+    color: var(--text-2);
+}
+
+.foot {
+    display: flex;
+    justify-content: flex-end;
+}

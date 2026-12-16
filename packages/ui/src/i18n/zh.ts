@@ -385,6 +385,8 @@ export const zh: Messages = {
         restoreText: '已执行的步骤将被撤销。', forceText: {WAIT_BUDGET: '忽略干扰预算（PodDisruptionBudget），直接删除上述容器组。', WAIT_PODS: '不再等待容器组终止，容器组将随节点一同停止。', WAIT_NEW_LOSSES: '上述数据将永久丢失。', other: '跳过等待，直接执行后续步骤。'}},
     settings: {
         look: '外观', theme: '主题', system: '跟随系统', light: '浅色', dark: '深色', language: '语言', transparency: '透明效果', transparencyNote: '导航栏和菜单以半透明方式显示', keys: '单键快捷键',
+        k3s: 'k3s 下载源', k3sGithub: 'GitHub', k3sMirror: '国内镜像站', k3sCustom: '自定义地址', k3sUrl: '下载地址', k3sUrlNote: '文件须与 k3s 在 GitHub 发布的文件相同，并位于“下载地址/版本/文件名”。', k3sUrlWrong: '请输入以 http:// 或 https:// 开头的地址，不含用户名和密码',
+        k3sNote: '安装节点时，k3nest 中尚无的 k3s 文件从此处下载，并核对该来源公布的校验值。更改后对新的下载生效，正在进行的下载不受影响。', k3sSave: '保存', k3sSaved: 'k3s 下载源已保存',
         keysNote: '例如按 / 筛选，按 ? 显示快捷键列表', about: '关于 k3nest', aboutText: '在单个容器中运行的多节点 k3s 集群', licences: '第三方软件许可', licencesCount: (count: number) => `共 ${count} 个软件包`, licencesMain: '主要组件', licencesAll: '全部软件包', licencesSystem: '系统组件', licencesSystemNote: '许可证全文位于容器内的 /usr/share/doc。', licencesDownloaded: '首次启动时下载', licencesVarious: '多种许可证', licencesLost: '许可证列表加载失败'
     },
     pages: {

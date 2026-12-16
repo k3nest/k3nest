@@ -1,14 +1,52 @@
 import type {Architecture, NodeRole} from 'shared'
+import type {K3sSource} from 'shared/releases'
 import type {ClusterSpec} from '../components/ClusterSpec.js'
 import type {VmNode} from './nodes.js'
 
 /**
  * The names of the files of a k3s release, by architecture. The images are the ones k3s itself runs (CoreDNS…) and
- * the one of Traefik: with them a node is installed without the internet
+ * the one of Traefik: with them a node is installed without the internet. Either archive has them all
  */
-export const RELEASE_FILES: Record<Architecture, { binary: string, images: string, sums: string }> = {
-    x86_64: {binary: 'k3s', images: 'k3s-airgap-images-amd64.tar.zst', sums: 'sha256sum-amd64.txt'},
-    aarch64: {binary: 'k3s-arm64', images: 'k3s-airgap-images-arm64.tar.zst', sums: 'sha256sum-arm64.txt'}
+export const RELEASE_FILES: Record<Architecture, { binary: string, images: { zst: string, gz: string }, sums: string }> = {
+    x86_64: {binary: 'k3s', images: {zst: 'k3s-airgap-images-amd64.tar.zst', gz: 'k3s-airgap-images-amd64.tar.gz'}, sums: 'sha256sum-amd64.txt'},
+    aarch64: {binary: 'k3s-arm64', images: {zst: 'k3s-airgap-images-arm64.tar.zst', gz: 'k3s-airgap-images-arm64.tar.gz'}, sums: 'sha256sum-arm64.txt'}
+}
+
+export const GITHUB_RELEASES: string = 'https://github.com/k3s-io/k3s/releases/download'
+
+const MIRROR: string = 'https://rancher-mirror.rancher.cn/k3s'
+
+/**
+ * Where the files of one release are
+ */
+export interface ReleasePlace {
+    /**
+     * The directory of the binary, the archives and the checksums
+     */
+    url: string
+    /**
+     * The archive of the images that is there
+     */
+    archive: 'zst' | 'gz'
+    /**
+     * Where install.sh may be, in this order: it is none of the files of a release
+     */
+    installers: string[]
+}
+
+/**
+ * Where a source has a release. The mirror for China has other names for the directories, the smaller archive is missing there, and
+ * its install.sh is the present one (seen, 2026-12-16)
+ * @param source
+ * @param version
+ * @param installer where install.sh is, when it was said
+ */
+export function releasePlace(source: K3sSource, version: string, installer?: string): ReleasePlace {
+    if (source.from === 'mirror') return {url: `${MIRROR}/${version.replace('+', '-')}`, archive: 'gz', installers: [`${MIRROR}/k3s-install.sh`]}
+    const tag: string = encodeURIComponent(version)
+    const url: string = `${source.from === 'custom' ? source.url.replace(/\/+$/, '') : GITHUB_RELEASES}/${tag}`
+    const original: string = `https://raw.githubusercontent.com/k3s-io/k3s/${tag}/install.sh`
+    return {url: url, archive: 'zst', installers: installer ? [installer] : source.from === 'custom' ? [`${url}/install.sh`, original] : [original]}
 }
 
 /**

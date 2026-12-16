@@ -7,6 +7,7 @@ import {INGRESS_PORTS, RUN_DIRECTORY} from '../lib/constants.js'
 import type {FixedNetwork, MachineSize} from '../lib/nodes.js'
 import {CACHE_PORT, CACHE_SIZE, CACHED_REGISTRIES, REGISTRY_LIST, REGISTRY_NAME} from '../lib/imageCache.js'
 import {isNetwork, overlap} from '../lib/ranges.js'
+import {GITHUB_RELEASES} from '../lib/k3s.js'
 
 /**
  * The options of the container, with the names, the addresses and the paths derived from them. The nodes are not here: they
@@ -122,10 +123,10 @@ export class ClusterSpec extends Component {
     public readonly k3sVersion: string = 'v1.37.3+k3s1'
 
     /**
-     * Where the k3s releases are downloaded from: <url>/<version>/<file>
+     * Where the k3s releases are downloaded from, until somebody chooses in the settings: <url>/<version>/<file>
      */
     @Configurable(DTO.String().uri())
-    public readonly k3sDownloadUrl: string = 'https://github.com/k3s-io/k3s/releases/download'
+    public readonly k3sDownloadUrl: string = GITHUB_RELEASES
 
     /**
      * The k3s install.sh, the one of the version in the sources of k3s by default

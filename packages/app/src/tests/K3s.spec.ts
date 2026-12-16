@@ -12,7 +12,8 @@ import type {KubeObject} from 'shared/health'
 import {ClusterSpec} from '../components/ClusterSpec.js'
 import {type K3sRelease, K3sReleases} from '../components/K3sReleases.js'
 import {sizeFromHeaders} from '../lib/download.js'
-import {installedVersion, k3sConfiguration} from '../lib/k3s.js'
+import {installedVersion, k3sConfiguration, releasePlace} from '../lib/k3s.js'
+import {type K3sSource, SOURCE_URL} from 'shared/releases'
 import {isReadySince} from '../lib/kubernetes.js'
 import type {NodeRecord, VmNode} from '../lib/nodes.js'
 
@@ -212,6 +213,41 @@ describe('K3sReleases', (): void => {
         await assert.rejects(given, {name: 'AbortError'})
         assert.strictEqual((await waited).version, VERSION)
         assert.deepStrictEqual([releases.has(VERSION, 'aarch64'), releases.has(VERSION, 'x86_64'), releases.has('v1.0.0+k3s1', 'aarch64')], [true, false, false])
+    })
+
+    it('knows where each source has a release, and what is missing at the mirror for China', (): void => {
+        assert.deepStrictEqual(releasePlace({from: 'mirror'}, VERSION), {url: 'https://rancher-mirror.rancher.cn/k3s/v1.37.3-k3s1', archive: 'gz', installers: ['https://rancher-mirror.rancher.cn/k3s/k3s-install.sh']})
+        const original: string = 'https://raw.githubusercontent.com/k3s-io/k3s/v1.37.3%2Bk3s1/install.sh'
+        assert.deepStrictEqual(releasePlace({from: 'github'}, VERSION), {url: 'https://github.com/k3s-io/k3s/releases/download/v1.37.3%2Bk3s1', archive: 'zst', installers: [original]})
+        assert.deepStrictEqual(releasePlace({from: 'custom', url: 'http://nas.lan/k3s/'}, VERSION), {url: 'http://nas.lan/k3s/v1.37.3%2Bk3s1', archive: 'zst', installers: ['http://nas.lan/k3s/v1.37.3%2Bk3s1/install.sh', original]})
+    })
+
+    it('takes no address that is more than one', (): void => {
+        assert.deepStrictEqual(['https://mirror.example.org/https://github.com/k3s-io/k3s/releases/download', 'http://10.0.0.5:8081/k3s', '-o/etc/passwd', 'file:///etc', 'https://me:secret@host/k3s', 'https://host/{a,b}', 'https://host/k3s x'].map((url: string): boolean => SOURCE_URL.test(url)), [true, true, false, false, false, false, false])
+    })
+
+    it('downloads from the source that was chosen, and does without it for what is there', async (): Promise<void> => {
+        const environment: K3sSource = await releases.source()
+        assert.deepStrictEqual(environment, {from: 'custom', url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/releases`})
+        const own: K3sSource = {from: 'custom', url: environment.from === 'custom' ? environment.url.replace('/releases', '/own') : ''}
+        await releases.setSource(own)
+        assert.deepStrictEqual(await releases.source(), own)
+        const release: K3sRelease = await releases.ensure(VERSION, 'aarch64', signal)
+        assert.ok(requests.length === 3 && requests.every((url: string): boolean => url.startsWith('/own/v1.37.3%2Bk3s1/')), requests.join(' '))
+        //The mirror is not asked: the other archive is as good as its own
+        requests.length = 0
+        await releases.setSource({from: 'mirror'})
+        writeFileSync(`${storage}/k3s/${VERSION}/sha256sum-arm64.txt`, `${readFileSync(`${storage}/k3s/${VERSION}/sha256sum-arm64.txt`, 'utf8')}${sha256('the same in gz')}  k3s-airgap-images-arm64.tar.gz\n`)
+        assert.deepStrictEqual(await releases.ensure(VERSION, 'aarch64', signal), release)
+        assert.ok(releases.has(VERSION, 'aarch64'))
+        //And the other way round
+        rmSync(release.images.file)
+        writeFileSync(`${storage}/k3s/${VERSION}/k3s-airgap-images-arm64.tar.gz`, 'the same in gz')
+        await releases.setSource(own)
+        assert.ok((await releases.ensure(VERSION, 'aarch64', signal)).images.file.endsWith('.tar.gz'))
+        assert.deepStrictEqual([requests, releases.has(VERSION, 'aarch64')], [[], true])
+        writeFileSync(`${storage}/k3s/source.json`, '{"from":"custom","url":"-o/etc/passwd"}')
+        assert.deepStrictEqual(await releases.source(), environment)
     })
 
     it('says at once that a release does not exist', async (): Promise<void> => {

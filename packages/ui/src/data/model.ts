@@ -14,6 +14,7 @@ import type {LogReader, LogSource} from '../logs/follow'
 import type {ClusterData, ClusterOverview, Grouping, KubeObject, LayerSpec, Layout, NamespaceOverview} from 'shared/health'
 import type {HelmApi} from '../helm/model'
 import type {CredentialsApi} from '../live/credentials'
+import type {ReleasesApi} from '../settings/model'
 import type {TailnetApi} from '../tailnet/model'
 import type {MachinesApi} from '../nodes/machines'
 import type {StructureApi} from '../structure/api'
@@ -325,6 +326,10 @@ export interface Source {
      * The network of the external nodes, where the supervisor has nodes
      */
     readonly tailnet?: TailnetApi
+    /**
+     * The downloads of k3s, where the supervisor installs it
+     */
+    readonly releases?: ReleasesApi
     /**
      * External machines, where the supervisor has nodes
      */

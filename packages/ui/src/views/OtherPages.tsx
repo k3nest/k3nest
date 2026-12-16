@@ -15,6 +15,7 @@ import {hrefOf, SPACE, type Place} from '../shell/nav'
 import {Page} from '../shell/Page'
 import {Choice} from '../parts/Choice'
 import {EmptyState} from '../overview/Empty'
+import {K3sDownloads} from '../settings/K3sDownloads'
 import s from './OtherPages.module.css'
 
 /**
@@ -77,6 +78,7 @@ export function SettingsPage() {
                         <Toggle title={t.settings.keys} note={t.settings.keysNote} on={look.keys} onChange={(keys: boolean) => setLook({keys})}/>
                     </div>
                 </section>
+                <K3sDownloads/>
                 <section>
                     <h2 id="about">{t.settings.about}</h2>
                     <div className={s.list}>

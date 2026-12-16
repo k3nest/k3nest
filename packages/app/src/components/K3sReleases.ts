@@ -2,11 +2,13 @@ import {Component, type ILogger} from 'lakutata'
 import {Inject} from 'lakutata/decorator/di'
 import {existsSync} from 'node:fs'
 import {mkdir, readFile} from 'node:fs/promises'
+import path from 'node:path'
 import type {Architecture} from 'shared'
+import {K3S_SOURCES, type K3sSource, SOURCE_URL} from 'shared/releases'
 import {SetupException} from '../exceptions/SetupException.js'
 import {checksumOf, download, downloadText, findChecksum, throttled} from '../lib/download.js'
 import {writeDurably} from '../lib/durableFile.js'
-import {RELEASE_FILES} from '../lib/k3s.js'
+import {GITHUB_RELEASES, RELEASE_FILES, releasePlace, type ReleasePlace} from '../lib/k3s.js'
 import {abortable} from '../lib/signals.js'
 import type {ClusterSpec} from './ClusterSpec.js'
 import type {NodeRegistry} from './NodeRegistry.js'
@@ -73,6 +75,33 @@ export class K3sReleases extends Component {
         await writeDurably(this.versionFile, `${version}\n`)
     }
 
+    /**
+     * Where the files are downloaded from: what was chosen in the settings, otherwise what the environment says
+     */
+    public async source(): Promise<K3sSource> {
+        try {
+            const {from, url} = JSON.parse(await readFile(this.sourceFile, 'utf8')) as { from: K3sSource['from'], url?: string }
+            if (from === 'custom' ? SOURCE_URL.test(url ?? '') : K3S_SOURCES.includes(from)) return from === 'custom' ? {from: from, url: url!} : {from: from}
+        } catch {
+            //Nothing was chosen
+        }
+        return this.spec.k3sDownloadUrl === GITHUB_RELEASES ? {from: 'github'} : {from: 'custom', url: this.spec.k3sDownloadUrl}
+    }
+
+    /**
+     * Choose another source, for the downloads that begin from now on. What the storage has stays as it is
+     * @param source
+     */
+    public async setSource(source: K3sSource): Promise<void> {
+        await mkdir(path.dirname(this.sourceFile), {recursive: true})
+        await writeDurably(this.sourceFile, `${JSON.stringify(source)}\n`)
+        this.log.info('k3s is downloaded from %s', source.from === 'custom' ? source.url : source.from)
+    }
+
+    protected get sourceFile(): string {
+        return `${this.spec.storage}/k3s/source.json`
+    }
+
     protected get versionFile(): string {
         return `${this.spec.clusterDirectory}/k3s-version`
     }
@@ -94,7 +123,8 @@ export class K3sReleases extends Component {
      */
     public has(version: string, architecture: Architecture): boolean {
         const {binary, images, sums} = RELEASE_FILES[architecture]
-        return [binary, images, sums, 'install.sh'].every((name: string): boolean => existsSync(`${this.directory(version)}/${name}`))
+        const there = (name: string): boolean => existsSync(`${this.directory(version)}/${name}`)
+        return [binary, sums, 'install.sh'].every(there) && Object.values(images).some(there)
     }
 
     /**
@@ -131,16 +161,22 @@ export class K3sReleases extends Component {
     protected async prepare(version: string, architecture: Architecture, signal: AbortSignal, progress?: DownloadProgress): Promise<K3sRelease> {
         const names = RELEASE_FILES[architecture]
         const directory: string = this.directory(version)
-        const tag: string = encodeURIComponent(version)
-        const url: string = `${this.spec.k3sDownloadUrl}/${tag}`
+        const {url, archive, installers}: ReleasePlace = releasePlace(await this.source(), version, this.spec.k3sInstallerUrl)
+        const wanted: string = names.images[archive]
         await mkdir(directory, {recursive: true})
-        const sums: string = await this.text(`${directory}/${names.sums}`, `${url}/${names.sums}`, signal, (content: string): boolean =>
-            [names.binary, names.images].every((name: string): boolean => !!findChecksum(content, name)))
+        const sums: string = await this.text(`${directory}/${names.sums}`, [`${url}/${names.sums}`], signal, (content: string): boolean =>
+            [names.binary, wanted].every((name: string): boolean => !!findChecksum(content, name)))
+        //What is kept is verified too: it is about to be installed
+        const kept = async (name: string): Promise<Artifact | undefined> => {
+            const file: string = `${directory}/${name}`
+            const checksum: string | undefined = findChecksum(sums, name)
+            return checksum && existsSync(file) && await checksumOf(file, signal) === checksum ? {file: file, checksum: checksum} : undefined
+        }
         const artifact = async (name: string): Promise<Artifact> => {
+            const present: Artifact | undefined = await kept(name)
+            if (present) return present
             const file: string = `${directory}/${name}`
             const checksum: string = findChecksum(sums, name)!
-            //What is kept is verified too: it is about to be installed
-            if (existsSync(file) && await checksumOf(file, signal) === checksum) return {file: file, checksum: checksum}
             this.log.info('Downloading k3s %s: %s', version, name)
             const report = throttled(10000, (done: number): void => this.log.info('Downloading k3s %s: %s, %d MiB', version, name, Math.round(done / 1048576)))
             await download(`${url}/${name}`, file, {
@@ -154,10 +190,11 @@ export class K3sReleases extends Component {
             return {file: file, checksum: checksum}
         }
         const binary: Artifact = await artifact(names.binary)
-        const images: Artifact = await artifact(names.images)
-        //The script of the same version. No checksum is published for it
+        //The archive another source had is as good
+        const images: Artifact = await kept(names.images[archive === 'zst' ? 'gz' : 'zst']) ?? await artifact(wanted)
+        //The script of the same version, where the source has it. No checksum is published for it
         const installer: string = `${directory}/install.sh`
-        await this.text(installer, this.spec.k3sInstallerUrl ?? `https://raw.githubusercontent.com/k3s-io/k3s/${tag}/install.sh`, signal,
+        await this.text(installer, installers, signal,
             (content: string): boolean => content.startsWith('#!') && content.includes('INSTALL_K3S_SKIP_DOWNLOAD'))
         return {version: version, binary: binary, images: images, installer: {file: installer, checksum: await checksumOf(installer, signal)}}
     }
@@ -165,13 +202,22 @@ export class K3sReleases extends Component {
     /**
      * A text of a release, for which no checksum is published. One that does not look like what it should be, such as the
      * empty file a power cut leaves, is downloaded again
+     * @param file
+     * @param urls where it may be, in this order
+     * @param signal
+     * @param valid
      */
-    protected async text(file: string, url: string, signal: AbortSignal, valid: (content: string) => boolean): Promise<string> {
+    protected async text(file: string, [url, ...others]: string[], signal: AbortSignal, valid: (content: string) => boolean): Promise<string> {
         const present: string = await readFile(file, 'utf8').catch((): string => '')
         if (valid(present)) return present
-        const content: string = await downloadText(url, signal)
-        if (!valid(content)) throw new SetupException('{url} is not what it should be', {url: url})
-        await writeDurably(file, content)
-        return content
+        try {
+            const content: string = await downloadText(url, signal)
+            if (!valid(content)) throw new SetupException('{url} is not what it should be', {url: url})
+            await writeDurably(file, content)
+            return content
+        } catch (error) {
+            if (signal.aborted || !others.length) throw error
+            return this.text(file, others, signal, valid)
+        }
     }
 }
