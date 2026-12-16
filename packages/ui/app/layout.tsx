@@ -24,8 +24,8 @@ const mono = localFont({src: './fonts/jetbrains-mono-latin.woff2', variable: '--
 export default function RootLayout({children}: { children: ReactNode }) {
     return (
         <html lang="en" className={mono.variable} suppressHydrationWarning>
-            {/* Not as metadata: that would be set again after every step to another page, over the name the page gives itself */}
-            <head><title>k3nest</title><script dangerouslySetInnerHTML={{__html: LOOK_SCRIPT}}/></head>
+            {/* Not as metadata, nor app/icon.svg: they would be set again after every step to another page, over the name the page gives itself and the mark that somebody chose */}
+            <head><title>k3nest</title><link rel="icon" href="/icon.svg" type="image/svg+xml"/><script dangerouslySetInnerHTML={{__html: LOOK_SCRIPT}}/></head>
             <body><Start>{children}</Start></body>
         </html>
     )

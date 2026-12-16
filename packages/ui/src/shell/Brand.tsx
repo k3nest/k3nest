@@ -17,3 +17,10 @@ export function BrandMark({size = 24}: { size?: number }) {
         </svg>
     )
 }
+
+/**
+ * The mark of this k3nest: a picture somebody chose, or the one of k3nest. As a picture no script in it runs
+ */
+export function Logo({logo, size = 24}: { logo: string | undefined, size?: number }) {
+    return logo ? <img src={logo} alt="" className={s.mark} style={{height: size, maxWidth: size * 4}}/> : <BrandMark size={size}/>
+}

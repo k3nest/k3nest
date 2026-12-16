@@ -1,6 +1,7 @@
 import type {ApplicationOptions} from 'lakutata'
 import {Accounts} from '../components/Accounts.js'
 import {Audit} from '../components/Audit.js'
+import {Branding} from '../components/Branding.js'
 import {Certificates} from '../components/Certificates.js'
 import {OutsideAccounts} from '../components/OutsideAccounts.js'
 import {Rights} from '../components/Rights.js'
@@ -8,6 +9,7 @@ import {Sessions} from '../components/Sessions.js'
 import {SignIn} from '../components/SignIn.js'
 import {Tickets} from '../components/Tickets.js'
 import {AdminController} from '../controllers/AdminController.js'
+import {BrandController} from '../controllers/BrandController.js'
 import {SessionController} from '../controllers/SessionController.js'
 import {SetupController} from '../controllers/SetupController.js'
 import {UserController} from '../controllers/UserController.js'
@@ -173,6 +175,7 @@ export function webComponents(options: WebOptions, env: Environment): NonNullabl
             : {class: Accounts, file: `${options.storage}/ui/accounts.ldif`, socket: `${options.run}/accounts.sock`, simplePasswords: env.UI_SIMPLE_PASSWORDS === '1'},
         sessions: {class: Sessions, ...given({idle: duration('UI_SESSION_IDLE', env.UI_SESSION_IDLE), length: duration('UI_SESSION_MAX', env.UI_SESSION_MAX)})},
         tickets: {class: Tickets},
+        branding: {class: Branding, file: `${options.storage}/ui/brand.json`},
         signIn: {class: SignIn, ...given({failures: env.UI_SIGNIN_FAILURES ? Number(env.UI_SIGNIN_FAILURES) : undefined})},
         certificates: {
             class: Certificates,
@@ -195,4 +198,4 @@ export function webComponents(options: WebOptions, env: Environment): NonNullabl
 /**
  * The controllers of the management UI, and of the k3nest command for its accounts
  */
-export const webControllers = [SetupController, SessionController, UserController, AdminController]
+export const webControllers = [SetupController, SessionController, UserController, BrandController, AdminController]

@@ -83,7 +83,7 @@ describe('k3nest', {timeout: 60000}, (): void => {
             assert.ok(['public', 'signedIn', ...Object.keys(PERMISSIONS)].includes(action.groups[0]), action.name)
         }
         const open: string[] = actions.filter((action): boolean => action.groups[0] === 'public').map((action): string => action.name).sort()
-        assert.deepStrictEqual(open, ['HealthController:health', 'SessionController:open', 'SetupController:enter', 'SetupController:state'])
+        assert.deepStrictEqual(open, ['BrandController:show', 'HealthController:health', 'SessionController:open', 'SetupController:enter', 'SetupController:state'])
     })
 
     const control = (message: object, headers: Record<string, string> = {}): Promise<Response> => fetch(`http://127.0.0.1:${CONTROL_PORT}/`, {

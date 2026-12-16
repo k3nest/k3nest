@@ -14,7 +14,7 @@ import type {RawRoute, Session, TargetHandler, Ticket} from './types.js'
 /**
  * Everything of the API that answers without a session. The rest is refused, whether it exists or not
  */
-const PUBLIC: ReadonlySet<string> = new Set(['GET /api/setup', 'POST /api/session', 'POST /api/enter'])
+const PUBLIC: ReadonlySet<string> = new Set(['GET /api/setup', 'GET /api/brand', 'POST /api/session', 'POST /api/enter'])
 
 const READS: ReadonlySet<string> = new Set(['GET', 'HEAD'])
 

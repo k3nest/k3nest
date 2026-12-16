@@ -24,6 +24,7 @@ export type Permission =
     | 'helm.manage'
     | 'settings.view'
     | 'settings.network'
+    | 'settings.brand'
     | 'users.manage'
     | 'sessions.manage'
     | 'audit.view'
@@ -66,6 +67,7 @@ export const PERMISSIONS: Readonly<Record<Permission, PermissionRule>> = {
     'helm.manage': {roles: ADMINISTRATORS, fresh: 'never'},
     'settings.view': {roles: ADMINISTRATORS, fresh: 'never'},
     'settings.network': {roles: ADMINISTRATORS, fresh: 'write'},
+    'settings.brand': {roles: ADMINISTRATORS, fresh: 'never'},
     'users.manage': {roles: ADMINISTRATORS, fresh: 'write'},
     'sessions.manage': {roles: ADMINISTRATORS, fresh: 'write'},
     'audit.view': {roles: ADMINISTRATORS, fresh: 'never'}
@@ -321,6 +323,8 @@ export type AccessCode =
     | 'E_PASSWORD'
     /** 400 */
     | 'E_USERNAME'
+    /** 400: what was chosen as the mark is no PNG or SVG, or too large */
+    | 'E_LOGO'
     /** 403: the password is right, but nobody has given the account a role */
     | 'E_NO_ACCESS'
     /** 409 {name} */

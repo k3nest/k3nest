@@ -5,6 +5,7 @@ import {SearchX} from 'lucide-react'
 import type {TerminalPlace} from '../data/model'
 import {orders} from '../data/store'
 import {useQuery} from '../lib/address'
+import {brand} from '../lib/brand'
 import {useWords} from '../i18n'
 import {EmptyState} from '../overview/Empty'
 import {TerminalView} from './TerminalView'
@@ -22,9 +23,10 @@ export function TerminalPage() {
     const place: TerminalPlace | undefined = node ? {node, what: 'shell'} : namespace && pod && container ? {namespace, pod, container} : undefined
     const names: string[] = node ? [node] : [namespace, pod, container].filter((name: string | undefined) => name !== undefined)
     const name: string = names.at(-1) ?? ''
+    const own: string = brand.use().name
     useEffect(() => {
-        document.title = `${t.terminal.of(node ?? pod ?? '')} · k3nest`
-    }, [t, node, pod])
+        document.title = `${t.terminal.of(node ?? pod ?? '')} · ${own}`
+    }, [t, node, pod, own])
     if (!place || !orders().terminals) return <EmptyState icon={SearchX} title={t.pages.gone}><p>{t.pages.goneText}</p></EmptyState>
     return <main aria-label={t.terminal.of(name)}><TerminalView place={place} tools={<span className={s.where}>{names.map((each: string) => <span key={each}>{each}</span>)}</span>}/></main>
 }

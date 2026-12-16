@@ -19,7 +19,7 @@
     box-shadow: 0 0 0 1px var(--line);
 }
 
-.card > svg {
+.card > :is(svg, img) {
     justify-self: center;
 }
 

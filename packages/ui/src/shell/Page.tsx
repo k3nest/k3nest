@@ -2,6 +2,8 @@
 
 import {createContext, useCallback, useContext, useEffect, useState, type ReactNode} from 'react'
 import {PanelLeft, Search} from 'lucide-react'
+import type {Brand} from 'shared/brand'
+import {brand} from '../lib/brand'
 import {useScreen} from '../lib/size'
 import {useWords} from '../i18n'
 import {IconPush} from '../parts/Push'
@@ -10,6 +12,8 @@ import {Account} from './Account'
 import {openPalette} from './CommandPalette'
 import {Links, LinkBanner, Notices} from './LinkState'
 import s from './Shell.module.css'
+
+const nameOf = ({name}: Brand): string => name
 
 /**
  * Shows the navigation again when the person has put it away
@@ -21,9 +25,10 @@ export const NavigationHidden = createContext<(() => void) | undefined>(undefine
  * page adds. It gets its line only when something has gone below it. name is what the tab of the browser says
  */
 export function Page({name, title = name, back, actions, children}: { name: string, title?: ReactNode, back?: ReactNode, actions?: ReactNode, children: ReactNode }) {
+    const own: string = brand.use(nameOf)
     useEffect(() => {
-        document.title = `${name} · k3nest`
-    }, [name])
+        document.title = `${name} · ${own}`
+    }, [name, own])
     const {t} = useWords()
     const {size, short} = useScreen()
     const show = useContext(NavigationHidden)

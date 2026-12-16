@@ -67,6 +67,7 @@ export const CODES_EN: Record<Code, Say> = {
         sameAsBefore: 'This is the password you have now'
     }, reason, 'This password cannot be used'),
     E_USERNAME: () => 'This name cannot be used: letters, digits and . _ - @, beginning with a letter or a digit, at most 63 characters',
+    E_LOGO: () => 'This file cannot be used: choose a PNG, JPEG, WebP or SVG picture. An SVG can have 130 KiB at most',
     E_NO_ACCESS: () => 'This account has no permissions in k3nest yet. Ask an administrator',
     E_USER_EXISTS: ({name}) => `There is a user ${name ?? ''} already`,
     E_USER_UNKNOWN: () => 'There is no such user',
@@ -152,6 +153,7 @@ export const CODES_ZH: Record<Code, Say> = {
         tooShort: '密码长度不足', tooLong: '密码过长', containsName: '密码不得包含用户名', tooSimple: '密码过于简单', sameAsBefore: '新密码不得与当前密码相同'
     }, reason, '密码不符合要求'),
     E_USERNAME: () => '用户名无效：须以中文、字母或数字开头，仅可包含中文、字母、数字和 . _ - @，不超过 63 个字符',
+    E_LOGO: () => '无法使用该文件，请选择 PNG、JPEG、WebP 或 SVG 图片。SVG 文件不得超过 130 KiB。',
     E_NO_ACCESS: () => '该账号尚未获得 k3nest 的访问权限，请联系管理员',
     E_USER_EXISTS: ({name}) => `用户 ${name ?? ''} 已存在`,
     E_USER_UNKNOWN: () => '用户不存在',

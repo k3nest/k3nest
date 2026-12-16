@@ -6,6 +6,7 @@ import type {LinkView} from 'shared/access'
 import {reasonOf} from '../api/http'
 import {lookAtLink, useLink as followLink} from '../api/session'
 import {useWords, type Words} from '../i18n'
+import {brand} from '../lib/brand'
 import {Push} from '../parts/Push'
 import {Select} from '../parts/Select'
 import {Card, Refused} from './Card'
@@ -21,14 +22,15 @@ const inside = (): void => location.replace('/')
 export function Enter() {
     const words: Words = useWords()
     const {t, format} = words
+    const own: string = brand.use().name
     const [secret, setSecret] = useState<string>()
     const [link, setLink] = useState<LinkView>()
     const [reason, setReason] = useState<Reason>()
     const [whose, setWhose] = useState<string>()
     const [busy, setBusy] = useState<boolean>(false)
     useEffect(() => {
-        document.title = `${t.enter.title} · k3nest`
-    }, [t])
+        document.title = `${t.enter.title} · ${own}`
+    }, [t, own])
     useEffect(() => {
         const read = (): void => {
             const found: string = location.hash.slice(1)

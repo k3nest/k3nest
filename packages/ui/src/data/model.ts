@@ -15,6 +15,7 @@ import type {ClusterData, ClusterOverview, Grouping, KubeObject, LayerSpec, Layo
 import type {HelmApi} from '../helm/model'
 import type {CredentialsApi} from '../live/credentials'
 import type {UsersApi} from '../live/users'
+import type {Brand} from 'shared/brand'
 import type {ReleasesApi} from '../settings/model'
 import type {TailnetApi} from '../tailnet/model'
 import type {LanApi} from '../nodes/lan'
@@ -322,6 +323,8 @@ export interface Source {
     readonly credentials?: CredentialsApi
 
     readonly users?: UsersApi
+
+    readonly setBrand?: (brand: Brand) => Promise<Brand>
     /**
      * Connect to a cluster that k3nest did not make, where the supervisor has none yet
      */

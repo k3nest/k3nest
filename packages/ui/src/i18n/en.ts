@@ -425,6 +425,9 @@ export const en = {
         choice: {continue: 'Continue', retry: 'Retry', restore: 'Restore', force: 'Force', cancel: 'Undo'},
         restoreText: 'The steps completed so far are undone.', forceText: {WAIT_BUDGET: 'Ignores the PodDisruptionBudgets and deletes the pods above.', WAIT_PODS: 'Stops waiting for the pods and goes on with the next step.', WAIT_NEW_LOSSES: 'The data above is permanently lost.', other: 'Skips the wait and continues with the next steps.'}},
     settings: {
+        brand: 'Name and logo', brandName: 'Name', brandNameWrong: 'Has to be 1 to 30 characters', brandLogo: 'Logo', brandChoose: 'Choose a picture', brandUsual: 'Restore the default', brandSaved: 'The name and the logo have been saved',
+        brandLogoNote: 'PNG, JPEG, WebP or SVG. A square one fits best. Large PNG, JPEG and WebP pictures are made smaller; an SVG can have 130 KiB at most.',
+        brandNote: 'They stand at the top left, in the tab of the browser and on the sign-in page. That page can be seen without signing in: nothing confidential belongs here.',
         look: 'Appearance', theme: 'Theme', system: 'System', light: 'Light', dark: 'Dark', language: 'Language', transparency: 'Transparency', transparencyNote: 'Navigation bars and menus are translucent', keys: 'Single-key shortcuts',
         k3s: 'Downloads of k3s', k3sGithub: 'GitHub', k3sMirror: 'Mirror in China', k3sCustom: 'Other address', k3sUrl: 'Address', k3sUrlNote: 'It needs the same files as the releases of k3s at GitHub, at <address>/<version>/<file>.', k3sUrlWrong: 'Enter an address that begins with http:// or https://, without a name and password',
         k3sNote: 'The files of k3s that k3nest does not have yet are downloaded from here when a node is installed, and compared with the checksums published there. A change applies to new downloads, not to one that is running.', k3sSave: 'Save', k3sSaved: 'The source of k3s is saved',

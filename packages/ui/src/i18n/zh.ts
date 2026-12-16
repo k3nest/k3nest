@@ -424,6 +424,9 @@ export const zh: Messages = {
         choice: {continue: '继续', retry: '重试', restore: '恢复原状', force: '强制继续', cancel: '取消操作'},
         restoreText: '已执行的步骤将被撤销。', forceText: {WAIT_BUDGET: '忽略干扰预算（PodDisruptionBudget），直接删除上述容器组。', WAIT_PODS: '不再等待容器组终止，直接执行后续步骤。', WAIT_NEW_LOSSES: '上述数据将永久丢失。', other: '跳过等待，直接执行后续步骤。'}},
     settings: {
+        brand: '名称和标志', brandName: '名称', brandNameWrong: '须为 1 至 30 个字符', brandLogo: '标志', brandChoose: '选择图片', brandUsual: '恢复默认', brandSaved: '名称和标志已保存',
+        brandLogoNote: '支持 PNG、JPEG、WebP 和 SVG，建议使用正方形图片。较大的 PNG、JPEG 和 WebP 图片将自动缩小，SVG 文件不得超过 130 KiB。',
+        brandNote: '显示在页面左上角、浏览器标签页和登录页。登录页无需登录即可查看，请勿填写不宜公开的内容。',
         look: '外观', theme: '主题', system: '跟随系统', light: '浅色', dark: '深色', language: '语言', transparency: '透明效果', transparencyNote: '导航栏和菜单以半透明方式显示', keys: '单键快捷键',
         k3s: 'k3s 下载源', k3sGithub: 'GitHub', k3sMirror: '国内镜像站', k3sCustom: '自定义地址', k3sUrl: '下载地址', k3sUrlNote: '文件须与 k3s 在 GitHub 发布的文件相同，并位于“下载地址/版本/文件名”。', k3sUrlWrong: '请输入以 http:// 或 https:// 开头的地址，不含用户名和密码',
         k3sNote: '安装节点时，尚未缓存的 k3s 文件将从此处下载，并按该来源公布的校验值进行校验。更改仅对新的下载生效，正在进行的下载不受影响。', k3sSave: '保存', k3sSaved: 'k3s 下载源已保存',

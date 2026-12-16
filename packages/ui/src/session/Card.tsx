@@ -4,7 +4,8 @@ import type {ReactNode} from 'react'
 import {TriangleAlert} from 'lucide-react'
 import type {Reason} from 'shared'
 import {useWords, type Words} from '../i18n'
-import {BrandMark} from '../shell/Brand'
+import {brand} from '../lib/brand'
+import {Logo} from '../shell/Brand'
 import s from './Card.module.css'
 
 /**
@@ -14,7 +15,7 @@ export function Card({title, text, children, below}: { title: ReactNode, text?: 
     return (
         <main className={s.page} id="main">
             <div className={s.card}>
-                <BrandMark size={44}/>
+                <Logo logo={brand.use().logo} size={44}/>
                 <h1>{title}</h1>
                 {text ? <p className={s.text}>{text}</p> : null}
                 {children}

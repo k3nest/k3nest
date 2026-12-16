@@ -357,7 +357,7 @@ describe('The door of the UI', {timeout: 60000}, (): void => {
             refused.push(`${method} ${route}`)
             await ui.setRole('mallory', 'administrator')
         }
-        assert.deepStrictEqual(refused.sort(), ['DELETE /api/session', 'DELETE /api/users/:id', 'POST /api/profile/password', 'POST /api/session/active', 'POST /api/session/confirm', 'POST /api/tickets', 'POST /api/users', 'POST /api/users/:id/password', 'PUT /api/users/:id/access'])
+        assert.deepStrictEqual(refused.sort(), ['DELETE /api/session', 'DELETE /api/users/:id', 'POST /api/profile/password', 'POST /api/session/active', 'POST /api/session/confirm', 'POST /api/tickets', 'POST /api/users', 'POST /api/users/:id/password', 'PUT /api/brand', 'PUT /api/users/:id/access'])
         assert.strictEqual((await ui.browser().enter('/api/session', {username: 'mallory', password: PASSWORD})).status, 200, 'the password is the same')
     })
 

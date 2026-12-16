@@ -233,6 +233,7 @@ without `LDAP_START_TLS` the passwords cross the network as they are. Tried with
 - With `UI_TLS=self` the browser does not know the CA of k3nest and warns. Compare the fingerprint with the one `k3nest admin link`
   prints, or install `https://<address>/ca.crt` on your devices: it is good for your `UI_HOSTNAMES` and for private addresses
   only. A host name added later needs a new CA, which has to be installed again; a private address does not.
+- The name and the logo at the top left, in the tab of the browser and on the sign-in page can be changed on the page Settings.
 - The built-in accounts are in `/storage/ui/accounts.ldif`, and who did what in `/storage/audit`, for twelve months. When the accounts
   are damaged or missing, or the file that says who may do what, `k3nest admin restore-accounts` takes their copy, which is as new as the
   last change.

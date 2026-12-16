@@ -15,6 +15,7 @@ import {creator} from './create'
 import {apiState, channel, doing, followTopics, isAway, isLive, nodeViews, operations} from './line'
 import {count, kinds} from './discovery'
 import {helmApi} from './helm'
+import {setBrand} from './brand'
 import {connectCluster, credentialsApi} from './credentials'
 import {lanApi} from './lan'
 import {releasesApi} from './releases'
@@ -252,6 +253,8 @@ class Live implements Source {
     public credentials = credentialsApi
 
     public users = usersApi
+
+    public setBrand = setBrand
 
     public connect = connectCluster
 

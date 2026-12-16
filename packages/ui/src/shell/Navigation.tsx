@@ -5,6 +5,7 @@ import {Link} from '../lib/Link'
 import {usePathname} from 'next/navigation'
 import {PanelLeftClose} from 'lucide-react'
 import type {NodeView, Operation} from 'shared'
+import type {Brand} from 'shared/brand'
 import {MARKS, type Mark, type NamespaceSummary} from 'shared/health'
 import {useOutside} from '../api/session'
 import {useNodes, useNodeStates, useOperations, useSnapshot} from '../data/store'
@@ -16,7 +17,8 @@ import {currentStep, isOver, segmentOf, type NodeState} from '../nodes/state'
 import {IconPush} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
 import {Account} from './Account'
-import {BrandMark} from './Brand'
+import {brand} from '../lib/brand'
+import {Logo} from './Brand'
 import {NamespacePicker} from './NamespacePicker'
 import {BASE, CLUSTER, FIVE, hrefOf, isSubHere, placeOf, PLACES, SPACE, subHref, type Place, type PlaceName, type SubPlace} from './nav'
 import {usePlaces} from './places'
@@ -66,6 +68,7 @@ export function Sidebar({onHide}: { onHide: () => void }) {
     const running: number = useOperations().filter((each: Operation) => !isOver(each)).length
     const workloads: number | undefined = summaries?.find((one: NamespaceSummary) => one.name === namespace)?.total
     const cluster: readonly Place[] = usePlaces(CLUSTER)
+    const own: Brand = brand.use()
     const counts: Partial<Record<PlaceName, number>> = {workloads, nodes: nodes.length, activity: running}
     const part = (title: string, places: readonly Place[], beside?: ReactNode): ReactNode => (
         <>
@@ -76,7 +79,7 @@ export function Sidebar({onHide}: { onHide: () => void }) {
     return (
         <div className={s.sidebar}>
             <div className={s.brand}>
-                <Link href="/cluster/" className={s.home}><BrandMark/><span>k3nest</span></Link>
+                <Link href="/cluster/" className={s.home}><Logo logo={own.logo}/><span title={own.name}>{own.name}</span></Link>
                 <IconPush icon={PanelLeftClose} label={t.shell.hide} size={17} className={s.hide} onPress={onHide}/>
             </div>
             <nav className={s.nav} aria-label={t.shell.navigation}>

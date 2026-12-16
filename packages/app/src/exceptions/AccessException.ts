@@ -18,6 +18,7 @@ const REFUSALS: Readonly<Record<AccessCode, [status: number, message: string]>> 
     E_LINK: [403, 'The link is wrong, used or too old. Make a new one: k3nest admin link'],
     E_PASSWORD: [400, 'The password is not accepted: {reason}'],
     E_USERNAME: [400, 'The user name is not accepted: use letters, digits and . _ - @'],
+    E_LOGO: [400, 'The logo has to be a PNG or an SVG, and not too large'],
     E_NO_ACCESS: [403, 'Nobody has given this account a role yet'],
     E_USER_EXISTS: [409, 'There is a user {name} already'],
     E_USER_UNKNOWN: [404, 'There is no such user'],

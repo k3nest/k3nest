@@ -1,12 +1,13 @@
 'use client'
 
-import {useRef, useState, type FormEvent, type ReactNode} from 'react'
+import {useEffect, useRef, useState, type FormEvent, type ReactNode} from 'react'
 import {LockOpen} from 'lucide-react'
 import type {Reason} from 'shared'
 import type {SetupView} from 'shared/access'
 import {reasonOf} from '../api/http'
 import {signIn} from '../api/session'
 import {useWords} from '../i18n'
+import {brand} from '../lib/brand'
 import {Field} from '../parts/Field'
 import {Fold} from '../parts/Fold'
 import {Push} from '../parts/Push'
@@ -23,11 +24,17 @@ function Help({title, children}: { title: string, children: ReactNode }) {
  */
 export function SignIn({setup, before}: { setup?: SetupView, before?: { name: string, displayName: string } }) {
     const {t} = useWords()
+    const own: string = brand.use().name
     const [name, setName] = useState<string>(before?.name ?? '')
     const [password, setPassword] = useState<string>('')
     const [busy, setBusy] = useState<boolean>(false)
     const [reason, setReason] = useState<Reason>()
     const form = useRef<HTMLFormElement>(null)
+    //Over a page that waits, the tab keeps its name
+    const alone: boolean = !before
+    useEffect(() => {
+        if (alone) document.title = own
+    }, [alone, own])
     const submit = (event: FormEvent): void => {
         event.preventDefault()
         if (busy) return
@@ -48,7 +55,7 @@ export function SignIn({setup, before}: { setup?: SetupView, before?: { name: st
     }
     const none: boolean = setup?.state === 'noAdministrator'
     return (
-        <Card title={before ? t.sign.ended : 'k3nest'} text={before ? t.sign.endedText(before.displayName || before.name) : none ? t.sign.none : setup?.state === 'accountsUnavailable' ? t.sign.broken : undefined} below={(
+        <Card title={before ? t.sign.ended : own} text={before ? t.sign.endedText(before.displayName || before.name) : none ? t.sign.none : setup?.state === 'accountsUnavailable' ? t.sign.broken : undefined} below={(
             <>
                 {none ? null : <Help title={t.sign.forgotten}><p>{setup?.mode === 'external' ? t.sign.forgottenOutside : t.sign.forgottenText}</p><code>{t.sign.command}</code></Help>}
                 {location.protocol === 'https:' ? <Help title={t.sign.certificate}><p>{t.sign.certificateText}</p><a href="/ca.crt" download>{t.sign.certificateGet}</a></Help> : null}
