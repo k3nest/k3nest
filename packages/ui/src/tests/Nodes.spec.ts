@@ -47,8 +47,10 @@ describe('the state of a node', () => {
         assert.equal(word(node({kubernetes: {ready: false, schedulable: true, version: 'v1'}})), 'progress starting')
         assert.equal(word(node()), 'ok ready')
         assert.equal(word(node({machine: off, kubernetes: null})), 'failed off')
-        //Nobody here has switched it on
-        assert.equal(word(node({kind: 'external', machine: null, kubernetes: null})), 'unknown unsure')
+        //Nobody here has switched it on: it comes back once the cluster is there
+        assert.equal(word(node({kind: 'external', machine: null, kubernetes: null})), 'progress returning')
+        assert.equal(word(node({kind: 'external', machine: null, kubernetes: {ready: false, schedulable: true, version: 'v1'}})), 'progress returning')
+        assert.equal(word(node({kind: 'external', machine: null})), 'ok ready')
     })
     for (const [name, view, running, mark, word] of cases) it(name, () => assert.deepEqual([stateOf(view, running).mark, stateOf(view, running).word], [mark, word]))
 })

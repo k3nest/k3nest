@@ -2,7 +2,7 @@ import {LEFT_OUT, type NodeView, type Operation, type OperationKind, type Operat
 import type {Attention, Mark} from 'shared/health'
 import type {Words} from '../i18n'
 
-export type NodeWord = 'ready' | 'cordoned' | 'notReady' | 'silent' | 'off' | 'working' | 'leaving' | 'draining' | 'failed' | 'failedButReady' | 'unfinished' | 'apiGone' | 'unsure' | 'external' | 'pressed' | 'asking' | 'unknown' | 'starting' | 'changing' | 'rebuilding' | 'recovering' | 'leftOut'
+export type NodeWord = 'ready' | 'cordoned' | 'notReady' | 'silent' | 'off' | 'working' | 'leaving' | 'draining' | 'failed' | 'failedButReady' | 'unfinished' | 'apiGone' | 'unsure' | 'external' | 'pressed' | 'asking' | 'unknown' | 'starting' | 'returning' | 'changing' | 'rebuilding' | 'recovering' | 'leftOut'
 
 export interface NodeState {
     mark: Mark
@@ -36,7 +36,8 @@ export function stateOf(node: NodeView, operation: Operation | undefined, said?:
     }
     if (node.installation !== 'installed') return {mark: 'progress', word: 'working'}
     if (node.machine?.state === 'stopped') return {mark: 'failed', word: 'off'}
-    if (starting && node.machine && !node.kubernetes?.ready) return {mark: 'progress', word: 'starting'}
+    //An external node is not switched on here, but comes back once the cluster is there. Unknown would hide that the others are starting
+    if (starting && !node.kubernetes?.ready) return {mark: 'progress', word: node.machine ? 'starting' : 'returning'}
     //Of a virtual machine this much is known: it runs. Of an external one nothing is
     if (!node.kubernetes) return {mark: 'unknown', word: node.kind === 'external' ? 'unsure' : 'apiGone'}
     //It answers, and has no node of this name

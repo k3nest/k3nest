@@ -243,7 +243,7 @@ export const en = {
     keys: {title: 'Keyboard shortcuts', palette: 'Open search', filter: 'Filter this page', move: 'Move in the overview', open: 'Open the details', actions: 'Open the actions menu', close: 'Close, or clear the filter', keys: 'Show this list'},
     node: {
         rebuilding: 'Rebuilding', ready: 'Ready', cordoned: 'Takes no new pods', notReady: 'Not ready', silent: 'Not responding', off: 'Virtual machine stopped', working: 'Installing', leaving: 'Removing', failed: 'Installation failed',
-        failedButReady: 'Installation failed, but the node has joined the cluster and accepts pods', unfinished: 'Installation failed, virtual machine not started', apiGone: 'Status unknown, virtual machine running', unsure: 'Status unknown', external: 'External node', pressed: 'Ready, with warnings', asking: 'Awaiting confirmation', unknown: 'Not in the cluster', starting: 'Starting', changing: 'Changing', draining: 'Being drained', recovering: 'Recovering the cluster', leftOut: 'No longer in the cluster'
+        failedButReady: 'Installation failed, but the node has joined the cluster and accepts pods', unfinished: 'Installation failed, virtual machine not started', apiGone: 'Status unknown, virtual machine running', unsure: 'Status unknown', external: 'External node', pressed: 'Ready, with warnings', asking: 'Awaiting confirmation', unknown: 'Not in the cluster', starting: 'Starting', returning: 'Reconnecting', changing: 'Changing', draining: 'Being drained', recovering: 'Recovering the cluster', leftOut: 'No longer in the cluster'
     },
     connect: {
         title: 'Connect a cluster', go: 'Connect',

@@ -242,7 +242,7 @@ export const zh: Messages = {
     keys: {title: '键盘快捷键', palette: '打开搜索', filter: '筛选当前页面', move: '在概要图中移动', open: '打开详情页', actions: '打开操作菜单', close: '关闭窗口或清除筛选条件', keys: '显示快捷键列表'},
     node: {
         rebuilding: '正在重建', ready: '就绪', cordoned: '不可调度', notReady: '未就绪', silent: '无响应', off: '虚拟机已停止', working: '正在安装', leaving: '正在移除', failed: '安装失败',
-        failedButReady: '安装失败，但节点已加入集群并接收调度', unfinished: '安装失败，虚拟机未启动', apiGone: '状态未知，虚拟机运行中', unsure: '状态未知', external: '外部节点', pressed: '就绪，存在警告', asking: '等待确认', unknown: '未加入集群', starting: '正在启动', changing: '正在更改', draining: '正在排空', recovering: '正在恢复集群', leftOut: '已不属于集群'
+        failedButReady: '安装失败，但节点已加入集群并接收调度', unfinished: '安装失败，虚拟机未启动', apiGone: '状态未知，虚拟机运行中', unsure: '状态未知', external: '外部节点', pressed: '就绪，存在警告', asking: '等待确认', unknown: '未加入集群', starting: '正在启动', returning: '正在重新连接', changing: '正在更改', draining: '正在排空', recovering: '正在恢复集群', leftOut: '已不属于集群'
     },
     connect: {
         title: '连接已有集群', go: '连接',
