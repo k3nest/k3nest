@@ -6,6 +6,7 @@ import {isIPv4} from 'node:net'
 import {SetupException} from '../exceptions/SetupException.js'
 import {BRIDGE} from '../lib/constants.js'
 import {hostInterface} from '../lib/interfaces.js'
+import {LAN_CHAINS, LAN_JUMPS, type LanInterface, lanInterfacesOf, type LanPassage, lanRules} from '../lib/lan.js'
 import {CHAINS, externalRules, type Passage, type Rule, RULE_PLACES, ruledRanges, TAILNET_TABLE, tailnetRules, tailnetRules6} from '../lib/tailnet.js'
 import {run, succeeds} from '../lib/process.js'
 import type {ClusterSpec} from './ClusterSpec.js'
@@ -195,6 +196,48 @@ export class Network extends Component {
     }
 
     /**
+     * The networks of Docker the container is in now: one can be added while it runs
+     */
+    public async lanInterfaces(): Promise<LanInterface[]> {
+        return lanInterfacesOf(await run('ip', ['-d', '-j', '-4', 'addr', 'show']))
+    }
+
+    /**
+     * Whether somebody in a network has an address already: who does answers to the question for its hardware address, also when it
+     * answers no ping
+     */
+    public async isTaken(address: string, {interface: name}: LanInterface): Promise<boolean> {
+        await succeeds('ping', ['-c', '1', '-W', '1', '-I', name, address])
+        const neighbours = JSON.parse(await run('ip', ['-j', 'neigh', 'show', address, 'dev', name]) || '[]') as { lladdr?: string, state?: string[] }[]
+        return neighbours.some(({lladdr, state}): boolean => !!lladdr && !state?.includes('FAILED'))
+    }
+
+    readonly #lanAddresses: Map<string, string> = new Map()
+
+    /**
+     * Give exactly these virtual machines an address in the local network. An address comes after its rules and goes before them, as
+     * the ports of k3nest itself would answer there otherwise
+     * @param passages
+     */
+    public async openLan(passages: readonly LanPassage[]): Promise<void> {
+        const iptables: string = await this.findIPTables()
+        const wanted: Map<string, string> = new Map(passages.map(({address, interface: name}: LanPassage): [string, string] => [address, name]))
+        for (const [address, name] of [...this.#lanAddresses]) if (wanted.get(address) !== name) {
+            await succeeds('ip', ['addr', 'del', `${address}/32`, 'dev', name])
+            this.#lanAddresses.delete(address)
+        }
+        for (const [table, chain] of [['nat', LAN_CHAINS.nat], ['filter', LAN_CHAINS.input]]) {
+            await succeeds(iptables, ['-t', table, '-N', chain])
+            await run(iptables, ['-t', table, '-F', chain])
+        }
+        await this.apply(iptables, [...lanRules(passages), ...LAN_JUMPS])
+        for (const [address, name] of wanted) {
+            await run('ip', ['addr', 'replace', `${address}/32`, 'dev', name])
+            this.#lanAddresses.set(address, name)
+        }
+    }
+
+    /**
      * Send what comes from the network for the pods of a virtual machine to that machine
      * @param routes the range of the pods, and the address of its machine
      */
@@ -231,6 +274,11 @@ export class Network extends Component {
             [...from, '-p', 'tcp', '-m', 'multiport', '--dports', [DNS_PORT, this.spec.seedPort, ...this.spec.cacheSize ? [this.spec.cachePort] : []].join(','), '-j', 'ACCEPT'],
             [...from, '-j', 'REJECT']
         ]) await this.addRule(iptables, 'filter', rule)
+        //Whoever has a way through the container, such as a device in the same network, comes to the nodes by what is translated only.
+        //The network of the external nodes has its own rules, which come first
+        const to: string[] = ['FORWARD', '!', '-i', BRIDGE, '-o', BRIDGE]
+        await this.addRule(iptables, 'filter', [...to, '-m', 'conntrack', '--ctstate', 'ESTABLISHED,RELATED,DNAT', '-j', 'ACCEPT'])
+        await this.addRule(iptables, 'filter', [...to, '-j', 'REJECT'])
         await this.closePublishedPort(iptables)
         if (!existsSync('/proc/net/if_inet6')) return
         //The bridge gets no IPv6 address, but a guest can send packets to the other ones of the container

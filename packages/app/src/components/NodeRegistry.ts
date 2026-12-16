@@ -379,6 +379,22 @@ export class NodeRegistry extends Component {
     }
 
     /**
+     * Record the address a virtual machine has in the local network
+     * @param name
+     * @param address none to take it away
+     */
+    public async recordLan(name: string, address: string | undefined): Promise<void> {
+        await this.change((cluster: ClusterRecord): ClusterRecord => ({
+            ...cluster,
+            nodes: cluster.nodes.map((node: NodeRecord): NodeRecord => {
+                if (node.name !== name || !isVm(node)) return node
+                const {lan: _former, ...rest} = node
+                return address ? {...rest, lan: address} : rest
+            })
+        }))
+    }
+
+    /**
      * Take a node off the list
      * @param name
      */

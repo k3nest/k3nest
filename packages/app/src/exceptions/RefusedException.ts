@@ -127,6 +127,27 @@ export class NotNowException extends RefusedException {
 }
 
 /**
+ * The container is in no network that has the address
+ */
+export class LanNetworkException extends RefusedException {
+    public errno: string = 'E_LAN_NETWORK'
+}
+
+/**
+ * The address means the network itself, all in it, or the container
+ */
+export class LanReservedException extends RefusedException {
+    public errno: string = 'E_LAN_RESERVED'
+}
+
+/**
+ * Somebody has the address already
+ */
+export class LanTakenException extends RefusedException {
+    public errno: string = 'E_LAN_TAKEN'
+}
+
+/**
  * The control server gives the relays of Tailscale itself, which k3nest never uses
  */
 export class OfficialRelaysException extends RefusedException {

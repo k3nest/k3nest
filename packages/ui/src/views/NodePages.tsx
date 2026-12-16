@@ -13,6 +13,7 @@ import {cx} from '../lib/cx'
 import {useScreen} from '../lib/size'
 import {useWords, type Words} from '../i18n'
 import {addressesOf, type NodeAddress} from '../nodes/addresses'
+import {LanAddress} from '../nodes/LanAddress'
 import {Failure, Progress, UsageBars, useNodeItems} from '../nodes/NodeCard'
 import {NodePods} from '../nodes/NodePods'
 import {without} from '../structure/draft'
@@ -139,7 +140,8 @@ function One({name}: { name: string }) {
                                     <h2>{t.nodes.machine}</h2>
                                     {node.machine ?? node.kubernetes?.capacity ? <div className={s.bars}><UsageBars node={node} load={load}/></div> : null}
                                     <dl className={s.facts}>
-                                        {addressesOf(node).map(({kind, value}: NodeAddress) => <Fragment key={kind}><dt>{t.nodes.addresses[kind]}</dt><dd><code>{value}</code></dd></Fragment>)}
+                                        {node.kind === 'vm' && (node.lan || orders().lan) ? <><dt>{t.nodes.addresses.lan}</dt><dd><LanAddress node={node}/></dd></> : null}
+                                        {addressesOf(node.kind === 'vm' ? {address: node.address} : node).map(({kind, value}: NodeAddress) => <Fragment key={kind}><dt>{t.nodes.addresses[kind]}</dt><dd><code>{value}</code></dd></Fragment>)}
                                         {node.external ? <>
                                             <dt>{t.machine.port}</dt><dd className="num">{node.external.port}</dd>
                                             <dt>{t.machine.system}</dt><dd>{node.external.os || '—'}</dd>

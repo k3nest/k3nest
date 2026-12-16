@@ -17,6 +17,7 @@ import type {Host} from './Host.js'
 import type {HostCapacity} from './HostCapacity.js'
 import type {K3sReleases} from './K3sReleases.js'
 import type {Kubeconfig} from './Kubeconfig.js'
+import type {LanAddresses} from './LanAddresses.js'
 import type {Machines} from './Machines.js'
 import type {ClusterApi} from './ClusterApi.js'
 import type {Network} from './Network.js'
@@ -65,6 +66,9 @@ export class Reconciler extends Component {
 
     @Inject('network')
     protected readonly network: Network
+
+    @Inject('lanAddresses')
+    protected readonly lanAddresses: Pick<LanAddresses, 'open'>
 
     @Inject('clusterApi')
     protected readonly clusterApi: ClusterApi
@@ -239,6 +243,7 @@ export class Reconciler extends Component {
         await this.secrets.ensure(false)
         await this.network.setup()
         await this.registry.create()
+        await this.lanAddresses.open()
         await this.dnsmasq.start()
         signal.throwIfAborted()
     }
@@ -252,6 +257,7 @@ export class Reconciler extends Component {
         this.enter('network')
         await this.secrets.ensure(true)
         await this.network.setup()
+        await this.lanAddresses.open()
         await this.dnsmasq.start()
     }
 

@@ -61,6 +61,11 @@ export interface NodeView {
      */
     external?: { host: string, port: number, os: string, tailnet?: string }
     /**
+     * The address a virtual machine has in the local network, for what runs on it. Not active while the container is in no network
+     * that has this address
+     */
+    lan?: { address: string, active: boolean }
+    /**
      * null while the Kubernetes API does not answer
      */
     kubernetes: {

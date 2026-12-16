@@ -16,6 +16,7 @@ import type {HelmApi} from '../helm/model'
 import type {CredentialsApi} from '../live/credentials'
 import type {ReleasesApi} from '../settings/model'
 import type {TailnetApi} from '../tailnet/model'
+import type {LanApi} from '../nodes/lan'
 import type {MachinesApi} from '../nodes/machines'
 import type {StructureApi} from '../structure/api'
 
@@ -330,6 +331,10 @@ export interface Source {
      * The downloads of k3s, where the supervisor installs it
      */
     readonly releases?: ReleasesApi
+    /**
+     * The addresses of the virtual machines in the local network, where the supervisor has any
+     */
+    readonly lan?: LanApi
     /**
      * External machines, where the supervisor has nodes
      */

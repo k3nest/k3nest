@@ -1,0 +1,49 @@
+.row {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
+    /* The button is higher than a line of the facts */
+    margin-block: -4px;
+}
+
+.none {
+    color: var(--text-3);
+}
+
+.off {
+    color: var(--warn-text);
+}
+
+.form,
+.missing {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+}
+
+.form p {
+    color: var(--text-2);
+}
+
+.missing {
+    justify-items: start;
+    gap: 8px;
+}
+
+.missing pre {
+    width: 100%;
+    padding: 10px 12px;
+    overflow-x: auto;
+    border-radius: var(--r-md);
+    background: var(--hover);
+    font: var(--t-code);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}

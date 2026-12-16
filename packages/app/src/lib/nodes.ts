@@ -43,6 +43,10 @@ export interface VmNode {
      */
     leaving?: true
     vm: VirtualMachine
+    /**
+     * Its address in the local network, which the container has for it. It stays when the node is built again
+     */
+    lan?: string
     added: { at: string, by: Operation['by'] }
 }
 

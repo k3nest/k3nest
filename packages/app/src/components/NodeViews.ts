@@ -5,6 +5,7 @@ import type {InstallState, NodeView, Operation, OperationStep, Permitted, Reason
 import {type ExternalNode, isLeftOut, isVm, type NodeRecord, type VmNode} from '../lib/nodes.js'
 import type {ClusterNodes, MachineFacts} from './ClusterNodes.js'
 import type {ClusterSpec} from './ClusterSpec.js'
+import type {LanAddresses} from './LanAddresses.js'
 import type {Machines} from './Machines.js'
 import type {NodeRegistry} from './NodeRegistry.js'
 import type {Operations} from './Operations.js'
@@ -27,6 +28,9 @@ export class NodeViews extends Component {
 
     @Inject('registry')
     protected readonly registry: NodeRegistry
+
+    @Inject('lanAddresses')
+    protected readonly lanAddresses: Pick<LanAddresses, 'isActive'>
 
     @Inject('machines')
     protected readonly machines: Machines
@@ -149,7 +153,7 @@ export class NodeViews extends Component {
     }
 
     protected vmView(node: VmNode): NodeView {
-        const {name, kind, role, architecture, installation, vm} = node
+        const {name, kind, role, architecture, installation, vm, lan} = node
         const operation: Operation | undefined = this.operations.of(name)
         const running: boolean = this.machines.isRunning(name)
         const state: InstallState = installation === 'complete' ? 'installed' : this.progressOf(node, operation)
@@ -167,6 +171,7 @@ export class NodeViews extends Component {
             installation: state,
             ...(failure ? {failure: failure} : {}),
             machine: {state: running ? 'running' : 'stopped', cpus: vm.cpus, memory: vm.memory, disk: vm.disk},
+            ...(lan ? {lan: {address: lan, active: this.lanAddresses.isActive(lan)}} : {}),
             //One that Kubernetes does not know is not ready, and takes no pods
             kubernetes: kubernetes === undefined ? {ready: false, schedulable: false, version: ''} : kubernetes,
             operation: operation?.id ?? null,

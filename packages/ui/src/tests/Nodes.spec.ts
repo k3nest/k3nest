@@ -98,6 +98,9 @@ describe('the addresses of a node', () => {
     it('says which is which: the one somebody typed, and the one inside the cluster', () => {
         assert.deepEqual(addressesOf(node({address: '10.89.0.12'})), [{kind: 'cluster', value: '10.89.0.12'}])
         assert.deepEqual(addressesOf({address: '100.64.0.5', external: {host: '203.0.113.9', port: 22, os: '', tailnet: '100.64.0.5'}}), [{kind: 'public', value: '203.0.113.9'}, {kind: 'cluster', value: '100.64.0.5'}])
+        assert.deepEqual(addressesOf(node({address: '10.89.0.12', lan: {address: '192.168.1.51', active: true}})), [{kind: 'lan', value: '192.168.1.51'}, {kind: 'cluster', value: '10.89.0.12'}])
+        //The container is not in that network: nobody reaches it there
+        assert.deepEqual(addressesOf(node({address: '10.89.0.12', lan: {address: '192.168.1.51', active: false}})), [{kind: 'cluster', value: '10.89.0.12'}])
         //It has not joined yet
         assert.deepEqual(addressesOf({address: '203.0.113.9', external: {host: '203.0.113.9', port: 22, os: ''}}), [{kind: 'public', value: '203.0.113.9'}])
     })

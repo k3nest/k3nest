@@ -16,6 +16,7 @@ import {apiState, channel, doing, followTopics, isAway, isLive, nodeViews, opera
 import {count, kinds} from './discovery'
 import {helmApi} from './helm'
 import {connectCluster, credentialsApi} from './credentials'
+import {lanApi} from './lan'
 import {releasesApi} from './releases'
 import {tailnetApi} from './tailnet'
 import {machinesApi} from './machines'
@@ -244,6 +245,8 @@ class Live implements Source {
     public tailnet = tailnetApi
 
     public releases = releasesApi
+
+    public lan = lanApi
 
     public credentials = credentialsApi
 

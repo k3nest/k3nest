@@ -297,6 +297,16 @@ export const en = {
         lastLines: 'End of the k3s log', noRetry: 'Nothing is tried again by itself: an administrator decides what is next.', lastLine: 'Latest console output',
         allHistory: 'Show all', podsHere: 'Pods on this node', noPods: 'No pods on this node', carries: 'Workloads on this node', gone: 'Node not found', goneText: 'The node may have been removed. See Activity for its history.', back: 'Back to the structure'
     },
+    lan: {
+        set: 'Set', change: 'Change', save: 'Save', none: 'Not set', title: (name: string) => `LAN IP of ${name}`,
+        text: 'Other devices in the local network reach the ports of this node at this address, those of Services of the types NodePort and LoadBalancer among them. The ports of SSH, the Kubernetes API, etcd, the kubelet and the network of the pods stay closed.',
+        note: (subnets: string) => `An address of ${subnets} that nobody uses, outside of what the router gives out by itself. Leave it empty to use none.`,
+        wrong: 'Enter an IPv4 address',
+        missing: 'The container of k3nest is not in the local network yet. Run these commands on the host (Linux), with your own values for what is in angle brackets. The pages of k3nest can be reached from the local network then, too.',
+        fill: {subnet: 'subnet', gateway: 'gateway', card: 'network card', address: 'LAN IP of the container', container: 'name of the container'},
+        inactive: 'Not active: the container of k3nest is not in this network',
+        saved: (name: string, address: string) => `The LAN IP of ${name} is ${address}`, removed: (name: string) => `${name} uses no LAN IP any more`
+    },
     tailnet: {
         title: 'Network for external nodes',
         status: 'State of the network',

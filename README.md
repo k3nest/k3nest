@@ -115,6 +115,27 @@ docker exec k3nest k3nest operation <id> cancel               # or continue, for
   number of a node that was removed is not used again.
 - To start all over, stop the container and delete `/storage/nodes` and `/storage/cluster`.
 
+### Addresses in the local network
+
+The virtual machines are in a network inside the container. To let other devices reach what runs on each of them, such as a proxy
+that spreads the requests over the nodes, give them addresses in your local network. Connect the container to it once, on a Linux
+host, with your own values:
+
+```bash
+docker network create -d macvlan --subnet 192.168.1.0/24 --gateway 192.168.1.1 -o parent=eth0 k3nest-lan
+docker network connect --gw-priority -1 --ip 192.168.1.50 k3nest-lan k3nest   # Docker 28 or later
+```
+
+Then set the address of each machine on its page in the UI. Take addresses that your router does not give out by itself.
+
+- Every port of the node is open there: those of Services of the types `NodePort` and `LoadBalancer`, whatever they are. Closed are
+  22, 2379 to 2381, 6443, 10248 to 10260 and 8472/udp. The applications see the address of the device that asks.
+- The container is in your local network too then, with the management UI on port 80 of its own address.
+- The host itself does not reach these addresses: that is how macvlan works. Other devices do, and other containers in `k3nest-lan`.
+- macvlan needs a wired card as a rule: most Wi-Fi networks refuse it.
+- Connect a container that you make anew as well: the addresses are kept, and work again once it is in the network. Without
+  `--gw-priority -1` the way to the internet may move to the local network, depending on the names of the networks.
+
 ### External nodes
 
 Machines on your network or in the cloud can join the cluster as servers or agents, also without any virtual machine. They

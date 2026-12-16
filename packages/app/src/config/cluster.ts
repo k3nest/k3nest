@@ -10,6 +10,7 @@ import {Host} from '../components/Host.js'
 import {HostCapacity} from '../components/HostCapacity.js'
 import {K3sReleases} from '../components/K3sReleases.js'
 import {Kubeconfig} from '../components/Kubeconfig.js'
+import {LanAddresses} from '../components/LanAddresses.js'
 import {Machines} from '../components/Machines.js'
 import {Network} from '../components/Network.js'
 import {NodeAccess} from '../components/NodeAccess.js'
@@ -88,6 +89,7 @@ export function clusterComponents(env: Environment, ownPorts: { UI_PORT: number,
         secrets: {class: Secrets},
         network: {class: Network, ownPorts: ownPorts, uiPort: Number(env.UI_PUBLIC_PORT) || ownPorts.UI_PORT, uiHostnames: list(env.UI_HOSTNAMES)},
         registry: {class: NodeRegistry},
+        lanAddresses: {class: LanAddresses},
         dnsmasq: {class: Dnsmasq},
         seeds: {class: Seeds},
         machines: {class: Machines},

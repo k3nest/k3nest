@@ -296,6 +296,16 @@ export const zh: Messages = {
         lastLines: 'k3s 日志末尾', noRetry: '系统不会自动重试，须由管理员处理。', lastLine: '串口最新输出',
         allHistory: '查看全部', podsHere: '该节点上的容器组', noPods: '该节点上没有容器组', carries: '该节点上的工作负载', gone: '节点不存在', goneText: '该节点可能已被移除，相关信息见“操作记录”。', back: '返回集群结构'
     },
+    lan: {
+        set: '设置', change: '更改', save: '保存', none: '未设置', title: (name: string) => `${name} 的局域网 IP`,
+        text: '局域网内的其他设备可通过该 IP 访问此节点的端口，包括 NodePort 和 LoadBalancer 类型的 Service。SSH、Kubernetes API、etcd、kubelet 和容器网络的端口不开放。',
+        note: (subnets: string) => `须为 ${subnets} 中未被占用的地址，并避开路由器自动分配的范围。留空则不使用局域网 IP。`,
+        wrong: '请输入 IPv4 地址',
+        missing: 'k3nest 容器尚未接入局域网。请在宿主机（Linux）上执行以下命令，将尖括号中的内容替换为实际值。接入后，k3nest 管理页面也可从局域网访问。',
+        fill: {subnet: '网段', gateway: '网关', card: '网卡', address: '容器的局域网 IP', container: '容器名称'},
+        inactive: '未生效：k3nest 容器未接入该网段',
+        saved: (name: string, address: string) => `${name} 的局域网 IP 已设为 ${address}`, removed: (name: string) => `${name} 不再使用局域网 IP`
+    },
     tailnet: {
         title: '外部节点网络',
         status: '网络状态',
