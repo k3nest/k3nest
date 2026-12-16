@@ -50,12 +50,6 @@ export function releasePlace(source: K3sSource, version: string, installer?: str
 }
 
 /**
- * The label that lets k3s open the ports 80 and 443 on a node, and those of the other services of type LoadBalancer. As soon
- * as one node has it, only those that have it are used: a machine added from outside keeps its own web server
- */
-const BALANCER_LABEL: string = 'svccontroller.k3s.cattle.io/enablelb=true'
-
-/**
  * What the nodes join the cluster with. The one of the server opens everything, its certification authorities included, so
  * the agents get another, which is good for joining as an agent only
  */
@@ -72,11 +66,7 @@ export interface ClusterTokens {
  * @param tokens
  */
 export function k3sConfiguration(spec: ClusterSpec, node: VmNode, join: string | undefined, tokens: ClusterTokens): string {
-    const lines: string[] = [
-        `node-ip: "${spec.nodeAddress(node.vm.slot)}"`,
-        'node-label:',
-        `  - "${BALANCER_LABEL}"`
-    ]
+    const lines: string[] = [`node-ip: "${spec.nodeAddress(node.vm.slot)}"`]
     if (node.role === 'server') lines.push(...serverLines(spec, node.name, join, tokens))
     else lines.push(`token: "${tokens.agent}"`)
     if (join) lines.push(`server: "https://${join}:6443"`)

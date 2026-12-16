@@ -41,9 +41,8 @@ describe('k3s', (): void => {
         const container: Container = new Container()
         const spec: ClusterSpec = await container.build(ClusterSpec, {netPrefix: '10.99.7', netDomain: 'lab.example', podRange: '10.50.0.0/16'})
         const tokens = {server: 'the server token', agent: 'the agent token'}
-        const label: string = 'node-label:\n  - "svccontroller.k3s.cattle.io/enablelb=true"\n'
         assert.strictEqual(k3sConfiguration(spec, node('node1', 1), undefined, tokens), `node-ip: "10.99.7.11"
-${label}token: "the server token"
+token: "the server token"
 agent-token: "the agent token"
 cluster-init: true
 cluster-cidr: "10.50.0.0/16"
@@ -56,7 +55,7 @@ disable:
 `)
         //The token of the server opens everything: no agent gets it
         assert.strictEqual(k3sConfiguration(spec, node('node7', 5), '10.99.7.11', tokens), `node-ip: "10.99.7.15"
-${label}token: "the agent token"
+token: "the agent token"
 server: "https://10.99.7.11:6443"
 `)
         //Another server joins the etcd of the first, wherever that is, and makes none of its own

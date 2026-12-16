@@ -254,7 +254,7 @@ export function machineFindings(facts: MachineFacts, context: CheckContext): Fin
     const taken: string[] = [...NEEDED_PORTS, ...context.role === 'server' ? SERVER_PORTS : []].filter(({port, protocol}): boolean => listening.some((one): boolean => one.protocol === protocol && one.port === port)).map(({port, protocol}): string => `${port}/${protocol}`)
     if (taken.length) add('MACHINE_PORTS', 'blocker', {ports: taken.join(', ')})
     const web: number[] = [80, 443].filter((port: number): boolean => listening.some((one): boolean => one.protocol === 'tcp' && one.port === port))
-    if (web.length) add('MACHINE_WEB_PORTS', 'note', {ports: web.join(', ')})
+    if (web.length) add('MACHINE_WEB_PORTS', 'warning', {ports: web.join(', ')})
     const own: string[] = [...facts.address ?? [], ...facts.route ?? []].filter((range: string): boolean => !range.startsWith('127.'))
     for (const {range, what} of context.ranges) {
         const clash: string | undefined = own.find((mine: string): boolean => overlaps(mine, range))
@@ -390,8 +390,7 @@ export const K3S_AFTER_TAILSCALE: string = '[Unit]\nAfter=tailscaled.service tai
 
 /**
  * The k3s configuration of an external machine. The vpn-auth makes k3s use the tailscale that runs, with its address as
- * the address of the node, and offer the range of its pods; the joinKey is never used for that reason. No label that lets
- * ServiceLB take its ports 80 and 443
+ * the address of the node, and offer the range of its pods; the joinKey is never used for that reason
  * @param input
  */
 export function externalConfiguration({join, lines, name, address, url}: { join: string | undefined, lines: string[], name: string, address: string, url: string }): string {

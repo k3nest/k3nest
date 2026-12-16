@@ -82,7 +82,7 @@ describe('A machine of somebody', (): void => {
 
     it('warns of what it takes over, and of what it leaves alone', (): void => {
         assert.ok(codes(fit('runtime=docker'), 'warning').includes('MACHINE_RUNTIME'))
-        assert.ok(codes(fit('listen=tcp 0.0.0.0:443'), 'note').includes('MACHINE_WEB_PORTS'))
+        assert.ok(codes(fit('listen=tcp 0.0.0.0:443'), 'warning').includes('MACHINE_WEB_PORTS'))
         for (const other of ['os=rocky\nos_version=9.4', 'os=alinux\nos_version=3', 'os=ubuntu\nos_version=20.04', 'os=debian\nos_version=11']) assert.deepStrictEqual(codes(fit(other), 'blocker'), ['MACHINE_OS_UNSUPPORTED'], other)
         assert.ok(codes(fit('time=1800000060'), 'warning').includes('MACHINE_TIME'))
         assert.deepStrictEqual(codes(fit('address=192.168.89.5/24'), 'blocker'), [], 'another range is no clash')
@@ -102,12 +102,13 @@ describe('A machine of somebody', (): void => {
         assert.ok(script.indexOf('visudo -cf') < script.indexOf('mv /etc/sudoers.d/k3nest.part'), 'checked before it is in place')
     })
 
-    it('joins with a token of its own, through the network, without the ports of ServiceLB', (): void => {
+    it('joins with a token of its own, through the network', (): void => {
         const text: string = externalConfiguration({join: '10.89.0.11', lines: ['token: "K10abc::xyz123.0123456789abcdef"'], name: 'lan-box', address: '100.64.0.3', url: 'https://hs.example'})
         assert.match(text, /^server: "https:\/\/10\.89\.0\.11:6443"$/m)
         assert.match(text, /^vpn-auth: "name=tailscale,joinKey=managed-by-k3nest,controlServerURL=https:\/\/hs\.example"$/m)
         assert.match(text, /^node-ip: "100\.64\.0\.3"$/m, 'etcd would take an address nobody else reaches')
         assert.doesNotMatch(externalConfiguration({join: undefined, lines: [], name: 'a', address: '100.64.0.3', url: 'https://hs.example'}), /^server:/m, 'the first one joins nobody')
+        //As soon as one node has the label of ServiceLB, all others are left out: no node gets it
         assert.doesNotMatch(text, /enablelb|agent-token/)
         assert.strictEqual(tokenIdOf('K10abc::xyz123.0123456789abcdef'), 'xyz123')
         assert.strictEqual(tokenIdOf('xyz123.0123456789abcdef'), 'xyz123')
