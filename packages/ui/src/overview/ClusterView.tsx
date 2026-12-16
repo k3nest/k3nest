@@ -14,6 +14,7 @@ import {cx} from '../lib/cx'
 import {useClock} from '../lib/clock'
 import {useScreen} from '../lib/size'
 import {useWords, type Words} from '../i18n'
+import {addressesOf, type NodeAddress} from '../nodes/addresses'
 import {UsageBars} from '../nodes/NodeCard'
 import {besideName, type NodeState, summaryOf} from '../nodes/state'
 import {HealthLine} from '../parts/HealthLine'
@@ -94,7 +95,7 @@ function Machines() {
                             <Link href={nodeHref(node.name)} className={s.node}>
                                 <span className={s.who}><StatusMark mark={state.mark} size={15} silent/><b>{node.name}</b><span>{node.kind === 'external' ? `${node.role} · ${t.machine.externalKind}` : node.role}</span><em data-state={state.mark}>{state.reason ? words.reasons.text(besideName(state.reason), words) : t.node[state.word]}</em></span>
                                 <UsageBars node={node} load={load[node.name]}/>
-                                <span className={cx(s.small, 'num')}>{[pods === undefined ? '' : t.nodes.pods(pods), node.kubernetes?.version, node.address].filter(Boolean).map((text) => <span key={text}>{text}</span>)}</span>
+                                <span className={cx(s.small, 'num')}>{[pods === undefined ? '' : t.nodes.pods(pods), node.kubernetes?.version, ...addressesOf(node).map(({kind, value}: NodeAddress) => `${t.nodes.addresses[kind]} ${value}`)].filter(Boolean).map((text) => <span key={text}>{text}</span>)}</span>
                             </Link>
                         </li>
                     )

@@ -35,6 +35,10 @@ export interface Format {
     hour(time: string | number): string
     bytes(value: number): string
     /**
+     * How much of something is used, both in the unit of the whole: 0.7 / 1.5 GiB, 481 / 961 MiB
+     */
+    share(used: number | undefined, whole: number): string
+    /**
      * Between a name and what it is
      */
     colon: string
@@ -50,14 +54,29 @@ function number(value: number): string {
     return value >= 100 || Number.isInteger(value) ? String(Math.round(value)) : value.toFixed(value < 10 ? 1 : 0)
 }
 
-function bytes(value: number): string {
-    const units: string[] = ['B', 'KiB', 'MiB', 'GiB', 'TiB']
+const UNITS: string[] = ['B', 'KiB', 'MiB', 'GiB', 'TiB']
+
+/**
+ * The unit in which a size has less than four digits before the point
+ */
+function unitOf(value: number): number {
     let unit: number = 0
-    while (value >= 1000 && unit < units.length - 1) {
+    while (value >= 1000 && unit < UNITS.length - 1) {
         value /= 1024
         unit++
     }
-    return `${number(value)} ${units[unit]}`
+    return unit
+}
+
+function bytes(value: number): string {
+    const unit: number = unitOf(value)
+    return `${number(value / 1024 ** unit)} ${UNITS[unit]}`
+}
+
+function share(used: number | undefined, whole: number): string {
+    const unit: number = unitOf(whole)
+    const part: number | undefined = used === undefined ? undefined : used / 1024 ** unit
+    return `${part === undefined ? '—' : unit > 2 ? part.toFixed(1) : Math.round(part)} / ${bytes(whole)}`
 }
 
 function make(tag: string, words: { s: string, min: string, h: string, d: string, ago: (span: string) => string, now: string, core: (value: string) => string, join: string, colon: string }): Format {
@@ -89,6 +108,7 @@ function make(tag: string, words: { s: string, min: string, h: string, d: string
         },
         hour: (time: string | number) => minute.format(new Date(time)),
         bytes,
+        share,
         colon: words.colon,
         cpu: (value: number) => value < 1 ? `${Math.round(value * 1000)}m` : String(Math.round(value * 100) / 100),
         cores: (value: number) => words.core(value > 0 && value < .05 ? '<0.1' : value < 10 ? String(Math.round(value * 10) / 10) : String(Math.round(value))),

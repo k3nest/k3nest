@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import {describe, it} from 'node:test'
 import type {NodeView, Operation, OperationStep, StepCode, StepState} from 'shared'
+import {FORMATS} from '../i18n/format.ts'
+import {addressesOf} from '../nodes/addresses.ts'
 import {isOver, segmentsOf, stateOf, type Segment} from '../nodes/state.ts'
 
 function node(extra: Partial<NodeView> = {}): NodeView {
@@ -87,5 +89,27 @@ describe('the build track', () => {
 
     it('gives a step it does not know a part of its own', () => {
         assert.deepEqual(track(steps(['tailnet' as StepCode, 'running'])), ['tailnet running'])
+    })
+})
+
+describe('the addresses of a node', () => {
+    const typed = (host: string) => addressesOf({address: host, external: {host, port: 22, os: ''}})[0].kind
+
+    it('says which is which: the one somebody typed, and the one inside the cluster', () => {
+        assert.deepEqual(addressesOf(node({address: '10.89.0.12'})), [{kind: 'cluster', value: '10.89.0.12'}])
+        assert.deepEqual(addressesOf({address: '100.64.0.5', external: {host: '203.0.113.9', port: 22, os: '', tailnet: '100.64.0.5'}}), [{kind: 'public', value: '203.0.113.9'}, {kind: 'cluster', value: '100.64.0.5'}])
+        //It has not joined yet
+        assert.deepEqual(addressesOf({address: '203.0.113.9', external: {host: '203.0.113.9', port: 22, os: ''}}), [{kind: 'public', value: '203.0.113.9'}])
+    })
+
+    it('calls public only what is on the internet', () => {
+        assert.deepEqual(['203.0.113.9', '172.32.0.1', '100.128.0.1', '192.168.1.20', '10.0.0.5', '172.16.0.4', '100.100.2.2', 'box.example.org'].map(typed), ['public', 'public', 'public', 'lan', 'lan', 'lan', 'lan', 'host'])
+    })
+})
+
+describe('what is used of the memory of a node', () => {
+    it('is in the unit of the whole', () => {
+        const mib = (value: number): number => value * 2 ** 20
+        assert.deepEqual([FORMATS.zh.share(mib(481), mib(961)), FORMATS.zh.share(mib(717), mib(1536)), FORMATS.zh.share(undefined, mib(961))], ['481 / 961 MiB', '0.7 / 1.5 GiB', '— / 961 MiB'])
     })
 })

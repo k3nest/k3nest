@@ -288,7 +288,7 @@ export const zh: Messages = {
         summary: (ready: number, total: number) => ready === total ? `共 ${total} 个节点，全部就绪` : `共 ${total} 个节点，${ready} 个就绪`,
         cpus: (count: number) => `${count} 核`,
         pods: (count: number) => `${count} 个容器组`,
-        address: '地址', version: 'k3s 版本', disk: '磁盘', role: '角色', machine: '规格',
+        addresses: {public: '公网 IP', lan: '局域网 IP', host: '主机名', cluster: '集群内 IP'}, version: 'k3s 版本', disk: '磁盘', role: '角色', machine: '规格',
         remove: '移除', rebuild: '销毁并重建…', recover: '以该 server 恢复集群…',
         stopped: (step: string) => `停止于“${step}”`,
         started: (time: string) => `开始时间：${time}`,
@@ -334,7 +334,7 @@ export const zh: Messages = {
         checking: '正在登录并检查该机器，不会做任何改动',
         found: '检查结果',
         submit: (name: string) => name ? `添加 ${name}` : '添加',
-        externalKind: '外部机器', reached: 'SSH 地址', system: '操作系统', tailnet: '网络地址'
+        externalKind: '外部机器', system: '操作系统'
     },
     structure: {
         rangesWill: (pods: string, services: string) => `集群网段：容器组 ${pods}，Service ${services}。集群创建后无法更改。`, end: '删除集群', applyAndRemove: (what: string) => `应用并移除 ${what}`, countOf: (count: number) => `${count} 个节点`, machines: (count: number) => `添加 ${count} 台虚拟机`, busy: (names: string) => `${names} 正在执行其他操作，完成后方可应用`, dropped: (names: string) => `${names} 的更改已不适用，已从待应用的更改中去除`, replaced: (name: string, was: string) => `${name} 原有的更改（${was}）已被取代`, addServer: '添加 server', begin: {server: '至少需要一个 server', agent: '可选，也可稍后添加'}, unregistered: (name: string) => `${name} 将被移除`, destroyed: (name: string) => `${name} 将被移除，其虚拟机及磁盘将被删除`, about: {server: '运行控制面和 etcd，也运行工作负载', agent: '仅运行工作负载'},

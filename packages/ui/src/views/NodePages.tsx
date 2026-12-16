@@ -1,6 +1,6 @@
 'use client'
 
-import {lazy, Suspense, useState, type ReactNode} from 'react'
+import {Fragment, lazy, Suspense, useState, type ReactNode} from 'react'
 import {useOutside} from '../api/session'
 import {Link, useGo} from '../lib/Link'
 import {ChevronLeft, Ellipsis, Plus, SearchX} from 'lucide-react'
@@ -12,6 +12,7 @@ import {setQuery, useNamespaceName, useQuery} from '../lib/address'
 import {cx} from '../lib/cx'
 import {useScreen} from '../lib/size'
 import {useWords, type Words} from '../i18n'
+import {addressesOf, type NodeAddress} from '../nodes/addresses'
 import {Failure, Progress, UsageBars, useNodeItems} from '../nodes/NodeCard'
 import {NodePods} from '../nodes/NodePods'
 import {without} from '../structure/draft'
@@ -138,14 +139,12 @@ function One({name}: { name: string }) {
                                     <h2>{t.nodes.machine}</h2>
                                     {node.machine ?? node.kubernetes?.capacity ? <div className={s.bars}><UsageBars node={node} load={load}/></div> : null}
                                     <dl className={s.facts}>
+                                        {addressesOf(node).map(({kind, value}: NodeAddress) => <Fragment key={kind}><dt>{t.nodes.addresses[kind]}</dt><dd><code>{value}</code></dd></Fragment>)}
                                         {node.external ? <>
-                                            <dt>{t.machine.reached}</dt><dd><code>{node.external.host}:{node.external.port}</code></dd>
+                                            <dt>{t.machine.port}</dt><dd className="num">{node.external.port}</dd>
                                             <dt>{t.machine.system}</dt><dd>{node.external.os || '—'}</dd>
-                                            <dt>{t.machine.tailnet}</dt><dd><code>{node.external.tailnet ?? '—'}</code></dd>
-                                        </> : <>
-                                            {node.machine ? <><dt>{t.nodes.disk}</dt><dd className="num">{node.machine.disk}</dd></> : null}
-                                            <dt>{t.nodes.address}</dt><dd><code>{node.address}</code></dd>
-                                        </>}
+                                        </> : null}
+                                        {node.machine ? <><dt>{t.nodes.disk}</dt><dd className="num">{node.machine.disk}</dd></> : null}
                                         <dt>{t.nodes.version}</dt><dd><code>{node.kubernetes?.version || '—'}</code></dd>
                                         <dt>{t.place.pods}</dt><dd className="num">{load?.pods ?? '—'}</dd>
                                     </dl>

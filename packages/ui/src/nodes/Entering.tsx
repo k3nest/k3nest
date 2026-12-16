@@ -63,7 +63,7 @@ export function EntryFields({entry, onChange, tried, hostNote, secretNote}: { en
     return (
         <>
             <div className={s.pair}>
-                <Field label={t.machine.host} code autoFocus autoComplete="off" value={entry.host} onChange={(host: string) => set({host})} placeholder="192.168.1.20" note={hostNote} wrong={tried && wrong.host ? t.machine.wrong.host : undefined}/>
+                <Field label={t.machine.host} code autoFocus autoComplete="off" value={entry.host} onChange={(host: string) => set({host})} note={hostNote} wrong={tried && wrong.host ? t.machine.wrong.host : undefined}/>
                 <Field label={t.machine.port} code autoComplete="off" value={entry.port} onChange={(port: string) => set({port})} wrong={tried && wrong.port ? t.machine.wrong.port : undefined}/>
             </div>
             <Field label={t.machine.user} code autoComplete="off" value={entry.user} onChange={(user: string) => set({user})} note={t.machine.userNote} wrong={tried && wrong.user ? t.machine.wrong.user : undefined}/>

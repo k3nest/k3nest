@@ -289,7 +289,7 @@ export const en = {
         summary: (ready: number, total: number) => ready === total ? `${s(total, 'node')}, all ready` : `${s(total, 'node')}, ${ready} ready`,
         cpus: (count: number) => s(count, 'core'),
         pods: (count: number) => s(count, 'pod'),
-        address: 'Address', version: 'k3s version', disk: 'Disk', role: 'Role', machine: 'Size',
+        addresses: {public: 'Public IP', lan: 'LAN IP', host: 'Host name', cluster: 'Internal IP'}, version: 'k3s version', disk: 'Disk', role: 'Role', machine: 'Size',
         remove: 'Remove', rebuild: 'Destroy and rebuild…', recover: 'Recover the cluster on this server…',
         stopped: (step: string) => `Stopped at “${step}”`,
         started: (time: string) => `started ${time}`,
@@ -335,7 +335,7 @@ export const en = {
         checking: 'Signing in and looking at the machine, changing nothing',
         found: 'What was found',
         submit: (name: string) => name ? `Add ${name}` : 'Add',
-        externalKind: 'External machine', reached: 'SSH address', system: 'Operating system', tailnet: 'Address in the network'
+        externalKind: 'External machine', system: 'Operating system'
     },
     structure: {
         rangesWill: (pods: string, services: string) => `Addresses: pods ${pods}, services ${services}. They cannot be changed once the cluster is created.`, end: 'Delete the cluster', applyAndRemove: (what: string) => `Apply and remove ${what}`, countOf: (count: number) => s(count, 'node'), machines: (count: number) => `Add ${s(count, 'virtual machine')}`, busy: (names: string) => `Something else is being done with ${names}: the changes can be applied after it`, dropped: (names: string) => `The change of ${names} means nothing any more and was dropped`, replaced: (name: string, was: string) => `The former change of ${name} (${was}) was replaced`, addServer: 'Add a server', begin: {server: 'At least one server is needed', agent: 'Optional, also later'}, unregistered: (name: string) => `${name} is removed`, destroyed: (name: string) => `${name} is removed, and its virtual machine is deleted`, about: {server: 'Run the control plane and etcd, and workloads too', agent: 'Run workloads only'},

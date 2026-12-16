@@ -17,6 +17,7 @@ import {StatusMark} from '../parts/StatusMark'
 import {nodeHref} from '../shell/nav'
 import {gibibytesOf} from '../structure/draft'
 import {saying} from '../shell/notice'
+import {addressesOf, type NodeAddress} from './addresses'
 import {Decide} from './Decide'
 import {besideName, isAsking, isOver, segmentsOf, type NodeState, type Segment} from './state'
 import s from './NodeCard.module.css'
@@ -78,7 +79,7 @@ export function UsageBars({node: {machine, kubernetes}, load}: { node: NodeView,
     return (
         <>
             <Bar name={t.overview.cpu} used={load?.cpu} of={size.cpus} text={`${load?.cpu === undefined ? '—' : load.cpu.toFixed(1)} / ${format.cores(size.cpus)}`}/>
-            <Bar name={t.overview.memory} used={load?.memory} of={size.memory * 2 ** 20} text={`${load?.memory === undefined ? '—' : (load.memory / 2 ** 30).toFixed(1)} / ${format.bytes(size.memory * 2 ** 20)}`}/>
+            <Bar name={t.overview.memory} used={load?.memory} of={size.memory * 2 ** 20} text={format.share(load?.memory, size.memory * 2 ** 20)}/>
         </>
     )
 }
@@ -197,7 +198,8 @@ export function NodeCard(props: NodeCardProps): ReactNode {
                     {state.reason ? <p className={s.said} data-state={state.mark}>{words.reasons.text(besideName(state.reason), words)}{state.since ? <Age at={state.since}/> : null}</p> : null}
                     <UsageBars node={node} load={load}/>
                     {planned ? <p className={cx(s.planned, 'num')}>{t.structure.becomes(planned)}</p> : null}
-                    <p className={cx(s.small, 'num')}><span>{load?.pods === undefined ? '—' : t.nodes.pods(load.pods)}</span>{machine ? <span>{t.nodes.disk} {gibibytesOf(machine.disk)} GiB</span> : node.external ? <span>{node.external.os}</span> : null}<code>{node.address}</code></p>
+                    <p className={cx(s.small, 'num')}><span>{load?.pods === undefined ? '—' : t.nodes.pods(load.pods)}</span>{machine ? <span>{t.nodes.disk} {gibibytesOf(machine.disk)} GiB</span> : node.external ? <span>{node.external.os}</span> : null}</p>
+                    <p className={cx(s.small, s.addresses)}>{addressesOf(node).map(({kind, value}: NodeAddress) => <span key={kind} title={value}>{t.nodes.addresses[kind]} <code>{value}</code></span>)}</p>
                 </div>
             )}
         </div>

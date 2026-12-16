@@ -213,6 +213,21 @@
     font: var(--t-tag);
 }
 
+/* The host name of somebody may be long: it gives way, the address in the cluster does not */
+.addresses {
+    margin-top: 0;
+}
+
+.addresses > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.addresses > span + span {
+    flex-shrink: 0;
+}
+
 .progress {
     color: var(--text-3);
 }
