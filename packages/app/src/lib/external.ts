@@ -212,6 +212,17 @@ export interface CheckContext {
 }
 
 /**
+ * The memory a node needs at least, and from which on nothing is said, in MiB as a provider names it. An agent of k3s needs little; a
+ * server has the API and etcd beside it
+ */
+const MEMORY: Readonly<Record<NodeRole, { least: number, good: number }>> = {agent: {least: 512, good: 1024}, server: {least: 1024, good: 2048}}
+
+/**
+ * The part of that which Linux shows: a machine of 1 GB has 961 MiB at Tencent Cloud (seen, 2026-12-16)
+ */
+const SEEN: number = 0.85
+
+/**
  * What the facts of a machine mean for adding it. A blocker stops it; a warning is shown and may be accepted
  * @param facts
  * @param context
@@ -257,8 +268,9 @@ export function machineFindings(facts: MachineFacts, context: CheckContext): Fin
     if (disk < 5) add('MACHINE_DISK', 'blocker', {free: Math.floor(disk * 10) / 10})
     else if (disk < 20) add('MACHINE_DISK', 'warning', {free: Math.floor(disk)})
     const memory: number = Number(one(facts, 'memory')) / 1024
-    if (memory < 1000) add('MACHINE_MEMORY', 'blocker', {memory: Math.round(memory)})
-    else if (memory < 1900) add('MACHINE_MEMORY', 'warning', {memory: Math.round(memory)})
+    const {least, good} = MEMORY[context.role]
+    if (memory < least * SEEN) add('MACHINE_MEMORY', 'blocker', {memory: Math.round(memory), role: context.role, least: least})
+    else if (memory < good * SEEN) add('MACHINE_MEMORY_TIGHT', 'warning', {memory: Math.round(memory)})
     else add('MACHINE_SIZE', 'ok', {cpus: Number(one(facts, 'cpus')) || 1, memory: Math.round(memory)})
     const known: string | undefined = context.machines.get(one(facts, 'machine_id'))
     if (known) add('MACHINE_KNOWN', 'blocker', {node: known})

@@ -72,7 +72,7 @@ describe('A machine of somebody', (): void => {
         blocked('route=100.64.0.0/10', 'MACHINE_RANGE')
         blocked('time=1800000900', 'MACHINE_TIME')
         blocked('disk=2097152', 'MACHINE_DISK')
-        blocked('memory=524288', 'MACHINE_MEMORY')
+        blocked('memory=400000', 'MACHINE_MEMORY')
         blocked('machine_id=aaaa', 'MACHINE_KNOWN')
         blocked('account=there', 'MACHINE_ACCOUNT')
         blocked('missing=visudo', 'MACHINE_PROGRAMS')
@@ -148,6 +148,18 @@ describe('A machine of somebody', (): void => {
         const rebuilt = planRemoval({kind: 'node.rebuild', node, cluster: true, kubernetes, alive: true})
         assert.ok(!rebuilt.startable)
         assert.deepStrictEqual(codes(rebuilt.findings, 'blocker'), ['EXTERNAL_NO_REBUILD'])
+    })
+
+    it('takes a machine of 1 GB, of which Linux shows less, and asks more of a server than of an agent', (): void => {
+        const said = (memory: number, role: 'server' | 'agent'): string | undefined => {
+            const facts = factsOf(FIT)
+            facts.memory = [String(memory * 1024)]
+            return machineFindings(facts, {...CONTEXT, role: role}).map(({code, level}: Finding): string => `${code} ${level}`).find((one: string): boolean => /^MACHINE_(MEMORY|SIZE)/.test(one))
+        }
+        //A machine of 1 GB at Tencent Cloud, as the user had it refused
+        assert.deepStrictEqual([said(961, 'agent'), said(961, 'server')], ['MACHINE_SIZE ok', 'MACHINE_MEMORY_TIGHT warning'])
+        assert.deepStrictEqual([said(470, 'agent'), said(470, 'server')], ['MACHINE_MEMORY_TIGHT warning', 'MACHINE_MEMORY blocker'])
+        assert.deepStrictEqual([said(400, 'agent'), said(1950, 'server')], ['MACHINE_MEMORY blocker', 'MACHINE_SIZE ok'])
     })
 
     it('leaves the rules of Tailscale out only where its range has the name servers of the machine, as at Alibaba Cloud', (): void => {
