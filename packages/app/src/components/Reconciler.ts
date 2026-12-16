@@ -12,6 +12,7 @@ import type {ClusterNodes} from './ClusterNodes.js'
 import type {ClusterRecovery} from './ClusterRecovery.js'
 import type {ClusterSpec} from './ClusterSpec.js'
 import type {Dnsmasq} from './Dnsmasq.js'
+import type {HeadscaleHost} from './HeadscaleHost.js'
 import type {Host} from './Host.js'
 import type {HostCapacity} from './HostCapacity.js'
 import type {K3sReleases} from './K3sReleases.js'
@@ -103,6 +104,12 @@ export class Reconciler extends Component {
      */
     @Inject('recovery')
     protected readonly recovery: ClusterRecovery
+
+    /**
+     * Made here too
+     */
+    @Inject('headscaleHost')
+    protected readonly headscaleHost: HeadscaleHost
 
     @Inject('outsideConnection')
     protected readonly outside: Pick<OutsideConnection, 'load'>

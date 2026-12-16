@@ -66,11 +66,11 @@ const SERVER_PORTS: { port: number, protocol: 'tcp' | 'udp' }[] = [6443, 2379, 2
  * What is there of another Kubernetes or of Tailscale: an agent cannot be put beside it, and there is one tailscaled for
  * a machine
  */
-const FOREIGN_PROGRAMS: string[] = ['k3s', 'rke2', 'kubelet', 'microk8s', 'k0s', 'kubeadm', 'tailscale', 'tailscaled']
+const FOREIGN_PROGRAMS: string[] = ['k3s', 'rke2', 'kubelet', 'microk8s', 'k0s', 'kubeadm', 'tailscale', 'tailscaled', 'headscale']
 
-const FOREIGN_PATHS: string[] = ['/etc/rancher', '/var/lib/rancher', '/var/lib/kubelet', '/etc/kubernetes', '/var/snap/microk8s', '/var/lib/k0s', '/var/lib/tailscale', EXTERNAL_DIRECTORY]
+const FOREIGN_PATHS: string[] = ['/etc/rancher', '/var/lib/rancher', '/var/lib/kubelet', '/etc/kubernetes', '/var/snap/microk8s', '/var/lib/k0s', '/var/lib/tailscale', '/etc/headscale', '/var/lib/headscale', EXTERNAL_DIRECTORY]
 
-const FOREIGN_UNITS: string[] = ['k3s', 'k3s-agent', 'rke2-server', 'rke2-agent', 'kubelet', 'tailscaled', 'snap.microk8s.daemon-kubelite', 'k0scontroller', 'k0sworker']
+const FOREIGN_UNITS: string[] = ['k3s', 'k3s-agent', 'rke2-server', 'rke2-agent', 'kubelet', 'tailscaled', 'headscale', 'snap.microk8s.daemon-kubelite', 'k0scontroller', 'k0sworker']
 
 /**
  * What is read of a machine before anything is changed on it. As the user who signed in, without sudo: it prints key=value
@@ -79,6 +79,8 @@ const FOREIGN_UNITS: string[] = ['k3s', 'k3s-agent', 'rke2-server', 'rke2-agent'
 export function checkScript(): string {
     return [
         'set +e',
+        //Debian leaves these out for a user who is not root, and useradd, visudo and modprobe are there (seen, 2026-12-16)
+        'PATH="$PATH:/usr/local/sbin:/usr/sbin:/sbin"',
         'osr() { ( . /etc/os-release 2>/dev/null; eval "printf %s \\"\\$$1\\"" ); }',
         'echo "os=$(osr ID)"',
         'echo "os_version=$(osr VERSION_ID)"',
@@ -129,7 +131,34 @@ export function factsOf(output: string): MachineFacts {
     return facts
 }
 
-const one = (facts: MachineFacts, key: string): string => facts[key]?.[0] ?? ''
+export const one = (facts: MachineFacts, key: string): string => facts[key]?.[0] ?? ''
+
+export interface ListeningPort {
+    protocol: string
+    port: number
+}
+
+/**
+ * Whether k3nest installs anything on this system: every provider has these, and nothing is adapted to others (the user's decision,
+ * 2026-12-16)
+ */
+export function isSupported(facts: MachineFacts): boolean {
+    const version: number = Number.parseFloat(one(facts, 'os_version'))
+    return one(facts, 'os') === 'ubuntu' ? version >= 22.04 : one(facts, 'os') === 'debian' && version >= 12
+}
+
+/**
+ * The ports something listens on
+ */
+export const listeningOf = (facts: MachineFacts): ListeningPort[] => (facts.listen ?? []).map((line: string): ListeningPort => {
+    const [protocol = '', address = ''] = line.split(' ')
+    return {protocol: protocol, port: Number(address.slice(address.lastIndexOf(':') + 1))}
+})
+
+/**
+ * What is there of another Kubernetes, of Tailscale or of headscale
+ */
+export const foreignOf = (facts: MachineFacts): string[] => [...new Set([...facts.program ?? [], ...facts.unit ?? [], ...facts.path ?? []])]
 
 /**
  * The architecture of a machine, as k3nest names it
@@ -196,9 +225,8 @@ export function machineFindings(facts: MachineFacts, context: CheckContext): Fin
     }
     const os: string = one(facts, 'os')
     const name: string = one(facts, 'os_name') || os || '?'
-    const version: number = Number.parseFloat(one(facts, 'os_version'))
-    if (os === 'ubuntu' ? version >= 22.04 : os === 'debian' ? version >= 12 : false) add('MACHINE_OS', 'ok', {os: name})
-    else add('MACHINE_OS_UNTRIED', 'warning', {os: name})
+    if (isSupported(facts)) add('MACHINE_OS', 'ok', {os: name})
+    else add('MACHINE_OS_UNSUPPORTED', 'blocker', {os: name})
     const architecture: Architecture | undefined = architectureOf(one(facts, 'arch'))
     if (architecture) add('MACHINE_ARCHITECTURE', 'ok', {architecture: architecture})
     else add('MACHINE_ARCHITECTURE_UNKNOWN', 'blocker', {architecture: one(facts, 'arch') || '?'})
@@ -207,14 +235,11 @@ export function machineFindings(facts: MachineFacts, context: CheckContext): Fin
     if (container && container !== 'none') add('MACHINE_CONTAINER', 'blocker', {kind: container})
     if (one(facts, 'cgroup') !== 'cgroup2fs' || one(facts, 'memory_controller') !== 'yes') add('MACHINE_CGROUP', 'blocker')
     if (one(facts, 'selinux') === 'Enforcing') add('MACHINE_SELINUX', 'blocker')
-    const foreign: string[] = [...facts.program ?? [], ...facts.unit ?? [], ...facts.path ?? []].filter((item: string, index: number, all: string[]): boolean => all.indexOf(item) === index)
+    const foreign: string[] = foreignOf(facts)
     if (foreign.length) add('MACHINE_FOREIGN', 'blocker', {items: foreign.join(', ')})
     const runtimes: string[] = facts.runtime ?? []
     if (runtimes.length) add('MACHINE_RUNTIME', 'warning', {programs: runtimes.join(', ')})
-    const listening: { protocol: string, port: number }[] = (facts.listen ?? []).map((line: string) => {
-        const [protocol = '', address = ''] = line.split(' ')
-        return {protocol: protocol, port: Number(address.slice(address.lastIndexOf(':') + 1))}
-    })
+    const listening: ListeningPort[] = listeningOf(facts)
     const taken: string[] = [...NEEDED_PORTS, ...context.role === 'server' ? SERVER_PORTS : []].filter(({port, protocol}): boolean => listening.some((one): boolean => one.protocol === protocol && one.port === port)).map(({port, protocol}): string => `${port}/${protocol}`)
     if (taken.length) add('MACHINE_PORTS', 'blocker', {ports: taken.join(', ')})
     const web: number[] = [80, 443].filter((port: number): boolean => listening.some((one): boolean => one.protocol === 'tcp' && one.port === port))
@@ -326,6 +351,25 @@ export function waitOnlineUnit(shipped: string): string {
  * The settings of tailscaled on the machine: its port, and nothing to the log servers of Tailscale
  */
 export const TAILSCALED_DEFAULTS: string = 'PORT="41641"\nFLAGS=""\nTS_NO_LOGS_NO_SUPPORT=true\n'
+
+/**
+ * The certificate of the authority of the control server on the machine, where it is not one that every system knows. tailscaled
+ * trusts this one alone then, for the control server and its relay
+ */
+export const CONTROL_AUTHORITY: string = `${EXTERNAL_DIRECTORY}/control.crt`
+
+/**
+ * How a machine joins the network. Tailscale refuses what comes from 100.64.0.0/10 by another way than its own, and Alibaba Cloud has
+ * its name servers there: without this a machine of theirs finds no name any more (tried with such an address, 2026-12-16). Only
+ * there its rules are left out, as elsewhere they let the network through a firewall that is there. k3s keeps the setting
+ * @param url of the control server
+ * @param keyFile
+ * @param name
+ */
+export const joinCommand = (url: string, keyFile: string, name: string): string[] => [
+    `rules=on; grep -qsE '^nameserver[[:space:]]+100\\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\\.' /etc/resolv.conf /run/systemd/resolve/resolv.conf && rules=off`,
+    `tailscale up --login-server=${url} --auth-key=file:${keyFile} --hostname=${name} --accept-routes --accept-dns=false --netfilter-mode=$rules --timeout=60s || { rm -f ${keyFile}; exit 1; }`
+]
 
 /**
  * k3s after the network: at a start the agent needs the way to the server

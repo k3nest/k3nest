@@ -1,4 +1,6 @@
 import {Buffer} from 'node:buffer'
+import http, {type IncomingMessage} from 'node:http'
+import https from 'node:https'
 import {ControlServerException} from '../exceptions/ControlServerException.js'
 
 /**
@@ -40,9 +42,17 @@ export class Headscale {
 
     readonly #key: string
 
-    constructor(url: string, key: string) {
+    readonly #authority: string | undefined
+
+    /**
+     * @param url
+     * @param key
+     * @param authority the certificate its own one comes from, where that is not one every system knows
+     */
+    constructor(url: string, key: string, authority?: string) {
         this.#url = url.replace(/\/+$/, '')
         this.#key = key
+        this.#authority = authority
     }
 
     /**
@@ -59,6 +69,16 @@ export class Headscale {
     public async apiKeys(signal?: AbortSignal): Promise<ApiKeyInfo[]> {
         const answer = await this.call('GET', '/api/v1/apikey', undefined, signal) as { apiKeys?: { prefix?: string, expiration?: string }[] }
         return (answer.apiKeys ?? []).map(({prefix, expiration}): ApiKeyInfo => ({prefix: String(prefix ?? ''), ...(expiration ? {expiration: expiration} : {})}))
+    }
+
+    /**
+     * Another key of the API, for another k3nest: each has its own
+     * @param expires
+     */
+    public async makeApiKey(expires: Date, signal?: AbortSignal): Promise<string> {
+        const {apiKey} = await this.call('POST', '/api/v1/apikey', {expiration: expires.toISOString()}, signal) as { apiKey?: string }
+        if (!apiKey) throw new ControlServerException('The control server gave no key', {}, 0, '')
+        return apiKey
     }
 
     /**
@@ -124,53 +144,57 @@ export class Headscale {
 
     protected async call(method: string, path: string, body: unknown, signal: AbortSignal | undefined, authorized: boolean = true): Promise<unknown> {
         const limit: AbortSignal = AbortSignal.timeout(TIMEOUT)
-        let response: Response
+        let response: IncomingMessage
         try {
-            response = await fetch(this.#url + path, {
-                method: method,
-                headers: {
-                    accept: 'application/json',
-                    ...(authorized ? {authorization: `Bearer ${this.#key}`} : {}),
-                    ...(body === undefined ? {} : {'content-type': 'application/json'})
-                },
-                ...(body === undefined ? {} : {body: JSON.stringify(body)}),
-                //The key goes to this server only
-                redirect: 'error',
-                signal: signal ? AbortSignal.any([signal, limit]) : limit
-            })
+            response = await this.send(method, path, body, signal ? AbortSignal.any([signal, limit]) : limit, authorized)
         } catch (error) {
             signal?.throwIfAborted()
-            const cause: unknown = (error as { cause?: unknown }).cause
-            const detail: string = limit.aborted ? 'no answer in 15 seconds' : String((cause as { code?: string } | undefined)?.code ?? (cause as Error | undefined)?.message ?? (error as Error).message)
+            const detail: string = limit.aborted ? 'no answer in 15 seconds' : (error as { code?: string }).code ?? (error as Error).message
             throw new ControlServerException('The control server cannot be reached: {detail}', {detail: detail}, 0, detail)
         }
+        const status: number = response.statusCode ?? 0
         const text: string = await readLimited(response)
-        if (!response.ok) {
-            const detail: string = messageOf(text) || response.statusText
-            throw new ControlServerException('The control server refused {method} {path}: {status} {detail}', {method: method, path: path, status: response.status, detail: detail}, response.status, detail)
+        //Nor is it followed anywhere else: the key goes to this server only
+        if (status < 200 || status > 299) {
+            const detail: string = messageOf(text) || response.statusMessage || ''
+            throw new ControlServerException('The control server refused {method} {path}: {status} {detail}', {method: method, path: path, status: status, detail: detail}, status, detail)
         }
         try {
             return JSON.parse(text)
         } catch {
-            throw new ControlServerException('The control server did not answer with JSON: is {url} headscale?', {url: this.#url}, response.status, text.slice(0, 200))
+            throw new ControlServerException('The control server did not answer with JSON: is {url} headscale?', {url: this.#url}, status, text.slice(0, 200))
         }
+    }
+
+    protected send(method: string, path: string, body: unknown, signal: AbortSignal, authorized: boolean): Promise<IncomingMessage> {
+        const content: string | undefined = body === undefined ? undefined : JSON.stringify(body)
+        const url: URL = new URL(this.#url + path)
+        return new Promise((resolve: (response: IncomingMessage) => void, reject: (error: Error) => void): void => {
+            const options: https.RequestOptions = {
+                method: method,
+                headers: {
+                    accept: 'application/json',
+                    ...(authorized ? {authorization: `Bearer ${this.#key}`} : {}),
+                    ...(content === undefined ? {} : {'content-type': 'application/json', 'content-length': String(Buffer.byteLength(content))})
+                },
+                signal: signal,
+                ...this.#authority ? {ca: this.#authority} : {}
+            }
+            const request: http.ClientRequest = url.protocol === 'https:' ? https.request(url, options, resolve) : http.request(url, options, resolve)
+            request.on('error', reject)
+            request.end(content)
+        })
     }
 }
 
-async function readLimited(response: Response): Promise<string> {
-    const reader = response.body?.getReader()
-    if (!reader) return ''
-    const parts: Uint8Array[] = []
+async function readLimited(response: IncomingMessage): Promise<string> {
+    const parts: Buffer[] = []
     let size: number = 0
-    for (; ;) {
-        const {done, value} = await reader.read()
-        if (done) break
-        size += value.byteLength
-        if (size > LIMIT) {
-            await reader.cancel()
-            throw new ControlServerException('The answer of the control server is too large', {}, response.status, '')
-        }
-        parts.push(value)
+    for await (const part of response) {
+        size += (part as Buffer).length
+        //Leaving the loop ends the connection
+        if (size > LIMIT) throw new ControlServerException('The answer of the control server is too large', {}, response.statusCode ?? 0, '')
+        parts.push(part as Buffer)
     }
     return Buffer.concat(parts).toString('utf8')
 }

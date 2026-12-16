@@ -1,23 +1,38 @@
 'use client'
 
 import {useCallback, useEffect, useState} from 'react'
-import {CircleCheck, Clock, RotateCw, TriangleAlert} from 'lucide-react'
-import type {Reason} from 'shared'
-import {API_KEY, CONTROL_URL, TAILNET_NAME, tagOf, type TailnetTest, type TailnetView} from 'shared/tailnet'
+import {CircleCheck, Clock, Download, FileUp, RotateCw, ServerCog, TriangleAlert} from 'lucide-react'
+import {FileTrigger} from 'react-aria-components/FileTrigger'
+import type {Operation, Reason} from 'shared'
+import {API_KEY, AUTHORITY, CONTROL_URL, TAILNET_NAME, tagOf, tailnetExportOf, type TailnetExport, type TailnetTest, type TailnetView} from 'shared/tailnet'
 import {reasonOf} from '../api/http'
-import {orders, usePermission} from '../data/store'
+import {saveText} from '../carry/file'
+import {orders, useOperations, usePermission} from '../data/store'
 import {useWords, type Words} from '../i18n'
+import {Decide} from '../nodes/Decide'
 import {Findings} from '../nodes/Findings'
+import {Progress} from '../nodes/NodeCard'
+import {isOver} from '../nodes/state'
+import {BuildBar, Elapsed} from '../parts/BuildTrack'
+import {Choice} from '../parts/Choice'
 import {Field} from '../parts/Field'
 import {Window} from '../parts/Float'
+import {Fold} from '../parts/Fold'
 import {Push} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
+import {TextCell} from '../parts/TextCell'
 import {Refused} from '../session/Card'
 import {confirmed} from '../session/Confirm'
 import {Refusal, useAgain} from '../session/again'
 import {tell} from '../shell/notice'
+import {InstallHeadscale} from './InstallHeadscale'
 import {inputOf, sameInput, type TailnetApi, type TailnetInput} from './model'
 import s from './Tailnet.module.css'
+
+/**
+ * How one gets to a control server: a new one, or one there is
+ */
+type Way = 'install' | 'existing'
 
 const MARKS = {off: 'idle', joining: 'progress', on: 'ok', failed: 'failed'} as const
 
@@ -104,19 +119,31 @@ function SettingsForm({api, view, onSaved}: { api: TailnetApi, view: TailnetView
     const [url, setUrl] = useState<string>(view.settings?.url ?? '')
     const [name, setName] = useState<string>(view.settings?.name ?? 'k3nest')
     const [key, setKey] = useState<string>('')
+    const [authority, setAuthority] = useState<string>(view.settings?.authority ?? '')
     const [tried, setTried] = useState<boolean>(false)
     const [test, setTest] = useState<{ for: TailnetInput, result: TailnetTest }>()
     const [reason, setReason] = useState<Reason>()
     const [testing, setTesting] = useState<boolean>(false)
     const [saving, setSaving] = useState<boolean>(false)
-    const input: TailnetInput = inputOf(url, name, key)
+    const input: TailnetInput = inputOf(url, name, key, authority)
     const wrong = {
         url: !CONTROL_URL.test(input.url),
         name: !TAILNET_NAME.test(input.name),
         //The key that is kept goes only to the server it was given for
-        key: input.key ? !API_KEY.test(input.key) : view.settings?.url !== input.url
+        key: input.key ? !API_KEY.test(input.key) : view.settings?.url !== input.url,
+        authority: !!input.authority && !AUTHORITY.test(input.authority)
     }
-    const valid: boolean = !wrong.url && !wrong.name && !wrong.key
+    const valid: boolean = !wrong.url && !wrong.name && !wrong.key && !wrong.authority
+    const load = (files: FileList | null): void => {
+        void files?.[0]?.text().then((text: string) => {
+            const found: TailnetExport | undefined = tailnetExportOf(text)
+            setReason(found ? undefined : {code: 'TAILNET_FILE'})
+            if (!found) return
+            setUrl(found.headscale)
+            setKey(found.key)
+            setAuthority(found.certificate ?? '')
+        })
+    }
     const current: boolean = sameInput(test?.for, input)
     const runTest = (): void => {
         setTried(true)
@@ -139,11 +166,16 @@ function SettingsForm({api, view, onSaved}: { api: TailnetApi, view: TailnetView
     }
     return (
         <section className={s.part}>
-            <h2>{view.settings ? t.tailnet.change : t.tailnet.settings}</h2>
+            {view.settings ? <h2>{t.tailnet.change}</h2> : null}
             <div className={s.form}>
+                {view.settings ? null : <div className={s.head}><FileTrigger acceptedFileTypes={['.json']} onSelect={load}><Push icon={FileUp}>{t.tailnet.import}</Push></FileTrigger><span className={s.dim}>{t.tailnet.importNote}</span></div>}
                 <Field label={t.tailnet.url} code autoComplete="off" value={url} onChange={setUrl} placeholder="https://hs.example.org" note={t.tailnet.urlNote} wrong={tried && wrong.url ? t.tailnet.wrong.url : undefined}/>
                 <Field label={t.tailnet.name} code autoComplete="off" value={name} onChange={setName} note={t.tailnet.nameNote(TAILNET_NAME.test(input.name) ? input.name : 'k3nest')} wrong={tried && wrong.name ? t.tailnet.wrong.name : undefined}/>
                 <Field label={t.tailnet.key} code type="password" autoComplete="new-password" value={key} onChange={setKey} placeholder={view.settings?.url === input.url ? t.tailnet.keyKept : 'hskey-api-…'} note={t.tailnet.keyNote} wrong={tried && wrong.key ? t.tailnet.wrong.key : undefined}/>
+                <Fold title={`${t.tailnet.authority}${input.authority ? ` · ${t.tailnet.authorityThere}` : ''}`} quiet>
+                    <TextCell label={t.tailnet.authority} value={authority} onChange={setAuthority} lines placeholder="-----BEGIN CERTIFICATE-----" wrong={tried && wrong.authority}/>
+                    <p className={s.dim}>{t.tailnet.authorityNote}</p>
+                </Fold>
                 {test ? (
                     <div className={s.tested}>
                         <h3>{t.tailnet.tested}</h3>
@@ -159,6 +191,42 @@ function SettingsForm({api, view, onSaved}: { api: TailnetApi, view: TailnetView
                 </div>
             </div>
         </section>
+    )
+}
+
+/**
+ * What connects another k3nest to the same network. It holds a key of its own, which is shown this once
+ */
+function Export({api, onClose}: { api: TailnetApi, onClose: () => void }) {
+    const {t} = useWords()
+    const again = useAgain('settings.network')
+    const [busy, setBusy] = useState<boolean>(false)
+    const [reason, setReason] = useState<Reason>()
+    const go = (): void => {
+        setBusy(true)
+        setReason(undefined)
+        again.send(() => api.export()).then((made: TailnetExport) => {
+            saveText('k3nest-headscale.json', `${JSON.stringify(made, undefined, 2)}\n`)
+            tell(t.tailnet.exported)
+            onClose()
+        }, (error: unknown) => {
+            setBusy(false)
+            if (!(error instanceof Refusal)) setReason(reasonOf(error))
+        })
+    }
+    return (
+        <Window open firm onClose={() => busy || onClose()} title={t.tailnet.exportTitle} width={500} foot={
+            <div className={s.foot}>
+                <Push isDisabled={busy} onPress={onClose}>{t.action.cancel}</Push>
+                <Push look="main" icon={Download} isPending={busy} isDisabled={again.missing} onPress={go}>{t.tailnet.exportGo}</Push>
+            </div>
+        }>
+            <div className={s.form}>
+                <p>{t.tailnet.exportText}</p>
+                {again.field}
+                <Refused reason={reason}/>
+            </div>
+        </Window>
     )
 }
 
@@ -209,6 +277,15 @@ export function TailnetPart() {
 function Tailnet({api, may, words, t}: { api: TailnetApi, may: boolean, words: Words, t: Words['t'] }) {
     const [view, reason, again] = useTailnet(api)
     const [forgetting, setForgetting] = useState<boolean>(false)
+    const [exporting, setExporting] = useState<boolean>(false)
+    const [placing, setPlacing] = useState<boolean>(false)
+    const [way, setWay] = useState<Way>('install')
+    const installing: Operation | undefined = useOperations().find((operation: Operation) => operation.kind === 'headscale.install' && !isOver(operation))
+    //What came of it is looked up as soon as it is over
+    const busy: boolean = !!installing
+    useEffect(() => {
+        if (!busy) again()
+    }, [busy, again])
     const [retrying, setRetrying] = useState<boolean>(false)
     const [failure, setFailure] = useState<Reason>()
     const retry = (): void => {
@@ -242,9 +319,27 @@ function Tailnet({api, may, words, t}: { api: TailnetApi, may: boolean, words: W
                 ) : null}
                 <Refused reason={failure}/>
                 {view?.settings ? <Facts view={view}/> : null}
-                {view?.settings && may ? <div className={s.foot}><Push look="danger" onPress={() => setForgetting(true)}>{t.tailnet.forget}</Push></div> : null}
+                {view?.settings && may ? <div className={s.foot}><Push icon={Download} onPress={() => setExporting(true)}>{t.tailnet.export}</Push><Push look="danger" onPress={() => setForgetting(true)}>{t.tailnet.forget}</Push></div> : null}
             </section>
-            {view && may ? <SettingsForm key={JSON.stringify(view.settings)} api={api} view={view} onSaved={again}/> : null}
+            {installing ? (
+                <section className={s.part}>
+                    <h2>{t.operation['headscale.install']}</h2>
+                    <div className={s.form}><BuildBar operation={installing}><Progress operation={installing}/><Elapsed operation={installing}/></BuildBar><Decide operation={installing}/></div>
+                </section>
+            ) : null}
+            {view && may && !view.settings && !installing ? (
+                <section className={s.part}>
+                    <h2>{t.tailnet.settings}</h2>
+                    <Choice<Way> label={t.tailnet.settings} value={way} onChange={setWay} options={[{id: 'install', text: t.tailnet.ways.install}, {id: 'existing', text: t.tailnet.ways.existing}]}/>
+                    {way === 'install' ? <><p>{t.tailnet.installText}</p><div><Push look="main" icon={ServerCog} isDisabled={!view.routing} onPress={() => setPlacing(true)}>{t.tailnet.installTitle}</Push></div></> : null}
+                </section>
+            ) : null}
+            {view && may && !installing && (view.settings || way === 'existing') ? <SettingsForm key={JSON.stringify(view.settings)} api={api} view={view} onSaved={again}/> : null}
+            {placing ? <InstallHeadscale api={api} onClose={() => {
+                setPlacing(false)
+                again()
+            }}/> : null}
+            {exporting ? <Export api={api} onClose={() => setExporting(false)}/> : null}
             {forgetting ? <Forget api={api} onClose={(done: boolean) => {
                 setForgetting(false)
                 if (done) again()

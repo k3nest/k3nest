@@ -11,9 +11,9 @@ const room = (available: string | number | undefined, promised: string | number 
 
 const gib = (value: string | number | undefined): string => `${value ?? '?'} GiB`
 
-const KINDS_EN: Record<string, string> = {'node.add': 'being added', 'node.join': 'being added', 'node.remove': 'being removed', 'node.rebuild': 'being rebuilt', 'node.role': 'its role is being changed', 'node.resize': 'its size is being changed', 'node.start': 'being started', 'cluster.recover': 'the cluster is being recovered'}
+const KINDS_EN: Record<string, string> = {'node.add': 'being added', 'node.join': 'being added', 'node.remove': 'being removed', 'node.rebuild': 'being rebuilt', 'node.role': 'its role is being changed', 'node.resize': 'its size is being changed', 'node.start': 'being started', 'cluster.recover': 'the cluster is being recovered', 'headscale.install': 'headscale is being installed'}
 
-const KINDS_ZH: Record<string, string> = {'node.add': '添加', 'node.join': '添加', 'node.remove': '移除', 'node.rebuild': '重建', 'node.role': '更改角色', 'node.resize': '调整资源', 'node.start': '启动', 'cluster.recover': '恢复集群'}
+const KINDS_ZH: Record<string, string> = {'node.add': '添加', 'node.join': '添加', 'node.remove': '移除', 'node.rebuild': '重建', 'node.role': '更改角色', 'node.resize': '调整资源', 'node.start': '启动', 'cluster.recover': '恢复集群', 'headscale.install': '安装 headscale'}
 
 /**
  * Why a kubeconfig cannot be used
@@ -122,7 +122,7 @@ export const NODE_REASONS_EN = {
     TAILNET_NOT_READY: () => 'The network for external nodes is not ready: set it up first',
     MACHINE_UNREAD: () => 'The machine could not be read completely',
     MACHINE_OS: ({os}) => `${os}`,
-    MACHINE_OS_UNTRIED: ({os}) => `${os} has not been tried with k3nest: Debian 12 and Ubuntu 22.04 and later have`,
+    MACHINE_OS_UNSUPPORTED: ({os}) => `${os} is not supported: use Ubuntu 22.04 or Debian 12, or later`,
     MACHINE_ARCHITECTURE: ({architecture}) => `Architecture ${architecture}`,
     MACHINE_ARCHITECTURE_UNKNOWN: ({architecture}) => `k3s does not run on ${architecture}`,
     MACHINE_NO_SYSTEMD: ({init}) => `The machine runs ${init}, not systemd`,
@@ -201,6 +201,19 @@ export const NODE_REASONS_EN = {
     E_OUTSIDE: () => 'This machine is not managed by k3nest',
     E_CLUSTER_RIGHTS: () => 'These credentials do not have the rights of an administrator of the cluster',
     E_KUBECONFIG: ({what}) => KUBECONFIG_EN[String(what)] ?? 'The kubeconfig cannot be used',
+    TAILNET_SET: () => 'This k3nest is connected to a headscale already: leave that network first',
+    TAILNET_FILE: () => 'This file holds no connection details of headscale',
+    TAILNET_RANGE_MOVES: ({ranges}) => `Other clusters in the network use ${ranges}: this cluster gets free ranges instead`,
+    TAILNET_RANGE_TAKEN: ({ranges}) => `Other members of the network use ${ranges}, as this cluster does. Its ranges cannot be changed any more, as it has nodes`,
+    HEADSCALE_MISSING: ({architecture}) => `This container has no headscale for ${architecture}`,
+    HOST_IS_NODE: ({node}) => `This host is the node ${node}: headscale needs a host of its own`,
+    HOST_FOREIGN: ({items}) => `Found on the host: ${items}. headscale needs a host of its own, without Kubernetes, Tailscale or another headscale`,
+    HOST_PORTS: ({ports}) => `Ports that headscale needs are taken: ${ports}`,
+    HOST_DISK: ({free}) => `Little room in /var/lib: ${free} GiB (1 GiB at least)`,
+    HOST_PUTS: ({version}) => `headscale ${version} and its system service are installed, with a self-signed certificate`,
+    HOST_OPENS: ({tcp, udp}) => `The firewall of the host and of its provider has to let TCP ${tcp} and UDP ${udp} through`,
+    E_HEADSCALE_INSTALL: () => 'headscale could not be installed',
+    E_HEADSCALE_AWAY: ({host}) => `headscale runs on ${host}, but the container does not reach it. Open TCP 443 in its firewall, then retry`,
     E_KUBE: () => 'Kubernetes refused it'
 } satisfies Record<string, Say>
 
@@ -293,7 +306,7 @@ export const NODE_REASONS_ZH: Record<keyof typeof NODE_REASONS_EN, Say> = {
     TAILNET_NOT_READY: () => '外部节点网络尚未就绪，请先完成设置',
     MACHINE_UNREAD: () => '未能完整读取该机器的信息',
     MACHINE_OS: ({os}) => `${os}`,
-    MACHINE_OS_UNTRIED: ({os}) => `${os} 未经 k3nest 测试；已测试的是 Debian 12、Ubuntu 22.04 及更新版本`,
+    MACHINE_OS_UNSUPPORTED: ({os}) => `不支持 ${os}，请使用 Ubuntu 22.04 或 Debian 12 及更新版本`,
     MACHINE_ARCHITECTURE: ({architecture}) => `架构 ${architecture}`,
     MACHINE_ARCHITECTURE_UNKNOWN: ({architecture}) => `k3s 不支持 ${architecture} 架构`,
     MACHINE_NO_SYSTEMD: ({init}) => `该机器的初始化进程是 ${init}，不是 systemd`,
@@ -372,5 +385,18 @@ export const NODE_REASONS_ZH: Record<keyof typeof NODE_REASONS_EN, Say> = {
     E_OUTSIDE: () => '该机器不由 k3nest 管理',
     E_CLUSTER_RIGHTS: () => '该凭据不具备集群管理员权限',
     E_KUBECONFIG: ({what}) => KUBECONFIG_ZH[String(what)] ?? 'kubeconfig 无法使用',
+    TAILNET_SET: () => '当前已连接 headscale，请先退出该网络',
+    TAILNET_FILE: () => '该文件不是有效的 headscale 连接信息',
+    TAILNET_RANGE_MOVES: ({ranges}) => `网络中的其他集群正在使用 ${ranges}，本集群将自动改用空闲网段`,
+    TAILNET_RANGE_TAKEN: ({ranges}) => `网络中的其他成员正在使用 ${ranges}，与本集群的网段冲突。集群已有节点，网段无法更改`,
+    HEADSCALE_MISSING: ({architecture}) => `k3nest 容器中没有 ${architecture} 架构的 headscale`,
+    HOST_IS_NODE: ({node}) => `该主机是集群节点 ${node}，headscale 须安装在独立的主机上`,
+    HOST_FOREIGN: ({items}) => `主机上已有：${items}。headscale 须安装在独立的主机上，且不能已有 Kubernetes、Tailscale 或其他 headscale`,
+    HOST_PORTS: ({ports}) => `headscale 所需的端口已被占用：${ports}`,
+    HOST_DISK: ({free}) => `/var/lib 可用空间不足：${free} GiB（最低要求 1 GiB）`,
+    HOST_PUTS: ({version}) => `将安装 headscale ${version} 及其系统服务，并使用自签名证书`,
+    HOST_OPENS: ({tcp, udp}) => `主机防火墙和云服务商的安全组须放行 TCP ${tcp} 和 UDP ${udp}`,
+    E_HEADSCALE_INSTALL: () => 'headscale 安装失败',
+    E_HEADSCALE_AWAY: ({host}) => `headscale 已在 ${host} 上运行，但 k3nest 容器无法访问。请放行 TCP 443 端口后重试`,
     E_KUBE: () => 'Kubernetes 拒绝了该请求'
 }

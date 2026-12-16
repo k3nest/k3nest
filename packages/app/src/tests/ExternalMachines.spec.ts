@@ -55,7 +55,7 @@ describe('Removing a machine of somebody from the network', (): void => {
         container = new Container()
         await container.registerNamed('log', Logger, {level: 'silent'})
         await container.registerNamed('spec', ClusterSpec, {storage: '/nowhere'})
-        for (const name of ['registry', 'nodeAccess', 'provisioner', 'k3sReleases', 'kubernetes', 'clusterNodes', 'operations', 'secrets', 'tailnet', 'tailnetRouter']) await container.registerNamed(name, Quiet)
+        for (const name of ['registry', 'nodeAccess', 'provisioner', 'k3sReleases', 'kubernetes', 'kubeconfig', 'clusterNodes', 'operations', 'secrets', 'tailnet', 'tailnetRouter']) await container.registerNamed(name, Quiet)
         machines = await container.set(ExternalMachines, {})
     })
 
@@ -116,7 +116,7 @@ describe('Adding several machines of somebody', (): void => {
         }
         await container.registerNamed('log', Logger, {level: 'silent'})
         await container.registerNamed('spec', ClusterSpec, {storage: directory})
-        for (const name of ['nodeAccess', 'provisioner', 'k3sReleases', 'kubernetes', 'clusterNodes', 'secrets', 'tailnet', 'tailnetRouter']) await container.registerNamed(name, Quiet)
+        for (const name of ['nodeAccess', 'provisioner', 'k3sReleases', 'kubernetes', 'kubeconfig', 'clusterNodes', 'secrets', 'tailnet', 'tailnetRouter']) await container.registerNamed(name, Quiet)
         await container.registerNamed('registry', NodeRegistry)
         await container.registerNamed('operations', Operations, {progressInterval: 1})
         registry = await container.get<NodeRegistry>('registry')

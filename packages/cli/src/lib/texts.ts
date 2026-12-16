@@ -68,7 +68,8 @@ export const KINDS: Record<OperationKind, string> = {
     'node.role': 'change the role',
     'node.resize': 'change the size',
     'node.start': 'start',
-    'cluster.recover': 'recover the cluster on this server'
+    'cluster.recover': 'recover the cluster on this server',
+    'headscale.install': 'install headscale'
 }
 
 export const STEPS: Record<StepCode, string> = {
@@ -95,7 +96,10 @@ export const STEPS: Record<StepCode, string> = {
     switchRole: 'change the role',
     resize: 'change the size',
     stopServers: 'stop the other servers',
-    resetEtcd: 'reset the members of etcd'
+    resetEtcd: 'reset the members of etcd',
+    hostCopy: 'copy headscale',
+    hostInstall: 'install headscale',
+    hostJoin: 'join the network'
 }
 
 export const STATES: Record<OperationState, string> = {

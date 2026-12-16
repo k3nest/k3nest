@@ -2,16 +2,18 @@ import {after, afterEach, before, beforeEach, describe, it} from 'node:test'
 import assert from 'node:assert'
 import {Container} from 'lakutata'
 import {Logger} from 'lakutata/com/logger'
+import https from 'node:https'
 import {createServer, type IncomingMessage, type Server, type ServerResponse} from 'node:http'
 import {existsSync, mkdtempSync, readFileSync, rmSync, statSync} from 'node:fs'
 import type {AddressInfo} from 'node:net'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 import {setTimeout as sleep} from 'node:timers/promises'
-import type {TailnetSettings, TailnetView} from 'shared/tailnet'
+import {AUTHORITY, tailnetExportOf, type TailnetSettings, type TailnetView} from 'shared/tailnet'
+import {createAuthority, createServerCertificate} from '../lib/certificates.js'
 import type {Router, RouterStatus} from '../components/Tailnet.js'
 import {Tailnet} from '../components/Tailnet.js'
-import type {Headscale} from '../lib/headscale.js'
+import {Headscale} from '../lib/headscale.js'
 
 const KEY: string = 'hskey-api-AbCdEfGh-0123456789abcdefghijklmnop'
 
@@ -48,6 +50,7 @@ class FakeHeadscale {
         }
         if (request.url === '/version') return send(200, {version: 'v0.29.8'})
         if (request.headers.authorization !== `Bearer ${KEY}`) return send(401, {code: 16, message: 'Unauthorized'})
+        if (request.url === '/api/v1/apikey' && request.method === 'POST') return send(200, {apiKey: 'hskey-api-another-0123456789abcdefgh'})
         if (request.url === '/api/v1/apikey') return send(200, {apiKeys: [{id: '1', prefix: 'hskey-api-AbCdEfGh-***', expiration: this.expiration}]})
         if (request.url === '/api/v1/policy') return this.policy === null ? send(500, {code: 2, message: 'reading policy from path "": open : no such file or directory'}) : send(200, {policy: this.policy})
         if (request.url === '/api/v1/node') return send(200, {nodes: this.members})
@@ -80,6 +83,24 @@ class FakeRouter implements Router {
 
     public members(): string[] {
         return this.nodes
+    }
+
+    public moved: readonly string[] | undefined
+
+    public ranges(): { machines: string, pods: string } {
+        return {machines: '10.89.0.0/24', pods: '10.42.0.0/16'}
+    }
+
+    public own(): ReadonlySet<string> {
+        return new Set(['nodekey:router'])
+    }
+
+    public movable(): boolean {
+        return !this.nodes.length
+    }
+
+    public async move(taken: readonly string[]): Promise<void> {
+        this.moved = taken
     }
 
     public status(): RouterStatus | undefined {
@@ -117,6 +138,55 @@ describe('The network of the external nodes', (): void => {
     afterEach(async (): Promise<void> => {
         await container?.destroy()
         rmSync(directory, {recursive: true, force: true})
+    })
+
+    it('keeps the ranges of the clusters in one network apart', async (): Promise<void> => {
+        //Another cluster, which is off, and somebody who offers the whole internet
+        headscale.members = [
+            {id: '1', name: 'shop-router', nodeKey: 'nodekey:other', online: false, availableRoutes: ['10.89.0.0/24', '10.42.1.0/24'], approvedRoutes: []},
+            {id: '2', name: 'exit', nodeKey: 'nodekey:exit', online: true, availableRoutes: ['0.0.0.0/0', '::/0'], approvedRoutes: ['0.0.0.0/0']},
+            {id: '3', name: 'k3nest-router', nodeKey: 'nodekey:router', online: true, availableRoutes: ['10.42.0.0/24'], approvedRoutes: []}
+        ]
+        const router: FakeRouter = new FakeRouter()
+        const tailnet: Tailnet = await open(router)
+        const settings = {url: headscale.url, name: 'k3nest'}
+        const free = await tailnet.test(settings, KEY, signal)
+        assert.deepStrictEqual([free.usable, free.findings.find(({code}) => code === 'TAILNET_RANGE_MOVES')?.params], [true, {ranges: '10.89.0.0/24, 10.42.1.0/24'}])
+        assert.strictEqual(router.moved, undefined, 'a test changes nothing')
+        await tailnet.set(settings, KEY, signal)
+        assert.deepStrictEqual(router.moved, ['10.89.0.0/24', '10.42.1.0/24'])
+        await settled(tailnet)
+        await tailnet.forget()
+        //With nodes the ranges are fixed
+        router.nodes = ['node1']
+        const fixed = await tailnet.test(settings, KEY, signal)
+        assert.deepStrictEqual([fixed.usable, fixed.findings.some(({code, level}) => code === 'TAILNET_RANGE_TAKEN' && level === 'blocker')], [false, true])
+    })
+
+    it('gives out what connects another k3nest, with a key of its own', async (): Promise<void> => {
+        const tailnet: Tailnet = await open(new FakeRouter())
+        await assert.rejects(tailnet.export(signal), {errno: 'E_TAILNET_UNSET'})
+        await tailnet.set({url: headscale.url, name: 'k3nest'}, KEY, signal)
+        const made = await tailnet.export(signal)
+        assert.deepStrictEqual(made, {headscale: headscale.url, key: 'hskey-api-another-0123456789abcdefgh'})
+        assert.deepStrictEqual(tailnetExportOf(JSON.stringify(made)), made)
+        for (const wrong of ['', '{}', JSON.stringify({...made, key: 'x y'}), JSON.stringify({...made, certificate: 'none'}), JSON.stringify({...made, headscale: 'file:///etc'})]) assert.strictEqual(tailnetExportOf(wrong), undefined, wrong)
+        await settled(tailnet)
+    })
+
+    it('trusts the certificate of a server only with its authority', async (): Promise<void> => {
+        const authority = await createAuthority(['127.0.0.1'], directory)
+        const own = await createServerCertificate(authority, ['127.0.0.1'], directory, 3640)
+        const server = https.createServer({cert: own.pem, key: own.pem}, (_request, response): void => void response.end('{"version":"v0.29.8"}'))
+        await new Promise<void>((resolve: () => void): void => void server.listen(0, '127.0.0.1', resolve))
+        const url: string = `https://127.0.0.1:${(server.address() as AddressInfo).port}`
+        try {
+            await assert.rejects(new Headscale(url, KEY).version(), {errno: 'E_CONTROL_SERVER', status: 0})
+            assert.strictEqual(await new Headscale(url, KEY, authority.certificate.toString()).version(), 'v0.29.8')
+            assert.match(authority.certificate.toString(), AUTHORITY)
+        } finally {
+            server.close()
+        }
     })
 
     it('tests the server and the key, changing nothing', async (): Promise<void> => {

@@ -47,7 +47,7 @@ export function stateOf(node: NodeView, operation: Operation | undefined, said?:
 }
 
 export type SegmentCode = 'files' | 'prepare' | 'power' | 'copy' | 'wait' | 'install' | 'ready' | 'move' | 'off' | 'leave' | 'erase'
-    | 'access' | 'tailnet' | 'test' | 'leaveTailnet' | 'etcd' | 'role' | 'resize' | 'servers' | 'reset'
+    | 'access' | 'tailnet' | 'test' | 'leaveTailnet' | 'etcd' | 'role' | 'resize' | 'servers' | 'reset' | 'hostCopy' | 'hostInstall' | 'hostJoin'
 
 const SEGMENTS: Record<StepCode, SegmentCode> = {
     k3sFiles: 'files',
@@ -55,7 +55,8 @@ const SEGMENTS: Record<StepCode, SegmentCode> = {
     cordon: 'move', drain: 'move', powerOff: 'off', leaveCluster: 'leave', deleteDisk: 'erase', forget: 'erase',
     access: 'access', tailnet: 'tailnet', podTest: 'test', leaveTailnet: 'leaveTailnet',
     leaveEtcd: 'etcd', switchRole: 'role', resize: 'resize',
-    stopServers: 'servers', resetEtcd: 'reset'
+    stopServers: 'servers', resetEtcd: 'reset',
+    hostCopy: 'hostCopy', hostInstall: 'hostInstall', hostJoin: 'hostJoin'
 }
 
 export interface Segment {

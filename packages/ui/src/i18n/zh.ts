@@ -266,7 +266,7 @@ export const zh: Messages = {
     segment: {
         files: '下载 k3s', prepare: '准备虚拟机', power: '开机', copy: '传输文件', wait: '等待 server', install: '安装', ready: '等待就绪',
         move: '迁移容器组', off: '关机', leave: '移出集群', erase: '删除磁盘',
-        access: '建立访问账号', tailnet: '加入网络', test: '容器组互通测试', leaveTailnet: '退出网络', etcd: '退出 etcd', role: '更改角色', resize: '调整资源', servers: '停止其他 server', reset: '重置 etcd 成员'
+        access: '建立访问账号', tailnet: '加入网络', test: '容器组互通测试', leaveTailnet: '退出网络', etcd: '退出 etcd', role: '更改角色', resize: '调整资源', servers: '停止其他 server', reset: '重置 etcd 成员', hostCopy: '传输 headscale', hostInstall: '安装 headscale', hostJoin: '加入网络'
     },
     track: {
         limit: '该步骤开始后，操作无法取消',
@@ -274,13 +274,13 @@ export const zh: Messages = {
         label: (name: string, at: number, of: number) => `第 ${at} 步，共 ${of} 步：${name}`
     },
     operation: {
-        'node.add': '添加节点', 'node.join': '添加外部节点', 'node.remove': '移除节点', 'node.rebuild': '重建节点', 'node.role': '更改角色', 'node.resize': '调整资源', 'node.start': '启动节点', 'cluster.recover': '恢复集群'
+        'node.add': '添加节点', 'node.join': '添加外部节点', 'node.remove': '移除节点', 'node.rebuild': '重建节点', 'node.role': '更改角色', 'node.resize': '调整资源', 'node.start': '启动节点', 'cluster.recover': '恢复集群', 'headscale.install': '安装 headscale'
     },
     operationDone: {
-        'node.add': '已就绪', 'node.join': '已加入集群', 'node.remove': '已移除', 'node.rebuild': '已重建', 'node.role': '角色已更改', 'node.resize': '资源已调整', 'node.start': '已启动', 'cluster.recover': '集群已恢复'
+        'node.add': '已就绪', 'node.join': '已加入集群', 'node.remove': '已移除', 'node.rebuild': '已重建', 'node.role': '角色已更改', 'node.resize': '资源已调整', 'node.start': '已启动', 'cluster.recover': '集群已恢复', 'headscale.install': 'headscale 已安装'
     },
     operationFailed: {
-        'node.add': '添加失败', 'node.join': '添加失败', 'node.remove': '移除失败', 'node.rebuild': '重建失败', 'node.role': '角色更改失败', 'node.resize': '资源调整失败', 'node.start': '启动失败', 'cluster.recover': '集群恢复失败'
+        'node.add': '添加失败', 'node.join': '添加失败', 'node.remove': '移除失败', 'node.rebuild': '重建失败', 'node.role': '角色更改失败', 'node.resize': '资源调整失败', 'node.start': '启动失败', 'cluster.recover': '集群恢复失败', 'headscale.install': 'headscale 安装失败'
     },
     operationState: {queued: '排队中', running: '执行中', waiting: '等待确认', interrupted: '已中断', cancelling: '正在取消', succeeded: '已完成', failed: '失败', cancelled: '已取消'},
     nodes: {
@@ -304,6 +304,11 @@ export const zh: Messages = {
         server: '控制服务器', version: 'headscale 版本', tag: '标签', router: '路由器', address: '网络地址', online: '在线', offline: '离线',
         routes: '通告的网段', approved: '已批准', waiting: '待批准', relays: '中继', official: 'Tailscale 官方中继', noRelays: '尚未获取中继信息', keyExpires: 'API 密钥有效期至',
         notHere: '当前环境未运行集群，k3nest 容器无法作为路由器。',
+        ways: {install: '在主机上安装 headscale', existing: '连接已有的 headscale'}, install: '安装并加入', installTitle: '安装 headscale',
+        installText: '在一台具有公网 IP 的独立主机上安装 headscale 及其中继，无需域名。系统须为 Ubuntu 22.04 或 Debian 12 及以上，并放行 TCP 443 和 UDP 3478 端口；该主机不作为集群节点使用。',
+        hostNote: '公网 IP，k3nest 容器和所有外部机器都须能够访问', secretNote: '仅用于本次安装，之后即被丢弃，不会保存或记录',
+        import: '导入连接信息', importNote: '由另一个 k3nest 导出的文件', authority: '根证书（可选）', authorityThere: '已填写', authorityNote: '控制服务器使用自签名证书时填写，PEM 格式。',
+        export: '导出连接信息', exportTitle: '导出连接信息', exportText: '用于在另一个 k3nest 中连接同一个 headscale。文件中包含新创建的 API 密钥，拥有该密钥即可管理整个网络，请妥善保管。', exportGo: '创建并下载', exported: '连接信息已下载',
         settings: '设置', change: '更改设置',
         url: '控制服务器地址', urlNote: 'headscale 的访问地址，例如 https://hs.example.org',
         name: '集群名称', nameNote: (name: string) => `路由器以 ${name}-router 加入网络，网络成员带有标签 tag:${name}`,
@@ -317,7 +322,7 @@ export const zh: Messages = {
     machine: {
         kind: '节点类型', vm: '虚拟机', external: '外部机器',
         needsNetwork: '外部节点网络尚未就绪，暂时无法添加外部机器。', toNetwork: '查看外部节点网络',
-        host: '地址', hostNote: 'k3nest 容器可访问的 IP 地址或主机名', port: 'SSH 端口',
+        host: '地址', hostNote: 'k3nest 容器可访问的 IP 地址或主机名。系统须为 Ubuntu 22.04 或 Debian 12 及以上', port: 'SSH 端口',
         user: '用户', userNote: '可使用 sudo 的用户，或 root', auth: '登录方式', password: '密码', key: '私钥', passphrase: '私钥密码', sudoPassword: 'sudo 密码',
         sudoNote: 'sudo 要求输入密码时填写', secretNote: '仅用于创建 k3nest 的访问账号，之后即被丢弃，不会保存或记录',
         name: '节点名称', nameNote: '在集群中的名称。机器自身的主机名不会改变',

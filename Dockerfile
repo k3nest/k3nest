@@ -51,6 +51,21 @@ RUN set -e; for pair in amd64:x86_64:c5913f5e0ffe507759df6bdc318c6668b808dd798dd
       echo "$TAILSCALE_VERSION" > "/opt/tailscale/$name/VERSION"; \
     done
 
+# headscale, of both architectures: installed from here on a host of the person, for the network of the external nodes. The sums are
+# those of its release
+FROM node:24-trixie-slim AS headscale
+ARG HEADSCALE_VERSION=0.29.8
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl \
+ && rm -rf /var/lib/apt/lists/*
+RUN set -e; for pair in amd64:x86_64:4f55dc066924bdc234a4b300c7330df4fbd89d42ba180176b6335d4a3c19759b \
+                       arm64:aarch64:0b02e6f23e0fc3cbe679f9fd3abf9933f6c579e1cb7fca94e2d921d15948b755; do \
+      arch="${pair%%:*}"; rest="${pair#*:}"; name="${rest%%:*}"; sum="${rest#*:}"; \
+      mkdir -p "/opt/headscale/$name"; \
+      curl -fsSLo "/opt/headscale/$name/headscale" "https://github.com/juanfont/headscale/releases/download/v${HEADSCALE_VERSION}/headscale_${HEADSCALE_VERSION}_linux_$arch"; \
+      echo "$sum  /opt/headscale/$name/headscale" | sha256sum -c -; \
+    done
+
 # The image. Both QEMUs are installed so that the guests of either architecture can be tried on one machine; a release
 # image needs only the QEMU and the firmware of its own architecture
 FROM node:24-trixie-slim
@@ -66,6 +81,7 @@ WORKDIR /opt/k3nest
 COPY --from=build /opt/k3nest ./
 COPY --from=helm /usr/local/bin/helm /usr/local/bin/helm
 COPY --from=tailscale /opt/tailscale /opt/tailscale
+COPY --from=headscale /opt/headscale /opt/headscale
 RUN chmod +x packages/cli/build/App.js packages/app/resources/k3nest-ssh \
  && ln -s /opt/k3nest/packages/cli/build/App.js /usr/local/bin/k3nest \
  && ln -s /opt/k3nest/packages/app/resources/k3nest-ssh /usr/local/bin/k3nest-ssh \

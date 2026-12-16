@@ -3,7 +3,7 @@
  * router of the virtual machines. What is written here holds on both sides
  */
 
-import type {Finding, Reason} from '../index.js'
+import type {Finding, MachineCredentials, Reason} from '../index.js'
 
 /**
  * The name of the cluster in the network: its tag is tag:<name>, its router <name>-router
@@ -30,6 +30,56 @@ export const routerOf = (name: string): string => `${name}-router`
 export interface TailnetSettings {
     url: string
     name: string
+    /**
+     * The certificate of the authority that the certificate of the control server comes from, in PEM, where it is not one that every
+     * system knows. Every member has to trust it
+     */
+    authority?: string
+}
+
+/**
+ * One certificate in PEM
+ */
+export const AUTHORITY: RegExp = /^-----BEGIN CERTIFICATE-----\s[A-Za-z0-9+/=\s]{100,8000}-----END CERTIFICATE-----\s*$/
+
+/**
+ * A host to install headscale on. It is no node of the cluster, and stays apart from it (the user's rule, 2026-12-16)
+ */
+export interface HeadscaleOrder extends MachineCredentials {
+    /**
+     * Where its SSH server is, and where the members will reach it: a public address
+     */
+    host: string
+    port: number
+    hostKey: string
+    /**
+     * The name of this cluster in the network
+     */
+    name: string
+}
+
+/**
+ * What connects another k3nest to the same network: a file, given out once
+ */
+export interface TailnetExport {
+    headscale: string
+    certificate?: string
+    key: string
+}
+
+/**
+ * Read such a file; undefined when it is none
+ * @param text
+ */
+export function tailnetExportOf(text: string): TailnetExport | undefined {
+    try {
+        const {headscale, certificate, key} = JSON.parse(text) as Partial<TailnetExport>
+        if (typeof headscale !== 'string' || !CONTROL_URL.test(headscale) || typeof key !== 'string' || !API_KEY.test(key)) return undefined
+        if (certificate !== undefined && (typeof certificate !== 'string' || !AUTHORITY.test(certificate))) return undefined
+        return {headscale: headscale, key: key, ...certificate ? {certificate: certificate} : {}}
+    } catch {
+        return undefined
+    }
 }
 
 /**

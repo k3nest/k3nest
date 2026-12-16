@@ -10,8 +10,10 @@ import type {Headscale, Member} from '../lib/headscale.js'
 import {run} from '../lib/process.js'
 import {advertisedOf, ipv4Of, type MemberStatus, type Passage, type Relay, relaysOf, routesOf, setArguments, SETTLED, statusOf, TAILNET_PORT, tailscaledArguments, upArguments} from '../lib/tailnet.js'
 import type {ClusterNodes} from './ClusterNodes.js'
-import type {ExternalNode} from '../lib/nodes.js'
+import type {ExternalNode, FixedNetwork} from '../lib/nodes.js'
+import {freeNetwork} from '../lib/ranges.js'
 import type {ClusterSpec} from './ClusterSpec.js'
+import type {Dnsmasq} from './Dnsmasq.js'
 import type {Network} from './Network.js'
 import type {NodeRegistry} from './NodeRegistry.js'
 import type {RouterStatus, Tailnet} from './Tailnet.js'
@@ -39,6 +41,9 @@ export class TailnetRouter extends Component {
 
     @Inject('registry')
     protected readonly registry: NodeRegistry
+
+    @Inject('dnsmasq')
+    protected readonly dnsmasq: Dnsmasq
 
     @Configurable(DTO.String())
     protected readonly socket: string = '/run/k3nest/tailscaled.sock'
@@ -80,6 +85,41 @@ export class TailnetRouter extends Component {
 
     public members(): string[] {
         return this.registry.externals.map(({name}: ExternalNode): string => name)
+    }
+
+    /**
+     * The ranges of this cluster that the others in the network must not have
+     */
+    public ranges(): { machines: string, pods: string } {
+        return {machines: `${this.spec.netPrefix}.0/24`, pods: this.spec.podRange}
+    }
+
+    /**
+     * Who of the members belongs to this cluster, by the node key
+     */
+    public own(): ReadonlySet<string> {
+        return new Set([...this.#member?.nodeKey ? [this.#member.nodeKey] : [], ...this.registry.externals.flatMap(({external}: ExternalNode): string[] => external.tailnet ? [external.tailnet.nodeKey] : [])])
+    }
+
+    /**
+     * Whether the ranges can still be changed: no node has an address yet
+     */
+    public movable(): boolean {
+        return !this.registry.nodes.length && !this.registry.outside
+    }
+
+    /**
+     * Give this cluster, which has no node yet, ranges that nobody in the network has
+     * @param taken
+     */
+    public async move(taken: readonly string[]): Promise<void> {
+        const before: FixedNetwork = this.registry.network
+        const free: Pick<FixedNetwork, 'prefix' | 'pods' | 'services'> = freeNetwork(before, taken)
+        await this.registry.setNetwork({...before, ...free})
+        this.log.info('The cluster gets ranges that are free in the network: %s.0/24, %s, %s', free.prefix, free.pods, free.services)
+        if (free.prefix === before.prefix) return
+        await this.network.setup()
+        this.dnsmasq.renew()
     }
 
     public status(): RouterStatus | undefined {
@@ -320,7 +360,7 @@ export class TailnetRouter extends Component {
             //Ctrl+C in an attached terminal does not reach it
             detached: true,
             //Nothing goes to the log servers of Tailscale
-            env: {...process.env, TS_NO_LOGS_NO_SUPPORT: 'true'}
+            env: {...process.env, TS_NO_LOGS_NO_SUPPORT: 'true', ...this.tailnet.settings?.authority ? {SSL_CERT_FILE: this.tailnet.authorityFile} : {}}
         })
         closeSync(log)
         this.#process = child

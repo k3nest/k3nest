@@ -24,6 +24,7 @@ import {Seeds} from '../components/Seeds.js'
 import {ImageCache} from '../components/ImageCache.js'
 import {SeedServer} from '../components/SeedServer.js'
 import {ExternalMachines} from '../components/ExternalMachines.js'
+import {HeadscaleHost} from '../components/HeadscaleHost.js'
 import {Tailnet} from '../components/Tailnet.js'
 import {Structure} from '../components/Structure.js'
 import {ClusterRecovery} from '../components/ClusterRecovery.js'
@@ -104,6 +105,7 @@ export function clusterComponents(env: Environment, ownPorts: { UI_PORT: number,
         tailnet: {class: Tailnet, directory: `${spec.storage ?? '/storage'}/cluster/tailnet`},
         tailnetRouter: {class: TailnetRouter},
         externalMachines: {class: ExternalMachines},
+        headscaleHost: {class: HeadscaleHost},
         structure: {class: Structure},
         recovery: {class: ClusterRecovery},
         outsideConnection: {class: OutsideConnection},

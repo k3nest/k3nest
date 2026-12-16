@@ -52,6 +52,16 @@ export class Dnsmasq extends Component {
         this.#process?.kill('SIGHUP')
     }
 
+    /**
+     * Start it anew: the bridge has another address. It starts again by itself
+     */
+    public renew(): void {
+        this.#renewing = true
+        this.#process?.kill()
+    }
+
+    #renewing: boolean = false
+
     protected async writeHosts(): Promise<void> {
         await writeFile(dnsmasqHostsFile(this.spec), dnsmasqHosts(this.spec, this.registry.vms))
     }
@@ -63,6 +73,10 @@ export class Dnsmasq extends Component {
         this.#process.on('error', (error: Error): void => void (failure = error.message))
         this.#process.on('close', (code: number | null, signal: NodeJS.Signals | null): void => {
             if (this.#stopped) return
+            if (this.#renewing) {
+                this.#renewing = false
+                return this.launch()
+            }
             this.log.error('dnsmasq ended (%s), starting it again: %s', signal ?? code, failure || 'see its log')
             this.#restart = setTimeout((): void => this.launch(), 1000)
         })

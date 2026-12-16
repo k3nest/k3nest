@@ -11,7 +11,7 @@ import ssh2 from 'ssh2'
 import {PlanChangedException, RefusedException} from '../exceptions/RefusedException.js'
 import {StepException} from '../exceptions/StepException.js'
 import {writeDurably} from '../lib/durableFile.js'
-import {accountScript, architectureOf, checkScript, EXTERNAL_DIRECTORY, externalConfiguration, type MachineFacts, factsOf, K3S_AFTER_TAILSCALE, machineFindings, rootPrefix, TAILSCALED_DEFAULTS, tailscaledUnit, tokenIdOf, waitOnlineUnit, writeManifest} from '../lib/external.js'
+import {accountScript, architectureOf, checkScript, CONTROL_AUTHORITY, EXTERNAL_DIRECTORY, externalConfiguration, factsOf, joinCommand, K3S_AFTER_TAILSCALE, type MachineFacts, machineFindings, rootPrefix, TAILSCALED_DEFAULTS, tailscaledUnit, tokenIdOf, waitOnlineUnit, writeManifest} from '../lib/external.js'
 import type {Headscale, Member} from '../lib/headscale.js'
 import {CONFIGURATION, leaveRole, serverLines, SERVICES} from '../lib/k3s.js'
 import {type KubernetesAccess, NODES, passwordOf} from '../lib/kubernetes.js'
@@ -22,6 +22,7 @@ import {statusOf} from '../lib/tailnet.js'
 import type {ClusterNodes} from './ClusterNodes.js'
 import type {ClusterSpec} from './ClusterSpec.js'
 import type {K3sRelease, K3sReleases} from './K3sReleases.js'
+import type {Kubeconfig} from './Kubeconfig.js'
 import type {NodeAccess, OnceSession} from './NodeAccess.js'
 import type {NodeRegistry} from './NodeRegistry.js'
 import type {Operations} from './Operations.js'
@@ -83,6 +84,9 @@ export class ExternalMachines extends Component {
 
     @Inject('kubernetes')
     protected readonly kubernetes: KubernetesAccess
+
+    @Inject('kubeconfig')
+    protected readonly kubeconfig: Pick<Kubeconfig, 'export'>
 
     @Inject('clusterNodes')
     protected readonly clusterNodes: ClusterNodes
@@ -338,7 +342,8 @@ export class ExternalMachines extends Component {
             [tailscaledUnit(await readFile(`${units}/tailscaled.service`, 'utf8')), '/etc/systemd/system/tailscaled.service'],
             [waitOnlineUnit(await readFile(`${units}/tailscale-wait-online.service`, 'utf8')), '/etc/systemd/system/tailscale-wait-online.service'],
             [await readFile(`${units}/tailscale-online.target`, 'utf8'), '/etc/systemd/system/tailscale-online.target'],
-            [TAILSCALED_DEFAULTS, '/etc/default/tailscaled']
+            ...settings.authority ? [[settings.authority, CONTROL_AUTHORITY] as [string, string]] : [],
+            [`${TAILSCALED_DEFAULTS}${settings.authority ? `SSL_CERT_FILE=${CONTROL_AUTHORITY}\n` : ''}`, '/etc/default/tailscaled']
         ]
         for (const [content, target] of files) await this.nodeAccess.runAsRoot(name, [`cat > ${target}.part`, `mv ${target}.part ${target}`], {input: content, signal: signal, timeout: 60000})
         await this.nodeAccess.runAsRoot(name, ['systemctl daemon-reload', 'systemctl enable --now tailscaled.service', 'for i in $(seq 1 30); do tailscale status --json >/dev/null 2>&1 && break; sleep 1; done'], {signal: signal, timeout: 90000})
@@ -347,7 +352,7 @@ export class ExternalMachines extends Component {
         await this.nodeAccess.runAsRoot(name, [
             'umask 077',
             `cat > ${KEY_FILE}`,
-            `tailscale up --login-server=${settings.url} --auth-key=file:${KEY_FILE} --hostname=${name} --accept-routes --accept-dns=false --timeout=60s || { rm -f ${KEY_FILE}; exit 1; }`,
+            ...joinCommand(settings.url, KEY_FILE, name),
             `rm -f ${KEY_FILE}`
         ], {input: `${key}\n`, signal: signal, timeout: 120000}).catch((error: Error): never => {
             throw new StepException('E_TAILNET_JOIN', '{node} could not join the network: {reason}', {node: name, reason: (error as { reason?: string }).reason ?? error.message})
@@ -446,6 +451,8 @@ export class ExternalMachines extends Component {
      */
     protected async waitReady({node: name, signal}: StepContext): Promise<void> {
         await this.provisioner.waitUntilReady(name, signal)
+        //The one that makes the cluster: without this k3nest could not ask Kubernetes for the range of its pods, and wait for ever
+        if (!this.registry.joinAddress(name)) await this.kubeconfig.export(signal)
         const nodeKey: string = this.node(name).external.tailnet?.nodeKey ?? ''
         for (const deadline: number = Date.now() + 5 * 60000; ; await sleep(3000, undefined, {signal: signal})) {
             await this.clusterNodes.refresh(signal)

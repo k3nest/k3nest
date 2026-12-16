@@ -81,7 +81,7 @@ export interface NodeView {
 
 // ------------------------------------------------------------------------------------------------------- operations
 
-export type OperationKind = 'node.add' | 'node.join' | 'node.remove' | 'node.rebuild' | 'node.role' | 'node.resize' | 'node.start' | 'cluster.recover'
+export type OperationKind = 'node.add' | 'node.join' | 'node.remove' | 'node.rebuild' | 'node.role' | 'node.resize' | 'node.start' | 'cluster.recover' | 'headscale.install'
 
 export type OperationState = 'queued' | 'running' | 'waiting' | 'interrupted' | 'cancelling' | 'succeeded' | 'failed' | 'cancelled'
 
@@ -96,6 +96,7 @@ export type StepCode =
     | 'access' | 'tailnet' | 'podTest' | 'leaveTailnet'
     | 'leaveEtcd' | 'switchRole' | 'resize'
     | 'stopServers' | 'resetEtcd'
+    | 'hostCopy' | 'hostInstall' | 'hostJoin'
 
 export interface OperationStep {
     code: StepCode

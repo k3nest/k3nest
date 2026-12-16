@@ -1,9 +1,13 @@
 import {describe, it} from 'node:test'
 import assert from 'node:assert'
+import path from 'node:path'
+import {tmpdir} from 'node:os'
+import {mkdtempSync, rmSync, writeFileSync} from 'node:fs'
+import {execFileSync} from 'node:child_process'
 import {spawnSync} from 'node:child_process'
 import type {Finding} from 'shared'
 import {podTest, podTestJobs} from '../components/ExternalMachines.js'
-import {accountScript, checkScript, externalConfiguration, factsOf, fingerprintOf, keyAlgorithmOf, machineFindings, overlaps, rootPrefix, tokenIdOf, type CheckContext} from '../lib/external.js'
+import {accountScript, type CheckContext, checkScript, externalConfiguration, factsOf, fingerprintOf, joinCommand, keyAlgorithmOf, machineFindings, overlaps, rootPrefix, tokenIdOf} from '../lib/external.js'
 import type {ExternalNode} from '../lib/nodes.js'
 import {planRemoval} from '../lib/plan.js'
 
@@ -79,7 +83,7 @@ describe('A machine of somebody', (): void => {
     it('warns of what it takes over, and of what it leaves alone', (): void => {
         assert.ok(codes(fit('runtime=docker'), 'warning').includes('MACHINE_RUNTIME'))
         assert.ok(codes(fit('listen=tcp 0.0.0.0:443'), 'note').includes('MACHINE_WEB_PORTS'))
-        assert.ok(codes(fit('os=rocky\nos_like=rhel centos fedora'), 'warning').includes('MACHINE_OS_UNTRIED'))
+        for (const other of ['os=rocky\nos_version=9.4', 'os=alinux\nos_version=3', 'os=ubuntu\nos_version=20.04', 'os=debian\nos_version=11']) assert.deepStrictEqual(codes(fit(other), 'blocker'), ['MACHINE_OS_UNSUPPORTED'], other)
         assert.ok(codes(fit('time=1800000060'), 'warning').includes('MACHINE_TIME'))
         assert.deepStrictEqual(codes(fit('address=192.168.89.5/24'), 'blocker'), [], 'another range is no clash')
     })
@@ -144,5 +148,20 @@ describe('A machine of somebody', (): void => {
         const rebuilt = planRemoval({kind: 'node.rebuild', node, cluster: true, kubernetes, alive: true})
         assert.ok(!rebuilt.startable)
         assert.deepStrictEqual(codes(rebuilt.findings, 'blocker'), ['EXTERNAL_NO_REBUILD'])
+    })
+
+    it('leaves the rules of Tailscale out only where its range has the name servers of the machine, as at Alibaba Cloud', (): void => {
+        const directory: string = mkdtempSync(path.join(tmpdir(), 'k3n-'))
+        writeFileSync(`${directory}/tailscale`, '#!/bin/sh\necho "$@"\n', {mode: 0o755})
+        const rulesWith = (servers: string): string | undefined => {
+            writeFileSync(`${directory}/resolv.conf`, servers)
+            const script: string = joinCommand('https://203.0.113.9', '/none', 'box').join('; ').replaceAll('/etc/resolv.conf', `${directory}/resolv.conf`)
+            return execFileSync('sh', ['-euc', script], {encoding: 'utf8', env: {PATH: `${directory}:${process.env.PATH}`}}).match(/--netfilter-mode=(\w+)/)?.[1]
+        }
+        try {
+            assert.deepStrictEqual(['nameserver 100.100.2.136\nnameserver 100.100.2.138\n', 'nameserver 183.60.83.19\n', 'nameserver 100.1.2.3\n', '# nameserver 100.100.2.136\n', 'nameserver 127.0.0.53\n'].map(rulesWith), ['off', 'on', 'on', 'on', 'on'])
+        } finally {
+            rmSync(directory, {recursive: true})
+        }
     })
 })

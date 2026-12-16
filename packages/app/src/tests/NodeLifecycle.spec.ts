@@ -361,7 +361,7 @@ class Supervisor {
         await container.registerNamed('provisioner', Provisioner)
         await container.registerNamed('k3sReleases', Releases)
         await container.registerNamed('capacity', Capacity)
-        for (const name of ['secrets', 'baseImages', 'seeds', 'dnsmasq', 'nodeAccess', 'network', 'kubeconfig', 'tailnet', 'tailnetRouter', 'externalMachines']) await container.registerNamed(name, Quiet)
+        for (const name of ['secrets', 'baseImages', 'seeds', 'dnsmasq', 'nodeAccess', 'network', 'kubeconfig', 'tailnet', 'tailnetRouter', 'externalMachines', 'headscaleHost']) await container.registerNamed(name, Quiet)
         await container.registerNamed('shutdown', Shutdown)
         await container.registerNamed('clusterApi', class extends Component {
             public locate = (address: string): void => void (world.located = address)

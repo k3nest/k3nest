@@ -121,10 +121,17 @@ Machines on your network or in the cloud can join the cluster as servers or agen
 reach each other and the virtual machines through a Tailscale network of your own headscale server; neither the services nor
 the relays of Tailscale itself are used.
 
-1. In the UI, under Nodes → Network for external nodes, give the address of headscale, a name for the cluster and an API key
-   (`headscale apikeys create`). The test changes nothing; saving makes the container a member of the network, as
+1. In the UI, under Nodes → Network for external nodes, let k3nest install headscale on a host of its own: give its public IP
+   address and a user who may use sudo (or root). It needs Debian 12 or Ubuntu 22.04 and later with systemd, and TCP 443 and UDP
+   3478 open; no domain name, no Docker, and it downloads nothing. headscale runs there with its own relay and a self-signed
+   certificate, which every machine k3nest adds is told to trust. The host is not a node, and k3nest does not come back to it.
+
+   Or connect one you have: give the address of headscale, a name for the cluster and an API key (`headscale apikeys create`),
+   with its root certificate where that is self-signed, or the file another k3nest has exported. The test changes nothing; saving makes the container a member of the network, as
    `<name>-router`, which offers the internal network and the pods of the virtual machines. k3nest approves these routes
    with the key.
+   Several clusters can share one headscale. Each needs ranges of its own: a cluster without a node gets free ones by itself when
+   it joins.
 2. Under Nodes → Add node → External machine, give its SSH address, a user who may use sudo (or root) and the password or
    a private key. Compare the host key it shows with `ssh-keygen -lf` on the machine before going on. The machine is then
    checked without changing anything: Debian 12 or Ubuntu 22.04 and later with systemd and cgroup v2, x86_64 or arm64, and

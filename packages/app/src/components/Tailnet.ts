@@ -2,11 +2,13 @@ import {Component, DTO, type ILogger} from 'lakutata'
 import {Configurable, Inject} from 'lakutata/decorator/di'
 import {mkdir, readFile, rm} from 'node:fs/promises'
 import path from 'node:path'
+import {setTimeout as sleep} from 'node:timers/promises'
 import type {Finding, Reason} from 'shared'
-import {routerOf, tagOf, type TailnetSettings, type TailnetState, type TailnetTest, type TailnetView} from 'shared/tailnet'
+import {routerOf, tagOf, type TailnetExport, type TailnetSettings, type TailnetState, type TailnetTest, type TailnetView} from 'shared/tailnet'
 import {ControlServerException} from '../exceptions/ControlServerException.js'
-import {RefusedException, TailnetInUseException, TailnetUnsetException} from '../exceptions/RefusedException.js'
+import {RefusedException, TailnetInUseException, TailnetJoinException, TailnetUnsetException} from '../exceptions/RefusedException.js'
 import {writeDurably} from '../lib/durableFile.js'
+import {overlaps} from '../lib/external.js'
 import {type ApiKeyInfo, Headscale, type Member} from '../lib/headscale.js'
 import {reasonOf} from '../lib/reasons.js'
 import type {Relay} from '../lib/tailnet.js'
@@ -15,6 +17,11 @@ import type {Relay} from '../lib/tailnet.js'
  * Within this many days before the key of the API ends, the page warns
  */
 const KEY_WARNING_DAYS: number = 14
+
+/**
+ * How long the keys last that are made here, in milliseconds: ten years
+ */
+export const KEY_LASTS: number = 3650 * 86400_000
 
 /**
  * What the router in the container tells and does. Where the supervisor does not run the cluster there is none
@@ -35,6 +42,23 @@ export interface Router {
      * The external nodes, which are cut off without the network
      */
     members(): string[]
+
+    /**
+     * The ranges of this cluster, which nobody else in the network may have
+     */
+    ranges(): { machines: string, pods: string }
+
+    /**
+     * The node keys of the members that belong to this cluster
+     */
+    own(): ReadonlySet<string>
+
+    /**
+     * Whether the ranges can still be changed, and how they are: to some that are free beside these
+     */
+    movable(): boolean
+
+    move(taken: readonly string[]): Promise<void>
 
     status(): RouterStatus | undefined
 }
@@ -91,8 +115,8 @@ export class Tailnet extends Component {
     protected async init(): Promise<void> {
         await mkdir(this.directory, {recursive: true, mode: 0o700})
         this.#settings = await readFile(this.settingsFile, 'utf8').then((text: string): TailnetSettings | null => {
-            const {url, name} = JSON.parse(text) as Partial<TailnetSettings>
-            return typeof url === 'string' && typeof name === 'string' ? {url: url, name: name} : null
+            const {url, name, authority} = JSON.parse(text) as Partial<TailnetSettings>
+            return typeof url === 'string' && typeof name === 'string' ? {url: url, name: name, ...authority ? {authority: authority} : {}} : null
         }, (): null => null)
     }
 
@@ -107,6 +131,13 @@ export class Tailnet extends Component {
 
     protected get keyFile(): string {
         return path.join(this.directory, 'api-key')
+    }
+
+    /**
+     * The certificate the members have to trust, for tailscaled in the container
+     */
+    public get authorityFile(): string {
+        return path.join(this.directory, 'control.crt')
     }
 
     /**
@@ -141,7 +172,7 @@ export class Tailnet extends Component {
      */
     public async server(): Promise<Headscale> {
         if (!this.#settings) throw new TailnetUnsetException('The network of the external nodes is not set')
-        return new Headscale(this.#settings.url, await this.key())
+        return new Headscale(this.#settings.url, await this.key(), this.#settings.authority)
     }
 
     public view(): TailnetView {
@@ -179,7 +210,7 @@ export class Tailnet extends Component {
         const members: string[] = this.#router?.members() ?? []
         if (members.length && this.#settings && (this.#settings.url !== settings.url || this.#settings.name !== settings.name)) findings.push({code: 'TAILNET_IN_USE', level: 'blocker', group: 'network', params: {nodes: members.join(', ')}})
         if (!known) findings.push({code: 'TAILNET_KEY_MISSING', level: 'blocker', group: 'network'})
-        const server: Headscale = new Headscale(settings.url, known ?? '')
+        const server: Headscale = new Headscale(settings.url, known ?? '', settings.authority)
         try {
             const version: string = await server.version(signal)
             findings.push({code: 'TAILNET_SERVER', level: 'ok', group: 'network', params: {url: settings.url, version: version || '?'}})
@@ -212,7 +243,10 @@ export class Tailnet extends Component {
         try {
             const hostname: string = routerOf(settings.name)
             const mine: string | undefined = this.#router?.status()?.nodeKey
-            const others: Member[] = (await server.members(signal)).filter((member: Member): boolean => (member.name === hostname || member.givenName === hostname) && member.nodeKey !== mine)
+            const members: Member[] = await server.members(signal)
+            const clash: string[] = this.clashing(members)
+            if (clash.length) findings.push({code: this.#router?.movable() ? 'TAILNET_RANGE_MOVES' : 'TAILNET_RANGE_TAKEN', level: this.#router?.movable() ? 'note' : 'blocker', group: 'network', params: {ranges: clash.join(', ')}})
+            const others: Member[] = members.filter((member: Member): boolean => (member.name === hostname || member.givenName === hostname) && member.nodeKey !== mine)
             if (others.length) findings.push({code: 'TAILNET_NAME_TAKEN', level: 'warning', group: 'network', params: {name: hostname}})
         } catch (error) {
             findings.push({code: 'TAILNET_API_FAILED', level: 'blocker', group: 'network', raw: detailOf(error)})
@@ -232,14 +266,55 @@ export class Tailnet extends Component {
         if (!usable) throw new RefusedException('The settings cannot be used: {problems}', {problems: findings.filter(({level}: Finding): boolean => level === 'blocker').map(({code}: Finding): string => code).join(', ')})
         vouch()
         const before: TailnetSettings | null = this.#settings
-        const changed: boolean = !before || before.url !== settings.url || before.name !== settings.name
+        const changed: boolean = !before || before.url !== settings.url || before.name !== settings.name || before.authority !== settings.authority
         if (changed && before) await this.leaveNow()
+        if (findings.some(({code}: Finding): boolean => code === 'TAILNET_RANGE_MOVES')) {
+            const members: Member[] = await new Headscale(settings.url, key ?? await this.key(), settings.authority).members(signal)
+            await this.#router!.move(this.takenBy(members))
+        }
         if (key) await writeDurably(this.keyFile, key)
+        if (settings.authority) await writeDurably(this.authorityFile, settings.authority)
         await writeDurably(this.settingsFile, `${JSON.stringify(settings)}\n`)
         this.#settings = settings
         this.log.info('The network of the external nodes: %s as %s', settings.url, tagOf(settings.name))
         this.enqueue(changed || this.#state !== 'on')
         return this.view()
+    }
+
+    /**
+     * The ranges of the others in the network, also of those that are off
+     */
+    protected takenBy(members: readonly Member[]): string[] {
+        const own: ReadonlySet<string> = this.#router?.own() ?? new Set()
+        return [...new Set(members.filter(({nodeKey}: Member): boolean => !own.has(nodeKey)).flatMap(({availableRoutes, approvedRoutes}: Member): string[] => [...availableRoutes, ...approvedRoutes]))].filter((range: string): boolean => /^\d+\.\d+\.\d+\.\d+\/([1-9]|[12]\d|3[0-2])$/.test(range))
+    }
+
+    /**
+     * Those of them that this cluster uses too: the network would not know whom to send to
+     */
+    protected clashing(members: readonly Member[]): string[] {
+        if (!this.#router) return []
+        const {machines, pods} = this.#router.ranges()
+        return this.takenBy(members).filter((range: string): boolean => overlaps(range, machines) || overlaps(range, pods))
+    }
+
+    /**
+     * Wait until the container is in the network, or why it is not
+     * @param signal
+     */
+    public async joined(signal: AbortSignal): Promise<void> {
+        while (this.#state === 'joining') await sleep(500, undefined, {signal: signal})
+        if (this.#state !== 'on') throw new TailnetJoinException('The container did not join: {reason}', {reason: this.#failure?.raw ?? this.#failure?.code ?? this.#state})
+    }
+
+    /**
+     * What connects another k3nest to this network, with a key of its own
+     * @param signal
+     */
+    public async export(signal: AbortSignal): Promise<TailnetExport> {
+        const server: Headscale = await this.server()
+        const {url, authority} = this.#settings!
+        return {headscale: url, ...authority ? {certificate: authority} : {}, key: await server.makeApiKey(new Date(Date.now() + KEY_LASTS), signal)}
     }
 
     /**
@@ -260,6 +335,7 @@ export class Tailnet extends Component {
         await this.leaveNow()
         await rm(this.settingsFile, {force: true})
         await rm(this.keyFile, {force: true})
+        await rm(this.authorityFile, {force: true})
         this.#settings = null
         this.#version = undefined
         this.#keyExpires = undefined

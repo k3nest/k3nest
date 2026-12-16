@@ -29,5 +29,8 @@ export const demoTailnet: TailnetApi = {
     ]}),
     set: refuse,
     retry: refuse,
-    forget: refuse
+    forget: refuse,
+    export: refuse,
+    planHost: refuse,
+    installHost: refuse
 }

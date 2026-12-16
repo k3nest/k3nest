@@ -267,7 +267,7 @@ export const en = {
     segment: {
         files: 'Download k3s', prepare: 'Make the virtual machine', power: 'Power on', copy: 'Copy k3s', wait: 'Wait for server', install: 'Install', ready: 'Wait until ready',
         move: 'Move pods', off: 'Power off', leave: 'Leave cluster', erase: 'Delete disk',
-        access: 'Access account', tailnet: 'Join the network', test: 'Pods reach each other', leaveTailnet: 'Leave the network', etcd: 'Leave etcd', role: 'Change role', resize: 'Change size', servers: 'Stop the other servers', reset: 'Reset etcd members'
+        access: 'Access account', tailnet: 'Join the network', test: 'Pods reach each other', leaveTailnet: 'Leave the network', etcd: 'Leave etcd', role: 'Change role', resize: 'Change size', servers: 'Stop the other servers', reset: 'Reset etcd members', hostCopy: 'Copy headscale', hostInstall: 'Install headscale', hostJoin: 'Join the network'
     },
     track: {
         limit: 'The operation cannot be cancelled once this step has started',
@@ -275,13 +275,13 @@ export const en = {
         label: (name: string, at: number, of: number) => `Step ${at} of ${of}: ${name}`
     },
     operation: {
-        'node.add': 'Add node', 'node.join': 'Add external node', 'node.remove': 'Remove node', 'node.rebuild': 'Rebuild node', 'node.role': 'Change role', 'node.resize': 'Change size', 'node.start': 'Start node', 'cluster.recover': 'Recover cluster'
+        'node.add': 'Add node', 'node.join': 'Add external node', 'node.remove': 'Remove node', 'node.rebuild': 'Rebuild node', 'node.role': 'Change role', 'node.resize': 'Change size', 'node.start': 'Start node', 'cluster.recover': 'Recover cluster', 'headscale.install': 'Install headscale'
     },
     operationDone: {
-        'node.add': 'is ready', 'node.join': 'has joined', 'node.remove': 'is removed', 'node.rebuild': 'is rebuilt', 'node.role': 'has its new role', 'node.resize': 'has its new size', 'node.start': 'is started', 'cluster.recover': 'has the cluster running again'
+        'node.add': 'is ready', 'node.join': 'has joined', 'node.remove': 'is removed', 'node.rebuild': 'is rebuilt', 'node.role': 'has its new role', 'node.resize': 'has its new size', 'node.start': 'is started', 'cluster.recover': 'has the cluster running again', 'headscale.install': 'headscale is installed'
     },
     operationFailed: {
-        'node.add': 'could not be added', 'node.join': 'could not be added', 'node.remove': 'could not be removed', 'node.rebuild': 'could not be rebuilt', 'node.role': 'could not change its role', 'node.resize': 'could not change its size', 'node.start': 'could not be started', 'cluster.recover': 'could not recover the cluster'
+        'node.add': 'could not be added', 'node.join': 'could not be added', 'node.remove': 'could not be removed', 'node.rebuild': 'could not be rebuilt', 'node.role': 'could not change its role', 'node.resize': 'could not change its size', 'node.start': 'could not be started', 'cluster.recover': 'could not recover the cluster', 'headscale.install': 'headscale could not be installed'
     },
     operationState: {queued: 'queued', running: 'running', waiting: 'awaiting confirmation', interrupted: 'interrupted', cancelling: 'cancelling', succeeded: 'completed', failed: 'failed', cancelled: 'cancelled'},
     nodes: {
@@ -305,6 +305,11 @@ export const en = {
         server: 'Control server', version: 'headscale version', tag: 'Tag', router: 'Router', address: 'Address in the network', online: 'Online', offline: 'Offline',
         routes: 'Offered ranges', approved: 'Approved', waiting: 'Waiting for approval', relays: 'Relays', official: 'Relay of Tailscale', noRelays: 'The relays are not known yet', keyExpires: 'API key valid until',
         notHere: 'This environment does not run the cluster: the container cannot be a router here.',
+        ways: {install: 'Install headscale on a host', existing: 'Connect an existing headscale'}, install: 'Install and join', installTitle: 'Install headscale',
+        installText: 'Installs headscale with its relay on a host of its own with a public IP address. No domain name is needed. It needs Ubuntu 22.04 or Debian 12, or later, has to let TCP 443 and UDP 3478 through, and is not used as a node of the cluster.',
+        hostNote: 'A public IP address that the container and every external machine can reach', secretNote: 'Used only for this installation, then forgotten: it is neither kept nor written down',
+        import: 'Import connection details', importNote: 'The file that another k3nest has exported', authority: 'Root certificate (optional)', authorityThere: 'given', authorityNote: 'For a control server with a self-signed certificate, in PEM form.',
+        export: 'Export connection details', exportTitle: 'Export connection details', exportText: 'Connects another k3nest to the same headscale. The file holds a new API key, which can manage the whole network: keep it safe.', exportGo: 'Create and download', exported: 'The connection details have been downloaded',
         settings: 'Settings', change: 'Change the settings',
         url: 'Address of the control server', urlNote: 'Where headscale is reached, such as https://hs.example.org',
         name: 'Name of the cluster', nameNote: (name: string) => `The router joins as ${name}-router; the members carry the tag tag:${name}`,
@@ -318,7 +323,7 @@ export const en = {
     machine: {
         kind: 'Kind of node', vm: 'Virtual machine', external: 'External machine',
         needsNetwork: 'The network for external nodes is not ready: no machine can be added now.', toNetwork: 'Show the network',
-        host: 'Address', hostNote: 'An IP address or host name the container reaches', port: 'SSH port',
+        host: 'Address', hostNote: 'An IP address or host name the container reaches. It needs Ubuntu 22.04 or Debian 12, or later', port: 'SSH port',
         user: 'User', userNote: 'A user who may use sudo, or root', auth: 'Sign in with', password: 'Password', key: 'Private key', passphrase: 'Passphrase of the key', sudoPassword: 'Password for sudo',
         sudoNote: 'Where sudo asks for a password', secretNote: 'Used only to make the access account of k3nest, then forgotten: it is neither kept nor written down',
         name: 'Name of the node', nameNote: 'Its name in the cluster. The host name of the machine does not change',
