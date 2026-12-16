@@ -27,6 +27,7 @@ import {ExternalMachines} from '../components/ExternalMachines.js'
 import {Tailnet} from '../components/Tailnet.js'
 import {Structure} from '../components/Structure.js'
 import {ClusterRecovery} from '../components/ClusterRecovery.js'
+import {OutsideConnection} from '../components/OutsideConnection.js'
 import {TailnetRouter} from '../components/TailnetRouter.js'
 import {BRIDGE, RUN_DIRECTORY} from '../lib/constants.js'
 import {NodeTerminals} from '../web/NodeTerminals.js'
@@ -105,6 +106,7 @@ export function clusterComponents(env: Environment, ownPorts: { UI_PORT: number,
         externalMachines: {class: ExternalMachines},
         structure: {class: Structure},
         recovery: {class: ClusterRecovery},
+        outsideConnection: {class: OutsideConnection},
         //Not an adapter of the entrypoint: every HTTP adapter serves all the HTTP actions, so the bridge would serve the
         //API of the UI to the guests and their pods
         seedServer: {
@@ -128,6 +130,6 @@ export function clusterComponents(env: Environment, ownPorts: { UI_PORT: number,
         nodeTopics: {class: NodeTopics},
         nodeTerminals: {class: NodeTerminals},
         //The address of node 1. The one in the kubeconfig is for programs outside of the container
-        ...gatewayComponents({address: `${spec.netPrefix ?? '10.89.0'}.11`, kubeconfig: `${spec.storage ?? '/storage'}/cluster/kubeconfig`}, {directory: `${spec.storage ?? '/storage'}/helm`, offers: OFFERED})
+        ...gatewayComponents({address: `${spec.netPrefix ?? '10.89.0'}.11`, kubeconfig: `${spec.storage ?? '/storage'}/cluster/kubeconfig`}, {directory: `${spec.storage ?? '/storage'}/helm`, offers: OFFERED}, Number(env.API_PUBLIC_PORT) || Number(env.API_PORT) || 6443)
     }
 }

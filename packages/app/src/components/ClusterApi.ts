@@ -7,9 +7,10 @@ import {isDeepStrictEqual} from 'node:util'
 import type {ApiState, PendingRight} from 'shared/live'
 import {GatewayException} from '../exceptions/GatewayException.js'
 import {KubeException} from '../exceptions/KubeException.js'
-import {KubeClient, type KubeCluster, readAnswer, readStatus} from '../lib/kube/client.js'
+import {KubeClient, type KubeCluster, type KubeEndpoint, readAnswer, readStatus} from '../lib/kube/client.js'
 import {impersonation, type Person} from '../lib/kube/headers.js'
-import {readKubeconfig} from '../lib/kube/kubeconfig.js'
+import type {ClusterTrust} from '../lib/kube/credentials.js'
+import {addressOf, type KubeCredentials, type OutsideCluster, readKubeconfig} from '../lib/kube/kubeconfig.js'
 import {type KubeNode, kubeNode} from '../lib/kube/nodes.js'
 import {follow, type KubeObject} from '../lib/kube/watch.js'
 import type {ClusterRoles, GatewayToken} from './ClusterRoles.js'
@@ -46,9 +47,10 @@ export interface PersonalApi {
 export interface ApiPass {
     server: string
     /**
-     * The certificate of the authority of the cluster
+     * The certificate of the authority of the cluster, unless it is one that every system knows
      */
-    authority: string
+    authority?: string
+    serverName?: string
     token: string
 }
 
@@ -159,6 +161,38 @@ export class ClusterApi extends Component implements PersonalApi {
         this.#host = address
         this.#wake.abort()
     }
+
+    /**
+     * A cluster that k3nest did not make: while there is one, it is the one everything here is about
+     */
+    #outside: OutsideCluster | undefined
+
+    /**
+     * Go to a cluster that k3nest did not make, from now on
+     * @param cluster
+     */
+    public use(cluster: OutsideCluster): void {
+        this.#outside = cluster
+        this.#cluster?.destroy()
+        this.unfollow()
+        this.#cluster = this.#token = this.#examined = undefined
+        this.#content = ''
+        this.#failures = 0
+        this.setState('starting')
+        this.#wake.abort()
+    }
+
+    /**
+     * Who to ask, and as whom
+     */
+    protected async source(): Promise<{ endpoint: Pick<KubeEndpoint, 'host' | 'port' | 'serverName'>, credentials: KubeCredentials, content: string }> {
+        const outside: OutsideCluster | undefined = this.#outside
+        if (outside) return {endpoint: outside, credentials: outside, content: JSON.stringify(outside)}
+        const content: string = await readFile(this.kubeconfig, 'utf8')
+        return {endpoint: {host: this.host, port: this.port}, credentials: readKubeconfig(content), content: content}
+    }
+
+    #credentials: KubeCredentials = {}
 
     /**
      * Whether the API answers at another server. The connection stays where it is
@@ -316,7 +350,26 @@ export class ClusterApi extends Component implements PersonalApi {
         //Nobody without a name of k3nest gets one
         impersonation(person)
         if (this.#state.state !== 'ready' || !this.#token || this.#token.expires <= Date.now()) throw this.unavailable()
-        return {server: `https://${this.host}:${this.port}`, authority: readKubeconfig(this.#content).authority, token: this.#token.token}
+        const {authority, serverName} = {...this.#credentials, ...this.#outside}
+        return {server: `https://${addressOf(this.#outside ?? {host: this.host, port: this.port})}`, ...authority ? {authority: authority} : {}, ...serverName ? {serverName: serverName} : {}, token: this.#token.token}
+    }
+
+    /**
+     * Whom a program outside has to trust. The certificate of k3s has the addresses of its servers, not the one at which the container
+     * is reached, but always the name kubernetes
+     */
+    public get trust(): ClusterTrust {
+        if (!this.#content) throw this.unavailable()
+        const {authority} = this.#credentials
+        const serverName: string | undefined = this.#outside ? this.#outside.serverName : 'kubernetes'
+        return {...authority ? {authority: authority} : {}, ...serverName ? {serverName: serverName} : {}}
+    }
+
+    /**
+     * Where programs outside reach a cluster that k3nest did not make: as k3nest does. Nothing for its own
+     */
+    public get outsideAddress(): string | undefined {
+        return this.#outside && addressOf(this.#outside)
     }
 
     /**
@@ -409,15 +462,15 @@ export class ClusterApi extends Component implements PersonalApi {
      * Read the kubeconfig, and connect anew when it is another one
      */
     protected async connect(): Promise<void> {
-        const content: string = await readFile(this.kubeconfig, 'utf8')
-        const host: string = this.host
+        const {endpoint, credentials, content} = await this.source()
+        const {host} = endpoint
         if (this.#cluster && content === this.#content && host === this.#connected) return
         this.#cluster?.destroy()
         this.unfollow()
         this.#token = this.#examined = undefined
         this.#cluster = KubeClient.connect(
-            {host: host, port: this.port, connectTimeout: this.connectTimeout, answerTimeout: this.answerTimeout},
-            readKubeconfig(content),
+            {...endpoint, connectTimeout: this.connectTimeout, answerTimeout: this.answerTimeout},
+            credentials,
             {
                 unreachable: (): void => this.#wake.abort(),
                 unauthorized: (by: 'certificate' | 'token'): void => {
@@ -429,6 +482,7 @@ export class ClusterApi extends Component implements PersonalApi {
             }
         )
         this.#content = content
+        this.#credentials = credentials
         this.#connected = host
     }
 

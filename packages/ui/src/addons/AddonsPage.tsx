@@ -2,7 +2,9 @@
 
 import {useEffect, useMemo, type ReactNode} from 'react'
 import {PackagePlus} from 'lucide-react'
+import type {NodeView} from 'shared'
 import type {KubeObject} from 'shared/health'
+import {useOutside} from '../api/session'
 import {isAdministrator} from '../create/where'
 import {KINDS, pathOfKind} from '../data/kinds'
 import type {ListState} from '../data/list'
@@ -26,7 +28,11 @@ export function AddonsPage() {
     const go = useGo()
     const reachable: boolean = useReachable('cluster')
     const may: boolean = useSnapshot(isAdministrator) && !!orders().helm
-    const nodes: number = useNodes().length
+    const machines: NodeView[] = useNodes()
+    const nodes: number = machines.length
+    //The chart of Traefik comes from k3s itself
+    const k3s: boolean = !useOutside() || machines.some(({kubernetes}: NodeView) => kubernetes?.version.includes('+k3s'))
+    const offered: readonly Addon[] = k3s ? ADDONS : ADDONS.filter(({id}: Addon) => id !== 'traefik')
     const classes: ListState = useList({path: pathOfKind(KINDS.ingressClasses)})
     const drivers: ListState = useList({path: pathOfKind(KINDS.csiDrivers)})
     const definitions: ListState = useList({path: pathOfKind(KINDS.definitions), fieldSelector: `metadata.name=${SNAPSHOT_DEFINITION}`})
@@ -60,11 +66,11 @@ export function AddonsPage() {
         <Page name={t.place.addons}>
             <div className={s.page}>
                 <p className={s.intro}>{may ? t.addons.text : t.addons.textOthers}</p>
-                {!known ? <NotYet state={classes.items ? drivers.items ? definitions : drivers : classes}/> : KINDS_OF_ADDONS.map((kind: AddonKind) => (
+                {!known ? <NotYet state={classes.items ? drivers.items ? definitions : drivers : classes}/> : KINDS_OF_ADDONS.filter((kind: AddonKind) => offered.some((addon: Addon) => addon.kind === kind)).map((kind: AddonKind) => (
                     <section key={kind} id={kind} className={s.part}>
                         <h2>{t.addons.kinds[kind]}</h2>
                         <p>{t.addons.kindText[kind]}</p>
-                        <ul className={s.drivers}>{ADDONS.filter((addon: Addon) => addon.kind === kind).map(card)}</ul>
+                        <ul className={s.drivers}>{offered.filter((addon: Addon) => addon.kind === kind).map(card)}</ul>
                     </section>
                 ))}
             </div>

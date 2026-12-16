@@ -163,9 +163,15 @@ export class Front extends Component implements IInterfaceListener {
     /**
      * What the pages are told about where they are: their build, and the ports of the applications
      */
-    public get served(): Pick<SessionView, 'build' | 'ingress'> {
-        return {build: this.#pages?.build ?? '', ingress: this.ingress}
+    public get served(): Pick<SessionView, 'build' | 'ingress' | 'outside'> {
+        //The applications of a cluster elsewhere are not behind the ports of this container
+        return {build: this.#pages?.build ?? '', ...this.outside ? {ingress: {http: 80, https: 443}, outside: this.outside} : {ingress: this.ingress}}
     }
+
+    /**
+     * The address of the cluster, when it is one k3nest did not make
+     */
+    public outside: string | undefined
 
     /**
      * The connections there are

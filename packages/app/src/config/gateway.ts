@@ -2,6 +2,7 @@ import type {ApplicationOptions} from 'lakutata'
 import type {HelmRepository} from 'shared/helm'
 import {ClusterApi} from '../components/ClusterApi.js'
 import {ClusterRoles} from '../components/ClusterRoles.js'
+import {Credentials} from '../components/Credentials.js'
 import {Helm} from '../components/Helm.js'
 import {Gateway} from '../web/Gateway.js'
 import {KubePipe} from '../web/KubePipe.js'
@@ -35,11 +36,13 @@ export interface HelmPlace {
  * components guard, tickets and audit, and has to be created before the entrypoint: without it, no browser reaches Kubernetes
  * @param location
  * @param helm
+ * @param publicPort at which the API server is reached from outside
  */
-export function gatewayComponents(location: KubeLocation, helm: HelmPlace): NonNullable<ApplicationOptions['components']> {
+export function gatewayComponents(location: KubeLocation, helm: HelmPlace, publicPort: number = 6443): NonNullable<ApplicationOptions['components']> {
     return {
         clusterRoles: {class: ClusterRoles},
         clusterApi: {class: ClusterApi, ...location},
+        credentials: {class: Credentials, publicPort: publicPort},
         topics: {class: Topics},
         kubeProxy: {class: KubeProxy},
         kubePipe: {class: KubePipe},

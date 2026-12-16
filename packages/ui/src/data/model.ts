@@ -13,6 +13,7 @@ import type {Followed, ListSpec} from './list'
 import type {LogReader, LogSource} from '../logs/follow'
 import type {ClusterData, ClusterOverview, Grouping, KubeObject, LayerSpec, Layout, NamespaceOverview} from 'shared/health'
 import type {HelmApi} from '../helm/model'
+import type {CredentialsApi} from '../live/credentials'
 import type {TailnetApi} from '../tailnet/model'
 import type {MachinesApi} from '../nodes/machines'
 import type {StructureApi} from '../structure/api'
@@ -308,6 +309,14 @@ export interface Source {
      * Helm, where the supervisor runs it
      */
     readonly helm?: HelmApi
+    /**
+     * What lets other programs into the cluster
+     */
+    readonly credentials?: CredentialsApi
+    /**
+     * Connect to a cluster that k3nest did not make, where the supervisor has none yet
+     */
+    connect?(kubeconfig: string): Promise<{ address: string }>
     /**
      * The network of the external nodes, where the supervisor has nodes
      */

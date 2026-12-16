@@ -16,6 +16,21 @@ const KINDS_EN: Record<string, string> = {'node.add': 'being added', 'node.join'
 const KINDS_ZH: Record<string, string> = {'node.add': '添加', 'node.join': '添加', 'node.remove': '移除', 'node.rebuild': '重建', 'node.role': '更改角色', 'node.resize': '调整资源', 'node.start': '启动', 'cluster.recover': '恢复集群'}
 
 /**
+ * Why a kubeconfig cannot be used
+ */
+const KUBECONFIG_EN: Record<string, string> = {
+    syntax: 'This is not a kubeconfig', context: 'The kubeconfig has no current context, or it names a cluster that is not in it', server: 'The address of the server has to be an https address without a path',
+    insecure: 'The kubeconfig turns the check of the certificate off (insecure-skip-tls-verify)', proxy: 'The kubeconfig needs a proxy (proxy-url)', files: 'The kubeconfig refers to files on another machine: use one that holds the certificates itself (kubectl config view --raw --flatten)',
+    program: 'The kubeconfig gets its credentials from a program (exec): use one with a certificate or a token', credentials: 'The kubeconfig has neither a client certificate nor a token', damaged: 'A certificate or a key in the kubeconfig is damaged'
+}
+
+const KUBECONFIG_ZH: Record<string, string> = {
+    syntax: '内容不是有效的 kubeconfig', context: 'kubeconfig 未指定当前上下文，或其指向的集群不存在', server: 'API Server 地址须为不带路径的 https 地址',
+    insecure: 'kubeconfig 关闭了证书校验（insecure-skip-tls-verify），无法使用', proxy: 'kubeconfig 要求通过代理访问（proxy-url），无法使用', files: 'kubeconfig 引用了其他机器上的文件，请使用内嵌证书的 kubeconfig（kubectl config view --raw --flatten）',
+    program: 'kubeconfig 通过外部程序获取凭据（exec），请改用包含证书或令牌的 kubeconfig', credentials: 'kubeconfig 中没有客户端证书或令牌', damaged: 'kubeconfig 中的证书或私钥已损坏'
+}
+
+/**
  * What the supervisor says of nodes: why one failed, why something cannot be done, what was found before something is done
  */
 export const NODE_REASONS_EN = {
@@ -183,6 +198,9 @@ export const NODE_REASONS_EN = {
     RECOVER_SPLITS: ({nodes}) => `The external servers ${nodes} have the majority of etcd. If only the connection to them is lost, the cluster still runs there, and recovering it here makes two separate clusters`,
     RECOVER_START_INSTEAD: ({nodes}) => `Servers whose virtual machine is stopped: ${nodes}. Where the disk is intact, start the machine instead: once more than half of the members of etcd are online, the cluster recovers by itself`,
     OPERATION_GIVEN_UP: ({node, kind}) => `The unfinished operation on ${node} will be ended (${KINDS_EN[kind ?? ''] ?? kind})`,
+    E_OUTSIDE: () => 'This machine is not managed by k3nest',
+    E_CLUSTER_RIGHTS: () => 'These credentials do not have the rights of an administrator of the cluster',
+    E_KUBECONFIG: ({what}) => KUBECONFIG_EN[String(what)] ?? 'The kubeconfig cannot be used',
     E_KUBE: () => 'Kubernetes refused it'
 } satisfies Record<string, Say>
 
@@ -351,5 +369,8 @@ export const NODE_REASONS_ZH: Record<keyof typeof NODE_REASONS_EN, Say> = {
     RECOVER_SPLITS: ({nodes}) => `外部 server（${nodes}）占 etcd 成员的多数。如仅是网络连接中断，集群仍在其上运行，此时执行恢复将形成两个相互独立的集群`,
     RECOVER_START_INSTEAD: ({nodes}) => `以下 server 的虚拟机已停止：${nodes}。如磁盘完好，请先启动虚拟机：etcd 的在线成员过半数后，集群将自行恢复，无须执行此操作`,
     OPERATION_GIVEN_UP: ({node, kind}) => `${node} 尚未完成的操作将被终止：${KINDS_ZH[kind ?? ''] ?? kind}`,
+    E_OUTSIDE: () => '该机器不由 k3nest 管理',
+    E_CLUSTER_RIGHTS: () => '该凭据不具备集群管理员权限',
+    E_KUBECONFIG: ({what}) => KUBECONFIG_ZH[String(what)] ?? 'kubeconfig 无法使用',
     E_KUBE: () => 'Kubernetes 拒绝了该请求'
 }

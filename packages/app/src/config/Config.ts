@@ -7,6 +7,7 @@ import {ControlToken} from '../components/ControlToken.js'
 import {Shutdown} from '../components/Shutdown.js'
 import {Tailnet} from '../components/Tailnet.js'
 import {ClusterController} from '../controllers/ClusterController.js'
+import {CredentialController} from '../controllers/CredentialController.js'
 import {HealthController} from '../controllers/HealthController.js'
 import {HelmController} from '../controllers/HelmController.js'
 import {NodeController} from '../controllers/NodeController.js'
@@ -102,7 +103,7 @@ export function config(options: SupervisorOptions = {}): ApplicationOptions {
             }),
             ...webComponents({port: port, storage: storage, run: run, cluster: cluster, netPrefix: process.env.NET_PREFIX || '10.89.0'}, process.env),
             entrypoint: buildEntrypoints({
-                controllers: [HealthController, withNodes ? ClusterController : StatusController, ...(withNodes ? [NodeController, OperationController, TailnetController] : []), ...(cluster || kube ? [HelmController] : []), ...webControllers],
+                controllers: [HealthController, withNodes ? ClusterController : StatusController, ...(withNodes ? [NodeController, OperationController, TailnetController] : []), ...(cluster || kube ? [HelmController, CredentialController] : []), ...webControllers],
                 httpActionGroups: REQUIREMENTS,
                 //The UI and its API. Nothing in it listens by itself: see Front
                 http: uiEntrypoint(),

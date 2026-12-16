@@ -2,7 +2,7 @@ import {Component, DTO, type ILogger} from 'lakutata'
 import {Configurable, Inject} from 'lakutata/decorator/di'
 import {EventEmitter} from 'node:events'
 import {setTimeout as sleep} from 'node:timers/promises'
-import type {NodeView, Reason} from 'shared'
+import type {Architecture, NodeRole, NodeView, Reason} from 'shared'
 import {type KubeObject, quantityOf} from 'shared/health'
 import {isReadySince, type KubernetesAccess, LEASES, NODES} from '../lib/kubernetes.js'
 import {reasonOf} from '../lib/reasons.js'
@@ -54,6 +54,18 @@ export class ClusterNodes extends Component {
      * The range of the pods of each node that has one, and its address, by its name
      */
     #ranges: Map<string, { pods: string, address?: string }> = new Map()
+
+    /**
+     * What Kubernetes says of the machines of its nodes, by name
+     */
+    #machines: Map<string, MachineFacts> = new Map()
+
+    /**
+     * The machines of the nodes as Kubernetes knows them: of a cluster that k3nest did not make, nothing else is known
+     */
+    public get machinesSeen(): ReadonlyMap<string, MachineFacts> {
+        return this.#nodes ? this.#machines : new Map()
+    }
 
     /**
      * The number of the last question, and of the last one whose answer counts
@@ -110,6 +122,7 @@ export class ClusterNodes extends Component {
                 const address: unknown = (node.status?.addresses as { type?: string, address?: string }[] | undefined)?.find(({type}): boolean => type === 'InternalIP')?.address
                 return [node.metadata.name, {pods: String(node.spec!.podCIDR), ...typeof address === 'string' ? {address: address} : {}}]
             }))
+            this.#machines = new Map(objects.map((node: KubeObject): [string, MachineFacts] => [node.metadata.name, machineOf(node)]))
             nodes = new Map(objects.map((node: KubeObject): [string, NonNullable<NodeView['kubernetes']>] => [node.metadata.name, {
                 //An external machine runs without the supervisor: what counts is a lease renewed since it started
                 ready: isReadySince(node, leases, this.registry.find(node.metadata.name)?.kind === 'external' ? this.#since : this.machines.startedAt(node.metadata.name)),
@@ -156,6 +169,27 @@ export class ClusterNodes extends Component {
 
     protected fingerprint(): string {
         return JSON.stringify([this.#failure?.code, [...this.#nodes ?? []], [...this.#ranges]])
+    }
+}
+
+/**
+ * A machine of a cluster that k3nest did not make
+ */
+export interface MachineFacts {
+    role: NodeRole
+    architecture: Architecture
+    address: string
+    os: string
+}
+
+function machineOf({metadata: {labels = {}}, status}: KubeObject): MachineFacts {
+    const {architecture, osImage} = (status?.nodeInfo ?? {}) as { architecture?: string, osImage?: string }
+    const addresses = (status?.addresses ?? []) as { type?: string, address?: string }[]
+    return {
+        role: ['control-plane', 'master'].some((name: string): boolean => labels[`node-role.kubernetes.io/${name}`] !== undefined) ? 'server' : 'agent',
+        architecture: architecture === 'arm64' ? 'aarch64' : 'x86_64',
+        address: addresses.find(({type}): boolean => type === 'InternalIP')?.address ?? '',
+        os: osImage ?? ''
     }
 }
 

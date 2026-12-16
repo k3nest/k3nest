@@ -74,6 +74,11 @@ export interface HelmAccess {
     token: string
     user: string
     groups: readonly string[]
+    /**
+     * The certificate authority of the cluster, and the name its certificate is checked for, where they are not the usual ones
+     */
+    authority?: string
+    serverName?: string
 }
 
 /**
@@ -98,7 +103,8 @@ export function helmEnvironment({directory, authority}: HelmPlaces, access: Helm
         ...(direct ? {NO_PROXY: direct} : {}),
         ...(access ? {
             HELM_KUBEAPISERVER: access.server,
-            HELM_KUBECAFILE: authority,
+            ...access.authority ? {HELM_KUBECAFILE: authority} : {},
+            ...access.serverName ? {HELM_KUBETLS_SERVER_NAME: access.serverName} : {},
             HELM_KUBETOKEN: access.token,
             HELM_KUBEASUSER: access.user,
             HELM_KUBEASGROUPS: access.groups.join(',')

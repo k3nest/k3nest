@@ -9,8 +9,9 @@ import type {ExternalMachines} from '../components/ExternalMachines.js'
 import type {HostCapacity} from '../components/HostCapacity.js'
 import type {NodeLifecycle} from '../components/NodeLifecycle.js'
 import type {NodeViews} from '../components/NodeViews.js'
+import type {OutsideConnection} from '../components/OutsideConnection.js'
 import type {Structure} from '../components/Structure.js'
-import {ConfirmedDTO, MachineAddressDTO, MachineOrderDTO, NodeNameDTO, PowerDTO} from '../dtos/NodeDTOs.js'
+import {ConfirmedDTO, KubeconfigDTO, MachineAddressDTO, MachineOrderDTO, NodeNameDTO, PowerDTO} from '../dtos/NodeDTOs.js'
 import {RangesDTO, type StructureChangeDTO, StructureOrderDTO, StructurePlanDTO} from '../dtos/StructureDTOs.js'
 import {IncompleteChangeException} from '../exceptions/RefusedException.js'
 import type {HostFacts} from '../lib/capacity.js'
@@ -51,6 +52,9 @@ export class NodeController extends Controller {
 
     @Inject('structure')
     protected readonly structure: Structure
+
+    @Inject('outsideConnection')
+    protected readonly outside: OutsideConnection
 
     @Inject('recovery')
     protected readonly recovery: ClusterRecovery
@@ -114,6 +118,17 @@ export class NodeController extends Controller {
         await this.structure.setRanges({pods: pods, services: services})
         this.audit.record({action: 'structure.ranges', result: 'done', session: this.current.session, params: {pods: pods, services: services}})
         return this.structure.ranges
+    }
+
+    /**
+     * Connect this k3nest, which has no cluster yet, to one that it did not make. What is in the kubeconfig is in no log
+     */
+    @POST('/connection', KubeconfigDTO, requires('nodes.add.external'))
+    public async connect({kubeconfig}: KubeconfigDTO): Promise<{ address: string }> {
+        const session: Session = this.current.session
+        const address: string = await this.limited((): Promise<string> => this.outside.connect(kubeconfig, this.requestSignal))
+        this.audit.record({action: 'cluster.connect', result: 'done', session: session, target: address})
+        return {address: address}
     }
 
     /**

@@ -99,6 +99,8 @@ export function useNodeItems({node, onRemove, onRebuild, onRecover}: Pick<NodePr
         const {allowed, reason} = node.can[what]
         return allowed || !reason ? undefined : reasons.text(reason, words)
     }
+    //A machine of a cluster that k3nest did not make: there is nothing to do with it here
+    if (node.can.remove.reason?.code === 'E_OUTSIDE') return []
     return [
         ...power ? [{id: 'power', text: t.operation['node.start'], icon: Power, off: !reachable || !node.can.power.allowed, note: why('power'), act: () => saying(orders().startNode(node.name))}] : [],
         ...recover ? [{id: 'recover', text: t.nodes.recover, icon: LifeBuoy, off: !reachable || !node.can.recover.allowed, note: why('recover'), act: () => onRecover(node)}] : [],

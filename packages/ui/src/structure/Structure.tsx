@@ -1,7 +1,7 @@
 'use client'
 
 import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 'react'
-import {Cloud, Ellipsis, GripVertical, Plus, Server, SlidersHorizontal, Trash2, Undo2, Waypoints} from 'lucide-react'
+import {Cloud, Ellipsis, GripVertical, Link2, Plus, Server, SlidersHorizontal, Trash2, Undo2, Waypoints} from 'lucide-react'
 import {Button} from 'react-aria-components/Button'
 import {GridList, GridListItem} from 'react-aria-components/GridList'
 import {isTextDropItem, useDragAndDrop} from 'react-aria-components/useDragAndDrop'
@@ -9,7 +9,8 @@ import type {NodeRole, NodeView, Operation, StructureChange} from 'shared'
 import {MARKS, type Mark} from 'shared/health'
 import {outcomeOf} from 'shared/structure'
 import type {NodeLoad, Snapshot} from '../data/model'
-import {useCanAdd, useNodes, useNodesKnown, useNodeStates, useOperations, usePermission, useReachable, useSnapshot, useWanted} from '../data/store'
+import {orders, useCanAdd, useNodes, useNodesKnown, useNodeStates, useOperations, usePermission, useReachable, useSnapshot, useWanted} from '../data/store'
+import {useOutside} from '../api/session'
 import {useWords, type Words} from '../i18n'
 import {setQuery, useQuery} from '../lib/address'
 import {cx} from '../lib/cx'
@@ -25,6 +26,7 @@ import {tell} from '../shell/notice'
 import {OperationLine} from '../views/ActivityPage'
 import {AddPiece, Resize, type WantedPiece} from './AddPiece'
 import {Apply} from './Apply'
+import {Connect} from './Connect'
 import {Ranges} from './Ranges'
 import {busyOf, changesOf, isNew, piecesOf, settled, sizeOf, undone, withRole, withSize, without, type Draft, type Piece, type Size} from './draft'
 import {newId, plan} from './plan'
@@ -226,7 +228,9 @@ export function Structure() {
     useWanted('nodes')
     const load: Record<string, NodeLoad> = useSnapshot(loadOf)
     const reachable: boolean = useReachable('nodes')
-    const may: boolean = [useCanAdd(), usePermission('nodes.change'), usePermission('nodes.remove')].every(Boolean) && reachable
+    //The machines of a cluster that k3nest did not make are not for it to change
+    const outside: string | undefined = useOutside()
+    const may: boolean = [useCanAdd(), usePermission('nodes.change'), usePermission('nodes.remove')].every(Boolean) && reachable && !outside
     const asked: boolean = useQuery('add') === '1'
     const made: readonly Draft[] = plan.use()
     const [adding, setAdding] = useState<WantedPiece>()
@@ -234,6 +238,7 @@ export function Structure() {
     const [looking, setLooking] = useState<boolean>(false)
     const [ordering, setOrdering] = useState<OneOrder>()
     const [ranging, setRanging] = useState<boolean>(false)
+    const [connecting, setConnecting] = useState<boolean>(false)
     const lingering = useLingering(nodes)
     const drafts: Draft[] = useMemo(() => settled(made, nodes), [made, nodes])
     const pieces: Piece[] = useMemo(() => piecesOf(lingering.nodes, drafts), [lingering, drafts])
@@ -278,15 +283,16 @@ export function Structure() {
     return (
         <div className={s.page}>
             <header className={s.header}>
-                <p className={s.sentence} role="status">{nodes.length ? <><StatusMark mark={worst} size={16} silent/>{summaryOf(nodes, words)}</> : t.structure.empty}</p>
+                <p className={s.sentence} role="status">{nodes.length ? <><StatusMark mark={worst} size={16} silent/>{summaryOf(nodes, words)}</> : outside ? t.lists.reading : t.structure.empty}</p>
                 {may ? (
                     <span className={s.right}>
+                        {nodes.length || drafts.length || !orders().connect ? null : <Push icon={Link2} onPress={() => setConnecting(true)}>{t.connect.title}</Push>}
                         {nodes.length ? null : <Push icon={Waypoints} onPress={() => setRanging(true)}>{t.structure.rangesShort}</Push>}
                         {size === 'compact' && !short ? null : <Push look="main" icon={Plus} onPress={() => setAdding({role: servers ? 'agent' : 'server'})}>{t.nodes.add}</Push>}
                     </span>
                 ) : null}
             </header>
-            {nodes.length || drafts.length ? null : <p className={s.dim}>{t.structure.emptyText}</p>}
+            {outside ? <p className={s.dim}>{t.connect.connected(outside)}</p> : nodes.length || drafts.length ? null : <p className={s.dim}>{t.structure.emptyText}</p>}
             <div className={s.map}>
                 {(['server', 'agent'] as const).map((role: NodeRole) => <Band key={role} role={role} pieces={pieces.filter((piece: Piece) => piece.role === role)} all={pieces} doing={doing} may={may} propsOf={propsOf} onAdd={() => setAdding({role})}/>)}
             </div>
@@ -320,6 +326,7 @@ export function Structure() {
                 if (done) plan.set([])
             }}/> : null}
             {ranging ? <Ranges onClose={() => setRanging(false)}/> : null}
+            {connecting ? <Connect onClose={() => setConnecting(false)}/> : null}
             <NodeOrder order={ordering} onClose={() => setOrdering(undefined)}/>
         </div>
     )

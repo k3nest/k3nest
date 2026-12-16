@@ -284,9 +284,9 @@ export class Helm extends Component {
      * Something the API server gives to everybody
      */
     protected fetched(person: Person, path: string): Promise<Buffer> {
-        const {server, authority} = this.api.pass(person)
+        const {server, authority, serverName} = this.api.pass(person)
         return new Promise((resolve: (content: Buffer) => void, reject: (error: Error) => void): void => {
-            const request = get(`${server}${path}`, {ca: authority, timeout: this.answerTimeout}, (response): void => {
+            const request = get(`${server}${path}`, {...authority ? {ca: authority} : {}, ...serverName ? {servername: serverName} : {}, timeout: this.answerTimeout}, (response): void => {
                 if (response.statusCode !== 200) {
                     response.resume()
                     return reject(new HelmException('E_HELM_REPOSITORY', `${path}: ${response.statusCode}`))
@@ -383,8 +383,8 @@ export class Helm extends Component {
     }
 
     protected accessOf(person: Person): HelmAccess {
-        const {server, token} = this.api.pass(person)
-        return {server: server, token: token, user: person.user, groups: person.groups}
+        const {server, token, authority, serverName} = this.api.pass(person)
+        return {server: server, token: token, user: person.user, groups: person.groups, ...authority ? {authority: authority} : {}, ...serverName ? {serverName: serverName} : {}}
     }
 
     protected ask(args: string[], person: Asker, input?: string, timeout: number = this.answerTimeout): Promise<string> {
@@ -402,7 +402,7 @@ export class Helm extends Component {
     protected async helm(args: string[], {input, access, signal, timeout}: Running, usual: HelmCode = 'E_HELM_FAILED'): Promise<string> {
         const places: HelmPlaces = {directory: this.directory, authority: `${this.directory}/cluster.crt`}
         await mkdir(this.directory, {recursive: true, mode: 0o700})
-        if (access) await writeFile(places.authority, this.api.pass({user: access.user, groups: access.groups}).authority)
+        if (access?.authority) await writeFile(places.authority, access.authority)
         if (signal?.aborted) throw new HelmException('E_HELM_STOPPED')
         const child: ChildProcess = spawn(this.program, args, {env: helmEnvironment(places, access, process.env), cwd: this.directory, stdio: ['pipe', 'pipe', 'pipe'], detached: true})
         this.#children.add(child)

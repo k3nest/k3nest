@@ -26,6 +26,10 @@ export interface Format {
      */
     moment(time: string | number): string
     /**
+     * A day, with its year
+     */
+    date(time: string | number): string
+    /**
      * 14:32, where the day is clear
      */
     hour(time: string | number): string
@@ -60,6 +64,7 @@ function make(tag: string, words: { s: string, min: string, h: string, d: string
     const clock: Intl.DateTimeFormat = new Intl.DateTimeFormat(tag, {hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'})
     const minute: Intl.DateTimeFormat = new Intl.DateTimeFormat(tag, {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'})
     const day: Intl.DateTimeFormat = new Intl.DateTimeFormat(tag, {month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'})
+    const whole: Intl.DateTimeFormat = new Intl.DateTimeFormat(tag, {year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'})
     const span = (ms: number): string => {
         ms = Math.max(0, ms)
         if (ms < MINUTE) return `${Math.floor(ms / 1000)} ${words.s}`
@@ -77,6 +82,7 @@ function make(tag: string, words: { s: string, min: string, h: string, d: string
         },
         ago: (ms: number) => ms < 5000 ? words.now : words.ago(span(ms)),
         clock: (time: string | number) => clock.format(new Date(time)),
+        date: (time: string | number) => whole.format(new Date(time)),
         moment: (time: string | number) => {
             const date: Date = new Date(time)
             return (date.toDateString() === new Date().toDateString() ? minute : day).format(date)

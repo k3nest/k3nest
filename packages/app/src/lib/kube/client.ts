@@ -16,6 +16,10 @@ export interface KubeEndpoint {
     host: string
     port: number
     /**
+     * The name the certificate is checked for, when that is not the host
+     */
+    serverName?: string
+    /**
      * In milliseconds: to connect, and from the end of a request to the beginning of its answer
      */
     connectTimeout: number
@@ -106,10 +110,14 @@ class Connections {
 
     readonly #sockets: Set<Socket> = new Set()
 
-    protected readonly certified: boolean
-
-    constructor(protected readonly endpoint: KubeEndpoint, protected readonly observer: KubeObserver, authority: string, certificate?: { certificate: string, key: string }) {
-        this.certified = !!certificate
+    /**
+     * @param endpoint
+     * @param observer
+     * @param authority
+     * @param administrator whether they are those of the administrator, and not of the gateway
+     * @param certificate
+     */
+    constructor(protected readonly endpoint: KubeEndpoint, protected readonly observer: KubeObserver, authority: string | undefined, protected readonly administrator: boolean, certificate?: { certificate?: string, key?: string }) {
         this.#agent = new https.Agent({
             keepAlive: true,
             maxFreeSockets: 16,
@@ -119,7 +127,8 @@ class Connections {
             //The certificate of the API server is always checked, against the authority of the cluster alone
             ca: authority,
             cert: certificate?.certificate,
-            key: certificate?.key
+            key: certificate?.key,
+            ...endpoint.serverName ? {servername: endpoint.serverName} : {}
         })
     }
 
@@ -134,7 +143,7 @@ class Connections {
             const {body} = request
             const call = this.open(request, identity, HEADERS, reject)
             call.on('response', (answer: IncomingMessage): void => {
-                if (answer.statusCode === 401) this.observer.unauthorized(this.certified ? 'certificate' : 'token')
+                if (answer.statusCode === 401) this.observer.unauthorized(this.administrator ? 'certificate' : 'token')
                 resolve(answer)
             })
             if (!body || typeof body === 'string' || Buffer.isBuffer(body)) return void call.end(body)
@@ -155,7 +164,7 @@ class Connections {
             const call = this.open(request, {...identity, Connection: 'Upgrade', Upgrade: 'websocket'}, UPGRADE_HEADERS, reject)
             call.on('upgrade', (answer: IncomingMessage, socket: Duplex, head: Buffer): void => resolve({socket: socket, head: head, headers: answer.headers}))
             call.on('response', (answer: IncomingMessage): void => {
-                if (answer.statusCode === 401) this.observer.unauthorized(this.certified ? 'certificate' : 'token')
+                if (answer.statusCode === 401) this.observer.unauthorized(this.administrator ? 'certificate' : 'token')
                 resolve(answer)
             })
             call.end()
@@ -273,10 +282,10 @@ export class KubeClient {
      * @param observer
      */
     public static connect(endpoint: KubeEndpoint, credentials: KubeCredentials, observer: KubeObserver): KubeCluster {
-        const administrator: Connections = new Connections(endpoint, observer, credentials.authority, credentials)
-        const gateway: Connections = new Connections(endpoint, observer, credentials.authority)
+        const administrator: Connections = new Connections(endpoint, observer, credentials.authority, true, credentials)
+        const gateway: Connections = new Connections(endpoint, observer, credentials.authority, false)
         return {
-            supervisor: new KubeClient(administrator, (): Record<string, string> => ({})),
+            supervisor: new KubeClient(administrator, (): Record<string, string> => credentials.token ? {Authorization: `Bearer ${credentials.token}`} : {}),
             person: (token: string, person: Person): KubeClient => {
                 const headers: Record<string, string | string[]> = impersonation(person)
                 return new KubeClient(gateway, (): Record<string, string | string[]> => ({Authorization: `Bearer ${token}`, ...headers}))

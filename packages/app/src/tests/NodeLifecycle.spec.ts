@@ -69,6 +69,11 @@ class World {
 
     public silence: number = 60000
 
+    /**
+     * Whether k3nest is connected to a cluster it did not make
+     */
+    public outside: boolean = false
+
     public stopPatience: number = 10000
 
     readonly #waiting: Map<string, () => void> = new Map()
@@ -376,6 +381,9 @@ class Supervisor {
         await container.registerNamed('lifecycle', NodeLifecycle, {interval: 5, patience: 60, returnTimeout: 500})
         await container.registerNamed('nodeViews', NodeViews, {delay: 0})
         await container.registerNamed('structure', Structure)
+        await container.registerNamed('outsideConnection', class extends Component {
+            public load = async (): Promise<void> => void (world.outside && registryOf().connected())
+        })
         await container.registerNamed('recovery', ClusterRecovery, {patience: 30000, returnTimeout: 500, interval: 5})
         this.structure = await container.get<Structure>('structure')
         this.registry = await container.get<NodeRegistry>('registry')
@@ -396,7 +404,7 @@ class Supervisor {
         const at = (wanted: string): boolean => !!this.failure || (this.reconciler as unknown as Reconciler).phase === wanted
         await until((): boolean => at(phase) || at('empty'))
         //People say which nodes there are: one of each, unless the test is about a cluster without any
-        if (!this.failure && phase !== 'empty' && !this.registry.nodes.length) for (const role of ['server', 'agent'] as const) await this.lifecycle.add({}, 1, role, BY, {force: true}, signal)
+        if (!this.failure && phase !== 'empty' && !this.world.outside && !this.registry.nodes.length) for (const role of ['server', 'agent'] as const) await this.lifecycle.add({}, 1, role, BY, {force: true}, signal)
         await until((): boolean => at(phase))
         return this
     }
@@ -1460,6 +1468,17 @@ describe('The life of nodes', {timeout: 60000}, (): void => {
             await restart('installing')
             assert.strictEqual(started('node3'), false)
         })
+    })
+
+    it('shows the nodes of a cluster it did not make, and adds none to it', async (): Promise<void> => {
+        world.outside = true
+        world.kubernetes.registerServer('cloud-1')
+        world.kubernetes.register('cloud-2')
+        await up()
+        await until((): boolean => supervisor.views.all.length === 2)
+        assert.deepStrictEqual(supervisor.views.all.map(({name, role, machine, kubernetes, can}: NodeView): unknown[] => [name, role, machine, kubernetes?.ready, Object.values(can).some(({allowed}): boolean => allowed)]), [['cloud-1', 'server', null, true, false], ['cloud-2', 'agent', null, true, false]])
+        assert.strictEqual(supervisor.view('cloud-2').role, 'agent')
+        await assert.rejects(supervisor.lifecycle.add({}, 1, 'server', BY, {force: true}, signal), {errno: 'E_REFUSED'})
     })
 
     it('starts a machine that has ended', async (): Promise<void> => {

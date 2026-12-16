@@ -26,7 +26,7 @@ export const zh: Messages = {
         moreOf: (name: string) => `${name} 的更多操作`
     },
     place: {
-        overview: '概要', workloads: '工作负载', pods: '容器组', services: '服务与路由', scalers: '自动伸缩', config: '配置', storage: '存储卷声明', events: '事件', cluster: '集群概览', volumes: '存储', kinds: '集群资源', helm: 'Helm', network: '网络', customs: '自定义资源', addons: '扩展组件',
+        overview: '概要', workloads: '工作负载', pods: '容器组', services: '服务与路由', scalers: '自动伸缩', config: '配置', storage: '存储卷声明', events: '事件', cluster: '集群概览', volumes: '存储', kinds: '集群资源', helm: 'Helm', network: '网络', customs: '自定义资源', addons: '扩展组件', credentials: '连接凭据',
         nodes: '节点', activity: '操作记录', settings: '设置', resources: '资源', search: '搜索'
     },
     sub: {
@@ -243,6 +243,24 @@ export const zh: Messages = {
     node: {
         rebuilding: '正在重建', ready: '就绪', cordoned: '不可调度', notReady: '未就绪', silent: '无响应', off: '虚拟机已停止', working: '正在安装', leaving: '正在移除', failed: '安装失败',
         failedButReady: '安装失败，但节点已加入集群并接收调度', unfinished: '安装失败，虚拟机未启动', apiGone: '状态未知，虚拟机运行中', unsure: '状态未知', external: '外部节点', pressed: '就绪，存在告警', asking: '等待确认', unknown: '未加入集群', starting: '正在启动', changing: '正在更改', recovering: '正在恢复集群', leftOut: '已不属于集群'
+    },
+    connect: {
+        title: '连接已有集群', go: '连接',
+        text: '填入该集群管理员的 kubeconfig。连接后即可在此管理其中的工作负载、服务、存储和配置；节点仅显示状态。',
+        makes: '将在该集群中创建 k3nest 使用的服务账号（kube-system/k3nest-gateway）以及名称以 k3nest: 开头的集群角色和绑定。',
+        connected: (address: string) => `已连接至 ${address}。该集群的机器不由 k3nest 管理，此处仅显示状态。`
+    },
+    credentials: {
+        about: '供 kubectl、Lens、k9s 等工具连接集群使用。每份凭据可单独吊销。',
+        add: '新建凭据', create: '创建', none: '尚未创建连接凭据', noneText: '创建后可获得一份 kubeconfig 文件。',
+        purpose: '用途', purposeNote: '例如使用者或使用的工具', right: '权限', length: '有效期', by: '创建人', ends: '到期时间', over: '已过期', everywhere: '整个集群',
+        rightOf: {administrator: '管理员', viewer: '查看整个集群', namespaceEditor: '编辑指定命名空间', namespaceViewer: '查看指定命名空间'},
+        rightNote: {administrator: '可执行任何操作，包括查看 Secret 和删除集群中的全部资源。', viewer: '可查看所有命名空间，不含 Secret 的内容。', namespaceEditor: '可修改该命名空间中的工作负载、服务和配置，并可查看其中的 Secret。', namespaceViewer: '可查看该命名空间，不含 Secret 的内容。'},
+        days: (count: number) => count === 365 ? '1 年' : `${count} 天`,
+        address: 'API Server 地址', addressWrong: '须为主机名或 IPv4 地址，可附带端口', addressNote: (port: number) => `使用者须能访问该地址。启动 k3nest 容器时须发布 ${port} 端口。`,
+        made: (purpose: string) => `${purpose} 的连接凭据`, once: 'kubeconfig 仅在此时提供，关闭后无法再次获取。', use: (command: string) => `使用示例：${command}`, until: (time: string) => `有效期至 ${time}`,
+        copy: '复制', copied: 'kubeconfig 已复制', notCopied: '复制失败，请下载文件', save: '下载',
+        revoke: '吊销', revokeOf: (purpose: string) => `吊销 ${purpose}`, revokeText: '吊销后，使用该凭据的工具将立即无法访问集群。', revoked: (purpose: string) => `${purpose} 已吊销`
     },
     segment: {
         files: '下载 k3s', prepare: '准备虚拟机', power: '开机', copy: '传输文件', wait: '等待 server', install: '安装', ready: '等待就绪',

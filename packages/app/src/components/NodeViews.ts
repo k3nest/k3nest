@@ -3,7 +3,7 @@ import {Configurable, Inject} from 'lakutata/decorator/di'
 import {EventEmitter} from 'node:events'
 import type {InstallState, NodeView, Operation, OperationStep, Permitted, Reason, StepCode} from 'shared'
 import {type ExternalNode, isLeftOut, isVm, type NodeRecord, type VmNode} from '../lib/nodes.js'
-import type {ClusterNodes} from './ClusterNodes.js'
+import type {ClusterNodes, MachineFacts} from './ClusterNodes.js'
 import type {ClusterSpec} from './ClusterSpec.js'
 import type {Machines} from './Machines.js'
 import type {NodeRegistry} from './NodeRegistry.js'
@@ -79,10 +79,32 @@ export class NodeViews extends Component {
     }
 
     public get all(): NodeView[] {
+        if (this.registry.outside) return [...this.clusterNodes.machinesSeen].map(([name, facts]: [string, MachineFacts]): NodeView => this.outsideView(name, facts))
         return this.registry.nodes.map((node: NodeRecord): NodeView => this.view(node))
     }
 
+    /**
+     * A node of a cluster that k3nest did not make: it is only looked at
+     */
+    protected outsideView(name: string, {role, architecture, address}: MachineFacts): NodeView {
+        const refused: Permitted = {allowed: false, reason: {code: 'E_OUTSIDE'}}
+        return {
+            name: name,
+            kind: 'external',
+            role: role,
+            architecture: architecture,
+            address: address,
+            installation: 'installed',
+            machine: null,
+            kubernetes: this.clusterNodes.of(name) ?? null,
+            operation: null,
+            can: {console: refused, power: refused, rebuild: refused, remove: refused, role: refused, resize: refused, recover: refused}
+        }
+    }
+
     public get(name: string): NodeView {
+        const facts: MachineFacts | undefined = this.registry.outside ? this.clusterNodes.machinesSeen.get(name) : undefined
+        if (facts) return this.outsideView(name, facts)
         return this.view(this.registry.get(name))
     }
 

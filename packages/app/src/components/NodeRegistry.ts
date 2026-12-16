@@ -44,8 +44,23 @@ export class NodeRegistry extends Component {
     }
 
     /**
-     * Whether there is a cluster
+     * Whether k3nest is connected to a cluster it did not make: it has no nodes of its own then, and gets none
      */
+    #outside: boolean = false
+
+    public get outside(): boolean {
+        return this.#outside
+    }
+
+    public connected(): void {
+        this.#outside = true
+        this.events.emit('changed')
+    }
+
+    protected checkOwn(): void {
+        if (this.#outside) throw new RefusedException('k3nest is connected to a cluster it did not make, and adds no nodes to it')
+    }
+
     /**
      * The machines of somebody that joined from outside
      */
@@ -53,6 +68,9 @@ export class NodeRegistry extends Component {
         return this.nodes.filter(isExternal)
     }
 
+    /**
+     * Whether there is a cluster
+     */
     public get exists(): boolean {
         return !!this.#cluster
     }
@@ -222,6 +240,7 @@ export class NodeRegistry extends Component {
      * @param known the names that Kubernetes knows, which are passed over
      */
     public async add(size: MachineSize, role: NodeRole, architecture: Architecture, by: Operation['by'], known: ReadonlySet<string>): Promise<VmNode> {
+        this.checkOwn()
         let added: VmNode
         await this.change((cluster: ClusterRecord): ClusterRecord => {
             const index: number = nextIndex(cluster.nextIndex, known)
@@ -261,6 +280,7 @@ export class NodeRegistry extends Component {
      * @param node
      */
     public async addExternal(node: Omit<ExternalNode, 'kind' | 'installation' | 'added'>, by: Operation['by']): Promise<ExternalNode> {
+        this.checkOwn()
         const added: ExternalNode = {...node, kind: 'external', installation: 'pending', added: {at: new Date().toISOString(), by: by}}
         await this.change((cluster: ClusterRecord): ClusterRecord => {
             if (cluster.nodes.some(({name}: NodeRecord): boolean => name === node.name)) throw new RefusedException('There is a node {name} already', {name: node.name})

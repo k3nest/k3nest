@@ -2,13 +2,15 @@
 
 import {useEffect, useState, type ReactNode} from 'react'
 import {Link} from '../lib/Link'
-import {Boxes, Loader, Lock, SearchX, Unplug, type LucideIcon} from 'lucide-react'
+import {Boxes, Link2, Loader, Lock, SearchX, Unplug, type LucideIcon} from 'lucide-react'
 import type {Reason} from 'shared'
 import {useScreen} from '../lib/size'
 import type {Link as Connection, Snapshot} from '../data/model'
-import {useSnapshot} from '../data/store'
+import {orders, usePermission, useSnapshot} from '../data/store'
 import {useWords, type Words} from '../i18n'
+import {Push} from '../parts/Push'
 import {Page} from '../shell/Page'
+import {Connect} from '../structure/Connect'
 import s from './Empty.module.css'
 
 /**
@@ -39,11 +41,15 @@ export function NoNamespace({name}: { name: string }) {
  */
 export function NoCluster() {
     const {t} = useWords()
+    const may: boolean = usePermission('nodes.add.external') && !!orders().connect
+    const [connecting, setConnecting] = useState<boolean>(false)
     return (
         <Page name={t.place.cluster}>
             <EmptyState icon={Boxes} title={t.structure.empty}>
                 <p>{t.structure.emptyText}</p>
                 <Link className={s.link} href="/nodes/">{t.sub.nodeList}</Link>
+                {may ? <Push icon={Link2} onPress={() => setConnecting(true)}>{t.connect.title}</Push> : null}
+                {connecting ? <Connect onClose={() => setConnecting(false)}/> : null}
             </EmptyState>
         </Page>
     )

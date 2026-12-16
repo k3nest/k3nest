@@ -24,6 +24,7 @@ import type {TailnetRouter} from './TailnetRouter.js'
 import type {NodeLifecycle} from './NodeLifecycle.js'
 import type {NodeRegistry} from './NodeRegistry.js'
 import type {Operations} from './Operations.js'
+import type {OutsideConnection} from './OutsideConnection.js'
 import type {Provisioner} from './Provisioner.js'
 import type {Secrets} from './Secrets.js'
 import type {Shutdown} from './Shutdown.js'
@@ -102,6 +103,9 @@ export class Reconciler extends Component {
      */
     @Inject('recovery')
     protected readonly recovery: ClusterRecovery
+
+    @Inject('outsideConnection')
+    protected readonly outside: Pick<OutsideConnection, 'load'>
 
     @Inject('clusterNodes')
     protected readonly clusterNodes: ClusterNodes
@@ -184,6 +188,7 @@ export class Reconciler extends Component {
         signal.throwIfAborted()
         //Before the nodes: the external ones find their way back through it while the virtual machines start
         this.tailnet.resume()
+        await this.outside.load()
         this.lifecycle.open()
         this.enter('starting')
         const started: string[] = await this.startNodes(signal)
@@ -330,10 +335,11 @@ export class Reconciler extends Component {
     }
 
     /**
-     * Wait until there is a server and it is installed: people add it, and one that has failed can be rebuilt
+     * Wait until there is a server and it is installed: people add it, and one that has failed can be rebuilt. Or until k3nest is
+     * connected to a cluster it did not make
      */
     protected async serverInstalled(signal: AbortSignal): Promise<void> {
-        while (this.registry.server?.installation !== 'complete') {
+        while (!this.registry.outside && this.registry.server?.installation !== 'complete') {
             this.enter(this.registry.server ? 'installing' : 'empty')
             await once(this.registry.events, 'changed', {signal: signal})
         }

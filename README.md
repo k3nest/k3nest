@@ -66,6 +66,20 @@ docker stop k3nest                                                        # powe
 - Without `/dev/kvm` the nodes run on software emulation, which is much slower.
 - The kubeconfig and everything else under `/storage/cluster` give full control of the cluster.
 
+### A cluster that exists already
+
+An empty k3nest can be connected to a cluster it did not make instead of making one: in the UI, Connect a cluster, with the
+kubeconfig of an administrator that holds its certificate or token itself. Everything about Kubernetes is then managed as in a
+cluster of k3nest; its nodes are only shown. k3nest makes a service account and a few cluster roles there. One container is for
+one cluster: to manage another one, start another container, and to stop managing one, remove the container.
+
+### Connecting other tools
+
+On the page Credentials an administrator makes a kubeconfig for `kubectl`, Lens, k9s or a build server: with the rights of an
+administrator, to view the whole cluster, or to view or edit one namespace, for a day up to a year. k3nest shows it once and does
+not keep it. Each one can be revoked alone, at once. The tools connect to the port 6443 of the container: publish it with
+`-p 6443:6443` for other machines, not only `127.0.0.1`, and set `API_PUBLIC_PORT` when it is another one outside.
+
 ### Nodes
 
 ```bash
@@ -132,6 +146,7 @@ be added again only once they are taken off there.
 | `NET_PREFIX`, `NET_DOMAIN` | `10.89.0`, `k3nest.internal` | The internal network, a /24, and its domain. Fixed once there is a node |
 | `POD_CIDR`, `SERVICE_CIDR` | `10.42.0.0/16`, `10.43.0.0/16` | The addresses of the pods and of the services. Fixed once there is a node; until then they can be chosen on the page Nodes too |
 | `API_PORT` | `6443` | The port of the container forwarded to the Kubernetes API |
+| `API_PUBLIC_PORT` | as `API_PORT` | The port it is published at, for the addresses in new credentials |
 | `HTTP_PORT`, `HTTPS_PORT` | `8080`, `8443` | The ports of the container forwarded to the ports 80 and 443 of the cluster, where its ingress controller listens; `0` for none |
 | `HTTP_PUBLIC_PORT`, `HTTPS_PUBLIC_PORT` | the same | The ports of the host you published them at, for the links to the applications: `80` with `-p 80:8080` |
 | `IMAGE_CACHE_SIZE` | `20` | The most the image cache keeps under `/storage/cache/images`, in GiB; `0` for no cache. The nodes pull through it, and from the registry itself where it is not there or cannot be reached; a supervisor that hangs makes pulls wait. It keeps only what is read without a password. It does not look at the free space of the volume, which the disks of the nodes share |

@@ -172,6 +172,10 @@ export interface SessionView {
      */
     ingress: { http: number, https: number }
     /**
+     * The address of the cluster, when k3nest did not make it but is connected to it: its machines are not for k3nest to manage
+     */
+    outside?: string
+    /**
      * The clock of the supervisor
      */
     now: string

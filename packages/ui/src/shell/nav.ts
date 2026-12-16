@@ -1,4 +1,4 @@
-import {Activity, Blocks, Boxes, Cable, Container, Cpu, Database, FileSliders, Gauge, HardDrive, Layers, LayoutGrid, Library, Network, Package, Plug, Puzzle, Search, Settings, TriangleAlert, type LucideIcon} from 'lucide-react'
+import {Activity, Blocks, Boxes, Cable, Container, Cpu, Database, FileSliders, Gauge, HardDrive, KeyRound, Layers, LayoutGrid, Library, Network, Package, Plug, Puzzle, Search, Settings, TriangleAlert, type LucideIcon} from 'lucide-react'
 import {isInstance, type Running, type WorkloadKind} from 'shared/health'
 import {isCustom, keyOfKind, kindOfKey, KINDS} from '../data/kinds.ts'
 import type {Messages} from '../i18n'
@@ -47,6 +47,7 @@ export const CLUSTER: readonly Place[] = [
     {...place('volumes', '/volumes/', HardDrive), children: parts(['drivers', 'drivers'], ['storageClasses', 'classes'], ['persistentVolumes', 'volumes'])},
     place('addons', '/addons/', Plug),
     {...place('helm', '/helm/', Package), administrators: true, children: parts(['releases', 'releases'], ['charts', 'charts'], ['repositories', 'repositories'])},
+    {...place('credentials', '/credentials/', KeyRound), administrators: true},
     place('kinds', '/kinds/', Library)
 ]
 

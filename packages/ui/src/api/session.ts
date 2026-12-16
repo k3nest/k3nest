@@ -25,6 +25,13 @@ export const session: Store<SessionState> = store<SessionState>({state: 'checkin
  */
 export const ingressPorts: Store<IngressPorts> = store<IngressPorts>(USUAL)
 
+const outsideOf = (at: SessionState): string | undefined => at.state === 'in' || at.state === 'covered' ? at.view.outside : undefined
+
+/**
+ * The address of the cluster, when it is one that k3nest did not make: its machines are only looked at
+ */
+export const useOutside = (): string | undefined => session.use(outsideOf)
+
 /**
  * The build of the pages that are open. When k3nest serves another one, they have to be loaded again
  */

@@ -130,3 +130,11 @@ export class MachineOrderDTO extends MachineAddressDTO {
     @Expect(DTO.String().max(1024).optional())
     public passphrase?: string
 }
+
+/**
+ * What connects k3nest to a cluster it did not make
+ */
+export class KubeconfigDTO extends DTO {
+    @Expect(DTO.String().min(1).max(256 * 1024).required())
+    public kubeconfig: string
+}

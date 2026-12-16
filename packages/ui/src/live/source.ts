@@ -15,6 +15,7 @@ import {creator} from './create'
 import {apiState, channel, doing, followTopics, isAway, isLive, nodeViews, operations, tooOpen} from './line'
 import {count, kinds} from './discovery'
 import {helmApi} from './helm'
+import {connectCluster, credentialsApi} from './credentials'
 import {tailnetApi} from './tailnet'
 import {machinesApi} from './machines'
 import {structureApi} from './structure'
@@ -235,6 +236,10 @@ class Live implements Source {
     public helm = helmApi
 
     public tailnet = tailnetApi
+
+    public credentials = credentialsApi
+
+    public connect = connectCluster
 
     public machines = machinesApi
 

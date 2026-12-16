@@ -27,7 +27,7 @@ export const en = {
         moreOf: (name: string) => `More for ${name}`
     },
     place: {
-        overview: 'Overview', workloads: 'Workloads', pods: 'Pods', services: 'Services and routes', scalers: 'Autoscaling', config: 'Config', storage: 'Volume claims', events: 'Events', cluster: 'Cluster', volumes: 'Storage', kinds: 'Cluster resources', helm: 'Helm', network: 'Network', customs: 'Custom resources', addons: 'Add-ons',
+        overview: 'Overview', workloads: 'Workloads', pods: 'Pods', services: 'Services and routes', scalers: 'Autoscaling', config: 'Config', storage: 'Volume claims', events: 'Events', cluster: 'Cluster', volumes: 'Storage', kinds: 'Cluster resources', helm: 'Helm', network: 'Network', customs: 'Custom resources', addons: 'Add-ons', credentials: 'Credentials',
         nodes: 'Nodes', activity: 'Activity', settings: 'Settings', resources: 'Resources', search: 'Search'
     },
     sub: {
@@ -244,6 +244,24 @@ export const en = {
     node: {
         rebuilding: 'Rebuilding', ready: 'Ready', cordoned: 'Takes no new pods', notReady: 'Not ready', silent: 'Not responding', off: 'Virtual machine stopped', working: 'Installing', leaving: 'Removing', failed: 'Installation failed',
         failedButReady: 'Installation failed, but the node has joined the cluster and accepts pods', unfinished: 'Installation failed, virtual machine not started', apiGone: 'Status unknown, virtual machine running', unsure: 'Status unknown', external: 'External node', pressed: 'Ready, with warnings', asking: 'Awaiting confirmation', unknown: 'Not in the cluster', starting: 'Starting', changing: 'Changing', recovering: 'Recovering the cluster', leftOut: 'No longer in the cluster'
+    },
+    connect: {
+        title: 'Connect a cluster', go: 'Connect',
+        text: 'Give the kubeconfig of an administrator of the cluster. Its workloads, services, storage and configuration can then be managed here; its nodes are only shown.',
+        makes: 'The service account of k3nest (kube-system/k3nest-gateway) and cluster roles and bindings whose names begin with k3nest: are created in that cluster.',
+        connected: (address: string) => `Connected to ${address}. The machines of this cluster are not managed by k3nest: only their status is shown.`
+    },
+    credentials: {
+        about: 'For tools such as kubectl, Lens or k9s to connect to the cluster. Each credential can be revoked on its own.',
+        add: 'New credential', create: 'Create', none: 'No credentials yet', noneText: 'Creating one gives a kubeconfig file.',
+        purpose: 'Purpose', purposeNote: 'Such as who or which tool uses it', right: 'Permission', length: 'Valid for', by: 'Created by', ends: 'Expires', over: 'Expired', everywhere: 'Whole cluster',
+        rightOf: {administrator: 'Administrator', viewer: 'View the whole cluster', namespaceEditor: 'Edit one namespace', namespaceViewer: 'View one namespace'},
+        rightNote: {administrator: 'Can do anything, including reading Secrets and deleting everything in the cluster.', viewer: 'Can view all namespaces, but not the content of Secrets.', namespaceEditor: 'Can change the workloads, services and configuration of this namespace, and read its Secrets.', namespaceViewer: 'Can view this namespace, but not the content of Secrets.'},
+        days: (count: number) => count === 365 ? '1 year' : count === 1 ? '1 day' : `${count} days`,
+        address: 'Address of the API server', addressWrong: 'A host name or an IPv4 address, with a port if needed', addressNote: (port: number) => `Has to be reachable for whoever uses it. The container of k3nest has to publish the port ${port}.`,
+        made: (purpose: string) => `Credential for ${purpose}`, once: 'The kubeconfig is only available now. It cannot be obtained again after closing.', use: (command: string) => `Example: ${command}`, until: (time: string) => `Valid until ${time}`,
+        copy: 'Copy', copied: 'The kubeconfig has been copied', notCopied: 'It could not be copied: download the file', save: 'Download',
+        revoke: 'Revoke', revokeOf: (purpose: string) => `Revoke ${purpose}`, revokeText: 'Tools that use this credential lose access to the cluster at once.', revoked: (purpose: string) => `${purpose} has been revoked`
     },
     segment: {
         files: 'Download k3s', prepare: 'Make the virtual machine', power: 'Power on', copy: 'Copy k3s', wait: 'Wait for server', install: 'Install', ready: 'Wait until ready',

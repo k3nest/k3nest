@@ -1,6 +1,7 @@
 'use client'
 
 import {lazy, Suspense, useState, type ReactNode} from 'react'
+import {useOutside} from '../api/session'
 import {Link, useGo} from '../lib/Link'
 import {ChevronLeft, Ellipsis, Plus, SearchX} from 'lucide-react'
 import type {NodeView, Operation} from 'shared'
@@ -45,10 +46,11 @@ export function NodesPage() {
     const {size, short} = useScreen()
     const addable: boolean = useCanAdd()
     //One part at a time: the sidebar names them, or the switch where there is no sidebar
-    const part: NodesPart = useQuery('part') === 'tailnet' ? 'tailnet' : 'list'
+    const outside: boolean = !!useOutside()
+    const part: NodesPart = useQuery('part') === 'tailnet' && !outside ? 'tailnet' : 'list'
     return (
-        <Page name={part === 'tailnet' ? t.sub.tailnet : t.sub.nodeList} actions={part === 'list' && size === 'compact' && !short && addable ? <IconPush icon={Plus} label={t.nodes.add} size={22} onPress={() => setQuery({add: '1'})}/> : null}>
-            <div data-in-menu className={s.parts}><Choice<NodesPart> label={t.place.nodes} value={part} onChange={(next: NodesPart) => setQuery({part: next === 'list' ? undefined : next})} options={(Object.keys(NODE_PARTS) as NodesPart[]).map((id: NodesPart) => ({id, text: t.sub[NODE_PARTS[id]]}))}/></div>
+        <Page name={part === 'tailnet' ? t.sub.tailnet : t.sub.nodeList} actions={part === 'list' && size === 'compact' && !short && addable && !outside ? <IconPush icon={Plus} label={t.nodes.add} size={22} onPress={() => setQuery({add: '1'})}/> : null}>
+            {outside ? null : <div data-in-menu className={s.parts}><Choice<NodesPart> label={t.place.nodes} value={part} onChange={(next: NodesPart) => setQuery({part: next === 'list' ? undefined : next})} options={(Object.keys(NODE_PARTS) as NodesPart[]).map((id: NodesPart) => ({id, text: t.sub[NODE_PARTS[id]]}))}/></div>}
             {part === 'tailnet' ? <TailnetPart/> : <Structure/>}
         </Page>
     )
@@ -96,7 +98,7 @@ function One({name}: { name: string }) {
     const rebuild = (one: NodeView): void => setOrdering({what: 'rebuild', node: one})
     const [tab, setTab] = useState<string>('run')
     const there: boolean = !!orders().terminals
-    const shells: boolean = usePermission('nodes.console') && there
+    const shells: boolean = usePermission('nodes.console') && there && node?.can.console.reason?.code !== 'E_OUTSIDE'
     //A machine of somebody has no serial line here
     const logs: boolean = usePermission('nodes.logs') && there && node?.kind !== 'external'
     const {size, short} = useScreen()
@@ -141,7 +143,7 @@ function One({name}: { name: string }) {
                                             <dt>{t.machine.system}</dt><dd>{node.external.os || '—'}</dd>
                                             <dt>{t.machine.tailnet}</dt><dd><code>{node.external.tailnet ?? '—'}</code></dd>
                                         </> : <>
-                                            <dt>{t.nodes.disk}</dt><dd className="num">{node.machine?.disk ?? '—'}</dd>
+                                            {node.machine ? <><dt>{t.nodes.disk}</dt><dd className="num">{node.machine.disk}</dd></> : null}
                                             <dt>{t.nodes.address}</dt><dd><code>{node.address}</code></dd>
                                         </>}
                                         <dt>{t.nodes.version}</dt><dd><code>{node.kubernetes?.version || '—'}</code></dd>

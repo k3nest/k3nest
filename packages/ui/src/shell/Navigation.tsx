@@ -6,6 +6,7 @@ import {usePathname} from 'next/navigation'
 import {PanelLeftClose} from 'lucide-react'
 import type {NodeView, Operation} from 'shared'
 import {MARKS, type Mark, type NamespaceSummary} from 'shared/health'
+import {useOutside} from '../api/session'
 import {useNodes, useNodeStates, useOperations, useSnapshot} from '../data/store'
 import type {Snapshot} from '../data/model'
 import {useNamespaceName, useQuery} from '../lib/address'
@@ -25,6 +26,8 @@ const namespacesOf = (snapshot: Snapshot): NamespaceSummary[] | undefined => sna
 
 function Entry({place, here, count, mark, namespace, asked}: { place: Place, here: boolean, count?: number, mark?: Mark, namespace: string | undefined, asked: Readonly<Record<string, string | undefined>> }) {
     const {t} = useWords()
+    //The network of the external nodes is for a cluster of k3nest: elsewhere the nodes have one part only
+    const outside: boolean = !!useOutside()
     return (
         <li>
             <Link href={hrefOf(place, namespace)} className={s.entry} aria-current={here ? 'page' : undefined}>
@@ -34,7 +37,7 @@ function Entry({place, here, count, mark, namespace, asked}: { place: Place, her
                 {count ? <span className={cx(s.count, 'num')}>{count}</span> : null}
             </Link>
             {/*The parts of the place one is on: its page shows one of them*/}
-            {here && place.children ? (
+            {here && place.children && !(outside && place.name === 'nodes') ? (
                 <ul className={s.sub} aria-label={t.place[place.name]}>
                     {place.children.map((sub: SubPlace) => {
                         const on: boolean = isSubHere(place, sub, asked)

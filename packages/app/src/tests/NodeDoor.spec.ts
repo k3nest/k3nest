@@ -159,7 +159,7 @@ describe('Nodes behind the door', {timeout: 60000}, (): void => {
         ui = await UI.launch({
             nodes: {
                 lifecycle: {class: PlayedLifecycle}, operations: {class: PlayedOperations}, nodeViews: {class: PlayedViews}, capacity: {class: PlayedCapacity},
-                reconciler: {class: Nothing}, host: {class: Nothing}, externalMachines: {class: Nothing}, structure: {class: PlayedStructure}, recovery: {class: PlayedRecovery}
+                reconciler: {class: Nothing}, host: {class: Nothing}, externalMachines: {class: Nothing}, structure: {class: PlayedStructure}, recovery: {class: PlayedRecovery}, outsideConnection: {class: Nothing}
             }
         })
         browsers.administrator = await ui.administrator()
