@@ -19,9 +19,9 @@ export const isOfNamespace = (right: CredentialRight): boolean => right === 'nam
 export const SYSTEM_NAMESPACES: readonly string[] = ['kube-system', 'kube-public', 'kube-node-lease']
 
 /**
- * How long one can hold, in days
+ * How long one can hold, in days. 0: until it is revoked (the user's wish, 2026-12-16)
  */
-export const CREDENTIAL_DAYS: readonly number[] = [1, 7, 30, 90, 365]
+export const CREDENTIAL_DAYS: readonly number[] = [1, 7, 30, 90, 365, 0]
 
 /**
  * What it is for, in the words of who makes it
@@ -43,7 +43,10 @@ export interface Credential {
      */
     by: string
     createdAt: string
-    expiresAt: string
+    /**
+     * Not there when it holds until it is revoked
+     */
+    expiresAt?: string
 }
 
 /**

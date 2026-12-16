@@ -2,13 +2,13 @@
 
 import {useCallback, useEffect, useMemo, useState, type ReactNode} from 'react'
 import {Copy, Download, KeyRound, Plus, Trash2} from 'lucide-react'
-import type {Reason} from 'shared'
+import type {NodeView, Reason} from 'shared'
 import {API_ADDRESS, type Credential, CREDENTIAL_DAYS, CREDENTIAL_PURPOSE, CREDENTIAL_RIGHTS, type CredentialRight, type CredentialsView, isOfNamespace, type NewCredential, SYSTEM_NAMESPACES} from 'shared/credentials'
 import type {KubeObject} from 'shared/health'
 import {reasonOf} from '../api/http'
 import {saveText} from '../carry/file'
 import {KINDS, pathOfKind} from '../data/kinds'
-import {orders, useList} from '../data/store'
+import {orders, useList, useNodes} from '../data/store'
 import {useWords} from '../i18n'
 import {useNamespaceName} from '../lib/address'
 import {copyText} from '../lib/copy'
@@ -22,6 +22,7 @@ import {Refused} from '../session/Card'
 import {Refusal, useAgain} from '../session/again'
 import {Page} from '../shell/Page'
 import {tell} from '../shell/notice'
+import {waysOf, type Way} from './ways'
 import p from '../network/Network.module.css'
 import w from '../structure/Structure.module.css'
 
@@ -36,7 +37,10 @@ function Making({view, onClose}: { view: CredentialsView, onClose: (made: boolea
     const [right, setRight] = useState<CredentialRight>('viewer')
     const [namespace, setNamespace] = useState<string>(here && !SYSTEM_NAMESPACES.includes(here) ? here : 'default')
     const [days, setDays] = useState<number>(30)
-    const [address, setAddress] = useState<string>(() => view.address ?? `${location.hostname}:${view.port}`)
+    const nodes: NodeView[] = useNodes()
+    const ways: Way[] = useMemo(() => view.address ? [] : waysOf(nodes, location.hostname, view.port), [view, nodes])
+    const [address, setAddress] = useState<string>(() => view.address ?? ways[0].address)
+    const way: Way | undefined = ways.find((one: Way) => one.address === address)
     const [made, setMade] = useState<NewCredential>()
     const [busy, setBusy] = useState<boolean>(false)
     const [reason, setReason] = useState<Reason>()
@@ -61,7 +65,7 @@ function Making({view, onClose}: { view: CredentialsView, onClose: (made: boolea
                 <div className={w.form}>
                     <p>{t.credentials.once}</p>
                     <p className={w.dim}>{t.credentials.use(`kubectl --kubeconfig k3nest-${credential.id}.yaml get pods`)}</p>
-                    <p className={w.dim}>{t.credentials.until(format.date(credential.expiresAt))}</p>
+                    <p className={w.dim}>{credential.expiresAt ? t.credentials.until(format.date(credential.expiresAt)) : t.credentials.untilRevoked}</p>
                 </div>
             </Window>
         )
@@ -82,7 +86,8 @@ function Making({view, onClose}: { view: CredentialsView, onClose: (made: boolea
                 <Select label={t.credentials.right} value={right} onChange={(next: string) => setRight(next as CredentialRight)} options={CREDENTIAL_RIGHTS.map((id: CredentialRight) => ({id, text: t.credentials.rightOf[id]}))} note={t.credentials.rightNote[right]}/>
                 {isOfNamespace(right) ? <Select label={t.editor.namespace} value={namespace} onChange={setNamespace} options={(spaces.items ?? []).filter(({metadata}: KubeObject) => right === 'namespaceViewer' || !SYSTEM_NAMESPACES.includes(metadata.name)).map(({metadata}: KubeObject) => ({id: metadata.name, text: metadata.name}))}/> : null}
                 <Select label={t.credentials.length} value={String(days)} onChange={(next: string) => setDays(Number(next))} options={CREDENTIAL_DAYS.map((each: number) => ({id: String(each), text: t.credentials.days(each)}))}/>
-                <Field label={t.credentials.address} code autoComplete="off" value={address} onChange={setAddress} wrong={wrong ? t.credentials.addressWrong : undefined} note={view.address ? undefined : t.credentials.addressNote(view.port)}/>
+                {ways.length > 1 ? <Select label={t.credentials.way} value={way?.address ?? ''} onChange={setAddress} options={ways.map(({server, address: at}: Way) => ({id: at, text: server ? t.credentials.direct(server) : t.credentials.through}))}/> : null}
+                <Field label={t.credentials.address} code autoComplete="off" value={address} onChange={setAddress} wrong={wrong ? t.credentials.addressWrong : undefined} note={!way ? undefined : way.server ? t.credentials.directNote : t.credentials.addressNote(view.port)}/>
             </div>
         </Window>
     )
@@ -141,10 +146,10 @@ export function CredentialsPage() {
     }, [turn])
     const columns: Column[] = useMemo(() => [{name: t.credentials.right}, {name: t.editor.namespace}, {name: t.credentials.by}, {name: t.credentials.ends}], [t])
     const rows: Row[] = useMemo(() => (view?.credentials ?? []).map((one: Credential): Row => {
-        const over: boolean = Date.parse(one.expiresAt) < Date.now()
+        const over: boolean = !!one.expiresAt && Date.parse(one.expiresAt) < Date.now()
         return {
             key: one.id, name: one.purpose, at: one.createdAt, mark: over ? 'idle' : 'ok', ...over ? {why: t.credentials.over} : {},
-            cells: [t.credentials.rightOf[one.right], one.namespace ?? t.credentials.everywhere, one.by, format.date(one.expiresAt)]
+            cells: [t.credentials.rightOf[one.right], one.namespace ?? t.credentials.everywhere, one.by, one.expiresAt ? format.date(one.expiresAt) : t.credentials.days(0)]
         }
     }), [view, t, format])
     const acts = (row: Row): ReactNode => <IconPush icon={Trash2} size={15} label={t.credentials.revokeOf(row.name)} onPress={() => setRevoking(view?.credentials.find(({id}: Credential) => id === row.key))}/>

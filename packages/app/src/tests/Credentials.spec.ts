@@ -3,6 +3,7 @@ import assert from 'node:assert'
 import {mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
+import {setTimeout as sleep} from 'node:timers/promises'
 import {parse} from 'yaml'
 import type {CredentialsView, NewCredential} from 'shared/credentials'
 import type {ClusterApi} from '../components/ClusterApi.js'
@@ -58,6 +59,22 @@ describe('The credentials', {timeout: 60000}, (): void => {
         await alice.send('/api/credentials', order({purpose: 'other', right: 'viewer', namespace: undefined, address: '192.0.2.4:16443'}))
         assert.strictEqual((await alice.send(`/api/credentials/${credential.id}`, {method: 'DELETE'})).status, 200)
         assert.deepStrictEqual((await all()).credentials.map(({purpose, right}) => [purpose, right]), [['other', 'viewer']])
+    })
+
+    it('can hold until they are revoked', async (): Promise<void> => {
+        const making: Promise<Answer> = alice.send('/api/credentials', order({days: 0}))
+        //What Kubernetes does: it puts a token into the Secret
+        const path = '/api/v1/namespaces/kube-system/secrets'
+        const api: ClusterApi = await ui.object<ClusterApi>('clusterApi')
+        let name: string | undefined
+        for (const end: number = Date.now() + 5000; !name && Date.now() < end; await sleep(20)) name = (await api.asSupervisor().list<{ metadata: { name: string } }>(path)).items.find(({metadata}): boolean => metadata.name.startsWith('k3nest-credential-'))?.metadata.name
+        assert.ok(name)
+        await api.asSupervisor().patch(`${path}/${name}`, [{op: 'add', path: '/data', value: {token: Buffer.from('lasting').toString('base64')}}])
+        const {credential, kubeconfig} = (await making).body.data as NewCredential
+        assert.deepStrictEqual([credential.expiresAt, parse(kubeconfig).users[0].user.token], [undefined, 'lasting'])
+        assert.strictEqual((await all()).credentials.find(({id}): boolean => id === credential.id)?.expiresAt, undefined)
+        assert.strictEqual((await alice.send(`/api/credentials/${credential.id}`, {method: 'DELETE'})).status, 200)
+        assert.ok(!(await api.asSupervisor().list<{ metadata: { name: string } }>(path)).items.some(({metadata}): boolean => metadata.name === name))
     })
 
     it('take what makes sense, from administrators only', async (): Promise<void> => {

@@ -76,9 +76,11 @@ one cluster: to manage another one, start another container, and to stop managin
 ### Connecting other tools
 
 On the page Credentials an administrator makes a kubeconfig for `kubectl`, Lens, k9s or a build server: with the rights of an
-administrator, to view the whole cluster, or to view or edit one namespace, for a day up to a year. k3nest shows it once and does
-not keep it. Each one can be revoked alone, at once. The tools connect to the port 6443 of the container: publish it with
-`-p 6443:6443` for other machines, not only `127.0.0.1`, and set `API_PUBLIC_PORT` when it is another one outside.
+administrator, to view the whole cluster, or to view or edit one namespace, for a day up to a year or until it is revoked.
+k3nest shows it once and does not keep it. Each one can be revoked alone, at once. The tools speak to the API server itself. A server that is an external
+node is reached right at its own port 6443, also while k3nest is off. One that is a virtual machine is reached through the port
+6443 of the container: publish it with `-p 6443:6443` for other machines, not only `127.0.0.1`, and set `API_PUBLIC_PORT` when it
+is another one outside.
 
 ### Nodes
 

@@ -48,7 +48,7 @@ export function credentialManifests({id, purpose, right, namespace, by, createdA
                     ...account,
                     labels: labels,
                     annotations: {
-                        [ANNOTATION.purpose]: purpose, [ANNOTATION.right]: right, [ANNOTATION.by]: by, [ANNOTATION.created]: createdAt, [ANNOTATION.expires]: expiresAt,
+                        [ANNOTATION.purpose]: purpose, [ANNOTATION.right]: right, [ANNOTATION.by]: by, [ANNOTATION.created]: createdAt, ...expiresAt ? {[ANNOTATION.expires]: expiresAt} : {},
                         ...within ? {[ANNOTATION.namespace]: namespace!} : {}
                     }
                 },
@@ -72,6 +72,23 @@ export function credentialManifests({id, purpose, right, namespace, by, createdA
 }
 
 /**
+ * Where Kubernetes puts a token that does not end, once this is there. It is deleted with the account
+ * @param id
+ */
+export function lastingToken(id: string): Manifest {
+    const name: string = `k3nest-credential-${id}`
+    return {
+        path: `/api/v1/namespaces/${CREDENTIALS_NAMESPACE}/secrets/${name}`,
+        object: {
+            apiVersion: 'v1',
+            kind: 'Secret',
+            type: 'kubernetes.io/service-account-token',
+            metadata: {name: name, namespace: CREDENTIALS_NAMESPACE, labels: {...MANAGED, [CREDENTIAL_LABEL]: id}, annotations: {'kubernetes.io/service-account.name': name}}
+        }
+    }
+}
+
+/**
  * The credential an account stands for; undefined when somebody has changed it so that it says no more what it is
  * @param account
  */
@@ -81,7 +98,7 @@ export function credentialOf({metadata}: KubeObject): Credential | undefined {
     const id: string | undefined = labels[CREDENTIAL_LABEL]
     const right = of('right') as CredentialRight
     if (!id || !CREDENTIAL_RIGHTS.includes(right) || isOfNamespace(right) !== !!of('namespace')) return undefined
-    return {id: id, purpose: of('purpose'), right: right, ...of('namespace') ? {namespace: of('namespace')} : {}, by: of('by'), createdAt: of('created'), expiresAt: of('expires')}
+    return {id: id, purpose: of('purpose'), right: right, ...of('namespace') ? {namespace: of('namespace')} : {}, by: of('by'), createdAt: of('created'), ...of('expires') ? {expiresAt: of('expires')} : {}}
 }
 
 /**

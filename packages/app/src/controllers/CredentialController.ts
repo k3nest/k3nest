@@ -41,7 +41,7 @@ export class CredentialController extends Controller {
         const session: Session = this.current.session
         const made: NewCredential = await this.credentials.make({purpose: purpose.trim(), right: right, ...namespace ? {namespace: namespace} : {}, days: days, address: address}, session.identity.name, NEVER)
         const {id, expiresAt} = made.credential
-        await this.audit.confirm({action: 'credential.make', result: 'done', session: session, target: id, params: {purpose: purpose, right: right, ...namespace ? {namespace: namespace} : {}, expires: expiresAt}}).catch(async (error: Error): Promise<never> => {
+        await this.audit.confirm({action: 'credential.make', result: 'done', session: session, target: id, params: {purpose: purpose, right: right, ...namespace ? {namespace: namespace} : {}, expires: expiresAt ?? 'never'}}).catch(async (error: Error): Promise<never> => {
             await this.credentials.revoke(id, NEVER)
             throw error
         })

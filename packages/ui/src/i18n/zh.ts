@@ -256,9 +256,10 @@ export const zh: Messages = {
         purpose: '用途', purposeNote: '例如使用者或使用的工具', right: '权限', length: '有效期', by: '创建人', ends: '到期时间', over: '已过期', everywhere: '整个集群',
         rightOf: {administrator: '管理员', viewer: '查看整个集群', namespaceEditor: '编辑指定命名空间', namespaceViewer: '查看指定命名空间'},
         rightNote: {administrator: '可执行任何操作，包括查看 Secret 和删除集群中的全部资源。', viewer: '可查看所有命名空间，不含 Secret 的内容。', namespaceEditor: '可修改该命名空间中的工作负载、服务和配置，并可查看其中的 Secret。', namespaceViewer: '可查看该命名空间，不含 Secret 的内容。'},
-        days: (count: number) => count === 365 ? '1 年' : `${count} 天`,
+        days: (count: number) => !count ? '长期有效' : count === 365 ? '1 年' : `${count} 天`,
         address: 'API Server 地址', addressWrong: '须为主机名或 IPv4 地址，可附带端口', addressNote: (port: number) => `使用者须能访问该地址。启动 k3nest 容器时须发布 ${port} 端口。`,
-        made: (purpose: string) => `${purpose} 的连接凭据`, once: 'kubeconfig 仅在此时提供，关闭后无法再次获取。', use: (command: string) => `使用示例：${command}`, until: (time: string) => `有效期至 ${time}`,
+        way: '连接方式', direct: (server: string) => `直接连接 ${server}`, through: '经由 k3nest 容器的端口', directNote: '使用者须能访问该机器的 6443 端口。',
+        made: (purpose: string) => `${purpose} 的连接凭据`, once: 'kubeconfig 仅在此时提供，关闭后无法再次获取。', use: (command: string) => `使用示例：${command}`, until: (time: string) => `有效期至 ${time}`, untilRevoked: '长期有效，直至吊销',
         copy: '复制', copied: 'kubeconfig 已复制', notCopied: '复制失败，请下载文件', save: '下载',
         revoke: '吊销', revokeOf: (purpose: string) => `吊销 ${purpose}`, revokeText: '吊销后，使用该凭据的工具将立即无法访问集群。', revoked: (purpose: string) => `${purpose} 已吊销`
     },

@@ -257,9 +257,10 @@ export const en = {
         purpose: 'Purpose', purposeNote: 'Such as who or which tool uses it', right: 'Permission', length: 'Valid for', by: 'Created by', ends: 'Expires', over: 'Expired', everywhere: 'Whole cluster',
         rightOf: {administrator: 'Administrator', viewer: 'View the whole cluster', namespaceEditor: 'Edit one namespace', namespaceViewer: 'View one namespace'},
         rightNote: {administrator: 'Can do anything, including reading Secrets and deleting everything in the cluster.', viewer: 'Can view all namespaces, but not the content of Secrets.', namespaceEditor: 'Can change the workloads, services and configuration of this namespace, and read its Secrets.', namespaceViewer: 'Can view this namespace, but not the content of Secrets.'},
-        days: (count: number) => count === 365 ? '1 year' : count === 1 ? '1 day' : `${count} days`,
+        days: (count: number) => !count ? 'No expiry' : count === 365 ? '1 year' : count === 1 ? '1 day' : `${count} days`,
         address: 'Address of the API server', addressWrong: 'A host name or an IPv4 address, with a port if needed', addressNote: (port: number) => `Has to be reachable for whoever uses it. The container of k3nest has to publish the port ${port}.`,
-        made: (purpose: string) => `Credential for ${purpose}`, once: 'The kubeconfig is only available now. It cannot be obtained again after closing.', use: (command: string) => `Example: ${command}`, until: (time: string) => `Valid until ${time}`,
+        way: 'Connection', direct: (server: string) => `Directly to ${server}`, through: 'Through the port of the k3nest container', directNote: 'Port 6443 of this machine has to be reachable for whoever uses it.',
+        made: (purpose: string) => `Credential for ${purpose}`, once: 'The kubeconfig is only available now. It cannot be obtained again after closing.', use: (command: string) => `Example: ${command}`, until: (time: string) => `Valid until ${time}`, untilRevoked: 'Valid until it is revoked',
         copy: 'Copy', copied: 'The kubeconfig has been copied', notCopied: 'It could not be copied: download the file', save: 'Download',
         revoke: 'Revoke', revokeOf: (purpose: string) => `Revoke ${purpose}`, revokeText: 'Tools that use this credential lose access to the cluster at once.', revoked: (purpose: string) => `${purpose} has been revoked`
     },
