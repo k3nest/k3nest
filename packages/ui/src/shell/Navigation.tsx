@@ -1,10 +1,10 @@
 'use client'
 
-import type {ComponentProps, CSSProperties, ReactNode} from 'react'
+import {useId, useState, type ComponentProps, type CSSProperties, type MouseEvent, type ReactNode} from 'react'
 import {Focusable, TooltipTrigger} from 'react-aria-components/Tooltip'
 import {Link} from '../lib/Link'
 import {usePathname} from 'next/navigation'
-import {PanelLeftClose, PanelLeftOpen} from 'lucide-react'
+import {ChevronRight, PanelLeftClose, PanelLeftOpen} from 'lucide-react'
 import type {NodeView, Operation} from 'shared'
 import type {Brand} from 'shared/brand'
 import {MARKS, type Mark, type NamespaceSummary} from 'shared/health'
@@ -21,7 +21,7 @@ import {Account} from './Account'
 import {brand} from '../lib/brand'
 import {Logo} from './Brand'
 import {NamespacePicker} from './NamespacePicker'
-import {BASE, CLUSTER, FIVE, hrefOf, isSubHere, placeOf, PLACES, SPACE, subHref, type Place, type PlaceName, type SubPlace} from './nav'
+import {listOfForm, BASE, CLUSTER, FIVE, hrefOf, isSubHere, placeOf, PLACES, SPACE, subHref, type Place, type PlaceName, type SubPlace} from './nav'
 import {usePlaces} from './places'
 import s from './Shell.module.css'
 
@@ -34,29 +34,48 @@ function Named({name, folded, children}: { name: string, folded: boolean, childr
     return folded ? <TooltipTrigger delay={200} closeDelay={0}><Focusable>{children}</Focusable><Tip placement="right">{name}</Tip></TooltipTrigger> : children
 }
 
+/**
+ * How long the parts of an entry take to open, in milliseconds, as the style sheet has it
+ */
+const OPENING: number = 200
+
 function Entry({place, here, count, mark, namespace, asked, folded}: { place: Place, here: boolean, count?: number, mark?: Mark, namespace: string | undefined, asked: Readonly<Record<string, string | undefined>>, folded: boolean }) {
     const {t} = useWords()
+    const name: string = t.place[place.name]
     //The network of the external nodes is for a cluster of k3nest: elsewhere the nodes have one part only
     const outside: boolean = !!useOutside()
+    const parts: readonly SubPlace[] | undefined = folded || outside && place.name === 'nodes' ? undefined : place.children
+    //Open while one is there, until somebody says otherwise. That counts until one comes or goes
+    const [said, setSaid] = useState<{ here: boolean, open: boolean }>()
+    const open: boolean = said && said.here === here ? said.open : here
+    const list: string = useId()
+    const inner: ReactNode = (
+        <>
+            <place.icon size={folded ? 18 : 17} strokeWidth={here ? 2.1 : 1.75} aria-hidden/>
+            <span className={folded ? 'only-read' : undefined}>{name}</span>
+            {mark && mark !== 'ok' ? <StatusMark mark={mark} size={12} className={folded ? s.corner : undefined}/> : null}
+            {count && !folded ? <span className={cx(s.count, 'num')}>{count}</span> : null}
+        </>
+    )
+    if (!parts) return <li><Named name={name} folded={folded}><Link href={hrefOf(place, namespace)} className={s.entry} aria-current={here ? 'page' : undefined}>{inner}</Link></Named></li>
+    const toggle = ({currentTarget}: MouseEvent): void => {
+        setSaid({here, open: !open})
+        //At the lower end of the menu the parts would open out of sight
+        if (!open) setTimeout(() => currentTarget.parentElement?.querySelector('li:last-child')?.scrollIntoView({block: 'nearest', behavior: 'smooth'}), OPENING)
+    }
     return (
         <li>
-            <Named name={t.place[place.name]} folded={folded}>
-                <Link href={hrefOf(place, namespace)} className={s.entry} aria-current={here ? 'page' : undefined}>
-                    <place.icon size={folded ? 18 : 17} strokeWidth={here ? 2.1 : 1.75} aria-hidden/>
-                    <span className={folded ? 'only-read' : undefined}>{t.place[place.name]}</span>
-                    {mark && mark !== 'ok' ? <StatusMark mark={mark} size={12} className={folded ? s.corner : undefined}/> : null}
-                    {count && !folded ? <span className={cx(s.count, 'num')}>{count}</span> : null}
-                </Link>
-            </Named>
-            {/*The parts of the place one is on: its page shows one of them, and has a switch of its own where the sidebar is folded*/}
-            {here && !folded && place.children && !(outside && place.name === 'nodes') ? (
-                <ul className={s.sub} aria-label={t.place[place.name]}>
-                    {place.children.map((sub: SubPlace) => {
-                        const on: boolean = isSubHere(place, sub, asked)
-                        return <li key={sub.name}><Link href={subHref(place, sub, namespace)} className={s.subEntry} aria-current={on ? 'location' : undefined}>{t.sub[sub.name]}</Link></li>
+            {/*It only opens and closes: one of its parts is what leads to a page (user's decision, 2026-12-17)*/}
+            <button type="button" className={s.entry} data-here={here || undefined} aria-expanded={open} aria-controls={list} onClick={toggle}>{inner}<ChevronRight size={15} className={s.arrow} aria-hidden/></button>
+            {/*Closed, the parts are there for the way it opens, and for nobody else*/}
+            <div className={s.fold} data-open={open || undefined} inert={!open}>
+                <ul id={list} className={s.sub} aria-label={name}>
+                    {parts.map((sub: SubPlace) => {
+                        const on: boolean = here && isSubHere(place, sub, asked)
+                        return <li key={sub.name}><Link href={subHref(place, sub, namespace)} className={s.subEntry} aria-current={on ? 'page' : undefined}>{t.sub[sub.name]}</Link></li>
                     })}
                 </ul>
-            ) : null}
+            </div>
         </li>
     )
 }
@@ -70,7 +89,9 @@ export function Sidebar({folded, onFold}: { folded: boolean, onFold: (next: bool
     const path: string = usePathname()
     const namespace: string | undefined = useNamespaceName()
     const res: string | undefined = useQuery('res')
-    const asked = {res, part: useQuery('part')}
+    //Of the workloads in the list, or of what a form is for
+    const entering: string | undefined = useQuery('kind')
+    const asked = {res: path === '/entry/' ? listOfForm(entering) : res, part: useQuery('part'), kind: entering}
     const here: PlaceName | undefined = placeOf(path, PLACES, res, useQuery('ns') !== undefined)
     const worst: Mark = useWorstNode()
     const summaries: NamespaceSummary[] | undefined = useSnapshot(namespacesOf)

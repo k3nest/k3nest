@@ -69,7 +69,15 @@ function Judge({namespace, children}: { namespace: string, children: (overview: 
 
 const workloadsIn = (overview: NamespaceOverview): WorkloadView[] => overview.groups.flatMap((group: WorkloadGroup) => group.workloads)
 
-type KindFilter = 'all' | WorkloadKind
+const WORKLOAD_KINDS: readonly WorkloadKind[] = ['Deployment', 'StatefulSet', 'DaemonSet', 'CronJob', 'Job']
+
+/**
+ * Which workloads the list shows: the sidebar says it in the address, or the switch above the list where there is no sidebar
+ */
+const useKindShown = (): WorkloadKind => {
+    const asked: string | undefined = useQuery('kind')
+    return WORKLOAD_KINDS.find((kind: WorkloadKind) => kind === asked) ?? 'Deployment'
+}
 
 /**
  * What can be done with several workloads
@@ -95,15 +103,15 @@ function Workloads({overview}: { overview: NamespaceOverview }) {
     const removes: boolean = useKindRight(KINDS.deployments, namespace, 'delete')
     const words: Words = useWords()
     const {t, reasons} = words
-    const kind: KindFilter = (useQuery('kind') as WorkloadKind | undefined) ?? 'all'
-    const all: WorkloadView[] = useMemo(() => workloadsIn(overview), [overview])
+    const kind: WorkloadKind = useKindShown()
+    const all: WorkloadView[] = useMemo(() => workloadsIn(overview).filter((one: WorkloadView) => one.kind === kind), [overview, kind])
     const described: boolean = all.some((one: WorkloadView) => one.description)
-    const columns: Column[] = useMemo(() => [{name: t.object.kind}, {name: t.lists.wanted}, {name: t.lists.serving}, {name: t.lists.image, code: true}, ...described ? [{name: t.lists.description}] : [], {name: t.lists.layer, wide: true}, {name: t.lists.node, wide: true}], [t, described])
+    const columns: Column[] = useMemo(() => [...kind === 'CronJob' ? [] : [{name: t.lists.wanted}, {name: t.lists.serving}], {name: t.lists.image, code: true}, ...described ? [{name: t.lists.description}] : [], {name: t.lists.layer, wide: true}, {name: t.lists.node, wide: true}], [t, described, kind])
     const narrowed: Narrowed | undefined = useNarrowed(namespace, kind)
     const fits: ReadonlySet<string> | undefined = narrowed?.fits
-    const rows: Row[] = useMemo(() => all.filter((one: WorkloadView) => (kind === 'all' || one.kind === kind) && (!narrowed || fits?.has(`${one.kind}/${one.name}`))).map((one: WorkloadView): Row => ({
+    const rows: Row[] = useMemo(() => all.filter((one: WorkloadView) => !narrowed || fits?.has(one.name)).map((one: WorkloadView): Row => ({
         key: `${one.namespace}/${one.kind}/${one.name}`, name: one.name, kind: one.kind, uid: one.uid, labels: one.labels, namespace: one.namespace, href: workloadHref(one), mark: one.mark, ...one.reason && one.mark !== 'ok' ? {why: reasons.text(one.reason, words)} : {}, at: one.changedAt,
-        cells: [t.kind[one.kind], ...one.kind === 'CronJob' ? ['', ''] : [String(one.wanted), String(one.ready)], one.tag, ...described ? [one.description ?? ''] : [], nameOfLayer(one.layer ?? DEFAULT_LAYER, overview.layout.layers, t), one.nodes.join(', ')]
+        cells: [...kind === 'CronJob' ? [] : [String(one.wanted), String(one.ready)], one.tag, ...described ? [one.description ?? ''] : [], nameOfLayer(one.layer ?? DEFAULT_LAYER, overview.layout.layers, t), one.nodes.join(', ')]
     })), [all, kind, described, reasons, words, t, overview.layout, !narrowed, fits]) // eslint-disable-line react-hooks/exhaustive-deps
     const known = useRef<WorkloadView[]>(all)
     known.current = all
@@ -112,17 +120,16 @@ function Workloads({overview}: { overview: NamespaceOverview }) {
         const workload: WorkloadView | undefined = known.current.find((one: WorkloadView) => one.kind === row.kind && one.name === row.name)
         if (workload) setActing({workload, at: target})
     }}/>, [t])
-    const kinds: WorkloadKind[] = (['Deployment', 'StatefulSet', 'DaemonSet', 'CronJob', 'Job'] as const).filter((each: WorkloadKind) => all.some((one: WorkloadView) => one.kind === each))
-    const none: ReactNode = !narrowed ? <EmptyState icon={Inbox} title={t.lists.none(t.place.workloads)}/> : narrowed.reason ? <Refused reason={narrowed.reason}/> : fits ? <NoneFits/> : <NotYet state={{}}/>
+    const none: ReactNode = !narrowed ? <EmptyState icon={Inbox} title={t.lists.none(t.kind[kind])}/> : narrowed.reason ? <Refused reason={narrowed.reason}/> : fits ? <NoneFits/> : <NotYet state={{}}/>
     return <><Actions target={acting} entries={overview.entries ?? []} onClose={() => setActing(undefined)}/><Selectors example="metadata.name=example"/>
-        {narrowed?.without.length ? <p className={s.note} role="status">{t.lists.select.without(narrowed.without.map((each: WorkloadKind) => t.kind[each]))}</p> : null}
-        <DataTable label={t.place.workloads} columns={columns} rows={rows} labelled acts={acts} choice={(chosen: Row[], clear: () => void) => <Several namespace={namespace} rows={chosen} clear={clear} may={may} removes={removes}/>} empty={none}
-        tools={kinds.length > 1 ? <Choice<KindFilter> label={t.object.kind} value={kind} onChange={(next: KindFilter) => setQuery({kind: next === 'all' ? undefined : next, ...next === 'all' ? {} : {fields: undefined}})} options={[{id: 'all', text: t.overview.all}, ...kinds.map((each: WorkloadKind) => ({id: each, text: t.kindShort[each]}))]}/> : null}/></>
+        <DataTable key={kind} label={t.kind[kind]} columns={columns} rows={rows} labelled acts={acts} choice={(chosen: Row[], clear: () => void) => <Several namespace={namespace} rows={chosen} clear={clear} may={may} removes={removes}/>} empty={none}
+        tools={<div data-in-menu><Choice<WorkloadKind> label={t.object.kind} value={kind} onChange={(next: WorkloadKind) => setQuery({kind: next, fields: undefined})} options={WORKLOAD_KINDS.map((each: WorkloadKind) => ({id: each, text: t.kindShort[each]}))}/></div>}/></>
 }
 
 export function WorkloadsPage() {
     const {t} = useWords()
-    return <Frame name={t.place.workloads} makes={(namespace, small) => <><NamespaceMenu namespace={namespace}/><NewWorkload namespace={namespace} small={small}/></>}>{(namespace) => <Judge namespace={namespace}>{(overview) => <Workloads overview={overview}/>}</Judge>}</Frame>
+    const kind: WorkloadKind = useKindShown()
+    return <Frame name={t.place.workloads} makes={(namespace, small) => <><NamespaceMenu namespace={namespace}/><NewWorkload namespace={namespace} kind={kind} small={small}/></>}>{(namespace) => <Judge namespace={namespace}>{(overview) => <Workloads overview={overview}/>}</Judge>}</Frame>
 }
 
 function Pods({overview}: { overview: NamespaceOverview }) {

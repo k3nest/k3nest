@@ -25,9 +25,9 @@ export interface Making {
      */
     namespaces: string[]
     /**
-     * A copy is of the kind of its original
+     * The kind is settled: that of the original of a copy, or of the list one came from
      */
-    copied?: boolean
+    fixed?: boolean
     onKind: (kind: WorkloadKind) => void
     onName: (name: string) => void
     onNamespace: (namespace: string) => void
@@ -51,7 +51,7 @@ export function BasicPart({draft, change, wrong, namespace, kind, bundle, scaled
             <Group title={t.editor.parts.basic}>
                 {making ? (
                     <>
-                        {making.copied ? <dl className={s.fixed}><dt>{t.editor.kind}</dt><dd>{t.kind[kind]} <small>{kind}</small></dd></dl> : <div className={s.kinds}><p className={s.label}>{t.editor.kind}</p><Choice<WorkloadKind> label={t.editor.kind} value={kind} onChange={making.onKind} options={CREATABLE.map((id: WorkloadKind) => ({id, text: t.kind[id]}))}/><p className={s.note}>{t.creation.kindNote[kind]}</p></div>}
+                        {making.fixed ? <dl className={s.fixed}><dt>{t.editor.kind}</dt><dd>{t.kind[kind]} <small>{kind}</small></dd></dl> : <div className={s.kinds}><p className={s.label}>{t.editor.kind}</p><Choice<WorkloadKind> label={t.editor.kind} value={kind} onChange={making.onKind} options={CREATABLE.map((id: WorkloadKind) => ({id, text: t.kind[id]}))}/><p className={s.note}>{t.creation.kindNote[kind]}</p></div>}
                         <div className={s.two}>
                             <Field label={t.editor.name} code autoFocus autoComplete="off" value={making.name} onChange={making.onName} wrong={wrong('name', '')} note={t.editor.fixed}/>
                             <Select label={t.editor.namespace} value={namespace} onChange={making.onNamespace} wrong={wrong('namespace', '')} options={[...namespace && making.namespaces.includes(namespace) ? [] : [{id: namespace, text: namespace || t.editor.none}], ...making.namespaces.map((id: string) => ({id, text: id}))]}/>

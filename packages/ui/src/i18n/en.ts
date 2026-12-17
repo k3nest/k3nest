@@ -32,6 +32,7 @@ export const en = {
         nodes: 'Nodes', activity: 'Activity', settings: 'Settings', resources: 'Resources', search: 'Search'
     },
     sub: {
+        Deployment: 'Deployments', StatefulSet: 'StatefulSets', DaemonSet: 'DaemonSets', CronJob: 'CronJobs', Job: 'Jobs',
         nodeList: 'Structure', tailnet: 'Network for external nodes',
         ingressClasses: 'Ingress classes', ports: 'Ports of the nodes', drivers: 'Storage drivers', storageClasses: 'Storage classes', persistentVolumes: 'Persistent volumes',
         releases: 'Installed', charts: 'Charts', repositories: 'Repositories',
@@ -472,7 +473,7 @@ export const en = {
         problem: {required: 'Required', name: 'Lower case letters, digits and hyphens, 63 characters at most'}
     },
     creation: {
-        title: 'Create a workload', text: 'The general part and the containers are needed, everything else is optional.', review: 'Review', open: 'Open the workload', made: (name: string) => `${name} was created`,
+        title: 'Create a workload', titleOf: (kind: string) => `Create a ${kind}`, text: 'The general part and the containers are needed, everything else is optional.', review: 'Review', open: 'Open the workload', made: (name: string) => `${name} was created`,
         wrong: (count: number) => count === 1 ? '1 field has to be corrected first' : `${count} fields have to be corrected first`, leave: 'What was filled in is lost.', discard: 'Discard', nameOf: '<name>', labelNote: (label: string) => `The label ${label} is added, and used as the selector.`,
         kindNote: {
             Deployment: 'For applications without a state of their own. Replicas come and go, updates roll.', StatefulSet: 'For applications with a state. Each pod has a fixed name and a volume of its own.', DaemonSet: 'One pod on each node, for example to collect logs.',
@@ -569,7 +570,7 @@ export const en = {
     lists: {
         select: {
             title: 'Selectors', label: 'Label selector', field: 'Field selector', go: 'Apply', clear: (name: string) => `Clear: ${name}`, by: (label: string) => `Show only what has the label ${label}`, all: (count: number) => `Show all ${count} labels`, note: 'Choose a label to list only what has it.',
-            none: 'Nothing matches', noneText: 'Check the label selector and the field selector.', without: (kinds: string[]) => `Not in the result, as they cannot be selected by this field: ${kinds.join(', ')}.`
+            none: 'Nothing matches', noneText: 'Check the label selector and the field selector.'
         },
         reading: 'Loading', readingMany: (count: number) => `Loading, ${count} so far`, filter: 'Filter by any column', count: (count: number) => `${count}`, name: 'Name', age: 'Age',
         none: (kind: string) => `No ${kind}`, noneText: 'This namespace has no resources of this type.', noneAll: 'The cluster has no resources of this type.',

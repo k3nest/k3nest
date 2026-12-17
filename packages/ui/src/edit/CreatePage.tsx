@@ -19,7 +19,7 @@ import {EmptyState, Waiting} from '../overview/Empty'
 import {Window} from '../parts/Float'
 import {Push} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
-import {workloadHref} from '../shell/nav'
+import {listOfWorkloads, workloadHref} from '../shell/nav'
 import {tell} from '../shell/notice'
 import {Page} from '../shell/Page'
 import {useClashes} from './clash'
@@ -64,9 +64,15 @@ function Apart({told: {labels, claims, ingresses}, name}: { told: Told, name: st
 function Form({namespace, namespaces, first: given}: { namespace: string, namespaces: string[], first?: Beginning }) {
     const {t} = useWords()
     const go = useGo()
-    const asked: string | undefined = useQuery('kind')
+    //Who comes from the list of one kind makes one of it. Elsewhere the form asks
+    const wanted: string | undefined = useQuery('kind')
+    const asked: WorkloadKind | undefined = given ? undefined : CREATABLE.find((each: WorkloadKind) => each === wanted)
     const slot: 'copy' | 'workload' = given ? 'copy' : 'workload'
-    const [begun, setBegun] = useState<Beginning>(() => given ?? drafts.workload ?? {kind: CREATABLE.find((each: WorkloadKind) => each === asked) ?? 'Deployment', name: '', draft: newDraft()})
+    const [begun, setBegun] = useState<Beginning>(() => {
+        //What was typed for another kind is not meant here
+        const kept: Beginning | undefined = given ?? (!asked || drafts.workload?.kind === asked ? drafts.workload : undefined)
+        return kept ?? {kind: asked ?? 'Deployment', name: '', draft: newDraft()}
+    })
     const [tried, setTried] = useState<boolean>(false)
     const [leaving, setLeaving] = useState<boolean>(false)
     const [reviewing, setReviewing] = useState<SaveStep[]>()
@@ -102,7 +108,7 @@ function Form({namespace, namespaces, first: given}: { namespace: string, namesp
         delete drafts[slot]
         go(href)
     }
-    const from: string = copy ? workloadHref(copy.source) : `/workloads/?ns=${encodeURIComponent(namespace)}`
+    const from: string = copy ? workloadHref(copy.source) : listOfWorkloads(namespace, asked)
     const leave = (): void => typed ? setLeaving(true) : go(from)
     const next = (): void => {
         setTried(true)
@@ -111,10 +117,10 @@ function Form({namespace, namespaces, first: given}: { namespace: string, namesp
         if (bad) return setQuery({part: bad === 'basic' ? undefined : bad})
         setReviewing(creationOf(kind, namespace, name, begun.draft, copy?.base).filter((step: SaveStep) => !made.current.has(keyOf(step))))
     }
-    const title: string = copy ? t.copying.title(copy.source.name) : t.creation.title
+    const title: string = copy ? t.copying.title(copy.source.name) : asked ? t.creation.titleOf(t.kind[asked]) : t.creation.title
     const actions: ReactNode = <><Push onPress={leave}>{t.editor.cancel}</Push><Push look="main" isDisabled={!reachable} onPress={next}>{t.create.go}</Push></>
     return (
-        <Page back={<button type="button" className={cx('ctl', s.back)} onClick={leave}><ChevronLeft size={18} aria-hidden/>{copy ? copy.source.name : t.place.workloads}</button>} name={title} title={null} actions={actions}>
+        <Page back={<button type="button" className={cx('ctl', s.back)} onClick={leave}><ChevronLeft size={18} aria-hidden/>{copy ? copy.source.name : asked ? t.kind[asked] : t.place.workloads}</button>} name={title} title={null} actions={actions}>
             <div className={s.page}>
                 <header className={s.title}>
                     <h1>{title}</h1>
@@ -122,7 +128,7 @@ function Form({namespace, namespaces, first: given}: { namespace: string, namesp
                 </header>
                 {copy ? <Apart told={copy.told} name={name.trim()}/> : null}
                 <Sections first="basic" target={target} bundle={bundle} draft={draft} change={change} problems={problems} tried={tried} making={{
-                    name, namespaces, copied: !!copy, onKind: (to: WorkloadKind) => put({kind: to}), onName: (to: string) => put({name: to}), onNamespace: (to: string) => setQuery({ns: to})
+                    name, namespaces, fixed: !!copy || !!asked, onKind: (to: WorkloadKind) => put({kind: to}), onName: (to: string) => put({name: to}), onNamespace: (to: string) => setQuery({ns: to})
                 }}/>
             </div>
             {reviewing ? <Review namespace={namespace} main={kind} steps={reviewing} notes={[...missing(creationOf(kind, namespace, name, begun.draft, copy?.base), kind).map(({kind: of, names}) => t.copying.missing(`${of} ${names.join(', ')}`)), ...clashes(reviewing.flatMap((step: SaveStep) => step.what === 'create' ? [step.object] : []))]} onBack={() => setReviewing(undefined)} onAgain={() => setReviewing(undefined)} onSaved={() => {

@@ -16,7 +16,7 @@ import {EmptyState} from '../overview/Empty'
 import {Field} from '../parts/Field'
 import {Push} from '../parts/Push'
 import {TextCell} from '../parts/TextCell'
-import {listOfWorkloads, workloadHref} from '../shell/nav'
+import {kindPicked, listOfWorkloads, workloadHref} from '../shell/nav'
 import {SpacePage} from '../shell/SpacePage'
 import {ImagesWindow} from './ImagesWindow'
 import {alike, changedTo, imageOrders, imageRows, type ImageOrder, type ImageRow} from './model'
@@ -112,5 +112,6 @@ function Body({namespace}: { namespace: string }) {
  */
 export function ImagesPage() {
     const {t} = useWords()
-    return <SpacePage name={t.images.title} back={(namespace: string) => <Link href={listOfWorkloads(namespace)} className={cx('ctl', e.back)}><ChevronLeft size={18} aria-hidden/>{t.place.workloads}</Link>}>{(namespace: string) => <Body namespace={namespace}/>}</SpacePage>
+    const pick: string | undefined = useQuery('pick')
+    return <SpacePage name={t.images.title} back={(namespace: string) => <Link href={listOfWorkloads(namespace, kindPicked(pick))} className={cx('ctl', e.back)}><ChevronLeft size={18} aria-hidden/>{t.place.workloads}</Link>}>{(namespace: string) => <Body namespace={namespace}/>}</SpacePage>
 }

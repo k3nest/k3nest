@@ -1,6 +1,7 @@
 'use client'
 
 import {Box, FileCode, FileSliders, FileUp, KeyRound, Plus} from 'lucide-react'
+import type {WorkloadKind} from 'shared/health'
 import {orders, useMay, useReachable} from '../data/store'
 import {useWords} from '../i18n'
 import {useGo} from '../lib/Link'
@@ -33,13 +34,15 @@ export function useCreations(namespace: string | undefined): Item[] {
 
 /**
  * Make a workload. What else there is to make has its button on the page where it is listed
+ * @param kind the only one the list shows
  */
-export function NewWorkload({namespace, small}: { namespace: string, small: boolean }) {
+export function NewWorkload({namespace, kind, small}: { namespace: string, kind?: WorkloadKind, small: boolean }) {
     const {t} = useWords()
     const go = useGo()
     const reachable: boolean = useReachable('cluster')
     const may: boolean = useMay(namespace)(namespace) === true && !!orders().manager
-    const open = (): void => go(createHref(namespace))
+    const title: string = kind ? t.creation.titleOf(t.kind[kind]) : t.creation.title
+    const open = (): void => go(createHref(namespace, kind))
     if (!may) return null
-    return small ? <IconPush icon={Plus} size={20} label={t.creation.title} isDisabled={!reachable} onPress={open}/> : <Push look="main" icon={Plus} isDisabled={!reachable} onPress={open}>{t.creation.title}</Push>
+    return small ? <IconPush icon={Plus} size={20} label={title} isDisabled={!reachable} onPress={open}/> : <Push look="main" icon={Plus} isDisabled={!reachable} onPress={open}>{title}</Push>
 }

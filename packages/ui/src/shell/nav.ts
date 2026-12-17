@@ -56,7 +56,8 @@ export const CLUSTER: readonly Place[] = [
  */
 export const SPACE: readonly Place[] = [
     place('overview', '/overview/', LayoutGrid, true),
-    place('workloads', '/workloads/', Layers, true),
+    //One kind at a time (user's decision, 2026-12-17): all of them together are on the overview
+    {...place('workloads', '/workloads/', Layers, true), children: (['Deployment', 'StatefulSet', 'DaemonSet', 'CronJob', 'Job'] as const).map((kind) => ({name: kind, query: {kind}}))},
     place('pods', '/pods/', Boxes, true),
     {...place('services', '/services/', Cable, true), children: ofKinds(['services', 'services'], ['ingresses', 'ingresses'], ['policies', 'policies'])},
     place('scalers', '/scalers/', Gauge, true),
@@ -103,6 +104,14 @@ const LISTS: Record<string, PlaceName> = Object.fromEntries((Object.entries({pod
  * @param within whether it belongs to a namespace: what somebody added has a list there, or stands among all kinds
  */
 export const listOfKind = (res: string, within: boolean): PlaceName => LISTS[res] ?? (within && isCustom(kindOfKey(res)) ? 'customs' : 'kinds')
+
+/**
+ * The list the form of a kind belongs to, as an address names it
+ */
+export const listOfForm = (kind: string | undefined): string | undefined => {
+    const found = Object.values(KINDS).find((each) => each.kind === kind)
+    return found && keyOfKind(found)
+}
 
 const isIn = (places: readonly Place[], name: PlaceName | undefined): boolean => places.some((each: Place) => each.name === name)
 
@@ -181,9 +190,10 @@ export function editHref(one: { namespace: string, kind: WorkloadKind, name: str
 
 /**
  * The page for a new workload
+ * @param kind what it begins as; none: a Deployment
  */
-export function createHref(namespace: string): string {
-    return `/create/?ns=${encodeURIComponent(namespace)}`
+export function createHref(namespace: string, kind?: WorkloadKind): string {
+    return `/create/?ns=${encodeURIComponent(namespace)}${kind ? `&kind=${kind}` : ''}`
 }
 
 /**
@@ -193,7 +203,12 @@ export function copyHref({namespace, kind, name}: { namespace: string, kind: Wor
     return `/create/?ns=${encodeURIComponent(namespace)}&of=${encodeURIComponent(namespace)}&from=${encodeURIComponent(`${kind}/${name}`)}`
 }
 
-export const listOfWorkloads = (namespace: string): string => `/workloads/?ns=${encodeURIComponent(namespace)}`
+export const listOfWorkloads = (namespace: string, kind?: WorkloadKind): string => `/workloads/?ns=${encodeURIComponent(namespace)}${kind ? `&kind=${kind}` : ''}`
+
+/**
+ * The kind of the first one of those a page is about: the list it was opened from
+ */
+export const kindPicked = (pick: string | undefined): WorkloadKind | undefined => pick?.split('/')[0] as WorkloadKind | undefined
 
 /**
  * A page about some workloads of a namespace: to change their images, or to take them along as a file. Without any, all of them

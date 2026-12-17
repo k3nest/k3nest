@@ -31,6 +31,7 @@ export const zh: Messages = {
         nodes: '节点', activity: '操作记录', settings: '设置', resources: '资源', search: '搜索'
     },
     sub: {
+        Deployment: '部署', StatefulSet: '有状态副本集', DaemonSet: '守护进程集', CronJob: '定时任务', Job: '任务',
         nodeList: '集群结构', tailnet: '外部节点网络',
         ingressClasses: '入口类', ports: '节点端口', drivers: '存储驱动', storageClasses: '存储类', persistentVolumes: '存储卷',
         releases: '已安装', charts: 'Chart', repositories: '仓库',
@@ -471,7 +472,7 @@ export const zh: Messages = {
         problem: {required: '必填项', name: '仅支持小写字母、数字和连字符，不超过 63 个字符'}
     },
     creation: {
-        title: '创建工作负载', text: '填写基本信息和容器信息后即可创建，其余部分按需设置。', review: '确认创建', open: '打开工作负载', made: (name: string) => `${name} 已创建`,
+        title: '创建工作负载', titleOf: (kind: string) => `创建${kind}`, text: '填写基本信息和容器信息后即可创建，其余部分按需设置。', review: '确认创建', open: '打开工作负载', made: (name: string) => `${name} 已创建`,
         wrong: (count: number) => `${count} 处填写有误，请修正后创建`, leave: '填写的内容尚未提交，离开后将丢失。', discard: '放弃创建', nameOf: '<名称>', labelNote: (label: string) => `系统将自动添加标签 ${label}，并作为选择算符使用。`,
         kindNote: {
             Deployment: '适用于无状态应用，可随时增减副本并滚动更新。', StatefulSet: '适用于有状态应用，每个容器组具有固定的名称和独立的存储卷。', DaemonSet: '在每个节点上运行一个容器组，适用于日志采集、监控等组件。',
@@ -568,7 +569,7 @@ export const zh: Messages = {
     lists: {
         select: {
             title: '选择算符', label: '标签选择算符', field: '字段选择器', go: '查询', clear: (name: string) => `清除${name}`, by: (label: string) => `按标签 ${label} 筛选`, all: (count: number) => `显示全部 ${count} 个标签`, note: '选择标签后，列表仅显示具有该标签的资源。',
-            none: '没有符合条件的资源', noneText: '请检查标签选择算符和字段选择器。', without: (kinds: string[]) => `${kinds.join('、')}不支持该字段，未包含在结果中。`
+            none: '没有符合条件的资源', noneText: '请检查标签选择算符和字段选择器。'
         },
         reading: '正在加载', readingMany: (count: number) => `正在加载，已读取 ${count} 个`, filter: '按任意列筛选', count: (count: number) => `共 ${count} 个`, name: '名称', age: '存在时长',
         none: (kind: string) => `暂无${/^[A-Za-z]/.test(kind) ? ' ' : ''}${kind}`, noneText: '该命名空间中没有此类资源。', noneAll: '集群中没有此类资源。',

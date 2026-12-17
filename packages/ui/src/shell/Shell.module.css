@@ -231,6 +231,12 @@
     margin: 0 -4px;
     padding: 0 4px;
     scrollbar-width: none;
+    /* A line where there is more to scroll: what belongs to the content covers it at the ends */
+    background:
+        linear-gradient(var(--page) 60%, transparent) top / 100% 12px no-repeat local,
+        linear-gradient(transparent, var(--page) 40%) bottom / 100% 12px no-repeat local,
+        linear-gradient(var(--line), transparent) top / 100% 8px no-repeat scroll,
+        linear-gradient(transparent, var(--line)) bottom / 100% 8px no-repeat scroll;
 }
 
 .part {
@@ -258,6 +264,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
+    width: 100%;
     min-height: max(30px, var(--row));
     padding: 0 10px;
     border-radius: var(--r-md);
@@ -280,12 +287,20 @@
 
 .entry[aria-current] {
     background: var(--selected);
+}
+
+.entry:is([aria-current], [data-here]) {
     color: var(--accent-text);
     font-weight: 600;
 }
 
-.entry[aria-current] svg {
+.entry:is([aria-current], [data-here]) svg {
     color: var(--accent-text);
+}
+
+/* Closed, it stands for the part one is on */
+.entry[data-here][aria-expanded="false"] {
+    background: var(--selected);
 }
 
 .count {
@@ -295,16 +310,52 @@
     color: var(--text-3);
 }
 
-.entry[aria-current] .count {
+.entry:is([aria-current], [data-here]) .count {
     color: inherit;
 }
 
-/* The parts of the place one is on, under its icon */
+.arrow {
+    margin-left: auto;
+    transition: rotate 200ms ease-out;
+}
+
+.count + .arrow {
+    margin-left: 0;
+}
+
+.entry[aria-expanded="true"] .arrow {
+    rotate: 90deg;
+}
+
+.fold {
+    display: grid;
+    grid-template-rows: 0fr;
+    visibility: hidden;
+    opacity: 0;
+    transition: grid-template-rows 200ms ease-out, opacity 160ms ease-out, visibility 200ms;
+}
+
+.fold[data-open] {
+    grid-template-rows: 1fr;
+    visibility: visible;
+    opacity: 1;
+}
+
+/* The parts of a place, under its icon */
 .sub {
     display: grid;
     gap: 1px;
-    margin: 2px 0 6px;
+    min-height: 0;
     padding-left: 27px;
+    overflow: hidden;
+}
+
+.sub > li:first-child {
+    margin-top: 2px;
+}
+
+.sub > li:last-child {
+    margin-bottom: 6px;
 }
 
 .subEntry {
@@ -327,6 +378,7 @@
 }
 
 .subEntry[aria-current] {
+    background: var(--selected);
     color: var(--accent-text);
     font-weight: 600;
 }

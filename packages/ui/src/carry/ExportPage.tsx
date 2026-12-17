@@ -21,7 +21,7 @@ import {EmptyState} from '../overview/Empty'
 import {Check} from '../parts/Check'
 import {Push} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
-import {listOfWorkloads} from '../shell/nav'
+import {kindPicked, listOfWorkloads} from '../shell/nav'
 import {tell} from '../shell/notice'
 import {SpacePage} from '../shell/SpacePage'
 import {fileOf, nameOfFile, saveText, timeOf} from './file'
@@ -160,9 +160,10 @@ function Choosing({namespace, slot}: { namespace: string, slot: HTMLElement | nu
  */
 export function ExportPage() {
     const {t} = useWords()
+    const pick: string | undefined = useQuery('pick')
     const [slot, setSlot] = useState<HTMLElement | null>(null)
     return (
-        <SpacePage name={t.carry.title} back={(namespace: string) => <Link href={listOfWorkloads(namespace)} className={cx('ctl', e.back)}><ChevronLeft size={18} aria-hidden/>{t.place.workloads}</Link>} actions={() => <span ref={setSlot}/>}>
+        <SpacePage name={t.carry.title} back={(namespace: string) => <Link href={listOfWorkloads(namespace, kindPicked(pick))} className={cx('ctl', e.back)}><ChevronLeft size={18} aria-hidden/>{t.place.workloads}</Link>} actions={() => <span ref={setSlot}/>}>
             {(namespace: string) => (
                 <div className={e.page}>
                     <header className={e.title}><h1>{t.carry.title}</h1><p>{t.carry.text}</p></header>
