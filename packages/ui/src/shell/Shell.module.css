@@ -58,8 +58,13 @@
     flex: 1;
     min-width: 0;
     container: main / inline-size;
-    padding-bottom: 64px;
     transition: filter 240ms ease-out;
+}
+
+/* The end of the page can be scrolled clear of the running operation, which lies over it in the corner. On a phone the bar at the
+   bottom has its own room */
+:global(:root:is([data-capsule="corner"], [data-capsule="middle"])) .main {
+    padding-bottom: 64px;
 }
 
 :is([data-frozen] .content, .content[data-frozen]) .main {

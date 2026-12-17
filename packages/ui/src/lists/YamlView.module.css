@@ -1,8 +1,22 @@
 .frame {
     border-radius: var(--r-lg);
     background: var(--surface);
-    box-shadow: 0 0 0 1px var(--line);
+    border: 1px solid var(--line);
     overflow: hidden;
+}
+
+.frame[data-fill] {
+    display: flex;
+    flex-direction: column;
+}
+
+.frame[data-fill] .code {
+    flex: 1;
+    min-height: 0;
+}
+
+.frame[data-fill] .code :global(.cm-editor) {
+    height: 100%;
 }
 
 .bar {

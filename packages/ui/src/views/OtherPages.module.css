@@ -2,7 +2,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
-    padding: 6px var(--margin) 40px;
+    padding: 6px var(--margin) 20px;
 }
 
 /* A setting and its switch belong together: they are not pulled apart over a whole screen, the groups stand side by side */
@@ -11,7 +11,15 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 10px 24px;
+}
+
+.parts {
     align-items: start;
+}
+
+/* Those side by side are as high as the highest of them (user's wish, 2026-12-17) */
+.groups > section {
+    grid-template-rows: auto 1fr;
 }
 
 .groups > section,

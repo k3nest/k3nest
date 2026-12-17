@@ -37,7 +37,7 @@ interface Status {
 }
 
 /**
- * So many events fit above a pod
+ * So many events stand above a pod where the page is narrow
  */
 const EVENTS: number = 5
 
@@ -65,19 +65,21 @@ export interface PodSteps {
 }
 
 /**
- * What Kubernetes has just said about a pod, the latest last, as it happened
+ * What Kubernetes has just said about a pod, the latest first. Where it fills its column it is as high as the column leaves it,
+ * however many there are, also none: they come and go, and nothing beside them moves (user's wish, 2026-12-17)
  */
-function Happened({namespace, name, onEvents}: { namespace: string, name: string, onEvents?: () => void }) {
+function Happened({namespace, name, fill, onEvents}: { namespace: string, name: string, fill: boolean, onEvents?: () => void }) {
     const words: Words = useWords()
     const {t, reasons, format} = words
     const state: ListState = useList({path: `/api/v1/namespaces/${encodeURIComponent(namespace)}/events`, fieldSelector: `involvedObject.name=${name}`})
-    const events: KubeObject[] = (state.items ?? []).filter(({involvedObject}: KubeObject) => involvedObject?.kind === 'Pod').toSorted((one: KubeObject, other: KubeObject) => seenAt(one).localeCompare(seenAt(other)))
-    if (!events.length) return null
+    const events: KubeObject[] = (state.items ?? []).filter(({involvedObject}: KubeObject) => involvedObject?.kind === 'Pod').toSorted((one: KubeObject, other: KubeObject) => seenAt(other).localeCompare(seenAt(one)))
+    if (!events.length && !fill) return null
     return (
-        <section className={s.events}>
-            <h3>{t.pod.events}<span className="num">{events.length}</span>{onEvents && events.length > EVENTS ? <Push small look="quiet" onPress={onEvents}>{t.pod.allEvents}</Push> : null}</h3>
-            <ul>
-                {events.slice(-EVENTS).map((event: KubeObject) => {
+        <section className={s.events} data-fill={fill || undefined}>
+            <h3>{t.pod.events}{events.length ? <span className="num">{events.length}</span> : null}{onEvents && !fill && events.length > EVENTS ? <Push small look="quiet" onPress={onEvents}>{t.pod.allEvents}</Push> : null}</h3>
+            {state.items && !events.length ? <p className={s.quiet}>{t.lists.events.none}</p> : null}
+            <ul tabIndex={fill ? 0 : undefined} aria-label={t.pod.events}>
+                {(fill ? events : events.slice(0, EVENTS)).map((event: KubeObject) => {
                     const warning: boolean = event.type === 'Warning'
                     const count: number = event.series?.count ?? event.count ?? 1
                     return (
@@ -199,10 +201,13 @@ export function PodDetail({object, view, owner, head, ...steps}: { object: KubeO
     const states: Status[] = [...containerStatuses, ...initContainerStatuses]
     const used: PodUse | undefined = useUsage(phase === 'Running' ? namespace : undefined).get(name)
     const card = (container: Container, init: boolean): ReactNode => <ContainerCard key={`${init}/${container.name}`} container={container} init={init} status={states.find((each: Status) => each.name === container.name)} volumes={volumes} namespace={namespace} used={used?.containers[container.name]} {...steps}/>
+    const {size, short} = useScreen()
+    const fill: boolean = size !== 'compact' && size !== 'medium' && !short
+    const happened: ReactNode = <Happened namespace={namespace} name={name} fill={fill} onEvents={steps.onEvents}/>
     const fact = (title: string, value: ReactNode): ReactNode => <div><dt>{title}</dt><dd>{value}</dd></div>
     return (
-        <section className={s.detail} aria-label={t.pod.detail(name)}>
-            <Happened namespace={namespace} name={name} onEvents={steps.onEvents}/>
+        <section className={s.detail} data-fill={fill || undefined} aria-label={t.pod.detail(name)}>
+            {fill ? null : happened}
             <div className={s.card}>
                 {head ? (
                     <header className={s.head}>
@@ -223,6 +228,7 @@ export function PodDetail({object, view, owner, head, ...steps}: { object: KubeO
                 </dl>
                 <div className={s.containers}>{containers.map((container: Container) => card(container, false))}{initContainers.map((container: Container) => card(container, true))}</div>
             </div>
+            {fill ? happened : null}
         </section>
     )
 }

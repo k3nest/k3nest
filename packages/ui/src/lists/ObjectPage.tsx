@@ -14,10 +14,12 @@ import {setQuery, useNamespaceName, useQuery} from '../lib/address'
 import {useClock} from '../lib/clock'
 import {cx} from '../lib/cx'
 import {KeepActions} from '../keep/KeepActions'
-import {useScreen} from '../lib/size'
+import {belowHere} from '../lib/room'
+import {roomy, useScreen, type Screen} from '../lib/size'
 import {useWords, type Words} from '../i18n'
 import {EmptyState, Refused} from '../overview/Empty'
 import {Age} from '../parts/Age'
+import {Filled} from '../parts/Filled'
 import {MiddleText} from '../parts/MiddleText'
 import {Push} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
@@ -61,18 +63,20 @@ interface Condition {
     lastTransitionTime?: string
 }
 
+const conditionsOf = ({status}: KubeObject): Condition[] => Array.isArray(status?.conditions) ? status.conditions : []
+
 /**
  * What every object has, whatever kind it is
  */
-export function About({object, kind, children}: { object: KubeObject, kind: string, children?: ReactNode }) {
+export function About({object, kind, scrolls, children}: { object: KubeObject, kind: string, scrolls?: boolean, children?: ReactNode }) {
     const {t, format} = useWords()
-    const {metadata, status} = object
+    const {metadata} = object
     const owner = metadata.ownerReferences?.find((each) => each.controller) ?? metadata.ownerReferences?.[0]
-    const conditions: Condition[] = Array.isArray(status?.conditions) ? status.conditions : []
+    const conditions: Condition[] = conditionsOf(object)
     return (
         <div className={s.room}>
             <div className={s.about}>
-                <div className={s.special}>
+                <div className={s.special} tabIndex={scrolls ? 0 : undefined}>
                     {children}
                     {conditions.length ? (
                         <section className={s.box}>
@@ -81,7 +85,7 @@ export function About({object, kind, children}: { object: KubeObject, kind: stri
                         </section>
                     ) : null}
                 </div>
-                <div className={s.plain}>
+                <div className={s.plain} tabIndex={scrolls ? 0 : undefined}>
                     <section className={s.box}>
                         <h2>{t.object.about}</h2>
                         <dl className={s.facts}>
@@ -238,7 +242,8 @@ function One({res, name, given}: { res: string, name: string, given: string | un
     const go = useGo()
     const scope: string | undefined = useNamespaceName()
     const tab: string | undefined = useQuery('tab')
-    const {size, short} = useScreen()
+    const screen: Screen = useScreen()
+    const {size, short} = screen
     const large: boolean = size === 'ultra' && !short
     const log: string | undefined = useQuery('log')
     const shell: string | undefined = useQuery('shell')
@@ -278,27 +283,29 @@ function One({res, name, given}: { res: string, name: string, given: string | un
             : title === 'Pod' ? <PodDetail object={object} view={pod} onLogs={(container: string, previous: boolean) => setQuery({...large ? {} : {tab: 'logs'}, log: logOf({pod: name, container, previous})})} onEvents={() => setQuery({tab: 'events'})}
                 onTerminal={terminals ? (container: string) => setQuery({tab: 'terminal', shell: `${name}/${container}`}) : undefined}/> : null
     const away = (): void => go(query ? `${href}${href.includes('?') ? '&' : '?'}res=${encodeURIComponent(query)}` : href)
-    const yaml: ReactNode = <Suspense fallback={<p className={s.none}>{t.lists.reading}</p>}><YamlView object={object} name={name} kind={title === 'Pod' ? undefined : {...kind, kind: title, namespaced: !!given}}/></Suspense>
+    const yaml = (fill: boolean): ReactNode => <Suspense fallback={<p className={s.none}>{t.lists.reading}</p>}><YamlView object={object} name={name} fill={fill} kind={title === 'Pod' ? undefined : {...kind, kind: title, namespaced: !!given}}/></Suspense>
     const owner: string | undefined = workload ? `${t.kind[workload.kind]} ${workload.name}` : instance && `${instance.kind} ${instance.name}`
     const pods: PodView[] = pod ? [pod] : running?.pods ?? []
     const first: string = running ? 'run' : 'about'
     const said: PodView | InstanceView | undefined = pod ?? running
+    //As high as the window has room, and scrolling by itself: beside a log or YAML, and a pod with its events
+    const room: boolean = large && !secret || !!pod && roomy(screen)
     const tabs: TabView[] = [
         ...running ? [{id: 'run', text: t.workload.tab.run, body: (
             <PodsBeside namespace={given ?? ''} name={name} owner={owner!} pods={pods} usage={usage} terminals={terminals} title={<>{t.workload.pods}<span className="num">{t.running.ready(running.ready, running.wanted)}</span><PodCells workload={running} large/></>}/>
         )}] : [],
         ...hidden ? [] : [{id: 'about', text: title === 'Pod' ? t.workload.tab.run : t.object.about, body: (
-            <div className={s.halves} data-two={large && (!!pod || !secret) || undefined}>
-                <About object={object} kind={title}>{special}</About>
+            <div ref={belowHere} className={s.halves} data-room={room || undefined} data-two={!large || !pod && secret ? undefined : special || conditionsOf(object).length ? 'both' : 'plain'}>
+                <About object={object} kind={title} scrolls={room}>{special}</About>
                 {/* A large screen has room for what one would open next: the log of a pod, the YAML of everything else */}
-                {large ? pod ? <PodLog namespace={given ?? ''} pod={pod} object={object}/> : secret ? null : yaml : null}
+                {large ? pod ? <PodLog namespace={given ?? ''} pod={pod} object={object}/> : secret ? null : <Filled>{yaml(true)}</Filled> : null}
             </div>
         )}],
         ...pods.length ? [{id: 'logs', text: t.workload.tab.logs, body: <Suspense fallback={null}><LogView key={log} namespace={given ?? ''} pods={pods} name={name} first={readLog(log)}/></Suspense>}] : [],
         ...pods.length && terminals ? [{id: 'terminal', text: t.workload.tab.terminal, stays: true as const, body: <Suspense fallback={null}><ContainerTerminal namespace={given ?? ''} pods={pods} {...pod ? {objects: [object]} : {}} wanted={shellOf(shell)} onChoose={({pod, container}: Shell) => setQuery({shell: `${pod}/${container}`})}/></Suspense>}] : [],
         {id: 'events', text: t.object.events, body: <Events namespace={given} about={isAbout}/>},
         //The YAML of a Secret is its values
-        ...secret || hidden ? [] : [{id: 'yaml', text: t.object.yaml, body: yaml}]
+        ...secret || hidden ? [] : [{id: 'yaml', text: t.object.yaml, body: yaml(false)}]
     ]
     return (
         <Page back={back} name={name} title={null} actions={title === 'Pod' ? <>{workload && may && workload.kind !== 'Job' ? <Push icon={Pencil} onPress={() => go(editHref(workload))}>{t.action.edit}</Push> : null}<RemovePod object={object} owner={owner}/></> : title === 'ConfigMap' || title === 'Secret' && secret ? <KeepActions kind={title} object={object} fixed={!!object.immutable} onRemoved={away}/>

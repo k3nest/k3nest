@@ -4,7 +4,7 @@
     gap: 14px;
     align-content: start;
     min-width: 0;
-    padding: 4px var(--margin) 40px;
+    padding: 4px var(--margin) 20px;
 }
 
 .back {
@@ -78,52 +78,96 @@
     background: color-mix(in srgb, var(--warn) var(--tint), transparent);
 }
 
+/* What stands side by side ends on one line: the last panel of each column takes the rest (user's wish, 2026-12-17) */
 .halves {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
-    align-items: start;
 }
 
 .halves[data-two] {
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
 }
 
+/* Beside a log or YAML, and a pod with its events: as high as the window has room, and what has more scrolls by itself */
+.halves[data-room] {
+    grid-template-rows: minmax(0, 1fr);
+    height: max(340px, calc(100dvh - var(--from, 260px) - var(--below)));
+}
+
+.halves[data-room] :is(.room, .about) {
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+}
+
+.halves[data-room] :is(.about, .about > div) {
+    overflow-y: auto;
+    min-height: 0;
+    border-radius: var(--r-lg);
+    scrollbar-width: thin;
+}
+
+/* Only what every object has: one column is enough for it, and the YAML gets the room */
+.halves[data-two="plain"] {
+    grid-template-columns: minmax(340px, 1fr) minmax(0, 2.2fr);
+}
+
 /* What is in it goes by the width it is given, which is half of the screen on a large one */
 .room {
     container: about / inline-size;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     min-width: 0;
 }
 
 .about {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
     gap: 14px;
-    align-items: start;
+    min-width: 0;
 }
 
 .about > div {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
     gap: 14px;
-    align-content: start;
     min-width: 0;
+}
+
+.about > *,
+.about > div > * {
+    flex-shrink: 0;
 }
 
 .about > div:empty {
     display: none;
 }
 
+.about > :last-child,
+.about > div > :last-child {
+    flex-grow: 1;
+}
+
+/* The events of a pod use the rest better than what is below them */
+.special > [data-fill] {
+    flex-grow: 1;
+}
+
+.special:has(> [data-fill]) > .box {
+    flex-grow: 0;
+}
+
 @container about (min-width: 820px) {
     .about {
+        display: grid;
         grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr);
     }
 
     /* Nothing special about it: what all objects have takes the whole width */
-    .special:empty + .plain {
+    .about > .special:empty + .plain {
+        display: grid;
         grid-column: 1 / -1;
-        grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
-        align-items: start;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 }
 
@@ -132,21 +176,17 @@
         grid-template-columns: minmax(0, 2fr) minmax(0, 1.3fr);
     }
 
-    .plain {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .special:has(> :nth-child(2)) {
+    .about > .special:has(> .box:nth-child(2)) {
+        display: grid;
         grid-template-columns: repeat(auto-fit, minmax(min(480px, 100%), 1fr));
     }
 }
-
 
 .box {
     padding: 14px 16px;
     border-radius: var(--r-lg);
     background: var(--surface);
-    box-shadow: 0 0 0 1px var(--line);
+    box-shadow: inset 0 0 0 1px var(--line);
     min-width: 0;
 }
 
@@ -208,6 +248,7 @@
 
 .pairs dd {
     font: var(--t-code);
+    overflow-wrap: anywhere;
 }
 
 .values {

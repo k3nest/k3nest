@@ -9,15 +9,17 @@ import {isAdministrator, useNamespaces} from '../create/where'
 import {KINDS, pathOfKind} from '../data/kinds'
 import type {ListState} from '../data/list'
 import {useList, useReachable, useSnapshot} from '../data/store'
-import {Cell, Group, Wrong} from '../edit/parts'
+import {Group, Wrong} from '../edit/parts'
 import {useWords, type Words} from '../i18n'
 import {useQuery} from '../lib/address'
 import {cx} from '../lib/cx'
 import {useGo} from '../lib/Link'
+import {belowHere} from '../lib/room'
 import {NotYet} from '../lists/KindList'
 import {Refused} from '../overview/Empty'
 import {Check} from '../parts/Check'
 import {Choice} from '../parts/Choice'
+import {Combo} from '../parts/Combo'
 import {Field} from '../parts/Field'
 import {Window} from '../parts/Float'
 import {Fold} from '../parts/Fold'
@@ -120,9 +122,9 @@ function Form({charts, former, first, where, then, proposed}: { charts: readonly
                     <p role="status" data-bad={tried && faults > 0 || undefined}>{tried && faults ? t.creation.wrong(faults) : former ? t.helm.now(former.detail.release.chart, former.detail.release.version) : then ? t.helm.then(then) : t.helm.installText}</p>
                 </header>
                 {reason ? <div className={s.failed} role="alert"><StatusMark mark="failed" size={17} silent/><div><p>{reasons.text(reason, words)}</p>{reason.raw ? <pre>{reason.raw}</pre> : null}</div></div> : null}
-                <div className={e.groups}>
+                <div ref={belowHere} className={s.install} data-room>
                     <Group title={t.helm.chart} note={t.helm.chartNote}>
-                        <div className={s.label}><span>{t.helm.chart}</span><Cell label={t.helm.chart} value={chart} options={charts.map((one: HelmChart) => one.name)} placeholder="jetstack/cert-manager" wrong={tried && wrong.chart} onChange={(to: string) => {
+                        <div className={s.label}><span>{t.helm.chart}</span><Combo tall label={t.helm.chart} value={chart} options={charts.map((one: HelmChart) => one.name)} placeholder="jetstack/cert-manager" wrong={tried && wrong.chart} onChange={(to: string) => {
                             setChart(to)
                             if (!former) setVersion(undefined)
                         }}/></div>
@@ -137,18 +139,18 @@ function Form({charts, former, first, where, then, proposed}: { charts: readonly
                         {former ? <dl className={e.fixed}><dt>{t.helm.release}</dt><dd><code>{release}</code></dd><dt>{t.editor.namespace}</dt><dd><code>{place}</code></dd></dl> : (
                             <div className={e.two}>
                                 <Field label={t.helm.release} code value={name} placeholder={fits ? calledAfter(given) : ''} onChange={setName} wrong={tried && wrong.release ? t.helm.wrong.release : undefined} note={t.editor.fixed}/>
-                                <div className={s.label}><span>{t.editor.namespace}</span><Cell label={t.editor.namespace} value={namespace} options={namespaces} placeholder={release || t.editor.namespace} wrong={tried && wrong.namespace} onChange={setNamespace}/>{place && fresh ? <small>{t.helm.newNamespace(place)}</small> : null}</div>
+                                <div className={s.label}><span>{t.editor.namespace}</span><Combo tall label={t.editor.namespace} value={namespace} options={namespaces} placeholder={release || t.editor.namespace} wrong={tried && wrong.namespace} onChange={setNamespace}/>{place && fresh ? <small>{t.helm.newNamespace(place)}</small> : null}</div>
                             </div>
                         )}
                         <Stepper label={t.helm.timeout} value={timeout} min={1} max={60} unit={t.helm.minutes} onChange={setTimeoutOf}/>
                         <Check label={former ? t.helm.undo : t.helm.undoInstall} note={former ? t.helm.undoNote : t.helm.undoInstallNote} value={undo} onChange={setUndo}/>
                     </Group>
-                    <Group title={t.helm.values} note={former ? t.helm.valuesNoteUpgrade : t.helm.valuesNote}>
-                        <div className={s.yaml}><Suspense fallback={null}><YamlEditor value={values} onChange={setValues} label={t.helm.values} quiet hint={t.helm.valuesHint}/></Suspense></div>
+                    <Group fill title={t.helm.values} note={former ? t.helm.valuesNoteUpgrade : t.helm.valuesNote}>
+                        <div className={cx(s.yaml, s.fills)}><Suspense fallback={null}><YamlEditor value={values} onChange={setValues} label={t.helm.values} quiet hint={t.helm.valuesHint}/></Suspense></div>
                         <Wrong>{bad === 'several' ? t.helm.wrong.several : bad === 'kind' ? t.helm.wrong.kind : bad}</Wrong>
                     </Group>
-                    <Group title={t.helm.defaults} aside={<Choice<'values' | 'readme'> label={t.helm.defaults} value={beside} onChange={setBeside} options={[{id: 'values', text: t.helm.defaultValues}, {id: 'readme', text: t.helm.readme}]}/>}>
-                        {details.value ? beside === 'values' ? <div className={s.yaml}><Suspense fallback={null}><ReadOnly text={details.value.values} label={t.helm.defaultValues}/></Suspense></div> : details.value.readme.trim() ? <Suspense fallback={null}><Readme key={chart} text={details.value.readme} label={t.helm.readme}/></Suspense> : <p className={s.text}>{t.helm.noReadme}</p>
+                    <Group fill title={t.helm.defaults} aside={<Choice<'values' | 'readme'> label={t.helm.defaults} value={beside} onChange={setBeside} options={[{id: 'values', text: t.helm.defaultValues}, {id: 'readme', text: t.helm.readme}]}/>}>
+                        {details.value ? beside === 'values' ? <div className={cx(s.yaml, s.fills)}><Suspense fallback={null}><ReadOnly text={details.value.values} label={t.helm.defaultValues}/></Suspense></div> : details.value.readme.trim() ? <div className={s.fills}><Suspense fallback={null}><Readme key={chart} text={details.value.readme} label={t.helm.readme}/></Suspense></div> : <p className={s.text}>{t.helm.noReadme}</p>
                             : <p className={details.reason ? s.bad : s.text} role="status">{details.reason ? reasons.text(details.reason, words) : details.busy ? t.helm.fetching : t.helm.chooseFirst}</p>}
                         {details.reason?.raw ? <pre className={s.raw}>{details.reason.raw}</pre> : null}
                     </Group>

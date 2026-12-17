@@ -83,10 +83,10 @@ export function SettingsPage() {
                 <K3sDownloads/>
                 <section>
                     <h2 id="about">{t.settings.about}</h2>
-                    <div className={s.list}>
-                        <div className={s.row}><span className={s.brand}><BrandMark size={34}/><span><b>k3nest</b><small>{t.settings.aboutText}</small></span></span></div>
-                    </div>
-                    <ul className={s.list}><li><Link href="/licences/"><Scale size={20} strokeWidth={1.6} aria-hidden/><span>{t.settings.licences}</span><ChevronRight size={16} aria-hidden/></Link></li></ul>
+                    <ul className={s.list}>
+                        <li className={s.row}><span className={s.brand}><BrandMark size={34}/><span><b>k3nest</b><small>{t.settings.aboutText}</small></span></span></li>
+                        <li><Link href="/licences/"><Scale size={20} strokeWidth={1.6} aria-hidden/><span>{t.settings.licences}</span><ChevronRight size={16} aria-hidden/></Link></li>
+                    </ul>
                 </section>
             </div></div>
         </Page>

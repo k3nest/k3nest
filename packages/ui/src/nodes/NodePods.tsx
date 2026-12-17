@@ -30,5 +30,5 @@ export function NodePods({node}: { node: string }) {
         })
     }, [state.items, reasons, words])
     if (!state.items) return <NotYet state={state}/>
-    return <DataTable label={t.nodes.podsHere} columns={columns} rows={rows} spaced aged empty={<EmptyState icon={Inbox} title={t.nodes.noPods}><p/></EmptyState>}/>
+    return <DataTable label={t.nodes.podsHere} columns={columns} rows={rows} bare spaced aged empty={<EmptyState icon={Inbox} title={t.nodes.noPods}><p/></EmptyState>}/>
 }

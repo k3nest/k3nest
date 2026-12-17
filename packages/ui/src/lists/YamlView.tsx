@@ -22,8 +22,9 @@ const YamlEdit = lazy(() => import('./YamlEdit'))
 /**
  * An object as YAML, to read. Loaded when it is opened
  * @param kind when it may be edited by who has the right to
+ * @param fill whether it is as high as what it stands in, and scrolls: otherwise it is as long as its text
  */
-export function YamlView({object, name, above, kind, onSaved}: { object: KubeObject, name: string, above?: ReactNode, kind?: Kind, onSaved?: () => void }) {
+export function YamlView({object, name, above, kind, fill, onSaved}: { object: KubeObject, name: string, above?: ReactNode, kind?: Kind, fill?: boolean, onSaved?: () => void }) {
     const words: Words = useWords()
     const {t, language} = words
     const place = useRef<HTMLDivElement>(null)
@@ -61,7 +62,7 @@ export function YamlView({object, name, above, kind, onSaved}: { object: KubeObj
         if (editor.state.doc.toString() !== text) editor.dispatch({changes: {from: 0, to: editor.state.doc.length, insert: text}})
     }, [text, name, language])
     return (
-        <div className={s.frame}>
+        <div className={s.frame} data-fill={fill || undefined}>
             <div className={s.bar}>
                 {above}
                 <span className={s.right}>

@@ -2,7 +2,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
-    padding: 4px var(--margin) 40px;
+    padding: 4px var(--margin) 20px;
 }
 
 .back {
@@ -68,16 +68,16 @@
     color: var(--text-3);
 }
 
+/* What stands side by side begins and ends on one line: the last panel of each column takes the rest (user's wish, 2026-12-17) */
 .now {
     display: grid;
     gap: 14px;
-    align-items: start;
 }
 
 .box {
     min-width: 0;
     padding: 14px 16px 16px;
-    border-radius: var(--r-xl);
+    border-radius: var(--r-lg);
     background: var(--surface);
     box-shadow: inset 0 0 0 1px var(--line);
 }
@@ -179,19 +179,23 @@
 }
 
 .beside {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
     gap: 14px;
-}
-
-.pods {
     min-width: 0;
 }
 
-.pods > h2 {
-    padding: 2px 4px 8px;
-    font: var(--t-name);
-    color: var(--text-2);
+.beside > :last-child {
+    flex-grow: 1;
+}
+
+/* A list in a panel goes from edge to edge */
+.box > .history {
+    margin: 0 -16px;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
 }
 
 @container main (min-width: 860px) {

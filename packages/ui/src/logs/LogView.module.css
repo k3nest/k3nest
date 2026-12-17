@@ -2,10 +2,10 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    height: max(380px, calc(100dvh - var(--from, 260px) - 20px));
+    height: max(380px, calc(100dvh - var(--from, 260px) - var(--below)));
     border-radius: var(--r-lg);
     background: var(--surface);
-    box-shadow: 0 0 0 1px var(--line);
+    border: 1px solid var(--line);
     overflow: hidden;
 
     /* 4.5:1 and more on the surface, for each theme */
@@ -24,6 +24,7 @@
     inset: 0;
     z-index: 60;
     height: auto;
+    border: 0;
     border-radius: 0;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }

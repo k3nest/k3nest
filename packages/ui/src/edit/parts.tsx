@@ -42,9 +42,9 @@ export function sayer(problems: Problems, words: Record<string, string>, all: bo
 /**
  * Fields that belong together, under a name
  */
-export function Group({title, note, wide, aside, children}: { title: string, note?: ReactNode, wide?: boolean, aside?: ReactNode, children: ReactNode }) {
+export function Group({title, note, wide, fill, aside, children}: { title: string, note?: ReactNode, wide?: boolean, fill?: boolean, aside?: ReactNode, children: ReactNode }) {
     return (
-        <section className={s.group} data-wide={wide || undefined}>
+        <section className={s.group} data-wide={wide || undefined} data-fill={fill || undefined}>
             <header><h3>{title}</h3>{aside}{note ? <p>{note}</p> : null}</header>
             {children}
         </section>

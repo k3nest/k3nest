@@ -25,13 +25,17 @@ interface PodCardsProps {
      */
     versions?: Revision[]
     chosen?: string
+    /**
+     * So many that the list scrolls by itself
+     */
+    many?: boolean
     onChoose?: (pod: string) => void
 }
 
 /**
  * The pods of a workload to choose from: each is chosen for what stands beside them, or leads to its own page when nothing can
  */
-export function PodCards({namespace, workload, pods, objects, usage, versions, chosen, onChoose}: PodCardsProps) {
+export function PodCards({namespace, workload, pods, objects, usage, versions, chosen, many, onChoose}: PodCardsProps) {
     const words: Words = useWords()
     const {t, reasons, format} = words
     if (!pods.length) return <p className={s.none}>{t.workload.noPods}</p>
@@ -55,7 +59,7 @@ export function PodCards({namespace, workload, pods, objects, usage, versions, c
         )
     }
     return (
-        <ul className={s.cards} aria-label={t.pod.choose}>
+        <ul className={s.cards} data-many={many || undefined} aria-label={t.pod.choose}>
             {pods.map((pod: PodView) => (
                 <li key={pod.name}>
                     {onChoose ? <button type="button" className={cx('ctl', s.card)} aria-pressed={pod.name === chosen} onClick={() => onChoose(pod.name)}>{inside(pod)}</button>

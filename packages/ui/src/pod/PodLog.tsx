@@ -4,8 +4,8 @@ import {lazy, Suspense} from 'react'
 import type {KubeObject, PodView} from 'shared/health'
 import type {LogChoice} from '../logs/LogView'
 import {useQuery} from '../lib/address'
+import {Filled} from '../parts/Filled'
 import {readLog} from './steps'
-import s from './PodLog.module.css'
 
 const LogView = lazy(() => import('../logs/LogView').then(({LogView: view}) => ({default: view})))
 
@@ -16,5 +16,5 @@ export function PodLog({namespace, pod, object}: { namespace: string, pod: PodVi
     const given: string | undefined = useQuery('log')
     const wanted: Partial<LogChoice> = readLog(given)
     const mine: boolean = wanted.pod === pod.name
-    return <div className={s.log}><Suspense fallback={null}><LogView key={`${pod.name}/${mine ? given : ''}`} namespace={namespace} pods={[pod]} objects={[object]} name={pod.name} first={mine ? wanted : undefined}/></Suspense></div>
+    return <Filled><Suspense fallback={null}><LogView key={`${pod.name}/${mine ? given : ''}`} namespace={namespace} pods={[pod]} objects={[object]} name={pod.name} first={mine ? wanted : undefined}/></Suspense></Filled>
 }

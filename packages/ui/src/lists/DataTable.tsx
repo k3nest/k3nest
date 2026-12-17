@@ -117,8 +117,12 @@ const Line = memo(function Line({row, columns, spaced, aged, marked, labelled, o
 /**
  * Many things of one kind, one line each: to look through, to sort, to find one by any of its words
  */
-export function DataTable({label, columns, rows, spaced = false, aged = true, latest = false, labelled = false, title, tools, acts, choice, empty}: {
+export function DataTable({label, columns, rows, spaced = false, aged = true, latest = false, labelled = false, bare, title, tools, acts, choice, empty}: {
     label: string
+    /**
+     * In a panel that has a surface already: the lines go from edge to edge of it
+     */
+    bare?: boolean
     columns: Column[]
     rows: Row[]
     /**
@@ -225,7 +229,7 @@ export function DataTable({label, columns, rows, spaced = false, aged = true, la
         </span>
     )
     return (
-        <div className={s.frame} ref={measure}>
+        <div className={s.frame} data-bare={bare || undefined} ref={measure}>
             <div className={s.tools}>
                 <SearchField className={s.filter} aria-label={t.overview.filter} value={text} onChange={setText}>
                     <Search size={15} strokeWidth={1.75} aria-hidden/>

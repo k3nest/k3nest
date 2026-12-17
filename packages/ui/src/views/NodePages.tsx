@@ -155,8 +155,8 @@ function One({name}: { name: string }) {
                                 </section>
                                 <Carries node={node.name}/>
                             </div>
-                            <section className={s.pods} aria-label={t.nodes.podsHere}><h2>{t.nodes.podsHere}</h2><NodePods node={node.name}/></section>
-                            {large && operations.length ? <section className={s.pods}><h2>{t.place.activity}</h2>{history}</section> : null}
+                            <section className={s.box} aria-label={t.nodes.podsHere}><h2>{t.nodes.podsHere}</h2><NodePods node={node.name}/></section>
+                            {large && operations.length ? <section className={s.box}><h2>{t.place.activity}</h2>{history}</section> : null}
                         </div>
                     )},
                     ...shells ? [{id: 'terminal', text: t.workload.tab.terminal, stays: true as const, body: <Suspense fallback={null}><NodeShell node={node}/></Suspense>}] : [],

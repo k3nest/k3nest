@@ -1,7 +1,7 @@
 .terminal {
     display: flex;
     flex-direction: column;
-    height: max(360px, calc(100dvh - var(--from, 260px) - 20px));
+    height: max(360px, calc(100dvh - var(--from, 260px) - var(--below)));
     min-width: 0;
     border-radius: var(--r-lg);
     background: #FFFFFF;

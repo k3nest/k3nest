@@ -11,6 +11,7 @@ import {reasonOf} from '../api/http'
 import {orders} from '../data/store'
 import {cx} from '../lib/cx'
 import {useScreen} from '../lib/size'
+import {belowHere} from '../lib/room'
 import {useWords, type Words} from '../i18n'
 import {MenuPush, type Item} from '../parts/Float'
 import {IconPush, Push} from '../parts/Push'
@@ -236,10 +237,7 @@ function Reading({namespace, name, pods, chosen, containers, container, choice, 
     }, [large])
     //As high as there is room below it
     const place = useRef<HTMLDivElement>(null)
-    useLayoutEffect(() => {
-        const element: HTMLDivElement | null = place.current
-        if (element) element.style.setProperty('--from', `${Math.round(element.getBoundingClientRect().top + scrollY)}px`)
-    }, [])
+    useLayoutEffect(() => belowHere(place.current), [])
 
     const restarted: boolean = pods.some((pod: PodView) => pod.restarts > 0 && (!choice.pod || pod.name === choice.pod))
     const waiting: number = session?.book.waiting ?? 0

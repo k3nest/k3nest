@@ -8,6 +8,7 @@ import type {ListState} from '../data/list'
 import {orders, useList} from '../data/store'
 import type {PodUse} from '../data/usage'
 import {setQuery, useQuery} from '../lib/address'
+import {belowHere} from '../lib/room'
 import {useScreen} from '../lib/size'
 import s from '../views/WorkloadPage.module.css'
 import {PodCards} from './PodCards'
@@ -35,6 +36,11 @@ interface PodsBesideProps {
 }
 
 /**
+ * More than so many are a list that scrolls by itself, so that what is below it stays in sight
+ */
+const FEW: number = 3
+
+/**
  * The pods on the left, and the chosen one beside them with all there is to it. Where there is no room beside them, a pod has
  * its own page
  */
@@ -48,12 +54,13 @@ export function PodsBeside({namespace, name, owner, title, pods, objects, usage,
     const chosen: PodView | undefined = pods.find((each: PodView) => each.name === wanted) ?? pods.find(({mark}: PodView) => mark === 'failed' || mark === 'warning') ?? pods[0]
     const whole: ListState = useList(beside && chosen ? {path: pathOfKind(KINDS.pods, namespace), fieldSelector: `metadata.name=${chosen.name}`} : undefined)
     const object: KubeObject | undefined = chosen && (whole.items?.find(({metadata}: KubeObject) => metadata.name === chosen.name) ?? objects?.find(({metadata}: KubeObject) => metadata.name === chosen.name) ?? orders().pod(namespace, chosen.name))
+    const many: boolean = beside && pods.length > FEW
     return (
-        <div className={s.now} data-beside={beside && !!chosen || undefined} data-three={three && !!chosen || undefined}>
+        <div ref={belowHere} className={s.now} data-room={beside && !!chosen || undefined} data-beside={beside && !!chosen || undefined} data-three={three && !!chosen || undefined}>
             <div className={s.beside}>
-                <section className={s.box}>
+                <section className={s.box} data-many={many || undefined}>
                     <h2>{title}</h2>
-                    <PodCards namespace={namespace} pods={pods} objects={objects} usage={usage} versions={versions} workload={name} chosen={beside ? chosen?.name : undefined} onChoose={beside ? (pod: string) => setQuery({pod}) : undefined}/>
+                    <PodCards many={many} namespace={namespace} pods={pods} objects={objects} usage={usage} versions={versions} workload={name} chosen={beside ? chosen?.name : undefined} onChoose={beside ? (pod: string) => setQuery({pod}) : undefined}/>
                 </section>
                 {children}
             </div>

@@ -12,6 +12,7 @@ import {orders} from '../data/store'
 import {copyText} from '../lib/copy'
 import {useLook, type Look} from '../lib/look'
 import {useScreen} from '../lib/size'
+import {belowHere} from '../lib/room'
 import {useWords, type Words} from '../i18n'
 import {IconPush, Push} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
@@ -155,10 +156,7 @@ export function TerminalView({place, tools, alone}: { place: TerminalPlace, tool
         // The key says which place it is
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [key, turn])
-    useLayoutEffect(() => {
-        const element: HTMLDivElement | null = frame.current
-        if (element) element.style.setProperty('--from', `${Math.round(element.getBoundingClientRect().top + scrollY)}px`)
-    }, [])
+    useLayoutEffect(() => belowHere(frame.current), [])
     useEffect(() => {
         fit.current()
         if (state.at === 'open' && !touch) terminal.current?.focus()

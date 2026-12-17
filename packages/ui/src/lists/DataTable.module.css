@@ -74,6 +74,20 @@
     box-shadow: 0 0 0 1px var(--line);
 }
 
+/* A pixel short of the edge: the line around the panel is drawn on its surface */
+.frame[data-bare] .table {
+    margin: 0 -15px;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+}
+
+.frame[data-bare] .table > :is(.head, .row) {
+    padding-inline: 15px;
+    border-radius: 0;
+}
+
 .head,
 .row {
     display: grid;

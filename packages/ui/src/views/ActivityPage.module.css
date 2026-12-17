@@ -3,7 +3,7 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 10px 16px;
     align-items: start;
-    padding: 8px var(--margin) 40px;
+    padding: 8px var(--margin) 20px;
 }
 
 .page[data-two] {

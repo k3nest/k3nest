@@ -84,6 +84,8 @@
     --r-full: 999px;
 
     --margin: 20px;
+    /* What stays free below a panel that is as high as the window has room */
+    --below: 20px;
     --ctl: 32px;
     --hit: 28px;
     --row: 32px;

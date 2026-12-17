@@ -5,6 +5,16 @@
     padding-top: 4px;
 }
 
+/* Many of them beside the chosen one: as high as the column leaves it, however many there are */
+.cards[data-many] {
+    flex: 1 1 0;
+    align-content: start;
+    min-height: 216px;
+    overflow: auto;
+    margin: 0 -6px;
+    padding: 4px 6px 2px;
+}
+
 .card {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

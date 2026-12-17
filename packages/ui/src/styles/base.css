@@ -238,6 +238,12 @@ code, kbd {
     }
 }
 
+/* The running operation lies over the end of the page: what is as high as the window ends above it. 20 px below it, and the 64 px
+   a page gets then (.main) */
+:root:is([data-capsule='corner'], [data-capsule='middle']) {
+    --below: 84px;
+}
+
 /* What switches between the parts of a page: the sidebar shows them where it is there (user's wish, 2026-12-15) */
 :root[data-nav='side'] [data-in-menu] {
     display: none;
