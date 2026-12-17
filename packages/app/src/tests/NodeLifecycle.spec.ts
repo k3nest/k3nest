@@ -499,7 +499,7 @@ describe('The life of nodes', {timeout: 60000}, (): void => {
             assert.strictEqual(world.calls.find((call: string): boolean => !call.startsWith('kubeconfig')), 'files')
             assert.ok(world.calls.indexOf('node1:sync') < world.calls.indexOf('node2:install'))
             const {installation, machine, kubernetes, operation, can} = supervisor.view('node2')
-            assert.deepStrictEqual([installation, machine?.state, kubernetes, operation], ['installed', 'running', {ready: true, schedulable: true, version: 'v1.37.3+k3s1'}, null])
+            assert.deepStrictEqual([installation, machine?.state, kubernetes, operation], ['installed', 'running', {ready: true, schedulable: true, version: 'v1.37.3+k3s1', duties: ['workloads']}, null])
             assert.deepStrictEqual([can.remove.allowed, can.rebuild.allowed, can.power.reason?.code], [true, true, 'E_RUNNING'])
             //Whether it may go is for the whole set of changes to say: another server may come with it
             assert.deepStrictEqual([supervisor.view('node1').can.remove, supervisor.view('node1').can.rebuild], [{allowed: true}, {allowed: false, reason: {code: 'E_ONLY_SERVER'}}])

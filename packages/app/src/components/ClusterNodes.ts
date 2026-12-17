@@ -3,7 +3,7 @@ import {Configurable, Inject} from 'lakutata/decorator/di'
 import {EventEmitter} from 'node:events'
 import {setTimeout as sleep} from 'node:timers/promises'
 import type {Architecture, NodeRole, NodeView, Reason} from 'shared'
-import {type KubeObject, quantityOf} from 'shared/health'
+import {dutiesOf, type KubeObject, quantityOf} from 'shared/health'
 import {isReadySince, type KubernetesAccess, LEASES, NODES} from '../lib/kubernetes.js'
 import {reasonOf} from '../lib/reasons.js'
 import type {ClusterApi} from './ClusterApi.js'
@@ -128,7 +128,8 @@ export class ClusterNodes extends Component {
                 ready: isReadySince(node, leases, this.registry.find(node.metadata.name)?.kind === 'external' ? this.#since : this.machines.startedAt(node.metadata.name)),
                 schedulable: !node.spec?.unschedulable,
                 version: String(node.status?.nodeInfo?.kubeletVersion ?? ''),
-                ...capacityOf(node)
+                ...capacityOf(node),
+                duties: dutiesOf(node)
             }]))
         } catch (error) {
             signal.throwIfAborted()

@@ -21,6 +21,11 @@ export type Role = 'viewer' | 'operator' | 'administrator'
 
 export type NodeKind = 'vm' | 'external'
 
+/**
+ * What a node does in the cluster. One with a taint takes only the workloads that tolerate it
+ */
+export type NodeDuty = 'controlPlane' | 'etcd' | 'workloads' | 'tainted'
+
 export type NodeRole = 'server' | 'agent'
 
 export type Architecture = 'x86_64' | 'aarch64'
@@ -76,6 +81,10 @@ export interface NodeView {
          * What the kubelet found on its machine, the memory in MiB. Of a machine that is not ours nothing else says it
          */
         capacity?: { cpus: number, memory: number }
+        /**
+         * As Kubernetes marks it: a server is a member of etcd only some time after it has joined
+         */
+        duties?: NodeDuty[]
     } | null
     /**
      * The operation running on it

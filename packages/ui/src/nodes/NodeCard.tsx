@@ -3,7 +3,7 @@
 import {useEffect, useState, type ReactNode} from 'react'
 import {Link} from '../lib/Link'
 import {CirclePause, CirclePlay, Ellipsis, Hammer, LifeBuoy, LogOut, Power, Tags, Trash2} from 'lucide-react'
-import {LEFT_OUT, type NodeView, type Operation} from 'shared'
+import {LEFT_OUT, type NodeRole, type NodeView, type Operation} from 'shared'
 import type {KubeObject} from 'shared/health'
 import type {NodeLoad} from '../data/model'
 import {orders, usePermission, useReachable} from '../data/store'
@@ -20,6 +20,8 @@ import {gibibytesOf} from '../structure/draft'
 import {saying, tell} from '../shell/notice'
 import {addressesOf, type NodeAddress} from './addresses'
 import {Decide} from './Decide'
+import {Duties} from './Duties'
+import {dutiesIn, dutiesOfNode} from './duty'
 import {nodePath, NODES, withScheduling} from './marks'
 import {besideName, isAsking, isOver, segmentsOf, type NodeState, type Segment} from './state'
 import s from './NodeCard.module.css'
@@ -65,6 +67,10 @@ export interface NodeCardProps extends NodeProps {
     change?: string
     tag?: ReactNode
     planned?: string
+    /**
+     * The role it will have
+     */
+    becoming?: NodeRole
 }
 
 export function Bar({name, used, of, text}: { name: string, used: number | undefined, of: number, text: string }) {
@@ -188,7 +194,7 @@ function useArrived(node: NodeView, operation: Operation | undefined): Operation
  * One node: both halves of it, the machine of the container and the node of the cluster
  */
 export function NodeCard(props: NodeCardProps): ReactNode {
-    const {node, state, operation, load, leaving, fresh, grip, menu, change, tag, planned} = props
+    const {node, state, operation, load, leaving, fresh, grip, menu, change, tag, planned, becoming} = props
     const words: Words = useWords()
     const {t, format} = words
     const running: Operation | undefined = operation && isOver(operation) ? undefined : operation
@@ -217,6 +223,7 @@ export function NodeCard(props: NodeCardProps): ReactNode {
             ) : (
                 <div className={s.facts}>
                     {state.reason ? <p className={s.said} data-state={state.mark}>{words.reasons.text(besideName(state.reason), words)}{state.since ? <Age at={state.since}/> : null}</p> : null}
+                    <Duties duties={becoming ? dutiesIn(node, becoming) : dutiesOfNode(node)}/>
                     <UsageBars node={node} load={load}/>
                     {planned ? <p className={cx(s.planned, 'num')}>{t.structure.becomes(planned)}</p> : null}
                     <p className={cx(s.small, 'num')}><span>{load?.pods === undefined ? '—' : t.nodes.pods(load.pods)}</span>{machine ? <span>{t.nodes.disk} {gibibytesOf(machine.disk)} GiB</span> : node.external ? <span>{node.external.os}</span> : null}</p>

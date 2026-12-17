@@ -4,6 +4,7 @@ import type {NodeView, Operation, OperationStep, StepCode, StepState} from 'shar
 import {FORMATS} from '../i18n/format.ts'
 import {addressesOf} from '../nodes/addresses.ts'
 import {isOver, segmentsOf, stateOf, type Segment} from '../nodes/state.ts'
+import {dutiesIn, dutiesOfNode} from '../nodes/duty.ts'
 
 function node(extra: Partial<NodeView> = {}): NodeView {
     const allowed = {allowed: true}
@@ -116,5 +117,21 @@ describe('what is used of the memory of a node', () => {
     it('is in the unit of the whole', () => {
         const mib = (value: number): number => value * 2 ** 20
         assert.deepEqual([FORMATS.zh.share(mib(481), mib(961)), FORMATS.zh.share(mib(717), mib(1536)), FORMATS.zh.share(undefined, mib(961))], ['481 / 961 MiB', '0.7 / 1.5 GiB', '— / 961 MiB'])
+    })
+})
+
+describe('What a node does', () => {
+    const server = {role: 'server', kubernetes: {ready: true, schedulable: true, version: 'v1'}} as const
+    it('is what Kubernetes says, and what is usual for its role until then', () => {
+        assert.deepEqual(dutiesOfNode({...server, kubernetes: null}), ['controlPlane', 'etcd', 'workloads'])
+        //It has just joined: not a member of etcd yet
+        assert.deepEqual(dutiesOfNode({...server, kubernetes: {...server.kubernetes, duties: ['controlPlane', 'workloads']}}), ['controlPlane', 'workloads'])
+        assert.deepEqual(dutiesOfNode({role: 'agent', kubernetes: {...server.kubernetes, duties: []}}), [], 'closed to new pods')
+    })
+
+    it('changes with its role, but not whether it takes workloads', () => {
+        assert.deepEqual(dutiesIn(server, 'agent'), ['workloads'])
+        assert.deepEqual(dutiesIn({role: 'agent', kubernetes: {...server.kubernetes, duties: ['tainted']}}, 'server'), ['controlPlane', 'etcd', 'tainted'])
+        assert.deepEqual(dutiesIn({role: 'agent', kubernetes: {...server.kubernetes, duties: []}}, 'server'), ['controlPlane', 'etcd'])
     })
 })

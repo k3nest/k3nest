@@ -2,7 +2,7 @@ import type {ILogger} from 'lakutata'
 import type {IncomingMessage, ServerResponse} from 'node:http'
 import type {NodeView, Operation, Plan, StructureChange, StructurePlan} from 'shared'
 import {type Permission, PERMISSIONS, permissionToDecide} from 'shared/access'
-import type {KubeObject} from 'shared/health'
+import {dutiesOf, type KubeObject} from 'shared/health'
 import {type Choice, Fleet, FLEET_HOST, type FleetOrder, type FleetVolume} from 'shared/samples'
 import {AccessException} from '../../exceptions/AccessException.js'
 import {RefusedException} from '../../exceptions/RefusedException.js'
@@ -50,7 +50,7 @@ export class PlayedNodes {
         this.#fleet = new Fleet(nodes.map(({metadata}: KubeObject): string => metadata.name), Date.now(), false)
         this.#fleet.nodes = this.#fleet.nodes.map((node: NodeView): NodeView => {
             const object: KubeObject | undefined = nodes.find(({metadata}: KubeObject): boolean => metadata.name === node.name)
-            return object && node.kubernetes ? {...node, kubernetes: {...node.kubernetes, ready: isReady(object), schedulable: !object.spec?.unschedulable}} : node
+            return object && node.kubernetes ? {...node, kubernetes: {...node.kubernetes, ready: isReady(object), schedulable: !object.spec?.unschedulable, duties: dutiesOf(object)}} : node
         })
         this.#fleet.podsOf = (node: string): number => pods().filter(({spec}: KubeObject): boolean => spec?.nodeName === node).length
         this.#fleet.volumesOf = (node: string): FleetVolume[] => this.list('persistentvolumeclaims')

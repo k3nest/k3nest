@@ -137,7 +137,7 @@ export class NodeViews extends Component {
             ...(failure ? {failure: failure} : {}),
             machine: null,
             external: {host: external.host, port: external.port, os: external.os, ...external.tailnet ? {tailnet: external.tailnet.address} : {}},
-            kubernetes: kubernetes === undefined ? {ready: false, schedulable: false, version: ''} : kubernetes,
+            kubernetes: kubernetes === undefined ? {ready: false, schedulable: false, version: '', duties: []} : kubernetes,
             operation: operation?.id ?? null,
             can: {
                 console: permitted(installation === 'complete' ? undefined : this.notInstalled(node)),
@@ -174,7 +174,7 @@ export class NodeViews extends Component {
             machine: {state: running ? 'running' : 'stopped', cpus: vm.cpus, memory: vm.memory, disk: vm.disk},
             ...(lan ? {lan: {address: lan, active: this.lanAddresses.isActive(lan)}} : {}),
             //One that Kubernetes does not know is not ready, and takes no pods
-            kubernetes: kubernetes === undefined ? {ready: false, schedulable: false, version: ''} : kubernetes,
+            kubernetes: kubernetes === undefined ? {ready: false, schedulable: false, version: '', duties: []} : kubernetes,
             operation: operation?.id ?? null,
             can: {
                 console: permitted(running ? undefined : {code: 'E_STOPPED'}),

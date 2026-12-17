@@ -17,13 +17,14 @@ import s from './LanAddress.module.css'
 
 /**
  * The address of a virtual machine in the local network, and the way to give it one
- * @param networks those it can have one in
+ * @param networks those it can have one in, undefined while it is not known
  */
-export function LanAddress({node, networks}: { node: NodeView, networks: readonly LanNetwork[] }) {
+export function LanAddress({node, networks = []}: { node: NodeView, networks?: readonly LanNetwork[] }) {
     const {t} = useWords()
     const api: LanApi | undefined = orders().lan
     const may: boolean = usePermission('settings.network')
     const [open, setOpen] = useState<boolean>(false)
+    if (!node.lan && !networks.length) return <span className={s.none}>{t.lan.missing}</span>
     return (
         <span className={s.row}>
             {node.lan ? <code>{node.lan.address}</code> : <span className={s.none}>{t.lan.none}</span>}

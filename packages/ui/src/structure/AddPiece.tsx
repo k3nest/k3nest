@@ -9,6 +9,8 @@ import {orders, usePermission} from '../data/store'
 import {useWords} from '../i18n'
 import {AddMachine} from '../nodes/AddMachine'
 import type {MachinesApi} from '../nodes/machines'
+import {Duties} from '../nodes/Duties'
+import {usualDuties} from '../nodes/duty'
 import {useLanNetworks} from '../nodes/lan'
 import {Choice} from '../parts/Choice'
 import {Field} from '../parts/Field'
@@ -71,7 +73,7 @@ export function AddPiece({wanted, taken, given, planned, onClose, onAdd}: { want
     const may: boolean = usePermission('nodes.add.external')
     const size: Size | undefined = chosen ?? sizes?.defaults
     const title: string = t.adding.title
-    const wishes: string[] = networks.length ? Array.from({length: count}, (_: unknown, i: number) => addresses[i]?.trim() ?? '') : []
+    const wishes: string[] = networks?.length ? Array.from({length: count}, (_: unknown, i: number) => addresses[i]?.trim() ?? '') : []
     const wrongs: (string | undefined)[] = wishes.map((address: string, i: number) => !address ? undefined : !LAN_ADDRESS.test(address) ? t.lan.wrong : given.includes(address) || wishes.indexOf(address) !== i ? t.lan.twice : undefined)
     const add = (): void => {
         setTried(true)
@@ -82,6 +84,7 @@ export function AddPiece({wanted, taken, given, planned, onClose, onAdd}: { want
         <>
             {machines && may ? <Choice<Kind> label={t.machine.kind} value={kind} onChange={setKind} wide options={[{id: 'vm', text: t.machine.vm}, {id: 'external', text: t.machine.external}]}/> : null}
             <div className={s.line}><b>{t.nodes.role}</b><Choice<NodeRole> label={t.nodes.role} value={role} onChange={setRole} options={(['server', 'agent'] as const).map((id: NodeRole) => ({id, text: t.nodes.roles[id]}))}/></div>
+            <div className={s.duties}><Duties duties={usualDuties(role)}/></div>
         </>
     )
     if (kind === 'external' && machines) return <AddMachine api={machines} title={title} head={head} role={role} taken={taken} planned={planned} onClose={onClose} onAdd={(machine: MachineOrder) => onAdd([{do: 'join', machine}])}/>
@@ -97,9 +100,10 @@ export function AddPiece({wanted, taken, given, planned, onClose, onAdd}: { want
                         <SizeFields size={size} most={sizes.most} onChange={setSize}/>
                     </div>
                 ) : reason ? null : <p className={s.dim} role="status">{t.lists.reading}</p>}
+                {sizes && networks && !networks.length ? <Field label={t.nodes.addresses.lan} code isDisabled note={t.lan.missing}/> : null}
                 {sizes ? wishes.map((_: string, i: number) => (
                         <Field key={i} label={count > 1 ? t.lan.ofNumber(i + 1) : t.nodes.addresses.lan} code autoComplete="off" value={addresses[i] ?? ''} wrong={tried ? wrongs[i] : undefined}
-                            note={i === count - 1 ? t.lan.note(format.list(networks.map(({subnet}: LanNetwork) => subnet))) : undefined} onChange={(next: string) => setAddresses(Array.from({length: Math.max(count, addresses.length)}, (_old: unknown, at: number) => at === i ? next : addresses[at] ?? ''))}/>
+                            note={i === count - 1 ? t.lan.note(format.list(networks!.map(({subnet}: LanNetwork) => subnet))) : undefined} onChange={(next: string) => setAddresses(Array.from({length: Math.max(count, addresses.length)}, (_old: unknown, at: number) => at === i ? next : addresses[at] ?? ''))}/>
                 )) : null}
                 <Refused reason={reason ?? unread}/>
             </div>

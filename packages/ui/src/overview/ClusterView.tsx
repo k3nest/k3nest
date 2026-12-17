@@ -11,6 +11,8 @@ import {Link} from '../lib/Link'
 import {useScreen} from '../lib/size'
 import {useWords, type Words} from '../i18n'
 import {addressesOf, type NodeAddress} from '../nodes/addresses'
+import {Duties} from '../nodes/Duties'
+import {dutiesOfNode} from '../nodes/duty'
 import {UsageBars} from '../nodes/NodeCard'
 import {besideName, type NodeState} from '../nodes/state'
 import {HealthLine} from '../parts/HealthLine'
@@ -52,7 +54,8 @@ function Machines() {
                     return (
                         <li key={node.name}>
                             <Link href={nodeHref(node.name)} className={s.node}>
-                                <span className={s.who}><StatusMark mark={state.mark} size={15} silent/><b>{node.name}</b><span>{[t.nodes.roles[node.role], ...node.kind === 'external' ? [t.machine.externalKind] : []].join(' · ')}</span><em data-state={state.mark}>{t.node[state.word]}</em></span>
+                                <span className={s.who}><StatusMark mark={state.mark} size={15} silent/><b>{node.name}</b>{node.kind === 'external' ? <span>{t.machine.externalKind}</span> : null}<em data-state={state.mark}>{t.node[state.word]}</em></span>
+                                <Duties duties={dutiesOfNode(node)}/>
                                 {why ? <span className={s.why}>{why}</span> : null}
                                 {/* Empty bars would look like a node with nothing to do */}
                                 {isReady(node) || cpu !== undefined ? <UsageBars node={node} load={load[node.name]}/> : null}

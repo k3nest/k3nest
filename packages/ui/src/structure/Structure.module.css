@@ -388,6 +388,13 @@
     color: var(--text-2);
 }
 
+/* Under the role they belong to, at its side */
+.duties {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: -6px;
+}
+
 /* Above what is being done, which floats at the same place, and above the bar of tabs of a phone */
 :global(:root:is([data-capsule="corner"], [data-capsule="middle"])) .bar {
     bottom: 74px;

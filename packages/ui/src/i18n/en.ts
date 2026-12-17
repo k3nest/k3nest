@@ -320,7 +320,7 @@ export const en = {
         summary: (ready: number, total: number) => ready === total ? `${s(total, 'node')}, all ready` : `${s(total, 'node')}, ${ready} ready`,
         cpus: (count: number) => s(count, 'core'),
         pods: (count: number) => s(count, 'pod'),
-        addresses: {public: 'Public IP', lan: 'LAN IP', host: 'Host name', cluster: 'Internal IP'}, version: 'k3s version', disk: 'Disk', role: 'Role', roles: ROLES, machine: 'Size',
+        addresses: {public: 'Public IP', lan: 'LAN IP', host: 'Host name', cluster: 'Internal IP'}, version: 'k3s version', disk: 'Disk', role: 'Role', roles: ROLES, duty: {controlPlane: 'Control plane', etcd: 'etcd', workloads: 'Workloads', tainted: 'Tainted'}, dutyNote: {controlPlane: 'Runs the API server, the scheduler and the controller manager', etcd: 'A member of etcd, which keeps the data of the cluster', workloads: 'Takes new pods', tainted: 'The node has a taint and takes only the pods that tolerate it'}, machine: 'Size',
         close: 'Stop scheduling', open: 'Resume scheduling', closed: (name: string) => `${name} takes no new pods; those it has go on`, opened: (name: string) => `${name} takes new pods again`, drain: 'Drain…', marks: 'Labels and taints…',
         remove: 'Remove', rebuild: 'Destroy and rebuild…', recover: 'Recover the cluster on this node…',
         stopped: (step: string) => `Stopped at “${step}”`,
@@ -335,6 +335,7 @@ export const en = {
         note: (subnets: string) => `An address of ${subnets} that nobody uses, outside of what the router gives out by itself. Leave it empty to use none.`,
         wrong: 'Enter an IPv4 address',
         ofNumber: (n: number) => `LAN IP of virtual machine ${n}`, twice: 'Another node has the same LAN IP',
+        missing: 'Not available: the container of k3nest is not in the local network',
         inactive: 'Not active: the container of k3nest is not in this network',
         saved: (name: string, address: string) => `The LAN IP of ${name} is ${address}`, removed: (name: string) => `${name} uses no LAN IP any more`
     },
@@ -379,7 +380,7 @@ export const en = {
         externalKind: 'External machine', system: 'Operating system'
     },
     structure: {
-        rangesWill: (pods: string, services: string) => `Addresses: pods ${pods}, services ${services}. They cannot be changed once the cluster is created.`, end: 'Delete the cluster', applyAndRemove: (what: string) => `Apply and remove ${what}`, countOf: (count: number) => s(count, 'node'), machines: (count: number) => `Add ${s(count, 'virtual machine')}`, busy: (names: string) => `Something else is being done with ${names}: the changes can be applied after it`, dropped: (names: string) => `The change of ${names} means nothing any more and was dropped`, replaced: (name: string, was: string) => `The former change of ${name} (${was}) was replaced`, addServer: 'Add a control plane node', begin: {server: 'At least one control plane node is needed', agent: 'Optional, also later'}, bands: {server: 'Control plane nodes', agent: 'Worker nodes'}, about: {server: 'k3s server: runs the control plane and etcd, and workloads too', agent: 'k3s agent: runs workloads only'},
+        rangesWill: (pods: string, services: string) => `Addresses: pods ${pods}, services ${services}. They cannot be changed once the cluster is created.`, end: 'Delete the cluster', applyAndRemove: (what: string) => `Apply and remove ${what}`, countOf: (count: number) => s(count, 'node'), machines: (count: number) => `Add ${s(count, 'virtual machine')}`, busy: (names: string) => `Something else is being done with ${names}: the changes can be applied after it`, dropped: (names: string) => `The change of ${names} means nothing any more and was dropped`, replaced: (name: string, was: string) => `The former change of ${name} (${was}) was replaced`, addServer: 'Add a control plane node', begin: {server: 'At least one control plane node is needed', agent: 'Optional, also later'}, bands: {server: 'Control plane nodes', agent: 'Worker nodes'},
         empty: 'There is no cluster yet', emptyText: 'Add nodes, at least one of them a control plane node, to create the cluster.', none: 'No nodes', dropHere: 'Drop a node here, or press “Add node”',
         newVm: (number?: number) => number ? `New virtual machine ${number}` : 'New virtual machine',
         drag: (name: string) => `Drag ${name}`, resize: 'Change its size…', resizeTitle: (name: string) => `Change the size of ${name}`, diskGrows: 'A disk can only grow.',

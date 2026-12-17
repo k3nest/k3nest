@@ -1,0 +1,32 @@
+.duties {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+/* Square, as what is planned for a node has the round ones */
+.duty {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 7px 1px 5px;
+    border-radius: 6px;
+    background: var(--sunken);
+    color: var(--text-2);
+    font: var(--t-small);
+    white-space: nowrap;
+}
+
+.duty[data-duty="controlPlane"] {
+    background: color-mix(in srgb, var(--accent) 13%, transparent);
+    color: var(--accent-text);
+}
+
+.duty[data-duty="tainted"] {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.duty svg {
+    flex: none;
+}

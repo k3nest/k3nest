@@ -14,7 +14,7 @@ export {CHECK_NAMESPACE, namespaceOverview, clusterOverview, type OverviewOption
 export {REASONS, reasonInfo, type Judgement, type ReasonCode, type ReasonInfo} from './reasons.js'
 export {surroundings, type Surroundings} from './surroundings.js'
 export {judgePod, podView} from './pods.js'
-export {judgeNode} from './nodes.js'
+export {dutiesOf, judgeNode} from './nodes.js'
 export {judgeClaim} from './claims.js'
 export {belongings, judgeWorkload, tagOf, type Belongings, type JudgedWorkload} from './views.js'
 export {workloadOf} from './workloads.js'

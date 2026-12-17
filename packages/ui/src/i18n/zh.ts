@@ -319,7 +319,7 @@ export const zh: Messages = {
         summary: (ready: number, total: number) => ready === total ? `共 ${total} 个节点，全部就绪` : `共 ${total} 个节点，${ready} 个就绪`,
         cpus: (count: number) => `${count} 核`,
         pods: (count: number) => `${count} 个容器组`,
-        addresses: {public: '公网 IP', lan: '局域网 IP', host: '主机名', cluster: '集群内 IP'}, version: 'k3s 版本', disk: '磁盘', role: '角色', roles: ROLES, machine: '规格',
+        addresses: {public: '公网 IP', lan: '局域网 IP', host: '主机名', cluster: '集群内 IP'}, version: 'k3s 版本', disk: '磁盘', role: '角色', roles: ROLES, duty: {controlPlane: '控制平面', etcd: 'etcd', workloads: '工作负载', tainted: '有污点'}, dutyNote: {controlPlane: '运行 API Server、调度器和控制器管理器', etcd: 'etcd 成员，保存集群数据', workloads: '新的容器组可调度到该节点', tainted: '该节点设有污点，仅具有相应容忍度的容器组可调度到该节点'}, machine: '规格',
         close: '停止调度', open: '恢复调度', closed: (name: string) => `${name} 已停止调度，现有容器组继续运行`, opened: (name: string) => `${name} 已恢复调度`, drain: '排空节点…', marks: '标签和污点…',
         remove: '移除', rebuild: '销毁并重建…', recover: '以该节点恢复集群…',
         stopped: (step: string) => `停止于“${step}”`,
@@ -334,6 +334,7 @@ export const zh: Messages = {
         note: (subnets: string) => `须为 ${subnets} 中未被占用的地址，并避开路由器自动分配（DHCP）的地址范围。留空则不使用局域网 IP。`,
         wrong: '请输入 IPv4 地址',
         ofNumber: (n: number) => `第 ${n} 台虚拟机的局域网 IP`, twice: '与其他节点的局域网 IP 重复',
+        missing: '无法设置：k3nest 容器未接入局域网',
         inactive: '未生效：k3nest 容器未接入该网段',
         saved: (name: string, address: string) => `${name} 的局域网 IP 已设为 ${address}`, removed: (name: string) => `${name} 不再使用局域网 IP`
     },
@@ -378,7 +379,7 @@ export const zh: Messages = {
         externalKind: '外部机器', system: '操作系统'
     },
     structure: {
-        rangesWill: (pods: string, services: string) => `集群网段：容器组 ${pods}，Service ${services}。集群创建后无法更改。`, end: '删除集群', applyAndRemove: (what: string) => `应用并移除 ${what}`, countOf: (count: number) => `${count} 个节点`, machines: (count: number) => `添加 ${count} 台虚拟机`, busy: (names: string) => `${names} 正在执行其他操作，完成后方可应用`, dropped: (names: string) => `${names} 的更改已不适用，已从待应用的更改中去除`, replaced: (name: string, was: string) => `${name} 原有的更改（${was}）已被取代`, addServer: '添加控制平面节点', begin: {server: '至少需要一个控制平面节点', agent: '可选，也可稍后添加'}, bands: ROLES, about: {server: 'k3s server：运行控制平面和 etcd，也运行工作负载', agent: 'k3s agent：仅运行工作负载'},
+        rangesWill: (pods: string, services: string) => `集群网段：容器组 ${pods}，Service ${services}。集群创建后无法更改。`, end: '删除集群', applyAndRemove: (what: string) => `应用并移除 ${what}`, countOf: (count: number) => `${count} 个节点`, machines: (count: number) => `添加 ${count} 台虚拟机`, busy: (names: string) => `${names} 正在执行其他操作，完成后方可应用`, dropped: (names: string) => `${names} 的更改已不适用，已从待应用的更改中去除`, replaced: (name: string, was: string) => `${name} 原有的更改（${was}）已被取代`, addServer: '添加控制平面节点', begin: {server: '至少需要一个控制平面节点', agent: '可选，也可稍后添加'}, bands: ROLES,
         empty: '集群尚未创建', emptyText: '添加节点后即可创建集群，其中至少一个须为控制平面节点。', none: '没有节点', dropHere: '将节点拖到此处，或点击“添加节点”',
         newVm: (number?: number) => number ? `新虚拟机 ${number}` : '新虚拟机',
         drag: (name: string) => `拖动 ${name}`, resize: '调整资源…', resizeTitle: (name: string) => `调整 ${name} 的资源`, diskGrows: '磁盘只能增大。',

@@ -18,15 +18,13 @@ export interface LanApi {
     set(node: string, address: string | undefined): Promise<unknown>
 }
 
-const NONE: readonly LanNetwork[] = []
-
 /**
- * The networks in which a virtual machine can have an address. None while it is not known, for who may not give one, and where the
- * container is in no other network than that of Docker: then the pages offer no address
+ * The networks in which a virtual machine can have an address: none where the container is in no other network than that of Docker,
+ * which the pages say. Undefined while it is not known, and for who may not give one
  * @returns the reason, when they could not be read
  */
-export function useLanNetworks(): { networks: readonly LanNetwork[], reason?: Reason } {
-    const [networks, setNetworks] = useState<readonly LanNetwork[]>(NONE)
+export function useLanNetworks(): { networks?: readonly LanNetwork[], reason?: Reason } {
+    const [networks, setNetworks] = useState<readonly LanNetwork[]>()
     const [reason, setReason] = useState<Reason>()
     const api: LanApi | undefined = orders().lan
     const may: boolean = usePermission('settings.network')

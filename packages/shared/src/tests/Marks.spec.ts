@@ -1,7 +1,7 @@
 import {describe, it} from 'node:test'
 import assert from 'node:assert'
 import {
-    judgeClaim, judgeNode, judgePod, namespaceOverview, podView, surroundings, type ClaimView, type ClusterData, type EntryView, type Judgement, type KubeObject, type Mark, type NamespaceOverview, type WorkloadView
+    dutiesOf, judgeClaim, judgeNode, judgePod, namespaceOverview, podView, surroundings, type ClaimView, type ClusterData, type EntryView, type Judgement, type KubeObject, type Mark, type NamespaceOverview, type WorkloadView
 } from '../health/index.js'
 import {ago, claim, container, cronJob, daemonSet, DAY, deployment, ended, HOUR, ingress, job, node, NOW, owner, pod, service, statefulSet, unscheduled, waiting, warning} from './objects.js'
 
@@ -415,4 +415,17 @@ describe('the mark of a node', (): void => {
         ['short of disk', node('node2', 'True', {conditions: [{type: 'DiskPressure', status: 'True'}]}), 'warning nodePressure', {resource: 'disk'}],
         ['takes no pods, on purpose', node('node2', 'True', {created: DAY, spec: {unschedulable: true}}), 'idle cordoned']
     ], (given: KubeObject): Judgement => judgeNode(given, NOW.getTime()))
+
+    it('is beside what it does in the cluster', (): void => {
+        const duties = (roles: string[], spec: object = {}): string => {
+            const given: KubeObject = node('node1')
+            return dutiesOf({...given, metadata: {...given.metadata, labels: Object.fromEntries(roles.map((role: string): [string, string] => [`node-role.kubernetes.io/${role}`, 'true']))}, spec: spec}).join(' ')
+        }
+        const taint = (key: string, effect: string = 'NoSchedule'): object => ({taints: [{key: key, effect: effect}]})
+        assert.deepStrictEqual([duties(['control-plane', 'etcd']), duties(['control-plane']), duties(['master']), duties([])], ['controlPlane etcd workloads', 'controlPlane workloads', 'controlPlane workloads', 'workloads'])
+        //As kubeadm makes its servers, and a node for one purpose
+        assert.deepStrictEqual([duties(['control-plane', 'etcd'], taint('node-role.kubernetes.io/control-plane')), duties([], taint('dedicated', 'NoExecute'))], ['controlPlane etcd tainted', 'tainted'])
+        //A wish is none, and what Kubernetes says of a node that has trouble goes by
+        assert.deepStrictEqual([duties([], taint('slow', 'PreferNoSchedule')), duties([], taint('node.kubernetes.io/unreachable')), duties(['etcd'], {unschedulable: true, ...taint('node.kubernetes.io/unschedulable')})], ['workloads', 'workloads', 'etcd'])
+    })
 })

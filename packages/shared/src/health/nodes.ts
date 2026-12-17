@@ -1,5 +1,6 @@
 import {because, type Judgement} from './reasons.js'
 import {conditionOf, createdOf, MINUTE, timeOf, type Condition} from './kube.js'
+import type {NodeDuty} from '../index.js'
 import type {KubeObject} from './types.js'
 
 /**
@@ -34,4 +35,26 @@ export function judgeNode(node: KubeObject, now: number): Judgement {
     }
     if (node.spec?.unschedulable) return {mark: 'idle', reason: because('cordoned', {node: name})}
     return {mark: 'ok'}
+}
+
+const ROLE: string = 'node-role.kubernetes.io/'
+
+/**
+ * What Kubernetes itself puts on a node that has trouble or is new: that is a state, and goes by
+ */
+const PASSING: readonly string[] = ['node.kubernetes.io/', 'node.cloudprovider.kubernetes.io/']
+
+/**
+ * What a node does in the cluster, by its marks. One that is closed to new pods has no workloads to take
+ * @param node
+ */
+export function dutiesOf({metadata: {labels = {}}, spec}: KubeObject): NodeDuty[] {
+    const has = (...names: string[]): boolean => names.some((name: string): boolean => labels[`${ROLE}${name}`] !== undefined)
+    const tainted: boolean = ((spec?.taints ?? []) as { key: string, effect: string }[])
+        .some(({key, effect}): boolean => effect !== 'PreferNoSchedule' && !PASSING.some((prefix: string): boolean => key.startsWith(prefix)))
+    return [
+        ...has('control-plane', 'master') ? ['controlPlane' as const] : [],
+        ...has('etcd') ? ['etcd' as const] : [],
+        ...spec?.unschedulable ? [] : [tainted ? 'tainted' as const : 'workloads' as const]
+    ]
 }

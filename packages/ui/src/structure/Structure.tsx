@@ -15,6 +15,8 @@ import {useWords, type Words} from '../i18n'
 import {setQuery, useQuery} from '../lib/address'
 import {cx} from '../lib/cx'
 import {useScreen} from '../lib/size'
+import {Duties} from '../nodes/Duties'
+import {usualDuties} from '../nodes/duty'
 import {NodeCard, useNodeItems, type NodeProps} from '../nodes/NodeCard'
 import {stateOf, summaryOf, type NodeState} from '../nodes/state'
 import {NodeMarksWindow} from '../nodes/NodeMarksWindow'
@@ -158,12 +160,13 @@ function Card({piece, doing, may, propsOf}: { piece: Piece, doing: Doing, may: b
     const menu: ReactNode = sections.length ? <MenuPush label={t.action.moreOf(name)} placement="bottom end" trigger={<IconPush icon={Ellipsis} label={t.action.moreOf(name)} className={s.more}/>} sections={sections}/> : null
     if (node) return (
         <NodeCard {...propsOf(node)} onRemove={() => doing.leave(node.name)} onRebuild={doing.rebuild} onRecover={doing.recover} onDrain={doing.drain} onMarks={doing.marks} grip={grip} menu={menu} change={draft?.do} tag={draft ? <Tag draft={draft}/> : null}
-            planned={draft?.do === 'resize' ? sizeText(draft.size, words) : undefined}/>
+            planned={draft?.do === 'resize' ? sizeText(draft.size, words) : undefined} becoming={draft?.do === 'role' ? draft.role : undefined}/>
     )
     const Icon = draft?.do === 'join' ? Cloud : Server
     return (
         <div className={s.fresh} data-outside={draft?.do === 'join' || undefined}>
             <header>{grip}<Icon size={18} strokeWidth={1.75} aria-hidden/><h3>{name}</h3>{draft ? <Tag draft={draft}/> : null}{menu}</header>
+            <Duties duties={usualDuties(piece.role)}/>
             <p>{draft?.do === 'join' ? <><span>{t.machine.external}</span><code>{draft.machine.host}</code></> : draft?.do === 'add' ? <><span className="num">{sizeText(draft.size, words)}</span>{draft.lan ? <code>{draft.lan}</code> : null}</> : null}</p>
         </div>
     )
@@ -183,7 +186,7 @@ function Band({role, outside, pieces, all, doing, may, propsOf, onAdd}: { outsid
     })
     return (
         <section className={s.band} data-role={role}>
-            <header><h2>{t.structure.bands[role]}</h2><span className="num">{pieces.filter(({draft}: Piece) => draft?.do !== 'remove').length}</span>{outside ? null : <p>{t.structure.about[role]}</p>}</header>
+            <header><h2>{t.structure.bands[role]}</h2><span className="num">{pieces.filter(({draft}: Piece) => draft?.do !== 'remove').length}</span>{outside ? null : <p>{`k3s ${role}`}</p>}</header>
             <GridList key={String(may)} aria-label={t.structure.bands[role]} layout="grid" className={s.shelf} items={pieces} dependencies={[pieces, may, propsOf]} dragAndDropHooks={may ? dragAndDropHooks : undefined}
                 renderEmptyState={() => (
                     <span className={s.nothing}>

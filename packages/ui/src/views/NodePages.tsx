@@ -15,6 +15,8 @@ import {useWords, type Words} from '../i18n'
 import {addressesOf, type NodeAddress} from '../nodes/addresses'
 import {useLanNetworks} from '../nodes/lan'
 import {LanAddress} from '../nodes/LanAddress'
+import {Duties} from '../nodes/Duties'
+import {dutiesOfNode} from '../nodes/duty'
 import {Failure, Progress, UsageBars, useNodeItems, type NodeProps} from '../nodes/NodeCard'
 import {NodeMarksWindow} from '../nodes/NodeMarksWindow'
 import {NodePods} from '../nodes/NodePods'
@@ -122,6 +124,7 @@ function One({name}: { name: string }) {
                 <header className={s.head}>
                     <span className={s.name}><StatusMark mark={state.mark} size={22} silent/><h1>{node.name}</h1></span>
                     <span className={s.word} data-state={state.mark}>{t.node[state.word]}</span>
+                    <Duties duties={dutiesOfNode(node)}/>
                     <span className={s.role}>{[t.nodes.roles[node.role], ...node.kind === 'external' ? [t.machine.externalKind] : []].join(' · ')}</span>
                 </header>
                 {state.reason ? <p className={s.said} data-state={state.mark}>{words.reasons.text(state.reason, words)}{state.since ? <> · <Age at={state.since}/></> : null}</p> : null}
@@ -144,7 +147,7 @@ function One({name}: { name: string }) {
                                     <h2>{t.nodes.machine}</h2>
                                     {node.machine ?? node.kubernetes?.capacity ? <div className={s.bars}><UsageBars node={node} load={load}/></div> : null}
                                     <dl className={s.facts}>
-                                        {node.kind === 'vm' && (node.lan || networks.length) ? <><dt>{t.nodes.addresses.lan}</dt><dd><LanAddress node={node} networks={networks}/></dd></> : null}
+                                        {node.kind === 'vm' && (node.lan || networks) ? <><dt>{t.nodes.addresses.lan}</dt><dd><LanAddress node={node} networks={networks}/></dd></> : null}
                                         {addressesOf(node.kind === 'vm' ? {address: node.address} : node).map(({kind, value}: NodeAddress) => <Fragment key={kind}><dt>{t.nodes.addresses[kind]}</dt><dd><code>{value}</code></dd></Fragment>)}
                                         {node.external ? <>
                                             <dt>{t.machine.port}</dt><dd className="num">{node.external.port}</dd>

@@ -20,7 +20,7 @@ export function nodeOf(name: string, state: NodeState, now: number, size: { pods
             name: name, uid: uidOf(`Node/${name}`), creationTimestamp: iso(created),
             labels: {
                 'kubernetes.io/arch': 'arm64', 'kubernetes.io/hostname': name, 'kubernetes.io/os': 'linux', 'node.kubernetes.io/instance-type': 'k3s',
-                ...(first ? {'node-role.kubernetes.io/control-plane': 'true'} : {})
+                ...(first ? {'node-role.kubernetes.io/control-plane': 'true', 'node-role.kubernetes.io/etcd': 'true'} : {})
             },
             annotations: {'k3s.io/hostname': name, 'k3s.io/internal-ip': addressOf(name)}
         },
