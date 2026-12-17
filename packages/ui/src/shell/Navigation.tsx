@@ -1,9 +1,10 @@
 'use client'
 
-import type {CSSProperties, ReactNode} from 'react'
+import type {ComponentProps, CSSProperties, ReactNode} from 'react'
+import {Focusable, TooltipTrigger} from 'react-aria-components/Tooltip'
 import {Link} from '../lib/Link'
 import {usePathname} from 'next/navigation'
-import {PanelLeftClose} from 'lucide-react'
+import {PanelLeftClose, PanelLeftOpen} from 'lucide-react'
 import type {NodeView, Operation} from 'shared'
 import type {Brand} from 'shared/brand'
 import {MARKS, type Mark, type NamespaceSummary} from 'shared/health'
@@ -14,7 +15,7 @@ import {useNamespaceName, useQuery} from '../lib/address'
 import {cx} from '../lib/cx'
 import {useWords} from '../i18n'
 import {currentStep, isOver, segmentOf, type NodeState} from '../nodes/state'
-import {IconPush} from '../parts/Push'
+import {IconPush, Tip} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
 import {Account} from './Account'
 import {brand} from '../lib/brand'
@@ -26,20 +27,29 @@ import s from './Shell.module.css'
 
 const namespacesOf = (snapshot: Snapshot): NamespaceSummary[] | undefined => snapshot.cluster?.namespaces
 
-function Entry({place, here, count, mark, namespace, asked}: { place: Place, here: boolean, count?: number, mark?: Mark, namespace: string | undefined, asked: Readonly<Record<string, string | undefined>> }) {
+/**
+ * What has only a picture where the sidebar is folded: the pointer, or the keyboard, shows its name
+ */
+function Named({name, folded, children}: { name: string, folded: boolean, children: ComponentProps<typeof Focusable>['children'] }) {
+    return folded ? <TooltipTrigger delay={200} closeDelay={0}><Focusable>{children}</Focusable><Tip placement="right">{name}</Tip></TooltipTrigger> : children
+}
+
+function Entry({place, here, count, mark, namespace, asked, folded}: { place: Place, here: boolean, count?: number, mark?: Mark, namespace: string | undefined, asked: Readonly<Record<string, string | undefined>>, folded: boolean }) {
     const {t} = useWords()
     //The network of the external nodes is for a cluster of k3nest: elsewhere the nodes have one part only
     const outside: boolean = !!useOutside()
     return (
         <li>
-            <Link href={hrefOf(place, namespace)} className={s.entry} aria-current={here ? 'page' : undefined}>
-                <place.icon size={17} strokeWidth={here ? 2.1 : 1.75} aria-hidden/>
-                <span>{t.place[place.name]}</span>
-                {mark && mark !== 'ok' ? <StatusMark mark={mark} size={12}/> : null}
-                {count ? <span className={cx(s.count, 'num')}>{count}</span> : null}
-            </Link>
-            {/*The parts of the place one is on: its page shows one of them*/}
-            {here && place.children && !(outside && place.name === 'nodes') ? (
+            <Named name={t.place[place.name]} folded={folded}>
+                <Link href={hrefOf(place, namespace)} className={s.entry} aria-current={here ? 'page' : undefined}>
+                    <place.icon size={folded ? 18 : 17} strokeWidth={here ? 2.1 : 1.75} aria-hidden/>
+                    <span className={folded ? 'only-read' : undefined}>{t.place[place.name]}</span>
+                    {mark && mark !== 'ok' ? <StatusMark mark={mark} size={12} className={folded ? s.corner : undefined}/> : null}
+                    {count && !folded ? <span className={cx(s.count, 'num')}>{count}</span> : null}
+                </Link>
+            </Named>
+            {/*The parts of the place one is on: its page shows one of them, and has a switch of its own where the sidebar is folded*/}
+            {here && !folded && place.children && !(outside && place.name === 'nodes') ? (
                 <ul className={s.sub} aria-label={t.place[place.name]}>
                     {place.children.map((sub: SubPlace) => {
                         const on: boolean = isSubHere(place, sub, asked)
@@ -53,9 +63,9 @@ function Entry({place, here, count, mark, namespace, asked}: { place: Place, her
 
 /**
  * The navigation where there is room: flush with the window, three parts. The cluster as a whole, the namespace one works in,
- * and k3nest itself
+ * and k3nest itself. Folded it has the same entries as pictures only (user's wish, 2026-12-17)
  */
-export function Sidebar({onHide}: { onHide: () => void }) {
+export function Sidebar({folded, onFold}: { folded: boolean, onFold: (next: boolean) => void }) {
     const {t} = useWords()
     const path: string = usePathname()
     const namespace: string | undefined = useNamespaceName()
@@ -71,24 +81,28 @@ export function Sidebar({onHide}: { onHide: () => void }) {
     const base: readonly Place[] = usePlaces(BASE)
     const own: Brand = brand.use()
     const counts: Partial<Record<PlaceName, number>> = {workloads, nodes: nodes.length, activity: running}
+    //Folded there is no room for a number: that something is being done is said by the mark
+    const marks: Partial<Record<PlaceName, Mark>> = {nodes: worst, ...folded && running ? {activity: 'progress'} : {}}
     const part = (title: string, places: readonly Place[], beside?: ReactNode): ReactNode => (
         <>
-            <div className={s.part}><h2>{title}</h2>{beside}</div>
-            <ul aria-label={title}>{places.map((place: Place) => <Entry key={place.name} place={place} here={here === place.name} count={counts[place.name]} mark={place.name === 'nodes' ? worst : undefined} namespace={namespace} asked={asked}/>)}</ul>
+            <div className={s.part}>{folded ? null : <h2>{title}</h2>}{beside}</div>
+            <ul aria-label={title}>{places.map((place: Place) => <Entry key={place.name} place={place} here={here === place.name} count={counts[place.name]} mark={marks[place.name]} namespace={namespace} asked={asked} folded={folded}/>)}</ul>
         </>
     )
     return (
-        <div className={s.sidebar}>
+        <div className={s.sidebar} data-folded={folded || undefined}>
             <div className={s.brand}>
-                <Link href="/cluster/" className={s.home}><Logo logo={own.logo}/><span title={own.name}>{own.name}</span></Link>
-                <IconPush icon={PanelLeftClose} label={t.shell.hide} size={17} className={s.hide} onPress={onHide}/>
+                <Named name={own.name} folded={folded}>
+                    <Link href="/cluster/" className={s.home}><Logo logo={own.logo} most={folded ? 36 : undefined}/><span className={folded ? 'only-read' : undefined} title={folded ? undefined : own.name}>{own.name}</span></Link>
+                </Named>
+                <IconPush icon={folded ? PanelLeftOpen : PanelLeftClose} label={folded ? t.shell.show : t.shell.hide} size={17} className={s.hide} onPress={() => onFold(!folded)}/>
             </div>
             <nav className={s.nav} aria-label={t.shell.navigation}>
                 {part(t.shell.cluster, cluster)}
-                {part(t.namespaces.title, SPACE, <NamespacePicker form="side"/>)}
+                {part(t.namespaces.title, SPACE, <NamespacePicker form={folded ? 'folded' : 'side'}/>)}
                 {part(t.shell.base, base)}
             </nav>
-            <Account form="side"/>
+            <Account form={folded ? 'rail' : 'side'}/>
         </div>
     )
 }

@@ -1,12 +1,11 @@
 'use client'
 
-import {createContext, useCallback, useContext, useEffect, useState, type ReactNode} from 'react'
-import {PanelLeft, Search} from 'lucide-react'
+import {useCallback, useEffect, useState, type ReactNode} from 'react'
+import {Search} from 'lucide-react'
 import type {Brand} from 'shared/brand'
 import {brand} from '../lib/brand'
 import {useScreen} from '../lib/size'
 import {useWords} from '../i18n'
-import {IconPush} from '../parts/Push'
 import {Safe} from '../parts/Safe'
 import {Account} from './Account'
 import {openPalette} from './CommandPalette'
@@ -14,11 +13,6 @@ import {Links, LinkBanner, Notices} from './LinkState'
 import s from './Shell.module.css'
 
 const nameOf = ({name}: Brand): string => name
-
-/**
- * Shows the navigation again when the person has put it away
- */
-export const NavigationHidden = createContext<(() => void) | undefined>(undefined)
 
 /**
  * The bar at the top of a page, the same everywhere: where one is, the search, the state of the connection, and what the
@@ -31,7 +25,6 @@ export function Page({name, title = name, back, actions, children}: { name: stri
     }, [name, own])
     const {t} = useWords()
     const {size, short} = useScreen()
-    const show = useContext(NavigationHidden)
     const [scrolled, setScrolled] = useState<boolean>(false)
     useEffect(() => {
         const listen = (): void => setScrolled(scrollY > 6)
@@ -53,7 +46,6 @@ export function Page({name, title = name, back, actions, children}: { name: stri
                 <LinkBanner/>
                 <Notices/>
                 <div className={s.tools}>
-                    {show ? <IconPush icon={PanelLeft} label={t.shell.show} size={17} onPress={show}/> : null}
                     {back}
                     {title ? <h1 className={s.title} data-large={large || undefined}>{title}</h1> : null}
                     <span className={s.right}>

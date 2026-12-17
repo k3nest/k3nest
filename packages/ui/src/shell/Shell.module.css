@@ -29,7 +29,11 @@
     --side: calc(60px + env(safe-area-inset-left));
 }
 
-.shell:is([data-form="tabs"], [data-form="none"]) {
+.shell[data-form="folded"] {
+    --side: 56px;
+}
+
+.shell[data-form="tabs"] {
     --side: 0px;
 }
 
@@ -322,6 +326,57 @@
     font-weight: 600;
 }
 
+/* Folded: the same entries as pictures, their names in tips */
+.sidebar[data-folded] {
+    align-items: center;
+    gap: 6px;
+    padding: 0 8px 10px;
+}
+
+.sidebar[data-folded] .brand {
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 2px;
+    height: auto;
+    margin: 0;
+    padding: 0;
+}
+
+.sidebar[data-folded] .home {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 52px;
+}
+
+.sidebar[data-folded] .hide {
+    opacity: 1;
+}
+
+.sidebar[data-folded] .nav {
+    align-self: stretch;
+}
+
+.sidebar[data-folded] .part {
+    justify-content: center;
+    min-height: 0;
+    margin: 7px 6px 0;
+    padding: 7px 0 0;
+    border-top: 1px solid var(--line);
+}
+
+.sidebar[data-folded] .entry {
+    position: relative;
+    justify-content: center;
+    padding: 0;
+}
+
+.corner {
+    position: absolute !important;
+    top: 3px;
+    right: 4px;
+}
+
 /* -------------------------------------------------------------------------------------------------------- the rail */
 
 .rail {
@@ -568,5 +623,11 @@
 @media (min-width: 1920px) {
     .shape i {
         width: 248px;
+    }
+}
+
+@media (min-width: 1024px) and (min-height: 500px) {
+    :global(:root[data-nav="folded"]) .shape i {
+        width: 56px;
     }
 }

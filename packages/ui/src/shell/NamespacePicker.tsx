@@ -9,7 +9,7 @@ import {Header} from 'react-aria-components/Header'
 import {Input} from 'react-aria-components/Input'
 import {ListBox, ListBoxItem, ListBoxSection} from 'react-aria-components/ListBox'
 import {SearchField} from 'react-aria-components/SearchField'
-import {Check, ChevronsUpDown, Search} from 'lucide-react'
+import {Check, ChevronsUpDown, Group, Search} from 'lucide-react'
 import type {ClusterOverview, NamespaceSummary} from 'shared/health'
 import {useSnapshot} from '../data/store'
 import type {Snapshot} from '../data/model'
@@ -19,6 +19,7 @@ import {useGo} from '../lib/Link'
 import {useScreen} from '../lib/size'
 import {useWords} from '../i18n'
 import {Pop, Window} from '../parts/Float'
+import {IconPush} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
 import {overviewHref, staysFor} from './nav'
 import s from './NamespacePicker.module.css'
@@ -67,15 +68,17 @@ function Choices({onDone}: { onDone: () => void }) {
 }
 
 /**
- * The namespace one is in, and the way to another. There is no page about the things of all of them: one works in one
+ * The namespace one is in, and the way to another. There is no page about the things of all of them: one works in one.
+ * folded: a picture only, with the name in its tip
  */
-export function NamespacePicker({form}: { form: 'title' | 'side' }) {
+export function NamespacePicker({form}: { form: 'title' | 'side' | 'folded' }) {
     const {t} = useWords()
     const {size, short} = useScreen()
     const [open, setOpen] = useState<boolean>(false)
-    const name: string = useNamespaceName() ?? t.namespaces.title
+    const here: string | undefined = useNamespaceName()
+    const name: string = here ?? t.namespaces.title
     const face = <><span>{name}</span><ChevronsUpDown size={form === 'title' ? 16 : 13} strokeWidth={2} aria-hidden/></>
-    const label: string = t.namespaces.picker(name)
+    const label: string = here ? t.namespaces.picker(here) : t.namespaces.title
     if (size === 'compact' || short) {
         return (
             <>
@@ -86,8 +89,8 @@ export function NamespacePicker({form}: { form: 'title' | 'side' }) {
     }
     return (
         <DialogTrigger isOpen={open} onOpenChange={setOpen}>
-            <Button className={cx('ctl', s.face)} data-form={form} aria-label={label}>{face}</Button>
-            <Pop placement="bottom start" className={s.pop}>
+            {form === 'folded' ? <IconPush icon={Group} label={label} data-form={form}/> : <Button className={cx('ctl', s.face)} data-form={form} aria-label={label}>{face}</Button>}
+            <Pop placement={form === 'folded' ? 'right top' : 'bottom start'} offset={form === 'folded' ? 16 : 6} className={s.pop}>
                 <Dialog aria-label={t.namespaces.title} className={s.dialog}><Choices onDone={() => setOpen(false)}/></Dialog>
             </Pop>
         </DialogTrigger>

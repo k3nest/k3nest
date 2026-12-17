@@ -9,6 +9,7 @@ import {creating} from '../create/creating'
 import {keeping} from '../keep/keeping'
 import {useNoCluster, useSnapshot} from '../data/store'
 import type {Snapshot} from '../data/model'
+import {FOLDED} from '../lib/lookScript'
 import {useScreen} from '../lib/size'
 import {useWords} from '../i18n'
 import {NoCluster} from '../overview/Empty'
@@ -16,7 +17,6 @@ import {Capsule} from './Capsule'
 import {CommandPalette} from './CommandPalette'
 import {Keys} from './Keys'
 import {Sidebar, SideRail, TabBar} from './Navigation'
-import {NavigationHidden} from './Page'
 import {Safe} from '../parts/Safe'
 import s from './Shell.module.css'
 
@@ -29,7 +29,6 @@ const CreateWindow = lazy(() => import('../create/CreateWindow'))
 const KeepWindow = lazy(() => import('../keep/KeepWindow'))
 
 const stateOf = (snapshot: Snapshot): string => snapshot.link.state
-const HIDDEN: string = 'k3nest.sidebar'
 /**
  * Pages where data scrolls below the bars: nothing there is drawn through glass
  */
@@ -47,12 +46,12 @@ export function Shell({children}: { children: ReactNode }) {
     const making: boolean = !!creating.use()
     const keeps: boolean = !!keeping.use()
     const link: string = useSnapshot(stateOf)
-    const [hidden, setHidden] = useState<boolean>(() => localStorage.getItem(HIDDEN) === 'hidden')
+    const [folded, setFolded] = useState<boolean>(() => localStorage.getItem(FOLDED) === 'folded')
     const form: 'side' | 'rail' | 'tabs' = short || size === 'medium' ? 'rail' : size === 'compact' ? 'tabs' : 'side'
-    const away: boolean = form === 'side' && hidden
-    const hide = (next: boolean): void => {
-        setHidden(next)
-        localStorage.setItem(HIDDEN, next ? 'hidden' : '')
+    const shape: 'folded' | typeof form = form === 'side' && folded ? 'folded' : form
+    const fold = (next: boolean): void => {
+        setFolded(next)
+        localStorage.setItem(FOLDED, next ? 'folded' : '')
     }
     const below: boolean = ['/nodes/', '/node/', '/activity/', '/users/', '/settings/', '/licences/'].includes(path)
     //The half that has no data of its own any more is frozen: without a browser connection everything, without the API only
@@ -60,17 +59,17 @@ export function Shell({children}: { children: ReactNode }) {
     const frozen: boolean = link === 'api' && !below
     const none: boolean = useNoCluster()
     useEffect(() => {
-        document.documentElement.dataset.nav = away ? 'none' : form
-    }, [form, away])
+        document.documentElement.dataset.nav = shape
+    }, [shape])
     //A window that is a terminal and nothing else
     if (path === '/terminal/') return <I18nProvider locale={language === 'zh' ? 'zh-CN' : 'en-GB'}><Safe>{children}</Safe></I18nProvider>
     return (
         <I18nProvider locale={language === 'zh' ? 'zh-CN' : 'en-GB'}>
             <a href="#main" className={s.skip}>{t.shell.skip}</a>
-            <div className={s.shell} data-form={away ? 'none' : form} data-frozen={link === 'browser' ? link : undefined}>
-                {form === 'side' ? away ? null : <Sidebar onHide={() => hide(true)}/> : form === 'rail' ? <SideRail short={short}/> : null}
+            <div className={s.shell} data-form={shape} data-frozen={link === 'browser' ? link : undefined}>
+                {form === 'side' ? <Sidebar folded={folded} onFold={fold}/> : form === 'rail' ? <SideRail short={short}/> : null}
                 <div className={s.content} data-frozen={frozen ? link : undefined}>
-                    <NavigationHidden value={away ? () => hide(false) : undefined}>{none && !below && path !== '/' ? <NoCluster/> : children}</NavigationHidden>
+                    {none && !below && path !== '/' ? <NoCluster/> : children}
                 </div>
                 {short ? null : <Capsule form={form === 'tabs' ? 'bar' : form === 'rail' ? 'middle' : 'corner'} solid={DENSE.has(path)}/>}
                 {form === 'tabs' ? <TabBar solid={DENSE.has(path)}/> : null}
