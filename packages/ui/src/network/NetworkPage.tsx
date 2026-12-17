@@ -1,7 +1,7 @@
 'use client'
 
 import {useMemo, useState, type ReactNode} from 'react'
-import {Inbox, Star} from 'lucide-react'
+import {Inbox, PackagePlus, Star} from 'lucide-react'
 import type {KubeObject} from 'shared/health'
 import {isDefaultIngressClass} from 'shared/health'
 import {ingressPorts} from '../api/session'
@@ -9,22 +9,24 @@ import {useKindRight} from '../change/rights'
 import {isAdministrator} from '../create/where'
 import {keyOfKind, KINDS, pathOfKind} from '../data/kinds'
 import type {ListState} from '../data/list'
-import {orders, useList, useSnapshot} from '../data/store'
-import {addonsHref} from '../addons/catalogue'
+import {orders, useList, useReachable, useSnapshot} from '../data/store'
 import {useWords} from '../i18n'
 import {setQuery, useQuery} from '../lib/address'
-import {Link} from '../lib/Link'
 import {Choice} from '../parts/Choice'
 import {DataTable, type Column, type Row} from '../lists/DataTable'
 import {NotYet} from '../lists/KindList'
 import {ObjectActs} from '../lists/ObjectActs'
 import {EmptyState} from '../overview/Empty'
-import {IconPush} from '../parts/Push'
+import {IconPush, Push} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
 import {objectHref} from '../shell/nav'
 import {saying} from '../shell/notice'
 import {Page} from '../shell/Page'
+import {useHasTraefik} from './asking'
+import {Gateways} from './Gateways'
 import {portsOf, type OpenPort} from './ports'
+import {releaseOf, TRAEFIK_CONTROLLER} from './traefik'
+import {TraefikWindow} from './TraefikWindow'
 import s from './Network.module.css'
 
 /**
@@ -63,7 +65,8 @@ function Classes({classes, ingresses}: { classes: readonly KubeObject[], ingress
     const acts = (row: Row): ReactNode => (
         <>
             {may && row.name !== usual ? <IconPush icon={Star} size={15} label={t.network.makeUsual(row.name)} isPending={busy === row.name} onPress={() => saying(choose(row.name))}/> : null}
-            <ObjectActs kind={KINDS.ingressClasses} line object={{metadata: {name: row.name, uid: row.uid}} as KubeObject}/>
+            {/*Without its class a controller that Helm has installed would still be there: its page uninstalls it*/}
+            {releaseOf(classes.find(({metadata}: KubeObject) => metadata.name === row.name)!) ? null : <ObjectActs kind={KINDS.ingressClasses} line object={{metadata: {name: row.name, uid: row.uid}} as KubeObject}/>}
         </>
     )
     return <DataTable label={t.network.classes} columns={columns} rows={rows} acts={acts} empty={null}/>
@@ -83,6 +86,8 @@ function Ports({ports}: { ports: OpenPort[] }) {
     return <DataTable label={t.network.ports} columns={columns} rows={rows} aged={false} title={t.network.port} empty={<EmptyState icon={Inbox} title={t.network.noPorts}><p>{t.network.noPortsText}</p></EmptyState>}/>
 }
 
+type Part = 'classes' | 'gateways' | 'ports'
+
 /**
  * How requests from outside get into the cluster: the ingress controllers there are, and who has the ports of the nodes
  */
@@ -96,27 +101,36 @@ export function NetworkPage() {
     const none: boolean = classes.items?.length === 0
     const waiting: number = none ? ingresses.items?.length ?? 0 : 0
     //One part at a time: the sidebar names them, or the switch where there is no sidebar
-    const part: 'classes' | 'ports' = useQuery('part') === 'ports' ? 'ports' : 'classes'
-    //Installed on the page Add-ons
-    const install: ReactNode = administrator && orders().helm ? <Link href={addonsHref('ingress')} className={s.link}>{t.addons.go}</Link> : null
+    const asked: string | undefined = useQuery('part')
+    const part: Part = asked === 'ports' || asked === 'gateways' ? asked : 'classes'
+    const offered: boolean = useHasTraefik()
+    const reachable: boolean = useReachable('cluster')
+    const [installing, setInstalling] = useState<boolean>(false)
+    const can: boolean = administrator && !!orders().helm && offered && !!classes.items && !classes.items.some(({spec}: KubeObject) => spec?.controller === TRAEFIK_CONTROLLER)
+    const install: ReactNode = can ? <Push look="main" icon={PackagePlus} isDisabled={!reachable} onPress={() => setInstalling(true)}>{t.network.install}</Push> : null
     return (
         <Page name={t.place.network}>
             <div className={s.page}>
-                <div data-in-menu><Choice<'classes' | 'ports'> label={t.place.network} value={part} onChange={(next) => setQuery({part: next === 'classes' ? undefined : next})} options={[{id: 'classes', text: t.sub.ingressClasses}, {id: 'ports', text: t.sub.ports}]}/></div>
+                <div data-in-menu><Choice<Part> label={t.place.network} value={part} onChange={(next) => setQuery({part: next === 'classes' ? undefined : next})} options={[{id: 'classes', text: t.sub.ingressClasses}, {id: 'gateways', text: t.sub.gateways}, {id: 'ports', text: t.sub.ports}]}/></div>
                 {part === 'classes' ? <section className={s.part}>
-                    <h2>{t.network.classes}</h2>
+                    <div className={s.head}><h2>{t.network.classes}</h2>{none ? null : install}</div>
                     <p>{t.network.classesText}</p>
                     {!classes.items ? <NotYet state={classes}/> : none ? (
                         <div className={s.none}>
                             <EmptyState icon={Inbox} title={t.network.noController}><p>{t.network.noControllerText}</p>{waiting ? <p className={s.waiting}><StatusMark mark="warning" size={15} silent/>{t.network.waiting(waiting)}</p> : null}{install}</EmptyState>
                         </div>
                     ) : <Classes classes={classes.items} ingresses={ingresses.items}/>}
+                </section> : part === 'gateways' ? <section className={s.part}>
+                    <div className={s.head}><h2>{t.network.gateways}</h2></div>
+                    <p>{t.network.gatewaysText}</p>
+                    {classes.items ? <Gateways classes={classes.items}/> : <NotYet state={classes}/>}
                 </section> : <section className={s.part}>
-                    <h2>{t.network.ports}</h2>
+                    <div className={s.head}><h2>{t.network.ports}</h2></div>
                     <p>{t.network.portsText}</p>
                     {services.items ? <Ports ports={ports}/> : <NotYet state={services}/>}
                 </section>}
             </div>
+            {installing ? <TraefikWindow onClose={() => setInstalling(false)}/> : null}
         </Page>
     )
 }

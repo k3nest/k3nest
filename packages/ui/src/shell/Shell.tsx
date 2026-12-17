@@ -5,6 +5,7 @@ import {usePathname} from 'next/navigation'
 import {I18nProvider} from 'react-aria-components/I18nProvider'
 import {asked} from '../change/asked'
 import {removing} from '../change/removing'
+import {uninstalling} from '../network/uninstalling'
 import {creating} from '../create/creating'
 import {keeping} from '../keep/keeping'
 import {useNoCluster, useSnapshot} from '../data/store'
@@ -25,6 +26,7 @@ import s from './Shell.module.css'
  */
 const ChangeWindow = lazy(() => import('../change/ChangeWindow'))
 const RemovingWindow = lazy(() => import('../change/RemoveObjects'))
+const UninstallingWindow = lazy(() => import('../network/UninstallWindow'))
 const CreateWindow = lazy(() => import('../create/CreateWindow'))
 const KeepWindow = lazy(() => import('../keep/KeepWindow'))
 
@@ -43,6 +45,7 @@ export function Shell({children}: { children: ReactNode }) {
     const path: string = usePathname()
     const changing: boolean = !!asked.use()
     const removes: boolean = !!removing.use()
+    const uninstalls: boolean = !!uninstalling.use()
     const making: boolean = !!creating.use()
     const keeps: boolean = !!keeping.use()
     const link: string = useSnapshot(stateOf)
@@ -78,6 +81,7 @@ export function Shell({children}: { children: ReactNode }) {
             <Keys/>
             {changing ? <Safe><Suspense><ChangeWindow/></Suspense></Safe> : null}
             {removes ? <Safe><Suspense><RemovingWindow/></Suspense></Safe> : null}
+            {uninstalls ? <Safe><Suspense><UninstallingWindow/></Suspense></Safe> : null}
             {making ? <Safe><Suspense><CreateWindow/></Suspense></Safe> : null}
             {keeps ? <Safe><Suspense><KeepWindow/></Suspense></Safe> : null}
         </I18nProvider>

@@ -275,17 +275,27 @@ export const REASONS = [
     {
         code: 'serviceMissing', of: ['entry'], marks: ['failed'],
         params: {service: 'its name'},
-        means: 'An Ingress leads to a Service that does not exist',
+        means: 'An Ingress or an HTTPRoute leads to a Service that does not exist',
     },
     {
         code: 'portMissing', of: ['entry'], marks: ['failed'],
         params: {service: 'its name', port: 'the port, its number or its name'},
-        means: 'An Ingress leads to a port that the Service does not have',
+        means: 'An Ingress or an HTTPRoute leads to a port that the Service does not have',
     },
     {
         code: 'noIngressClass', of: ['entry'], marks: ['warning'],
         params: {'class?': 'the IngressClass it asks for. Without: it asks for none, and none is the default'},
         means: 'No ingress controller takes the Ingress. Kubernetes accepts it all the same, and says nothing',
+    },
+    {
+        code: 'routeRefused', of: ['entry'], marks: ['failed'],
+        params: {cause: 'notAllowed (the Gateway does not take routes of this namespace), host (none of its listeners is for this host), listener (it has no such listener), or other'},
+        means: 'The Gateway an HTTPRoute names does not take it',
+    },
+    {
+        code: 'routeUntaken', of: ['entry'], marks: ['warning'],
+        params: {'gateway?': 'the Gateway it names'},
+        means: 'No controller has looked at the HTTPRoute: its Gateway does not exist, or nobody looks after that',
     },
     {
         code: 'serviceMatchesNothing', of: ['entry', 'service'], marks: ['warning'],

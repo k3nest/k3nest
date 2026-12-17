@@ -36,7 +36,12 @@ export const KINDS = {
     services: kind('', 'v1', 'services', 'Service'),
     ingresses: kind('networking.k8s.io', 'v1', 'ingresses', 'Ingress'),
     ingressClasses: kind('networking.k8s.io', 'v1', 'ingressclasses', 'IngressClass', false),
+    slices: kind('discovery.k8s.io', 'v1', 'endpointslices', 'EndpointSlice'),
     policies: kind('networking.k8s.io', 'v1', 'networkpolicies', 'NetworkPolicy'),
+    gatewayClasses: kind('gateway.networking.k8s.io', 'v1', 'gatewayclasses', 'GatewayClass', false),
+    gateways: kind('gateway.networking.k8s.io', 'v1', 'gateways', 'Gateway'),
+    routes: kind('gateway.networking.k8s.io', 'v1', 'httproutes', 'HTTPRoute'),
+    grants: kind('gateway.networking.k8s.io', 'v1beta1', 'referencegrants', 'ReferenceGrant'),
     scalers: kind('autoscaling', 'v2', 'horizontalpodautoscalers', 'HorizontalPodAutoscaler'),
     configMaps: kind('', 'v1', 'configmaps', 'ConfigMap'),
     secrets: kind('', 'v1', 'secrets', 'Secret'),
@@ -77,7 +82,12 @@ const OWN: ReadonlySet<string> = new Set([
     'snapshot.storage.k8s.io'
 ])
 
-export const isCustom = (kind: Pick<Kind, 'group'> | undefined): boolean => !!kind && !OWN.has(kind.group)
+/**
+ * Of a group somebody added, but with pages of their own here
+ */
+const AT_HOME: ReadonlySet<string> = new Set([KINDS.gatewayClasses, KINDS.gateways, KINDS.routes].map(({group, resource}: Kind) => `${group}/${resource}`))
+
+export const isCustom = (kind: Pick<Kind, 'group' | 'resource'> | undefined): boolean => !!kind && !OWN.has(kind.group) && !AT_HOME.has(`${kind.group}/${kind.resource}`)
 
 export const isSecrets = ({group, resource}: Pick<Kind, 'group' | 'resource'>): boolean => !group && resource === 'secrets'
 

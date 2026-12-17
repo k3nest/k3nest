@@ -47,6 +47,11 @@ const CLUSTERS: object = {
     }
 }
 
+/**
+ * That the API has the Gateway API
+ */
+const GATEWAY_API: object = {apiVersion: 'apiextensions.k8s.io/v1', metadata: {name: 'gateways.gateway.networking.k8s.io'}, spec: {group: 'gateway.networking.k8s.io', scope: 'Namespaced', names: {kind: 'Gateway', plural: 'gateways'}, versions: [{name: 'v1', served: true, storage: true}]}}
+
 const made = (data: ClusterData, kind: string, all: object[]): KubeObject[] => {
     const created: string = data.namespaces?.[0]?.metadata.creationTimestamp ?? ''
     return all.map((object: object) => ({apiVersion: 'v1', kind, ...object, metadata: {...(object as KubeObject).metadata, namespace: 'shop', creationTimestamp: created}}))
@@ -70,10 +75,14 @@ const SHOWN: readonly Shown[] = [
     {kind: KINDS.csiDrivers, from: () => [], cells: {}},
     {kind: KINDS.volumeSnapshots, from: () => [], cells: {}},
     {kind: KINDS.volumeSnapshotClasses, from: () => [], cells: {}},
-    {kind: KINDS.definitions, from: (data) => made(data, 'CustomResourceDefinition', [CLUSTERS]).map(({metadata: {namespace, ...metadata}, ...object}: KubeObject) => (void namespace, {...object, metadata})), cells: {}},
+    {kind: KINDS.definitions, from: (data) => made(data, 'CustomResourceDefinition', [CLUSTERS, GATEWAY_API]).map(({metadata: {namespace, ...metadata}, ...object}: KubeObject) => (void namespace, {...object, metadata})), cells: {}},
     {kind: {group: 'postgresql.cnpg.io', version: 'v1', resource: 'clusters', kind: 'Cluster', namespaced: true}, from: (data) => data.owners ?? [], cells: {Instances: ({spec}) => spec?.instances ?? 0, Ready: ({status}) => status?.readyInstances ?? 0, Status: ({status}) => status?.phase ?? '', Primary: ({status}) => status?.currentPrimary ?? ''}},
     {kind: KINDS.ingressClasses, from: (data) => data.classes ?? [], cells: {Controller: ({spec}) => spec?.controller ?? ''}},
     {kind: KINDS.policies, from: () => [], cells: {}},
+    {kind: KINDS.gatewayClasses, from: (data) => data.gatewayClasses ?? [], cells: {Controller: ({spec}) => spec?.controllerName ?? ''}},
+    {kind: KINDS.routes, from: (data) => data.routes ?? [], cells: {Hostnames: ({spec}) => (spec?.hostnames ?? []).join(',')}},
+    {kind: KINDS.gateways, from: (data) => data.gateways ?? [], cells: {Class: ({spec}) => spec?.gatewayClassName ?? ''}},
+    {kind: KINDS.grants, from: () => [], cells: {}},
     {kind: core('events', 'Event', true), from: (data) => data.warnings ?? [], cells: {Type: ({type}) => type ?? 'Warning', Reason: ({reason}) => reason ?? '', Message: ({message}) => message ?? ''}},
     {kind: core('resourcequotas', 'ResourceQuota', true), from: (data) => data.quotas ?? [], cells: {}},
     {kind: core('namespaces', 'Namespace', false), from: (data) => data.namespaces ?? [], cells: {Status: ({status}) => status?.phase ?? 'Active'}},
@@ -81,9 +90,23 @@ const SHOWN: readonly Shown[] = [
 ]
 
 /**
+ * What is behind each Service, from the pods it selects
+ */
+const slicesIn = ({services = [], pods = []}: ClusterData): KubeObject[] => services.flatMap(({metadata, spec}: KubeObject): KubeObject[] => {
+    const wanted: [string, string][] = Object.entries((spec?.selector ?? {}) as Record<string, string>)
+    if (!wanted.length) return []
+    const mine: KubeObject[] = pods.filter((pod: KubeObject) => pod.metadata.namespace === metadata.namespace && pod.status?.phase === 'Running' && wanted.every(([name, value]) => pod.metadata.labels?.[name] === value))
+    return [{
+        metadata: {name: `${metadata.name}-demo`, namespace: metadata.namespace, uid: `slice-${metadata.name}`, labels: {'kubernetes.io/service-name': metadata.name}},
+        endpoints: mine.map((pod: KubeObject) => ({addresses: [pod.status?.podIP ?? ''], nodeName: pod.spec?.nodeName, targetRef: {kind: 'Pod', name: pod.metadata.name}, conditions: {ready: (pod.status?.conditions ?? []).some(({type, status}: { type: string, status: string }) => type === 'Ready' && status === 'True')}}))
+    } as unknown as KubeObject]
+})
+
+/**
  * What the pages read beside the kinds one can look through
  */
 const BESIDE: readonly Shown[] = [
+    {kind: KINDS.slices, from: slicesIn, cells: {}},
     {kind: {group: 'metrics.k8s.io', version: 'v1beta1', resource: 'pods', kind: 'PodMetrics', namespaced: true}, from: (data) => data.podMetrics ?? [], cells: {}},
     {kind: {group: 'helm.cattle.io', version: 'v1', resource: 'helmcharts', kind: 'HelmChart', namespaced: true}, from: () => [{metadata: {name: 'traefik', namespace: 'kube-system'}}] as KubeObject[], cells: {}},
     {kind: {group: 'autoscaling', version: 'v2', resource: 'horizontalpodautoscalers', kind: 'HorizontalPodAutoscaler', namespaced: true}, from: () => [], cells: {}}

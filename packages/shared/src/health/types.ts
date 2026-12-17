@@ -173,7 +173,7 @@ export interface Attention {
     /**
      * What it is about
      */
-    subject: { kind: WorkloadKind | 'Node' | 'PersistentVolumeClaim' | 'Ingress' | 'Service', namespace?: string, name: string, apiVersion?: undefined }
+    subject: { kind: WorkloadKind | 'Node' | 'PersistentVolumeClaim' | 'Ingress' | 'HTTPRoute' | 'Service', namespace?: string, name: string, apiVersion?: undefined }
         | { kind: string, namespace: string, name: string, apiVersion: string }
     reason: Reason
     since?: string
@@ -257,6 +257,10 @@ export interface EntryView {
      * or "*" for any node, and its path is empty
      */
     port?: number
+    /**
+     * What leads here, where it is not the Service itself
+     */
+    by?: { kind: 'Ingress' | 'HTTPRoute', name: string }
 }
 
 export interface WarningView {
@@ -407,11 +411,23 @@ export interface ClusterData {
      */
     classes?: KubeObject[]
     /**
+     * The Gateways. Not loaded, or not a kind of this cluster: no HTTPRoute is told to be reached over HTTPS
+     */
+    gateways?: KubeObject[]
+    /**
+     * The GatewayClasses: without its class nobody looks after a Gateway
+     */
+    gatewayClasses?: KubeObject[]
+    /**
      * Of the namespace that is open
      */
     pods?: KubeObject[]
     services?: KubeObject[]
     ingresses?: KubeObject[]
+    /**
+     * The HTTPRoutes. Many clusters have no such kind, so that they are missing is not said
+     */
+    routes?: KubeObject[]
     claims?: KubeObject[]
     warnings?: KubeObject[]
     podMetrics?: KubeObject[]

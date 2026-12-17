@@ -22,6 +22,22 @@ export interface Manifest {
     object: object
 }
 
+const GATEWAY_API: string = 'gateway.networking.k8s.io'
+
+/**
+ * The routes of the Gateway API. Who may change what runs in a namespace may say how it is reached, as with Ingresses. The Gateways
+ * themselves, with the ports and the certificates, are for administrators
+ */
+const ROUTES: string[] = ['httproutes', 'grpcroutes', 'tlsroutes', 'tcproutes', 'udproutes']
+
+/**
+ * What an operator may do in a namespace: what edit allows, and the routes. A role of its own, as edit is also bound by others, who
+ * did not ask for more
+ */
+export const OPERATOR: string = 'k3nest:operator'
+
+const PART_OF_OPERATOR: Record<string, string> = {'k3nest.dev/aggregate-to-operator': 'true'}
+
 interface Rule {
     apiGroups: string[]
     resources: string[]
@@ -30,10 +46,20 @@ interface Rule {
 
 const groups = (...names: string[]): object[] => names.map((name: string): object => ({apiGroup: RBAC, kind: 'Group', name: name}))
 
-function clusterRole(name: string, rules: Rule[]): Manifest {
+function clusterRole(name: string, rules: Rule[], labels: Record<string, string> = {}): Manifest {
     return {
         path: `/apis/${RBAC}/v1/clusterroles/${encodeURIComponent(name)}`,
-        object: {apiVersion: `${RBAC}/v1`, kind: 'ClusterRole', metadata: {name: name, labels: MANAGED}, rules: rules}
+        object: {apiVersion: `${RBAC}/v1`, kind: 'ClusterRole', metadata: {name: name, labels: {...MANAGED, ...labels}}, rules: rules}
+    }
+}
+
+/**
+ * A role that Kubernetes puts together from others, by their labels, and keeps up to date
+ */
+function gatheredRole(name: string, ...labels: Record<string, string>[]): Manifest {
+    return {
+        path: `/apis/${RBAC}/v1/clusterroles/${encodeURIComponent(name)}`,
+        object: {apiVersion: `${RBAC}/v1`, kind: 'ClusterRole', metadata: {name: name, labels: MANAGED}, aggregationRule: {clusterRoleSelectors: labels.map((some: Record<string, string>): object => ({matchLabels: some}))}}
     }
 }
 
@@ -73,10 +99,13 @@ export function roleManifests(): Manifest[] {
             {apiGroups: [''], resources: ['nodes', 'persistentvolumes'], verbs: READ},
             {apiGroups: ['storage.k8s.io'], resources: ['storageclasses', 'volumeattachments', 'csidrivers', 'csinodes'], verbs: READ},
             {apiGroups: ['networking.k8s.io'], resources: ['ingressclasses'], verbs: READ},
+            {apiGroups: [GATEWAY_API], resources: ['gatewayclasses', 'gateways', 'listenersets', 'backendtlspolicies', 'referencegrants', ...ROUTES], verbs: READ},
             {apiGroups: ['scheduling.k8s.io'], resources: ['priorityclasses'], verbs: READ},
             {apiGroups: ['apiextensions.k8s.io'], resources: ['customresourcedefinitions'], verbs: READ},
             {apiGroups: ['metrics.k8s.io'], resources: ['nodes', 'pods'], verbs: READ}
         ]),
+        clusterRole('k3nest:routes', [{apiGroups: [GATEWAY_API], resources: ROUTES, verbs: [...READ, 'create', 'update', 'patch', 'delete', 'deletecollection']}], PART_OF_OPERATOR),
+        gatheredRole(OPERATOR, {[`${RBAC}/aggregate-to-edit`]: 'true'}, PART_OF_OPERATOR),
         clusterBinding('k3nest:view', 'view', groups(viewer, operator)),
         clusterBinding('k3nest:cluster-reader', 'k3nest:cluster-reader', groups(viewer, operator)),
         clusterBinding('k3nest:administrators', 'cluster-admin', groups(administrator))
@@ -95,7 +124,7 @@ export function operatorsBinding(namespace: string): Manifest {
             apiVersion: `${RBAC}/v1`,
             kind: 'RoleBinding',
             metadata: {name: OPERATORS_BINDING, namespace: namespace, labels: MANAGED},
-            roleRef: {apiGroup: RBAC, kind: 'ClusterRole', name: 'edit'},
+            roleRef: {apiGroup: RBAC, kind: 'ClusterRole', name: OPERATOR},
             subjects: groups(operatorsOf(namespace))
         }
     }

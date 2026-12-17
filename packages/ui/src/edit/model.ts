@@ -2,6 +2,7 @@ import {DESCRIPTION, LAYER_LABEL, quantityOf, type KubeObject} from 'shared/heal
 import {templateOf, type Target} from '../change/orders.ts'
 import {same, valueAt} from '../change/patch.ts'
 import {ingressDraft, ingressOf, judgeIngress, judgeService, serviceDraft, serviceOf, type IngressEntry, type PathEntry, type RawPath, type RuleEntry, type ServiceEntry} from './entries.ts'
+import {judgeRoute, routeDraft, routeOf, routesTo, type BackendEntry, type RouteEntry, type RouteRuleEntry} from './routes.ts'
 import {bare, filled, isOurs, isPort, isPortName, judgePairs, mapOf, NAME, newKey, numeric, pairsOf, QUANTITY, selects, setAt, text, VARIABLE, type Pair, type Part, type Problem, type Problems} from './objects.ts'
 import {containerOf, draftOf, having, PROBES, type ContainerDraft, type Port, type RawContainer, type RawMount, type Variable} from './container.ts'
 
@@ -21,6 +22,7 @@ export interface Bundle {
      */
     services: KubeObject[]
     ingresses: KubeObject[]
+    routes: KubeObject[]
 }
 
 export interface BasicDraft {
@@ -144,6 +146,7 @@ export interface Draft {
     advanced: AdvancedDraft
     services: ServiceEntry[]
     ingresses: IngressEntry[]
+    routes: RouteEntry[]
 }
 
 type Kind = Target['kind']
@@ -172,7 +175,7 @@ const leadsTo = ({spec}: KubeObject, names: ReadonlySet<string>): boolean => ((s
 /**
  * What the editor shows of what was read
  */
-export function draftFrom({workload, services, ingresses}: Bundle, kind: Kind): Draft {
+export function draftFrom({workload, services, ingresses, routes}: Bundle, kind: Kind): Draft {
     const template: KubeObject = templateIn(workload, kind)
     const spec = (template.spec ?? {}) as Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
     const whole = (workload.spec ?? {}) as Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -204,7 +207,8 @@ export function draftFrom({workload, services, ingresses}: Bundle, kind: Kind): 
             user: text(spec.securityContext?.runAsUser), group: text(spec.securityContext?.runAsGroup), files: text(spec.securityContext?.fsGroup), nonRoot: !!spec.securityContext?.runAsNonRoot
         },
         services: mine.map(serviceDraft),
-        ingresses: ingresses.filter((ingress: KubeObject) => leadsTo(ingress, names)).map(ingressDraft)
+        ingresses: ingresses.filter((ingress: KubeObject) => leadsTo(ingress, names)).map(ingressDraft),
+        routes: routes.filter((route: KubeObject) => routesTo(route, names)).map(routeDraft)
     }
 }
 
@@ -350,9 +354,15 @@ function around(draft: Draft, before: Draft, namespace: string, selector: Record
         if (ingress.origin) change(ingress.origin, object, 'Ingress')
         else steps.push({what: 'create', kind: 'Ingress', name: object.metadata.name, object})
     }
+    for (const route of draft.routes) {
+        const object: KubeObject = routeOf(route, namespace)
+        if (route.origin) change(route.origin, object, 'HTTPRoute')
+        else steps.push({what: 'create', kind: 'HTTPRoute', name: object.metadata.name, object})
+    }
     const gone = (kindName: string, all: { key: string, origin?: KubeObject }[], now: { key: string }[]): void => {
         for (const {key, origin} of all) if (origin && !now.some((each) => each.key === key)) steps.push({what: 'remove', kind: kindName, name: origin.metadata.name, object: origin})
     }
+    gone('HTTPRoute', before.routes, draft.routes)
     gone('Ingress', before.ingresses, draft.ingresses)
     gone('Service', before.services, draft.services)
     return steps
@@ -378,7 +388,7 @@ export function skeletonOf(kind: Kind, namespace: string): KubeObject {
     } as KubeObject
 }
 
-const emptyOf = (kind: Kind, namespace: string): Bundle => ({workload: skeletonOf(kind, namespace), services: [], ingresses: []})
+const emptyOf = (kind: Kind, namespace: string): Bundle => ({workload: skeletonOf(kind, namespace), services: [], ingresses: [], routes: []})
 
 /**
  * What the form for a new workload begins with: one container, to be filled in
@@ -409,7 +419,7 @@ export function fitted(draft: Draft, kind: Kind): Draft {
         },
         volumes: whole ? draft.volumes : draft.volumes.map((volume: VolumeEntry) => volume.kind === 'newTemplate' ? {...volume, kind: 'newClaim'} : volume),
         //Nobody calls what runs by itself and ends
-        ...timed ? {services: [], ingresses: []} : {}
+        ...timed ? {services: [], ingresses: [], routes: []} : {}
     }
 }
 
@@ -438,6 +448,10 @@ function completed(draft: Draft, workload: string): Draft {
         ingresses: draft.ingresses.map((ingress: IngressEntry, i: number) => ({
             ...ingress, name: i || ingress.name.trim() ? ingress.name : name,
             rules: ingress.rules.map((rule: RuleEntry) => ({...rule, paths: rule.paths.map((path: PathEntry) => path.service.trim() ? path : {...path, service: services[0]?.name ?? ''})}))
+        })),
+        routes: draft.routes.map((route: RouteEntry, i: number) => ({
+            ...route, name: i || route.name.trim() ? route.name : name,
+            rules: route.rules.map((rule: RouteRuleEntry) => ({...rule, backends: rule.backends.map((backend: BackendEntry) => backend.service.trim() ? backend : {...backend, service: services[0]?.name ?? ''})}))
         }))
     }
 }
@@ -468,7 +482,7 @@ function named(workload: KubeObject, kind: Kind, name: string): KubeObject {
  * @param base what it is made after, when it is a copy: what the form does not know stays as it is there
  */
 export function creationOf(kind: Kind, namespace: string, name: string, typed: Draft, base?: KubeObject): SaveStep[] {
-    const empty: Bundle = base ? {workload: {...base, metadata: {...base.metadata, namespace}}, services: [], ingresses: []} : emptyOf(kind, namespace)
+    const empty: Bundle = base ? {workload: {...base, metadata: {...base.metadata, namespace}}, services: [], ingresses: [], routes: []} : emptyOf(kind, namespace)
     const before: Draft = fitted(draftFrom(empty, kind), kind)
     const draft: Draft = completed(fitted(typed, kind), name)
     const own: Record<string, string> = {[NAMED]: name.trim()}
@@ -584,6 +598,7 @@ function judge(draft: Draft, bundle: Bundle, kind: Kind): Problems {
     const others = (all: readonly { key: string, name: string }[], key: string): string[] => all.filter((each) => each.key !== key).map(({name}) => name.trim())
     for (const service of draft.services) judgeService(service, [...namesOf(bundle.services), ...others(draft.services, service.key)], (field: string, problem: Problem) => say('network', service.key, field, problem))
     for (const ingress of draft.ingresses) judgeIngress(ingress, [...namesOf(bundle.ingresses), ...others(draft.ingresses, ingress.key)], services, (field: string, problem: Problem) => say('network', ingress.key, field, problem))
+    for (const route of draft.routes) judgeRoute(route, [...namesOf(bundle.routes), ...others(draft.routes, route.key)], services, (field: string, problem: Problem) => say('network', route.key, field, problem))
     return found
 }
 

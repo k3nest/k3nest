@@ -63,7 +63,7 @@ describe('what runs and is no workload', () => {
     })
 
     it('is among the custom resources of its namespace, what belongs to none among all kinds', () => {
-        assert.deepEqual([isCustom(CLUSTER), isCustom(KINDS.policies), isCustom(KINDS.pods), isCustom({group: 'gateway.networking.k8s.io'}), isCustom(undefined)], [true, false, false, true, false])
+        assert.deepEqual([isCustom(CLUSTER), isCustom(KINDS.policies), isCustom(KINDS.pods), isCustom({group: 'gateway.networking.k8s.io', resource: 'grpcroutes'}), isCustom(KINDS.routes), isCustom(undefined)], [true, false, false, true, false, false])
         assert.deepEqual([listOfKind('postgresql.cnpg.io/v1/clusters', true), listOfKind('postgresql.cnpg.io/v1/clusterimagecatalogs', false), listOfKind('v1/pods', true), listOfKind('v1/serviceaccounts', true)], ['customs', 'kinds', 'pods', 'kinds'])
         assert.deepEqual([placeOf('/customs/', PLACES), placeOf('/object/', PLACES, 'postgresql.cnpg.io/v1/clusters', true)], ['customs', 'customs'])
     })

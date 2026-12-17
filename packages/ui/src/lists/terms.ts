@@ -47,3 +47,18 @@ export function labelsInOrder(labels: Readonly<Record<string, string>> | undefin
     const all: [string, string][] = Object.entries(labels ?? {})
     return [...all.filter(([key]) => !MADE.test(key)), ...all.filter(([key]) => MADE.test(key))]
 }
+
+/**
+ * A cell of a table of the API. A column of a kind somebody added may be a list, which comes as JSON
+ */
+export function cellText(cell: unknown): string {
+    if (cell === null || cell === undefined) return ''
+    const text: string = String(cell)
+    if (!/^\[.*\]$/.test(text)) return text
+    try {
+        const all: unknown = JSON.parse(text)
+        return Array.isArray(all) && all.every((each: unknown) => typeof each !== 'object') ? all.join(', ') : text
+    } catch {
+        return text
+    }
+}

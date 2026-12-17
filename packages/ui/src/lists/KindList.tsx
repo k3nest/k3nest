@@ -12,7 +12,7 @@ import {EmptyState, Refused} from '../overview/Empty'
 import {objectHref} from '../shell/nav'
 import {DataTable, type Column, type Row} from './DataTable'
 import {useSelecting} from './selecting'
-import {andField} from './terms'
+import {andField, cellText} from './terms'
 import {Selectors} from './Selectors'
 import s from './Lists.module.css'
 
@@ -80,7 +80,7 @@ export function KindList({kind, namespace, judged, tools, acts, choice}: { kind:
         const said = judged?.get(judgedKey(place, name))
         const cells: unknown[] = keyOfKind(kind) === SERVICES ? kindsOfService((item as TableRow).cells ?? [], state.columns ?? []) : (item as TableRow).cells ?? []
         return {
-            key: judgedKey(place, name), uid: item.metadata.uid, labels: item.metadata.labels, ...isKept(kind, name) ? {fixed: true as const} : {}, name, namespace: place, href: objectHref(keyOfKind(kind), place, name), at: creationTimestamp, cells: chosen.map((i: number) => cells[i] === null || cells[i] === undefined ? '' : String(cells[i])),
+            key: judgedKey(place, name), uid: item.metadata.uid, labels: item.metadata.labels, ...isKept(kind, name) ? {fixed: true as const} : {}, name, namespace: place, href: objectHref(keyOfKind(kind), place, name), at: creationTimestamp, cells: chosen.map((i: number) => cellText(cells[i])),
             ...said ? {mark: said.mark, ...said.why ? {why: said.why} : {}} : {}
         }
     }), [state.items, chosen, judged, kind])

@@ -1,20 +1,23 @@
 'use client'
 
-import {useEffect, useMemo, type ReactNode} from 'react'
+import {useEffect, useMemo, useState, type ReactNode} from 'react'
 import {PackagePlus} from 'lucide-react'
 import type {NodeView} from 'shared'
 import type {KubeObject} from 'shared/health'
-import {useOutside} from '../api/session'
 import {isAdministrator} from '../create/where'
-import {KINDS, pathOfKind} from '../data/kinds'
+import {keyOfKind, KINDS, pathOfKind} from '../data/kinds'
 import type {ListState} from '../data/list'
 import {orders, useList, useNodes, useReachable, useSnapshot} from '../data/store'
 import {installHref} from '../helm/model'
 import {useWords} from '../i18n'
 import {Link, useGo} from '../lib/Link'
 import {NotYet} from '../lists/KindList'
+import {useHasTraefik} from '../network/asking'
+import {TRAEFIK_CONTROLLER} from '../network/traefik'
+import {TraefikWindow} from '../network/TraefikWindow'
 import {Push} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
+import {objectHref} from '../shell/nav'
 import {Page} from '../shell/Page'
 import {ADDONS, isThere, KINDS_OF_ADDONS, SNAPSHOT_DEFINITION, type Addon, type AddonKind, type Present} from './catalogue'
 import s from '../storage/Storage.module.css'
@@ -31,7 +34,8 @@ export function AddonsPage() {
     const machines: NodeView[] = useNodes()
     const nodes: number = machines.length
     //The chart of Traefik comes from k3s itself
-    const k3s: boolean = !useOutside() || machines.some(({kubernetes}: NodeView) => kubernetes?.version.includes('+k3s'))
+    const k3s: boolean = useHasTraefik()
+    const [installing, setInstalling] = useState<boolean>(false)
     const offered: readonly Addon[] = k3s ? ADDONS : ADDONS.filter(({id}: Addon) => id !== 'traefik')
     const classes: ListState = useList({path: pathOfKind(KINDS.ingressClasses)})
     const drivers: ListState = useList({path: pathOfKind(KINDS.csiDrivers)})
@@ -47,6 +51,8 @@ export function AddonsPage() {
         if (!known || !location.hash) return
         document.getElementById(location.hash.slice(1))?.scrollIntoView({block: 'start'})
     }, [known])
+    //What can be done with Traefik stands on the page of its class
+    const traefik: string = objectHref(keyOfKind(KINDS.ingressClasses), undefined, classes.items?.find(({spec}: KubeObject) => spec?.controller === TRAEFIK_CONTROLLER)?.metadata.name ?? '')
     const card = (addon: Addon): ReactNode => {
         const {id, chart, namespace, values} = addon
         const there: boolean = isThere(addon, present)
@@ -56,8 +62,8 @@ export function AddonsPage() {
                 <div><b>{name}</b><p>{text}</p></div>
                 <div className={s.state}>
                     {there ? <span className={s.on}><StatusMark mark="ok" size={14} silent/>{t.storage.installed}</span> : <span className={s.off}>{t.storage.notInstalled}</span>}
-                    {there ? (may ? <Link href="/helm/" className={s.link}>{t.addons.manage}</Link> : null)
-                        : may ? <Push small look="main" icon={PackagePlus} isDisabled={!reachable} onPress={() => go(installHref(chart, {...namespace ? {namespace} : {}, ...values ? {values: values(nodes)} : {}}))}>{t.storage.install}</Push> : null}
+                    {there ? id === 'traefik' ? <Link href={traefik} className={s.link}>{t.addons.manageIt}</Link> : may ? <Link href="/helm/" className={s.link}>{t.addons.manage}</Link> : null
+                        : may ? <Push small look="main" icon={PackagePlus} isDisabled={!reachable} onPress={() => id === 'traefik' ? setInstalling(true) : go(installHref(chart, {...namespace ? {namespace} : {}, ...values ? {values: values(nodes)} : {}}))}>{t.storage.install}</Push> : null}
                 </div>
             </li>
         )
@@ -74,6 +80,7 @@ export function AddonsPage() {
                     </section>
                 ))}
             </div>
+            {installing ? <TraefikWindow onClose={() => setInstalling(false)}/> : null}
         </Page>
     )
 }

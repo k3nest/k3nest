@@ -287,7 +287,7 @@ class Demonstration implements Source {
     #everything(namespace: string | undefined): ClusterData {
         if (namespace) return this.#of(namespace)
         const all: ClusterData[] = (this.#data.namespaces ?? []).map(({metadata}: KubeObject) => this.#of(metadata.name))
-        return {...this.#data, ...Object.fromEntries((['pods', 'services', 'ingresses', 'claims', 'warnings', 'quotas', 'owners'] as const).map((list) => [list, all.flatMap((data: ClusterData) => data[list] ?? [])]))}
+        return {...this.#data, ...Object.fromEntries((['pods', 'services', 'ingresses', 'routes', 'claims', 'warnings', 'quotas', 'owners'] as const).map((list) => [list, all.flatMap((data: ClusterData) => data[list] ?? [])]))}
     }
 
     #options(open: string | null) {

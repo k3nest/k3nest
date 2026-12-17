@@ -18,6 +18,7 @@ import {Link} from '../lib/Link'
 import {roomy, useScreen} from '../lib/size'
 import {NotYet} from '../lists/KindList'
 import {EmptyState} from '../overview/Empty'
+import {useRoutes} from '../network/asking'
 import {Check} from '../parts/Check'
 import {Push} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
@@ -57,9 +58,11 @@ function Choosing({namespace, slot}: { namespace: string, slot: HTMLElement | nu
     const picked: string | undefined = useQuery('pick')
     const lists: ListState[] = [useList({path: pathOfKind(KIND_OF.Deployment, namespace)}), useList({path: pathOfKind(KIND_OF.StatefulSet, namespace)}), useList({path: pathOfKind(KIND_OF.DaemonSet, namespace)}), useList({path: pathOfKind(KIND_OF.CronJob, namespace)}), useList({path: pathOfKind(KIND_OF.Job, namespace)})]
     const around: ListState[] = [useList({path: pathOfKind(KINDS.services, namespace)}), useList({path: pathOfKind(KINDS.ingresses, namespace)}), useList({path: pathOfKind(KINDS.scalers, namespace)})]
+    //None where the cluster has no such kind
+    const routes: readonly KubeObject[] | undefined = useRoutes(namespace)
     const every: ListState[] = [...lists, ...around]
-    const ready: boolean = every.every(({items}: ListState) => items)
-    const seen = every.map(({items}: ListState) => items)
+    const ready: boolean = every.every(({items}: ListState) => items) && !!routes
+    const seen = [...every.map(({items}: ListState) => items), routes]
     const workloads: KubeObject[] = useMemo(() => WORKLOADS.flatMap((kind: WorkloadKind, i: number) => named(lists[i], KIND_OF[kind])).filter(isOwn).sort((one: KubeObject, other: KubeObject) => one.metadata.name.localeCompare(other.metadata.name, 'en', {numeric: true})), seen) // eslint-disable-line react-hooks/exhaustive-deps
     const [dropped, setDropped] = useState<ReadonlySet<string>>(new Set())
     const [taken, setTaken] = useState<ReadonlySet<string> | undefined>(() => picked ? new Set(picked.split(',')) : undefined)
@@ -70,20 +73,20 @@ function Choosing({namespace, slot}: { namespace: string, slot: HTMLElement | nu
     const screen = useScreen()
     const chosen: KubeObject[] = workloads.filter((one: KubeObject) => !taken || taken.has(keyOf(one)))
     const beside = useMemo(() => {
-        const found = aroundOf(chosen, {services: named(around[0], KINDS.services), ingresses: named(around[1], KINDS.ingresses), scalers: named(around[2], KINDS.scalers)})
+        const found = aroundOf(chosen, {services: named(around[0], KINDS.services), ingresses: named(around[1], KINDS.ingresses), routes: named({items: [...routes ?? []]}, KINDS.routes), scalers: named(around[2], KINDS.scalers)})
         const references: References[] = chosen.map((one: KubeObject) => referencesOf(one, one.kind as WorkloadKind))
         const names = (of: keyof References): string[] => [...new Set(references.flatMap((each: References) => each[of]))].sort()
         const list = (kind: Kind, all: readonly string[]): Beside[] => all.map((name: string) => ({kind, name}))
         return {
-            objects: new Map([...found.services, ...found.ingresses, ...found.scalers].map((object: KubeObject) => [keyOf(object), object])),
+            objects: new Map([...found.services, ...found.routes, ...found.ingresses, ...found.scalers].map((object: KubeObject) => [keyOf(object), object])),
             all: [
                 ...list(KINDS.configMaps, names('configMaps')), ...list(KINDS.claims, names('claims')), ...list(KINDS.services, found.services.map(({metadata}: KubeObject) => metadata.name)),
-                ...list(KINDS.ingresses, found.ingresses.map(({metadata}: KubeObject) => metadata.name)), ...list(KINDS.scalers, found.scalers.map(({metadata}: KubeObject) => metadata.name))
+                ...list(KINDS.routes, found.routes.map(({metadata}: KubeObject) => metadata.name)), ...list(KINDS.ingresses, found.ingresses.map(({metadata}: KubeObject) => metadata.name)), ...list(KINDS.scalers, found.scalers.map(({metadata}: KubeObject) => metadata.name))
             ],
             secrets: [...new Set([...names('secrets'), ...certificatesOf(found.ingresses.filter((each: KubeObject) => !dropped.has(keyOf(each))))])].sort(), accounts: names('accounts')
         }
     }, [ready, dropped, taken, ...seen]) // eslint-disable-line react-hooks/exhaustive-deps
-    if (!ready) return <NotYet state={every.find(({reason: why}: ListState) => why) ?? every.find(({items}: ListState) => !items)!}/>
+    if (!ready) return <NotYet state={every.find(({reason: why}: ListState) => why) ?? every.find(({items}: ListState) => !items) ?? {}}/>
     if (!workloads.length) return <EmptyState icon={Inbox} title={t.lists.none(t.place.workloads)}/>
     const put = (one: KubeObject, next: boolean): void => {
         const all: Set<string> = new Set(chosen.map(keyOf))

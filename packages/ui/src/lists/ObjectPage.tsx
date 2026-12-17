@@ -26,7 +26,7 @@ import {StatusMark} from '../parts/StatusMark'
 import {Tabs, type TabView} from '../parts/Tabs'
 import {confirmed} from '../session/Confirm'
 import {PodDetail, RemovePod} from '../pod/PodDetail'
-import {editHref, hrefOf, instanceHref, listOfKind, nodeHref, PLACES, workloadHref, type Place} from '../shell/nav'
+import {editHref, hrefOf, instanceHref, listOfKind, nodeHref, PLACES, workloadHref, partOf, subHref, type Place, type SubPlace} from '../shell/nav'
 import {PodLog} from '../pod/PodLog'
 import {logOf, readLog} from '../pod/steps'
 import {shellOf, useTerminals, type Shell} from '../terminal/choice'
@@ -34,6 +34,8 @@ import {Page} from '../shell/Page'
 import {kindNamed} from '../overview/layering'
 import {PodCells} from '../parts/PodCells'
 import {PodsBeside} from '../pod/PodsBeside'
+import {Controller, ControllerActs, ControllerMark} from '../network/Controller'
+import {ServiceDetail, ServiceMark} from '../network/ServiceDetail'
 import {EntryActs, ObjectActs} from './ObjectActs'
 import {ScalerActs} from './Scalers'
 import {Events} from './Events'
@@ -63,7 +65,10 @@ interface Condition {
     lastTransitionTime?: string
 }
 
-const conditionsOf = ({status}: KubeObject): Condition[] => Array.isArray(status?.conditions) ? status.conditions : []
+/**
+ * A route has them once for each Gateway it names
+ */
+const conditionsOf = ({status}: KubeObject): Condition[] => Array.isArray(status?.conditions) ? status.conditions : Array.isArray(status?.parents) ? (status.parents as { parentRef?: { name?: string }, conditions?: Condition[] }[]).flatMap(({parentRef, conditions = []}, _, all) => all.length < 2 ? conditions : conditions.map((one: Condition) => ({...one, type: `${parentRef?.name ?? ''} ${one.type}`}))) : []
 
 /**
  * What every object has, whatever kind it is
@@ -81,7 +86,7 @@ export function About({object, kind, scrolls, children}: { object: KubeObject, k
                     {conditions.length ? (
                         <section className={s.box}>
                             <h2>{t.object.conditions}</h2>
-                            <ul className={s.conditions}>{conditions.map(({type, status: value, reason, message, lastTransitionTime}: Condition) => <li key={type}><b>{type}</b><code>{value}</code><span>{[reason, message].filter(Boolean).join(': ')}</span>{lastTransitionTime ? <Age at={lastTransitionTime}/> : null}</li>)}</ul>
+                            <ul className={s.conditions}>{conditions.map(({type, status: value, reason, message, lastTransitionTime}: Condition, i: number) => <li key={`${i}/${type}`}><b>{type}</b><code>{value}</code><span>{[reason, message].filter(Boolean).join(': ')}</span>{lastTransitionTime ? <Age at={lastTransitionTime}/> : null}</li>)}</ul>
                         </section>
                     ) : null}
                 </div>
@@ -267,8 +272,10 @@ function One({res, name, given}: { res: string, name: string, given: string | un
     const place: Place = PLACES.find((each: Place) => each.name === listOfKind(res, !!given))!
     //The first kind of a list needs no name in its address, and is not disturbed by one
     const query: string | undefined = res === keyOfKind(KINDS.pods) ? undefined : res
-    const href: string = hrefOf(place, scope)
-    const back: ReactNode = <Link href={query ? `${href}${href.includes('?') ? '&' : '?'}res=${encodeURIComponent(query)}` : href} className={cx('ctl', s.back)}><ChevronLeft size={18} aria-hidden/>{t.place[place.name]}</Link>
+    const part: SubPlace | undefined = partOf(place, res)
+    const href: string = part ? subHref(place, part, scope) : hrefOf(place, scope)
+    const above: string = part || !query ? href : `${href}${href.includes('?') ? '&' : '?'}res=${encodeURIComponent(query)}`
+    const back: ReactNode = <Link href={above} className={cx('ctl', s.back)}><ChevronLeft size={18} aria-hidden/>{part ? t.sub[part.name] : t.place[place.name]}</Link>
     const isAbout = useCallback((each: string, other: string) => other === name && (!title || each === title), [name, title])
     if (!kind || !name) return <Page back={back} name={name} title={null}><EmptyState icon={SearchX} title={t.pages.gone}><p>{t.pages.goneText}</p></EmptyState></Page>
     if (!object) {
@@ -279,10 +286,10 @@ function One({res, name, given}: { res: string, name: string, given: string | un
         )
     }
     const special: ReactNode = secret ? <Secret key={name} namespace={given ?? ''} name={name}/>
-        : title === 'ConfigMap' ? <section className={s.box}><h2>{t.object.data}</h2><Values data={object.data ?? {}} binary={object.binaryData}/></section>
+        : res === keyOfKind(KINDS.ingressClasses) ? <Controller object={object}/> : res === keyOfKind(KINDS.services) ? <ServiceDetail object={object}/> : title === 'ConfigMap' ? <section className={s.box}><h2>{t.object.data}</h2><Values data={object.data ?? {}} binary={object.binaryData}/></section>
             : title === 'Pod' ? <PodDetail object={object} view={pod} onLogs={(container: string, previous: boolean) => setQuery({...large ? {} : {tab: 'logs'}, log: logOf({pod: name, container, previous})})} onEvents={() => setQuery({tab: 'events'})}
                 onTerminal={terminals ? (container: string) => setQuery({tab: 'terminal', shell: `${name}/${container}`}) : undefined}/> : null
-    const away = (): void => go(query ? `${href}${href.includes('?') ? '&' : '?'}res=${encodeURIComponent(query)}` : href)
+    const away = (): void => go(above)
     const yaml = (fill: boolean): ReactNode => <Suspense fallback={<p className={s.none}>{t.lists.reading}</p>}><YamlView object={object} name={name} fill={fill} kind={title === 'Pod' ? undefined : {...kind, kind: title, namespaced: !!given}}/></Suspense>
     const owner: string | undefined = workload ? `${t.kind[workload.kind]} ${workload.name}` : instance && `${instance.kind} ${instance.name}`
     const pods: PodView[] = pod ? [pod] : running?.pods ?? []
@@ -309,11 +316,11 @@ function One({res, name, given}: { res: string, name: string, given: string | un
     ]
     return (
         <Page back={back} name={name} title={null} actions={title === 'Pod' ? <>{workload && may && workload.kind !== 'Job' ? <Push icon={Pencil} onPress={() => go(editHref(workload))}>{t.action.edit}</Push> : null}<RemovePod object={object} owner={owner}/></> : title === 'ConfigMap' || title === 'Secret' && secret ? <KeepActions kind={title} object={object} fixed={!!object.immutable} onRemoved={away}/>
-            : res === keyOfKind(KINDS.services) || res === keyOfKind(KINDS.ingresses) ? <EntryActs kind={res === keyOfKind(KINDS.services) ? 'Service' : 'Ingress'} object={object} onRemoved={away}/>
-                : hidden ? null : res === keyOfKind(KINDS.scalers) ? <ScalerActs object={object} onRemoved={away}/> : <ObjectActs kind={{...kind, kind: title, namespaced: !!given}} object={object} onRemoved={away}/>}>
+            : res === keyOfKind(KINDS.services) || res === keyOfKind(KINDS.ingresses) || res === keyOfKind(KINDS.routes) ? <EntryActs kind={res === keyOfKind(KINDS.services) ? 'Service' : res === keyOfKind(KINDS.ingresses) ? 'Ingress' : 'HTTPRoute'} object={object} onRemoved={away}/>
+                : hidden ? null : res === keyOfKind(KINDS.ingressClasses) ? <ControllerActs object={object} onRemoved={away}/> : res === keyOfKind(KINDS.scalers) ? <ScalerActs object={object} onRemoved={away}/> : <ObjectActs kind={{...kind, kind: title, namespaced: !!given}} object={object} onRemoved={away}/>}>
             <div className={s.page}>
                 <header className={s.head}>
-                    <span className={s.name}>{pod ?? running ? <StatusMark mark={(pod ?? running)!.mark} size={22}/> : null}<h1><MiddleText text={name}/></h1></span>
+                    <span className={s.name}>{pod ?? running ? <StatusMark mark={(pod ?? running)!.mark} size={22}/> : res === keyOfKind(KINDS.services) ? <ServiceMark object={object}/> : res === keyOfKind(KINDS.ingressClasses) ? <ControllerMark object={object}/> : null}<h1><MiddleText text={name}/></h1></span>
                     <span className={s.kind}>
                         {running?.description ? <b>{running.description}</b> : null}
                         {title}

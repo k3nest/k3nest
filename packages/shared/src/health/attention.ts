@@ -28,7 +28,7 @@ const FOR_LACK_OF_VOLUME: ReadonlySet<string> = new Set([
  * Something other than a workload that may need a person, and the workloads it takes along
  */
 export interface Suspect {
-    kind: 'Node' | 'PersistentVolumeClaim' | 'Ingress' | 'Service'
+    kind: 'Node' | 'PersistentVolumeClaim' | 'Ingress' | 'HTTPRoute' | 'Service'
     namespace?: string
     name: string
     judgement: Judgement
@@ -51,7 +51,7 @@ export interface Scene {
     nodes: readonly Suspect[]
     claims: readonly Suspect[]
     /**
-     * Ingresses and Services
+     * Ingresses, HTTPRoutes and Services
      */
     others: readonly Suspect[]
     /**
@@ -208,23 +208,28 @@ export function attentionOf(scene: Scene, around: Surroundings, everyNode: boole
 }
 
 /**
- * The Ingresses that lead nowhere, one for each Service that is missing, and those that no controller takes
+ * The Ingresses and HTTPRoutes that lead nowhere, one for each Service that is missing, and those that nobody takes
  * @param namespace
  * @param entries
  */
-export function brokenIngresses(namespace: string, entries: readonly JudgedEntry[]): Suspect[] {
+export function brokenEntries(namespace: string, entries: readonly JudgedEntry[]): Suspect[] {
     const broken: Map<string, Suspect> = new Map()
-    for (const {ingress, view, judgement} of entries) {
+    for (const {view, judgement} of entries) {
+        const {by}: JudgedEntry['view'] = view
         //One for all that ask for the same: what is missing is the controller
-        if (ingress && judgement.reason?.code === 'noIngressClass') {
-            const key: string = `class/${judgement.reason.params?.class ?? ''}`
-            if (!broken.has(key)) broken.set(key, {kind: 'Ingress', namespace: namespace, name: ingress, judgement: judgement, detail: 'class'})
+        if (by && (judgement.reason?.code === 'noIngressClass' || judgement.reason?.code === 'routeUntaken')) {
+            const key: string = `${by.kind}/class/${judgement.reason.params?.class ?? judgement.reason.params?.gateway ?? ''}`
+            if (!broken.has(key)) broken.set(key, {kind: by.kind, namespace: namespace, name: by.name, judgement: judgement, detail: 'class'})
             continue
         }
-        if (!ingress || (judgement.reason?.code !== 'serviceMissing' && judgement.reason?.code !== 'portMissing')) continue
+        if (by && judgement.reason?.code === 'routeRefused') {
+            broken.set(`${by.kind}/${by.name}/refused`, {kind: by.kind, namespace: namespace, name: by.name, judgement: judgement, detail: 'refused'})
+            continue
+        }
+        if (!by || (judgement.reason?.code !== 'serviceMissing' && judgement.reason?.code !== 'portMissing')) continue
         const detail: string = `${view.service}${judgement.reason.params?.port !== undefined ? `:${judgement.reason.params.port}` : ''}`
-        const key: string = `${ingress}/${detail}`
-        if (!broken.has(key)) broken.set(key, {kind: 'Ingress', namespace: namespace, name: ingress, judgement: judgement, detail: detail})
+        const key: string = `${by.kind}/${by.name}/${detail}`
+        if (!broken.has(key)) broken.set(key, {kind: by.kind, namespace: namespace, name: by.name, judgement: judgement, detail: detail})
     }
     return [...broken.values()]
 }

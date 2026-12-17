@@ -4,7 +4,7 @@ import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 
 import {Link, useGo} from '../lib/Link'
 import {ChevronLeft, ChevronRight, Ellipsis, FileDown, Image, Inbox, Plus} from 'lucide-react'
 import type {Reason} from 'shared'
-import {DEFAULT_LAYER, podView, surroundings, workloadOf, type ClaimView, type EntryView, type InstanceView, type KubeObject, type NamespaceOverview, type PodView, type Surroundings, type WorkloadGroup, type WorkloadKind, type WorkloadView} from 'shared/health'
+import {DEFAULT_LAYER, MARKS, podView, surroundings, workloadOf, type ClaimView, type EntryView, type InstanceView, type KubeObject, type Mark, type NamespaceOverview, type PodView, type Surroundings, type WorkloadGroup, type WorkloadKind, type WorkloadView} from 'shared/health'
 import {reasonOf} from '../api/http'
 import {KIND_OF} from '../change/removal'
 import {useKindActs, useKindRight} from '../change/rights'
@@ -20,6 +20,7 @@ import {creating} from '../create/creating'
 import {NewClaim} from '../create/NewClaim'
 import {NewSnapshot, SnapshotActs} from '../storage/SnapshotWindows'
 import type {Entering} from '../edit/entries'
+import {useGatewayApi} from '../network/asking'
 import {KeepActions, NewKeep} from '../keep/KeepActions'
 import type {Keeping} from '../keep/model'
 import {now} from '../lib/clock'
@@ -175,7 +176,7 @@ export function Kinds({kinds, namespace, judged}: { kinds: readonly Kind[], name
     const some: boolean = useKindActs(kind, namespace)
     const removes: boolean = useKindRight(kind, namespace, 'delete')
     return <KindList key={keyOfKind(kind)} kind={kind} namespace={namespace} judged={judged?.[kind.kind]} acts={some ? acts : undefined} choice={removes ? (rows: Row[], clear: () => void) => <RemoveChosen rows={rows} kind={kind} clear={clear}/> : undefined}
-        tools={kinds.length < 2 ? null : <div data-in-menu><Choice label={t.object.kind} value={keyOfKind(kind)} onChange={(res: string) => setQuery({res: res === keyOfKind(kinds[0]) ? undefined : res, fields: undefined})} options={kinds.map((each: Kind) => ({id: keyOfKind(each), text: each.kind}))}/></div>}/>
+        tools={kinds.length < 2 ? null : <div data-in-menu><Choice label={t.object.kind} value={keyOfKind(kind)} onChange={(res: string) => setQuery({res: res === keyOfKind(kinds[0]) ? undefined : res, fields: undefined})} options={kinds.map((each: Kind) => ({id: keyOfKind(each), text: t.removal.kinds[each.kind] ?? each.kind}))}/></div>}/>
 }
 
 /**
@@ -186,10 +187,12 @@ function useKindOf(kinds: readonly Kind[]): Kind {
     return kinds.find((each: Kind) => keyOfKind(each) === wanted) ?? kinds[0]
 }
 
-const NETWORK: readonly Kind[] = [KINDS.services, KINDS.ingresses, KINDS.policies]
+const NETWORK: readonly Kind[] = [KINDS.services, KINDS.routes, KINDS.ingresses, KINDS.policies]
 const CONFIG: readonly Kind[] = [KINDS.configMaps, KINDS.secrets]
 //Snapshots where the add-on is there: without it, the list says that there is no such kind
 const STORAGE: readonly Kind[] = [KINDS.claims, KINDS.volumeSnapshots]
+
+const OF_THE_WAY: ReadonlySet<string> = new Set(['routeUntaken', 'routeRefused', 'noIngressClass'])
 
 const objectIn = ({name, namespace, uid}: Row): Pick<KubeObject, 'metadata'> => ({metadata: {name, namespace, uid}})
 
@@ -201,21 +204,34 @@ const ACTS: Partial<Record<string, (row: Row) => ReactNode>> = {
     [keyOfKind(KINDS.configMaps)]: (row: Row) => <KeepActions kind="ConfigMap" line object={objectIn(row)}/>,
     [keyOfKind(KINDS.secrets)]: (row: Row) => <KeepActions kind="Secret" line object={objectIn(row)}/>,
     [keyOfKind(KINDS.services)]: (row: Row) => <EntryActs kind="Service" line object={objectIn(row)}/>,
+    [keyOfKind(KINDS.routes)]: (row: Row) => <EntryActs kind="HTTPRoute" line object={objectIn(row)}/>,
     [keyOfKind(KINDS.ingresses)]: (row: Row) => <EntryActs kind="Ingress" line object={objectIn(row)}/>,
     [keyOfKind(KINDS.volumeSnapshots)]: (row: Row) => <SnapshotActs object={objectIn(row)}/>
 }
 
 /**
- * What is known of the Services and the claims of the namespace: the rules of their health need more than one object
+ * What is known of the Services, of what leads to them and of the claims of the namespace: the rules of their health need more than one object
  */
 function useJudged(overview: NamespaceOverview | undefined | null): Partial<Record<string, Judged>> {
     const words: Words = useWords()
     return useMemo(() => {
         const services: Judged = new Map()
         const claims: Judged = new Map()
-        for (const {service, mark, reason} of overview?.entries ?? [] as EntryView[]) if (mark !== 'ok') services.set(judgedKey(overview!.namespace, service), {mark, ...reason ? {why: words.reasons.text(reason, words)} : {}})
+        const leading: Record<'Ingress' | 'HTTPRoute', Judged> = {Ingress: new Map(), HTTPRoute: new Map()}
+        //One may have several ways, and is as bad as the worst of them
+        const worst = (all: Judged, name: string, found: { mark: Mark, why?: string }): void => {
+            const key: string = judgedKey(overview!.namespace, name)
+            const before = all.get(key)
+            if (!before || MARKS.indexOf(found.mark) < MARKS.indexOf(before.mark)) all.set(key, found)
+        }
+        for (const {service, mark, reason, by} of overview?.entries ?? [] as EntryView[]) {
+            const found: { mark: Mark, why?: string } = {mark, ...reason && mark !== 'ok' ? {why: words.reasons.text(reason, words)} : {}}
+            if (by) worst(leading[by.kind], by.name, found)
+            //That nobody takes the way in is not the fault of the Service
+            if (mark !== 'ok' && (!by || !OF_THE_WAY.has(reason?.code ?? ''))) worst(services, service, found)
+        }
         for (const {name, mark, reason} of overview?.claims ?? [] as ClaimView[]) claims.set(judgedKey(overview!.namespace, name), {mark, ...reason && mark !== 'ok' ? {why: words.reasons.text(reason, words)} : {}})
-        return {Service: services, PersistentVolumeClaim: claims}
+        return {Service: services, PersistentVolumeClaim: claims, ...leading}
     }, [overview, words])
 }
 
@@ -227,7 +243,7 @@ function JudgedKinds({kinds, namespace}: { kinds: readonly Kind[], namespace: st
 function NewEntry({kind, namespace, small}: { kind: Entering, namespace: string, small: boolean }) {
     const {t} = useWords()
     const go = useGo()
-    const may: boolean = useKindRight(kind === 'Service' ? KINDS.services : KINDS.ingresses, namespace, 'create')
+    const may: boolean = useKindRight({Service: KINDS.services, Ingress: KINDS.ingresses, HTTPRoute: KINDS.routes}[kind], namespace, 'create')
     const reachable: boolean = useReachable('cluster')
     const open = (): void => go(entryHref(kind, namespace))
     if (!may) return null
@@ -262,10 +278,24 @@ function NewPolicy({namespace, small}: { namespace: string, small: boolean }) {
     return small ? <IconPush icon={Plus} size={20} label={t.network.newPolicy} isDisabled={!reachable} onPress={open}/> : <Push look="main" icon={Plus} isDisabled={!reachable} onPress={open}>{t.network.newPolicy}</Push>
 }
 
+/**
+ * The cluster has no such kind: not the words of the API, but what is missing
+ */
+function NoRoutes() {
+    const {t} = useWords()
+    return (
+        <>
+            <div data-in-menu><Choice label={t.object.kind} value={keyOfKind(KINDS.routes)} onChange={(res: string) => setQuery({res})} options={NETWORK.map((each: Kind) => ({id: keyOfKind(each), text: t.removal.kinds[each.kind] ?? each.kind}))}/></div>
+            <EmptyState icon={Inbox} title={t.network.noApi}><p>{t.network.noDefinitions}</p></EmptyState>
+        </>
+    )
+}
+
 export function ServicesPage() {
     const {t} = useWords()
     const {kind} = useKindOf(NETWORK)
-    return <Frame name={t.place.services} makes={(namespace, small) => kind === 'NetworkPolicy' ? <NewPolicy namespace={namespace} small={small}/> : <NewEntry kind={kind as Entering} namespace={namespace} small={small}/>}>{(namespace) => <JudgedKinds kinds={NETWORK} namespace={namespace}/>}</Frame>
+    const none: boolean = useGatewayApi() === false && kind === 'HTTPRoute'
+    return <Frame name={t.place.services} makes={none ? undefined : (namespace, small) => kind === 'NetworkPolicy' ? <NewPolicy namespace={namespace} small={small}/> : <NewEntry kind={kind as Entering} namespace={namespace} small={small}/>}>{(namespace) => none ? <NoRoutes/> : <JudgedKinds kinds={NETWORK} namespace={namespace}/>}</Frame>
 }
 
 export function ScalersPage() {

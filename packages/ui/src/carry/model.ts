@@ -2,6 +2,7 @@ import type {KubeObject, WorkloadKind} from 'shared/health'
 import {templateOf} from '../change/orders.ts'
 import {valueAt} from '../change/patch.ts'
 import {selects, setAt} from '../edit/objects.ts'
+import {routesTo} from '../edit/routes.ts'
 
 /*
  * Objects that are taken to another place: into a file, or as the beginning of another one. What only means something where they
@@ -122,19 +123,20 @@ export function referencesOf(workload: KubeObject, kind: WorkloadKind): Referenc
 export interface Surroundings {
     services: readonly KubeObject[]
     ingresses: readonly KubeObject[]
+    routes: readonly KubeObject[]
     scalers: readonly KubeObject[]
 }
 
 /**
  * What leads to some workloads, and what scales them
  */
-export function aroundOf(workloads: readonly KubeObject[], {services, ingresses, scalers}: Surroundings): { services: KubeObject[], ingresses: KubeObject[], scalers: KubeObject[] } {
+export function aroundOf(workloads: readonly KubeObject[], {services, ingresses, routes, scalers}: Surroundings): { services: KubeObject[], ingresses: KubeObject[], routes: KubeObject[], scalers: KubeObject[] } {
     const labels: (Texts | undefined)[] = workloads.map((one: KubeObject) => (valueAt(one, templateOf(one.kind as WorkloadKind)) as KubeObject | undefined)?.metadata?.labels)
     const mine: KubeObject[] = services.filter(({spec}: KubeObject) => labels.some((each: Texts | undefined) => selects(spec?.selector, each)))
     const names: ReadonlySet<string> = new Set(mine.map(({metadata}: KubeObject) => metadata.name))
     const leads = ({spec}: KubeObject): boolean => names.has(spec?.defaultBackend?.service?.name) || ((spec?.rules ?? []) as { http?: { paths?: { backend?: { service?: { name?: string } } }[] } }[]).some(({http}) => http?.paths?.some(({backend}) => names.has(backend?.service?.name ?? '')))
     return {
-        services: mine, ingresses: ingresses.filter(leads),
+        services: mine, ingresses: ingresses.filter(leads), routes: routes.filter((route: KubeObject) => routesTo(route, names)),
         scalers: scalers.filter(({spec}: KubeObject) => workloads.some(({kind, metadata}: KubeObject) => kind === spec?.scaleTargetRef?.kind && metadata.name === spec?.scaleTargetRef?.name))
     }
 }

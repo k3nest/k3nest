@@ -2,7 +2,7 @@ import type {KubeObject} from '../health/index.js'
 import {
     copyOf, ending, HOUR, iso, lastStateOf, leftBehind, mark, MINUTE, notReady, podOf, preparing, restartedPod, SECOND, uidOf, unscheduled, waits, warningOf
 } from './objects.js'
-import {balancerOf, claimOf, ingressOf, nodeFor, runOf, type Site, type Work} from './works.js'
+import {balancerOf, claimOf, ingressOf, nodeFor, routeOf, runOf, type Site, type Work} from './works.js'
 
 /**
  * Changes a workload with which all is well into one with which something is not
@@ -411,7 +411,7 @@ export const SHOP_SCENES: Record<'calm' | 'usual' | 'everything' | 'lostNode', R
  * @param site
  * @param objects
  */
-export function breakEntries({now, nodes}: Site, objects: { services: KubeObject[], ingresses: KubeObject[], claims: KubeObject[], daemonSets: KubeObject[], warnings: KubeObject[] }): void {
+export function breakEntries({now, nodes}: Site, objects: { services: KubeObject[], ingresses: KubeObject[], routes: KubeObject[], claims: KubeObject[], daemonSets: KubeObject[], warnings: KubeObject[] }): void {
     const created: string = iso(now - 40 * 24 * HOUR)
     const service = (name: string, spec: object, status: object = {loadBalancer: {}}): KubeObject => ({
         metadata: {name: name, namespace: 'shop', uid: uidOf(`Service/shop/${name}`), creationTimestamp: created},
@@ -436,6 +436,10 @@ export function breakEntries({now, nodes}: Site, objects: { services: KubeObject
         ingressOf('shop', 'erp', created, [{host: 'erp.shop.example', service: 'warehouse-erp', port: {name: 'http'}}]),
         //From a cluster with another controller
         {...moved, spec: {...moved.spec, ingressClassName: 'nginx'}}
+    )
+    objects.routes.push(
+        routeOf('wholesale', created, 'wholesale.example', [{name: 'warehouse-erp', port: 80}], undefined, ['NoMatchingListenerHostname', 'No listener matches this hostname']),
+        routeOf('old-gateway', created, 'status.shop.example', [{name: 'warehouse-erp', port: 80}], 'internal-gateway', null)
     )
     const unused = (name: string, size: string, ago: number, annotations: Record<string, string>): KubeObject => {
         const claim: KubeObject = claimOf('shop', name, size, created, 'node1')

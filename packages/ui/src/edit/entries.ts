@@ -1,10 +1,11 @@
 import type {KubeObject} from 'shared/health'
 import {same} from '../change/patch.ts'
 import {having} from './container.ts'
+import {hiddenInRoute, judgeRoute, newRouteRule, routeDraft, routeOf, type RouteEntry} from './routes.ts'
 import {bare, filled, HOST, isPort, isPortName, judgePairs, mapOf, NAME, newKey, numeric, pairsOf, setAt, text, type Pair, type Problem, type Problems} from './objects.ts'
 
 /*
- * Services and Ingresses as the forms have them: in the editor of a workload, and on a page of their own
+ * Services, Ingresses and HTTPRoutes as the forms have them: in the editor of a workload, and on a page of their own
  */
 
 export interface ServicePort {
@@ -195,16 +196,17 @@ export function portsFor(ports: readonly { name?: string, protocol?: string, por
 }
 
 /**
- * The two kinds that have a page of their own
+ * The kinds that have a page of their own
  */
-export type Entering = 'Service' | 'Ingress'
+export type Entering = 'Service' | 'Ingress' | 'HTTPRoute'
 
 /**
- * A Service or an Ingress on its own page, where everything of it is in sight
+ * A Service, an Ingress or an HTTPRoute on its own page, where everything of it is in sight
  */
 export interface EntryDraft {
     service: ServiceEntry
     ingress: IngressEntry
+    route: RouteEntry
     labels: Pair[]
     annotations: Pair[]
     /**
@@ -222,25 +224,32 @@ const emptyService = (): ServiceEntry => ({key: newKey(), name: '', type: 'Clust
 
 const emptyIngress = (): IngressEntry => ({key: newKey(), name: '', className: '', rules: [{host: '', paths: [{path: '/', type: 'Prefix', service: '', port: ''}]}], tls: []})
 
-export const newEntry = (): EntryDraft => ({service: emptyService(), ingress: emptyIngress(), labels: [], annotations: [], selector: [], early: false, other: {service: '', port: ''}})
+const emptyRoute = (gateway: string): RouteEntry => ({key: newKey(), name: '', gateway, hosts: '', rules: [newRouteRule()]})
+
+/**
+ * @param gateway the one a new route is for
+ */
+export const newEntry = (gateway: string = ''): EntryDraft => ({service: emptyService(), ingress: emptyIngress(), route: emptyRoute(gateway), labels: [], annotations: [], selector: [], early: false, other: {service: '', port: ''}})
 
 export function entryFrom(object: KubeObject, kind: Entering): EntryDraft {
     const {selector, publishNotReadyAddresses, defaultBackend} = object.spec ?? {}
     return {
-        service: kind === 'Service' ? serviceDraft(object) : emptyService(), ingress: kind === 'Ingress' ? ingressDraft(object) : emptyIngress(),
+        service: kind === 'Service' ? serviceDraft(object) : emptyService(), ingress: kind === 'Ingress' ? ingressDraft(object) : emptyIngress(), route: kind === 'HTTPRoute' ? routeDraft(object) : emptyRoute(''),
         labels: pairsOf(object.metadata.labels), annotations: pairsOf(object.metadata.annotations),
         selector: Object.entries((selector ?? {}) as Record<string, string>).map(([name, value]) => ({name, value})), early: !!publishNotReadyAddresses,
         other: {service: defaultBackend?.service?.name ?? '', port: text(defaultBackend?.service?.port?.number ?? defaultBackend?.service?.port?.name)}
     }
 }
 
+const originOf = (kind: Entering, {service, ingress, route}: EntryDraft): KubeObject | undefined => (kind === 'Service' ? service : kind === 'Ingress' ? ingress : route).origin
+
 /**
  * The object as the draft says it: what was read with only what is different now, or a new one
  * @param before the draft of what was read
  */
 export function entryOf(kind: Entering, namespace: string, draft: EntryDraft, before: EntryDraft): KubeObject {
-    const origin: KubeObject | undefined = kind === 'Service' ? draft.service.origin : draft.ingress.origin
-    let next: KubeObject = kind === 'Service' ? serviceOf(draft.service, namespace, {}) : ingressOf(draft.ingress, namespace)
+    const origin: KubeObject | undefined = originOf(kind, draft)
+    let next: KubeObject = kind === 'Service' ? serviceOf(draft.service, namespace, {}) : kind === 'Ingress' ? ingressOf(draft.ingress, namespace) : routeOf(draft.route, namespace)
     const set = (path: string[], value: unknown): void => {
         next = setAt(next, path, value)
     }
@@ -251,6 +260,7 @@ export function entryOf(kind: Entering, namespace: string, draft: EntryDraft, be
         if (draft.early !== before.early) set(['spec', 'publishNotReadyAddresses'], draft.early || undefined)
         return next
     }
+    if (kind === 'HTTPRoute') return next
     const {service, port} = draft.other
     if (!same(draft.other, before.other)) {
         const target: number | string | undefined = numeric(port)
@@ -277,6 +287,10 @@ function judgeEntry(kind: Entering, draft: EntryDraft, taken: readonly string[],
         if (draft.service.type !== 'ExternalName' && !draft.selector.some(({name}: Pair) => name.trim())) say('selector', 'all', 'required')
         return found
     }
+    if (kind === 'HTTPRoute') {
+        judgeRoute(draft.route, taken, services, itself)
+        return found
+    }
     const {service, port} = draft.other
     judgeIngress(draft.ingress, taken, services, itself, !!service.trim())
     if (service.trim() && !services.has(service.trim())) itself('other', 'unknownService')
@@ -288,12 +302,12 @@ function judgeEntry(kind: Entering, draft: EntryDraft, taken: readonly string[],
  * The same, without what was wrong before already: Kubernetes has taken that
  */
 export function problemsInEntry(kind: Entering, draft: EntryDraft, before: EntryDraft, taken: readonly string[], services: ReadonlySet<string>): Problems {
-    const origin: KubeObject | undefined = kind === 'Service' ? before.service.origin : before.ingress.origin
+    const origin: KubeObject | undefined = originOf(kind, before)
     const known: Problems = origin ? judgeEntry(kind, before, taken, services) : {}
     return Object.fromEntries(Object.entries(judgeEntry(kind, draft, taken, services)).filter(([field, problem]: [string, Problem]) => known[field] !== problem))
 }
 
-const SHOWN: Record<Entering, ReadonlySet<string>> = {
+const SHOWN: Record<Exclude<Entering, 'HTTPRoute'>, ReadonlySet<string>> = {
     //What follows from the rest, or is given by the cluster, is not worth a word
     Service: new Set(['ports', 'selector', 'type', 'sessionAffinity', 'sessionAffinityConfig', 'publishNotReadyAddresses', 'clusterIP', 'clusterIPs', 'ipFamilies', 'ipFamilyPolicy', 'internalTrafficPolicy', 'externalTrafficPolicy', 'allocateLoadBalancerNodePorts', 'healthCheckNodePort']),
     Ingress: new Set(['ingressClassName', 'rules', 'tls', 'defaultBackend'])
@@ -302,7 +316,9 @@ const SHOWN: Record<Entering, ReadonlySet<string>> = {
 /**
  * What an object has that its page does not show
  */
-export const hiddenInEntry = ({spec = {}}: KubeObject, kind: Entering): string[] => [
+export const hiddenInEntry = (object: KubeObject, kind: Entering): string[] => kind === 'HTTPRoute' ? hiddenInRoute(object) : hiddenBeside(object, kind)
+
+const hiddenBeside = ({spec = {}}: KubeObject, kind: Exclude<Entering, 'HTTPRoute'>): string[] => [
     ...Object.entries(spec as Record<string, unknown>).filter(([name, value]) => !SHOWN[kind].has(name) || name === 'externalTrafficPolicy' && value === 'Local' || name === 'internalTrafficPolicy' && value === 'Local').map(([name]) => name),
     ...kind === 'Ingress' && spec.defaultBackend?.resource ? ['defaultBackend.resource'] : []
 ]

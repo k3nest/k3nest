@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {describe, it} from 'node:test'
 import {testOf} from '../demo/selector.ts'
-import {andField, labelsInOrder, shortOf, withLabel} from '../lists/terms.ts'
+import {cellText, andField, labelsInOrder, shortOf, withLabel} from '../lists/terms.ts'
 
 describe('the selectors of a list', () => {
     it('take one more label, each once', () => {
@@ -31,5 +31,11 @@ describe('the selectors of a list', () => {
         for (const [selector, which] of [['', '111'], ['app=web', '100'], ['app==web', '100'], ['app!=web', '011'], ['app', '110'], ['!app', '001'], ['app in (web, db)', '110'], ['app notin (web,db)', '001'], ['app in (web,db),tier=front', '100'], ['tier!=back,app', '110']]) assert.equal(fits(selector), which, selector)
         for (const selector of ['app=', 'app in (web']) assert.equal(selector === 'app=' ? typeof testOf(selector) : testOf(selector), selector === 'app=' ? 'function' : undefined, selector)
         for (const selector of ['=web', 'app=we b', 'app>1', '((']) assert.equal(testOf(selector), undefined, selector)
+    })
+})
+
+describe('a cell of a list', () => {
+    it('is a text, also where the API gives a list', () => {
+        assert.deepEqual(['a', 5, null, undefined, '["a.test","b.test"]', '[]', '[1,2]', '[{"a":1}]', '[not json]'].map(cellText), ['a', '5', '', '', 'a.test, b.test', '', '1, 2', '[{"a":1}]', '[not json]'])
     })
 })

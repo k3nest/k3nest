@@ -3,7 +3,7 @@ import {OTHERS, shopPlans, type Plan} from './catalogue.js'
 import {DAY, iso, leftBehind, metricsOf, MINUTE, podOf, restartedPod, SECOND, uidOf} from './objects.js'
 import {nodeOf, type NodeState} from './nodes.js'
 import {breakEntries, loseNode, SHOP_SCENES, TWISTS, type Twist, type TwistName} from './scenes.js'
-import {balancerOf, metricsIn, settled, workOf, type Site, type Work} from './works.js'
+import {gatewayOf, routeOf, balancerOf, metricsIn, settled, workOf, type Site, type Work} from './works.js'
 
 export {advanceSample} from './live.js'
 export {changeSample, versionOf, versionsOf} from './change.js'
@@ -122,12 +122,14 @@ export function sampleCluster(options: SampleOptions): ClusterData {
             spec: {finalizers: ['kubernetes']},
             status: {phase: 'Active'}
         })),
+        gateways: [gatewayOf(iso(now - 30 * DAY))],
+        gatewayClasses: [{metadata: {name: 'traefik', uid: uidOf('GatewayClass/traefik'), creationTimestamp: iso(now - 30 * DAY)}, spec: {controllerName: 'traefik.io/gateway-controller'}}],
         classes: [{metadata: {name: 'traefik', uid: uidOf('IngressClass/traefik'), creationTimestamp: iso(now - 412 * DAY), annotations: {'ingressclass.kubernetes.io/is-default-class': 'true'}}, spec: {controller: 'traefik.io/ingress-controller'}}],
         nodes: states.map(([name, state]: [string, NodeState]): KubeObject => nodeOf(name, state, now, size, state === 'lost' && scene === 'lostNode' ? now - LOST : undefined))
     }
     if (open === null) return data
     Object.assign(data, {
-        pods: gathered('pods'), services: gathered('services'), ingresses: gathered('ingresses'), claims: gathered('claims'), warnings: gathered('warnings'),
+        pods: gathered('pods'), services: gathered('services'), ingresses: gathered('ingresses'), routes: open === SAMPLE_NAMESPACE && scene !== 'calm' ? [routeOf('preview', iso(now - 9 * DAY), 'preview.shop.example', gathered('services').slice(0, 1).map(({metadata, spec}: KubeObject) => ({name: metadata.name, port: spec.ports[0].port})))] : [], claims: gathered('claims'), warnings: gathered('warnings'),
         podMetrics: here.flatMap((work: Work): KubeObject[] => metricsIn(work, now)),
         quotas: open === SAMPLE_NAMESPACE ? [quotaOf(now, quota, scene === 'everything' ? quota * 1024 - 128 : Math.round(limits * 1024), data.pods?.length ?? 0)] : []
     })

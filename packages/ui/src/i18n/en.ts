@@ -1,5 +1,5 @@
 import type {Role} from 'shared'
-import type {LayerColumn} from 'shared/health'
+import type {GatewayState, LayerColumn} from 'shared/health'
 import type {HelmAct, HelmStatus} from 'shared/helm'
 
 const s = (count: number, one: string, many: string = `${one}s`): string => `${count} ${count === 1 ? one : many}`
@@ -34,9 +34,9 @@ export const en = {
     sub: {
         Deployment: 'Deployments', StatefulSet: 'StatefulSets', DaemonSet: 'DaemonSets', CronJob: 'CronJobs', Job: 'Jobs',
         nodeList: 'Structure', tailnet: 'Network for external nodes',
-        ingressClasses: 'Ingress classes', ports: 'Ports of the nodes', drivers: 'Storage drivers', storageClasses: 'Storage classes', persistentVolumes: 'Persistent volumes',
+        ingressClasses: 'Ingress classes', gateways: 'Gateways', ports: 'Ports in use', drivers: 'Storage drivers', storageClasses: 'Storage classes', persistentVolumes: 'Persistent volumes',
         releases: 'Installed', charts: 'Charts', repositories: 'Repositories',
-        services: 'Services', ingresses: 'Ingresses', policies: 'Network policies', configMaps: 'ConfigMaps', secrets: 'Secrets', claims: 'Volume claims', snapshots: 'Volume snapshots'
+        services: 'Services', routes: 'HTTP routes', ingresses: 'Ingresses', policies: 'Network policies', configMaps: 'ConfigMaps', secrets: 'Secrets', claims: 'Volume claims', snapshots: 'Volume snapshots'
     },
     shell: {
         navigation: 'Navigation', cluster: 'Cluster', base: 'System', hide: 'Hide the sidebar', show: 'Show the sidebar', account: 'Account and appearance', nobody: 'Not signed in', signOut: 'Sign out', skip: 'Skip to content',
@@ -139,8 +139,18 @@ export const en = {
     },
     network: {
         classes: 'Ingress classes', classesText: 'An ingress controller takes the HTTP and HTTPS requests from outside and passes them on as the Ingresses say. Each one has a class by which Ingresses choose it.', controller: 'Controller', usual: 'Default', used: 'Ingresses', yes: 'Yes', makeUsual: (name: string) => `Make ${name} the default`,
-        noController: 'No ingress controller', noControllerText: 'Ingresses only work once there is one. Traefik comes with k3s and is installed without the internet.', install: 'Install Traefik', waiting: (count: number) => count === 1 ? '1 Ingress is waiting for a controller' : `${count} Ingresses are waiting for a controller`,
-        ports: 'Ports of the nodes', portsText: 'A Service of the type LoadBalancer takes its ports on every node. Only one Service can have a port.', port: 'Port', service: 'Service', addresses: 'Addresses of the nodes', outside: 'Port of the host', taken: 'Waiting: the port may be taken', noPorts: 'No Services of the type LoadBalancer', noPortsText: 'An ingress controller takes the ports 80 and 443 once it is installed.',
+        noController: 'No ingress controller', noControllerText: 'Ingresses only work once there is one.', install: 'Install Traefik', installText: 'Traefik takes the requests from outside and passes them on to the applications. It comes with k3s and is installed without the internet.',
+        settings: 'Settings', settingsOf: 'Settings of Traefik', httpPort: 'HTTP port', httpsPort: 'HTTPS port', portsOpen: 'Both ports are opened on every node.', replicas: 'Replicas', gatewayApi: 'Use the Gateway API', gatewayApiNote: 'For HTTP routes. A Gateway is created where there is none. Switched off, the HTTP routes there are stop working. Ingresses are not affected.',
+        portWrong: {port: 'Enter a port from 1 to 65535', ofNodes: 'The nodes use this port themselves', twice: 'Not the same as the HTTP port'} as Record<'port' | 'ofNodes' | 'twice', string>, portTaken: (by: string) => `The Service ${by} has this port`,
+        installed: 'Traefik is installed', settingsSaved: 'The settings of Traefik are saved',
+        doors: 'Ports', noDoors: 'No open ports', usedBy: 'Routes through this controller', usedByNone: 'None', howTo: (name: string) => `Choose the class ${name} for an Ingress, and let its host resolve to one of the addresses above that are reached from outside.`,
+        uninstallText: 'Applications that are reached through this controller can no longer be reached from outside. Ingresses, HTTP routes and Gateways stay, and work again once it is installed again.',
+        gateways: 'Gateways', gatewaysText: 'A Gateway says at which ports the cluster is open, for which hosts and with which certificates. HTTP routes use it.', anyHost: 'Any host', certificate: 'Certificate', routes: 'HTTP routes',
+        gatewayState: {ready: 'Ready', waiting: 'Waiting for its controller', orphaned: 'No controller looks after it. Install one that takes the Gateway API, or switch that on in the settings of Traefik.', refused: 'Its controller could not put this into effect', certificateMissing: 'The certificate is missing or not valid', certificateForbidden: 'Not allowed to use a certificate of another namespace: there is no ReferenceGrant', conflict: 'In conflict with another setting of this Gateway'} as Record<GatewayState, string>,
+        addHost: 'Add HTTPS for a host', hostNote: 'Empty for any host. *. at the beginning stands for all hosts of a domain.', hostWrong: {host: 'Not a valid host', twice: 'This host is there already'} as Record<'host' | 'twice', string>, certificateIn: 'Namespace of the certificate', certificateNote: 'A Secret of the type TLS', noCertificates: 'There is no Secret of the type TLS in this namespace. Create one on the page Config of this namespace.', hostAdded: (host: string) => `HTTPS host added: ${host}`,
+        dropHost: (host: string) => `Remove the HTTPS host ${host}`, dropHostText: 'It can then no longer be reached over HTTPS. The Secret with the certificate stays.',
+        without: 'There is no Gateway yet: HTTP routes have no effect.', noGateway: 'No Gateway', noGatewayText: 'HTTP routes only work once there is one.', makeGateway: 'Create a Gateway', gatewayMade: 'The Gateway is created', noApi: 'The Gateway API is not in use', noApiText: 'Switch it on in the settings of Traefik to use HTTP routes.', noControllerGateway: 'Install a controller that takes the Gateway API first, such as Traefik.', noDefinitions: 'The cluster has no definitions (CRDs) of the Gateway API. Install them first.', toSettings: 'Open the settings of Traefik', waiting: (count: number) => count === 1 ? '1 Ingress is waiting for a controller' : `${count} Ingresses are waiting for a controller`,
+        ports: 'Ports in use', portsText: 'A Service of the type LoadBalancer takes its ports on every node. Only one Service can have a port.', port: 'Port', service: 'Service', addresses: 'Addresses of the nodes', outside: 'Port of the host', taken: 'Waiting: the port may be taken', noPorts: 'No Services of the type LoadBalancer', noPortsText: 'The ports of an ingress controller appear here once it is installed.',
         newPolicy: 'Create a NetworkPolicy', open: 'Open the page Network', untaken: 'No ingress controller has this class, so the Ingress will not work.', untakenNone: 'There is no ingress controller in the cluster, so the Ingress will not work.'
     },
     storage: {
@@ -175,7 +185,7 @@ export const en = {
             snapshots: 'Takes snapshots of persistent volume claims, from which new claims can be restored. NFS and Longhorn take them, SMB and the local directory do not. A snapshot stays on the same storage as its data, and is no backup.'
         } as Record<'ingress' | 'storage' | 'snapshots', string>,
         of: {traefik: {name: 'Traefik', text: 'Comes with k3s, and is installed without the internet.'}, snapshots: {name: 'Snapshot controller', text: 'The definitions and the controller of volume snapshots. Snapshots stay when it is uninstalled.'}} as Record<'traefik' | 'snapshots', { name: string, text: string }>,
-        manage: 'Manage in Helm', go: 'Install it on the page Add-ons'
+        manage: 'Manage in Helm', manageIt: 'Manage', go: 'Install it on the page Add-ons'
     },
     snapshots: {
         take: 'Take a snapshot', takeGo: 'Take', taken: (name: string) => `Snapshot ${name} was taken`, claim: 'Persistent volume claim',
@@ -221,7 +231,7 @@ export const en = {
         title: (names: string, why: string) => `Could not be read: ${names} (${why}). Their status is unknown; this does not mean they do not exist.`,
         of: {
             deployments: 'Deployments', statefulSets: 'StatefulSets', daemonSets: 'DaemonSets', cronJobs: 'CronJobs', jobs: 'Jobs', namespaces: 'namespaces', nodes: 'nodes', pods: 'pods', services: 'Services',
-            ingresses: 'Ingresses', claims: 'volume claims', warnings: 'events', podMetrics: 'CPU and memory', quotas: 'quotas'
+            ingresses: 'Ingresses', routes: 'HTTP routes', gateways: 'Gateways', gatewayClasses: 'Gateway classes', claims: 'volume claims', warnings: 'events', podMetrics: 'CPU and memory', quotas: 'quotas'
         }
     },
     namespaces: {
@@ -448,7 +458,7 @@ export const en = {
         versions: 'Revisions', version: (number: number) => `Version ${number}`, present: 'current', same: 'No change to the pods', noVersions: 'Kubernetes has no earlier version to roll back to',
         rollBackText: 'The pod configuration changes as follows, and the pods are replaced as their update strategy says.', nothing: 'none', more: (count: number) => `and ${count} more`,
         pauseText: 'While the updates are paused, changes to the pod configuration have no effect and the running pods stay as they are. They all take effect once the updates are resumed.', resumeText: 'The changes made to the pod configuration in the meantime take effect, and the pods are replaced as their update strategy says.',
-        removeText: 'The workload and its pods are deleted. This cannot be undone.', removeStays: 'These related resources stay: Services, Ingresses, ConfigMaps, Secrets, persistent volume claims and the autoscaler.', removeType: (name: string) => `Type ${name} to confirm`, removed: 'Deletion requested',
+        removeText: 'The workload and its pods are deleted. This cannot be undone.', removeStays: 'These related resources stay: Services, HTTP routes, Ingresses, ConfigMaps, Secrets, persistent volume claims and the autoscaler.', removeType: (name: string) => `Type ${name} to confirm`, removed: 'Deletion requested',
         layerText: 'A layer is stored as a label on the workload and triggers no restart.',
         goRestart: 'Restart', goScale: (count: number) => `Scale to ${count}`, goStop: 'Stop', goStart: (count: number) => `Start ${count}`, goImage: 'Apply', goPause: 'Pause', goResume: 'Resume', goRemove: 'Delete', goRollBack: (number: number) => `Roll back to version ${number}`, goLayer: 'Save',
         paused: 'Rollouts of this workload are paused. The change takes effect once they are resumed.',
@@ -490,22 +500,33 @@ export const en = {
         problem: {required: 'Required', name: 'Lower case letters, digits, hyphens and dots, with a letter or digit at both ends', key: 'Letters, digits, hyphens, underscores and dots only', twice: 'The key is there twice', server: 'It cannot have spaces', pem: 'It has to be in PEM format', large: 'More than 1 MiB in all'}
     },
     entry: {
-        title: {Service: 'Create a Service', Ingress: 'Create an Ingress'}, text: {Service: 'Gives a set of pods an address that stays.', Ingress: 'Leads HTTP requests from outside to Services, by host and path.'},
+        title: {Service: 'Create a Service', HTTPRoute: 'Create an HTTP route', Ingress: 'Create an Ingress'}, text: {Service: 'Gives a set of pods an address that stays.', HTTPRoute: 'Leads HTTP requests from outside through a Gateway to Services, by host and path.', Ingress: 'Leads HTTP requests from outside to Services, by host and path.'},
         selector: 'Selector', selectorNote: 'Requests go to the pods that have all of these labels.', from: 'Take from a workload', fromNote: 'Fills in the labels and the ports of the workload.',
         matches: (count: number) => `${count} ${count === 1 ? 'pod matches' : 'pods match'} now`, matchesNone: 'No pod matches: the Service will lead nowhere.', early: 'Include pods that are not ready', earlyNote: 'Pods can be found by name before they are ready, for members of a cluster that look for each other.',
-        rules: 'Rules', rulesNote: 'Requests are sent to a Service by their host and path.', clash: (address: string, by: string) => `${address} belongs to the Ingress ${by} already. With two of them it is not certain which one gets the requests.`, anyAddress: 'Every host', other: 'Default backend', otherNote: 'Gets the requests that fit no rule. Optional.'
+        rules: 'Rules', rulesNote: 'Requests are sent to a Service by their host and path.', clash: (address: string, by: string) => `${address} belongs to the route ${by} already. With two of them it is not certain which one gets the requests.`, anyAddress: 'Every host', other: 'Default backend', otherNote: 'Gets the requests that fit no rule. Optional.'
+    },
+    service: {
+        ways: 'Addresses', host: 'Host', inside: 'Inside the cluster', outside: 'From outside', leadsTo: 'Leads to', closed: (names: string) => `These nodes have no address in the local network, and are not reached from outside by one of their own: ${names}.`,
+        backends: 'Backends', notReady: 'Not ready', noBackends: 'Nothing is behind this Service: requests to it fail. Check its selector and the pods.',
+        leading: 'Routes to this Service', noLeading: 'None'
+    },
+    route: {
+        title: 'HTTP routes', note: 'Requests from outside go through a Gateway to a Service, by host and path.', add: 'Add an HTTP route', none: 'No HTTP route leads to this workload', drop: (name: string) => `Remove the HTTP route ${name}`,
+        gatewayRefuses: 'This Gateway takes no routes from this namespace.', way: 'Way in', gateway: 'Gateway', gatewayLost: 'This Gateway does not exist or is not ready. The route will have no effect.', noGateway: 'The cluster has no Gateway. The route will have no effect.', hostsNote: 'Several with commas between them. *. at the beginning stands for all hosts of a domain', onlyHttp: (hosts: string) => `${hosts}: no certificate, only reached over HTTP. For HTTPS, add the host on the page Gateways.`,
+        rulesNote: 'A request that fits one of the paths of a rule goes to its backends.', rule: (n: number) => `Rule ${n}`, dropRule: (n: number) => `Remove rule ${n}`, addRule: 'Add a rule', matchOf: {PathPrefix: 'Prefix', Exact: 'Exact', RegularExpression: 'Regular expression'} as Record<string, string>,
+        addBackend: 'Add a backend', weight: 'Weight', weightNote: 'The requests are shared out in proportion to the weights.', otherBackend: 'is in another namespace or no Service, and stays as it is'
     },
     copying: {
         title: (name: string) => `Copy ${name}`, text: (source: string) => `Creates a new workload that begins as ${source}. The original is not changed.`,
         labels: (pairs: string, name: string) => `The labels ${pairs}, by which the pods are selected, are replaced by app.kubernetes.io/name=${name}. The existing Services do not send requests to the new workload.`,
-        claims: (names: string) => `The volume claims ${names} are not shared: new ones are made with the same settings, without the data.`, ingresses: (names: string) => `The Ingresses ${names} are not copied, as one host and path cannot lead to two workloads. Add one under Services and Ingresses if needed.`,
+        claims: (names: string) => `The volume claims ${names} are not shared: new ones are made with the same settings, without the data.`, routes: (names: string) => `The HTTP routes ${names} are not copied, as one host and path cannot lead to two workloads. Add one under Services and routes if needed.`, ingresses: (names: string) => `The Ingresses ${names} are not copied, as one host and path cannot lead to two workloads. Add one under Services and routes if needed.`,
         volume: {newClaim: 'A new claim of the same class and access mode, without the data.', newTemplate: 'A claim of the same class and access mode for each pod. Cannot be changed later.'} as Record<string, string>,
         size: (size: string) => `It is as large as the original: ${size}. Once changed, the number entered counts.`,
         missing: (what: string) => `These are referred to, but are not in the namespace. Pods may not start: ${what}`
     },
     carry: {
         about: 'Save as a YAML file', title: 'Export workloads', text: 'Saves the selected workloads with what belongs to them as a YAML file, which can be imported into another namespace or cluster.', beside: 'Related resources', besideNote: 'The configuration and the storage they use, what leads to them, and their autoscalers.', nothing: 'Nothing belongs to the selected workloads.',
-        kinds: {Service: 'Service', Ingress: 'Ingress', HorizontalPodAutoscaler: 'Autoscaler', PersistentVolumeClaim: 'Volume claim'} as Record<string, string>,
+        kinds: {Service: 'Service', HTTPRoute: 'HTTP route', Ingress: 'Ingress', HorizontalPodAutoscaler: 'Autoscaler', PersistentVolumeClaim: 'Volume claim'} as Record<string, string>,
         left: 'Not included', secrets: 'Secrets are not written to the file. Create them in the target namespace:', accounts: 'Service accounts and their rights are not written to the file:', given: 'The namespace, cluster IPs and node ports are not written to the file: the target cluster assigns its own.', data: 'Of a volume claim only the settings are exported, not the data on the volume.',
         go: (count: number) => `Export ${count} ${count === 1 ? 'resource' : 'resources'}`, saved: (count: number) => `${count} ${count === 1 ? 'resource' : 'resources'} exported`, lost: (names: string) => `These are referred to, but do not exist, and were not exported: ${names}`,
         head: (namespace: string, time: string) => `Exported by k3nest from the namespace ${namespace}, ${time}`, noSecrets: (names: string) => `Secrets that are not included: ${names}`, noAccounts: (names: string) => `Service accounts that are not included: ${names}`
@@ -533,10 +554,10 @@ export const en = {
     removal: {
         title: (kind: string, name: string) => `Delete ${kind ? `${kind} ` : ''}${name}`, titleAll: (kind: string, count: number) => `Delete ${count} ${kind === 'Workloads' ? 'workloads' : `${kind}${kind.endsWith('s') ? 'es' : 's'}`}`, list: 'What is deleted', typeCount: (count: string) => `Enter the number ${count} to confirm`,
         done: (name: string) => `${name} was deleted`, doneAll: (count: number) => `${count} resources were deleted`, plain: 'This cannot be undone.', custom: 'This cannot be undone. The operator in charge may also delete the pods, the volume claims and the data it has created for it.', workloads: 'The selected workloads and their pods are deleted. This cannot be undone.',
-        kinds: {Service: 'Service', Ingress: 'Ingress', HorizontalPodAutoscaler: 'autoscaler', PersistentVolumeClaim: 'volume claim', Pod: 'pod', Namespace: 'namespace', StorageClass: 'StorageClass', PersistentVolume: 'volume', CustomResourceDefinition: 'CustomResourceDefinition'} as Record<string, string>,
+        kinds: {Service: 'Service', HTTPRoute: 'HTTP route', Ingress: 'Ingress', Gateway: 'Gateway', HorizontalPodAutoscaler: 'autoscaler', NetworkPolicy: 'network policy', VolumeSnapshot: 'volume snapshot', PersistentVolumeClaim: 'volume claim', Pod: 'pod', Namespace: 'namespace', StorageClass: 'StorageClass', PersistentVolume: 'volume', CustomResourceDefinition: 'CustomResourceDefinition'} as Record<string, string>,
         instances: (count: number) => count === 0 ? 'no objects of this kind' : count === 1 ? 'deletes 1 object of this kind as well' : `deletes ${count} objects of this kind as well`,
         text: {
-            Service: 'This cannot be undone. Access by its name or address ends at once, and Ingresses that lead to it stop working.', Ingress: 'This cannot be undone. Access from outside by its hosts and paths ends at once.', HorizontalPodAutoscaler: 'The number of replicas stays as it is and is no longer adjusted.',
+            Service: 'This cannot be undone. Access by its name or address ends at once, and HTTP routes and Ingresses that lead to it stop working.', HTTPRoute: 'This cannot be undone. Access from outside by its hosts and paths ends at once.', Gateway: 'This cannot be undone. All HTTP routes through this Gateway stop working, and its HTTPS hosts are lost.', Ingress: 'This cannot be undone. Access from outside by its hosts and paths ends at once.', HorizontalPodAutoscaler: 'The number of replicas stays as it is and is no longer adjusted.',
             ConfigMap: 'This cannot be undone. Pods that refer to it will not start when they are made anew.', Secret: 'This cannot be undone. Pods that refer to it will not start when they are made anew.',
             PersistentVolumeClaim: 'The data may be lost for good: a storage class with the reclaim policy Delete deletes it too. A claim in use is deleted once its pods have stopped.',
             Namespace: 'Everything in the namespace is deleted with it: workloads, Services, configuration and volume claims. This cannot be undone.', StorageClass: 'Volumes that exist are not affected. New claims of this class get no volume.',

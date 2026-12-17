@@ -25,7 +25,7 @@ const PAGES: ReadonlySet<string> = new Set(['Deployment', 'StatefulSet', 'Daemon
 export function hrefOfObject({kind, namespace, name, apiVersion}: { kind?: string, namespace?: string, name?: string, apiVersion?: string }): string | undefined {
     if (!kind || !name) return undefined
     if (PAGES.has(kind)) return workloadHref({namespace: namespace ?? '', kind: kind as 'Deployment', name})
-    const plain: string | undefined = {Pod: 'pods', Service: 'services', PersistentVolumeClaim: 'persistentvolumeclaims', ReplicaSet: 'replicasets', Ingress: 'ingresses', Node: 'nodes'}[kind]
+    const plain: string | undefined = {Pod: 'pods', Service: 'services', PersistentVolumeClaim: 'persistentvolumeclaims', ReplicaSet: 'replicasets', Ingress: 'ingresses', HTTPRoute: 'httproutes', Node: 'nodes'}[kind]
     if (kind === 'Node') return `/node/?name=${encodeURIComponent(name)}`
     return plain && objectHref(`${apiVersion || 'v1'}/${plain}`, namespace, name)
 }

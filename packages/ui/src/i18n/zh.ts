@@ -1,5 +1,5 @@
 import type {Role} from 'shared'
-import type {LayerColumn} from 'shared/health'
+import type {GatewayState, LayerColumn} from 'shared/health'
 import type {HelmAct, HelmStatus} from 'shared/helm'
 import type {Messages} from './en'
 
@@ -33,9 +33,9 @@ export const zh: Messages = {
     sub: {
         Deployment: '部署', StatefulSet: '有状态副本集', DaemonSet: '守护进程集', CronJob: '定时任务', Job: '任务',
         nodeList: '集群结构', tailnet: '外部节点网络',
-        ingressClasses: '入口类', ports: '节点端口', drivers: '存储驱动', storageClasses: '存储类', persistentVolumes: '存储卷',
+        ingressClasses: '入口类', gateways: '网关', ports: '端口占用', drivers: '存储驱动', storageClasses: '存储类', persistentVolumes: '存储卷',
         releases: '已安装', charts: 'Chart', repositories: '仓库',
-        services: 'Service', ingresses: '应用路由', policies: '网络策略', configMaps: 'ConfigMap', secrets: 'Secret', claims: '存储卷声明', snapshots: '卷快照'
+        services: 'Service', routes: 'HTTP 路由', ingresses: '应用路由', policies: '网络策略', configMaps: 'ConfigMap', secrets: 'Secret', claims: '存储卷声明', snapshots: '卷快照'
     },
     shell: {
         navigation: '导航', cluster: '集群', base: '系统', hide: '收起侧边栏', show: '展开侧边栏', account: '账号与外观', nobody: '未登录', signOut: '退出登录', skip: '跳转至主要内容',
@@ -100,7 +100,7 @@ export const zh: Messages = {
         versions: '版本', version: (number: number) => `版本 ${number}`, present: '当前', rollBack: '回滚', rollBackTo: (number: number) => `回滚至版本 ${number}`, all: (count: number) => `显示全部 ${count} 个版本`, few: '收起', pods: (ready: number, all: number) => `${ready}/${all}`, paused: '更新已暂停'
     },
     editor: {
-        title: (name: string) => `编辑 ${name}`, parts: {basic: '基本信息', containers: '容器信息', storage: '存储挂载', advanced: '高级设置', network: '服务/应用路由'},
+        title: (name: string) => `编辑 ${name}`, parts: {basic: '基本信息', containers: '容器信息', storage: '存储挂载', advanced: '高级设置', network: '服务与路由'},
         save: '保存', cancel: '取消', unchanged: '尚未作出修改', changed: (count: number) => `已修改 ${count} 处`, wrong: (count: number) => `${count} 处填写有误，请修正后保存`, hidden: (names: string) => `以下设置未在此处显示，保存时保持不变：${names}。可通过 YAML 编辑。`, fixed: '创建后不可修改', add: '添加', drop: '删除', dropRow: (number: number) => `删除第 ${number} 行`, none: '未设置', on: '启用', byDefault: '默认',
         sections: '配置分类', description: '描述', descriptionNote: '便于识别的名称或用途说明，不超过 50 个字符。', job: '任务设置', completions: '需要成功的次数', parallelism: '同时运行的容器组数', retries: '失败重试次数', restart: '容器失败时', restartOf: {OnFailure: '在原容器组中重启', Never: '创建新的容器组重试'} as Record<string, string>,
         name: '名称', value: '值', key: '键', kind: '类型', namespace: '命名空间', replicas: '副本数', scaled: '该工作负载已启用自动伸缩，此处设置的副本数将被覆盖。', layer: '分层', labels: '标签', annotations: '注解', keptBySystem: (count: number) => `另有 ${count} 项由系统维护，不在此处显示。`,
@@ -117,7 +117,7 @@ export const zh: Messages = {
         pod: '容器组设置', account: '服务账号', pullSecrets: '镜像拉取凭据', pullSecretsNote: '用于拉取私有仓库中的镜像，对该工作负载的全部容器生效。', noPullSecrets: '该命名空间中没有镜像仓库类型的 Secret（kubernetes.io/dockerconfigjson）。', addSecret: '添加凭据', grace: '终止宽限期', dns: 'DNS 策略', hostNetwork: '使用节点网络', hostNetworkNote: '容器组直接使用节点的网络和端口。', files: '文件系统组 ID', nonRoot: '禁止以 root 用户运行', podLabels: '容器组标签', podAnnotations: '容器组注解', selectorNote: '选择算符使用的标签不可修改或删除。',
         services: 'Service', servicesNote: '为该工作负载提供稳定的访问地址。', addService: '添加 Service', noServices: '没有指向该工作负载的 Service', serviceKind: '访问类型', serviceOf: {ClusterIP: '集群内部访问（ClusterIP）', Headless: '无头服务（Headless）', NodePort: '节点端口（NodePort）', LoadBalancer: '负载均衡（LoadBalancer）', ExternalName: '外部名称（ExternalName）'} as Record<string, string>, headlessNote: '不分配集群 IP，域名直接解析到各容器组。', sticky: '会话保持', stickyNote: '将同一客户端的请求转发到同一容器组。',
         portName: '端口名称', protocol: '协议', port: '服务端口', target: '容器端口', nodePort: '节点端口', automatic: '自动分配', addPort: '添加端口', dropService: (name: string) => `删除 Service ${name}`,
-        ingresses: '应用路由', ingressesNote: '将集群外部的 HTTP 请求按域名和路径转发到 Service。', addIngress: '添加应用路由', noIngresses: '没有指向该工作负载的应用路由', className: '入口类', host: '域名', anyHost: '留空匹配所有域名', addHost: '添加域名', dropHost: '删除该域名', route: '路径', match: '匹配方式', matchOf: {Prefix: '前缀匹配', Exact: '精确匹配', ImplementationSpecific: '由入口控制器决定'} as Record<string, string>, addPath: '添加路径', otherBackend: '指向其他资源，保持不变', tls: 'TLS 证书', tlsHosts: '域名，以逗号分隔', tlsSecret: '证书 Secret', addTls: '添加证书', dropIngress: (name: string) => `删除应用路由 ${name}`, needsService: '请先添加 Service',
+        ingresses: '应用路由', ingressesNote: '通过入口控制器将集群外部的 HTTP 请求按域名和路径转发到 Service。', addIngress: '添加应用路由', noIngresses: '没有指向该工作负载的应用路由', className: '入口类', host: '域名', anyHost: '留空匹配所有域名', addHost: '添加域名', dropHost: '删除该域名', route: '路径', match: '匹配方式', matchOf: {Prefix: '前缀匹配', Exact: '精确匹配', ImplementationSpecific: '由入口控制器决定'} as Record<string, string>, addPath: '添加路径', otherBackend: '指向其他资源，保持不变', tls: 'TLS 证书', tlsHosts: '域名，以逗号分隔', tlsSecret: '证书 Secret', addTls: '添加证书', dropIngress: (name: string) => `删除应用路由 ${name}`, needsService: '请先添加 Service',
         review: '确认变更', checking: '正在校验', reviewText: 'Kubernetes 校验已通过，保存后将发生以下变化。', restarts: '容器组将按更新策略重新创建。', recreates: '更新方式为重新创建，更新期间服务中断。', back: '返回编辑', saving: '正在保存', saved: '已保存', partly: '部分变更未保存，已保存的内容予以保留。', what: {create: '创建', change: '修改', remove: '删除'}, conflict: '该资源在编辑期间已被修改，本次变更未保存。重新读取后需再次填写。', reload: '重新读取并编辑', leave: '有尚未保存的修改，离开后将丢失。', discard: '放弃修改', refused: 'Kubernetes 拒绝了该变更',
         problem: {
             required: '必填项', name: '仅支持小写字母、数字和连字符，不超过 63 个字符', port: '端口范围为 1 至 65535，或填写端口名称', quantity: '数值无效，例如 500m、1、256Mi', variable: '名称无效', twice: '重复', mount: '须为以 / 开头的绝对路径', number: '请输入整数', share: '请输入整数或百分比', host: '域名无效', path: '路径须以 / 开头', nodePort: '节点端口范围为 30000 至 32767', unknownService: 'Service 不存在', noMount: '尚未挂载', selector: '选择算符使用的标签不可修改或删除', unportable: '端口名称仅支持小写字母、数字和连字符，不超过 15 个字符'
@@ -138,8 +138,18 @@ export const zh: Messages = {
     },
     network: {
         classes: '入口类', classesText: '入口控制器接收来自集群外部的 HTTP 和 HTTPS 请求，并按应用路由转发。每个控制器提供一个入口类（IngressClass），供应用路由选择。', controller: '控制器', usual: '默认', used: '应用路由数', yes: '是', makeUsual: (name: string) => `将 ${name} 设为默认入口类`,
-        noController: '尚未安装入口控制器', noControllerText: '安装后，应用路由才能生效。Traefik 随 k3s 提供，安装时无需访问互联网。', install: '安装 Traefik', waiting: (count: number) => `已有 ${count} 个应用路由在等待入口控制器`,
-        ports: '节点端口占用', portsText: 'LoadBalancer 类型的 Service 会占用所有节点的对应端口，同一端口只能由一个 Service 使用。', port: '端口', service: 'Service', addresses: '节点地址', outside: '宿主机端口', taken: '等待分配，端口可能已被占用', noPorts: '没有 LoadBalancer 类型的 Service', noPortsText: '安装入口控制器后，将占用 80 和 443 端口。',
+        noController: '尚未安装入口控制器', noControllerText: '安装后，应用路由才能生效。', install: '安装 Traefik', installText: 'Traefik 接收来自集群外部的请求，并按路由转发到应用。它随 k3s 提供，安装时无需访问互联网。',
+        settings: '修改设置', settingsOf: 'Traefik 设置', httpPort: 'HTTP 端口', httpsPort: 'HTTPS 端口', portsOpen: '这两个端口将在所有节点上开放。', replicas: '副本数', gatewayApi: '启用 Gateway API', gatewayApiNote: '启用后可使用 HTTP 路由，没有网关时将自动创建。停用后，现有 HTTP 路由不再生效。应用路由不受影响。',
+        portWrong: {port: '请输入 1 至 65535 之间的端口', ofNodes: '该端口由节点系统占用，请更换端口', twice: '不能与 HTTP 端口相同'} as Record<'port' | 'ofNodes' | 'twice', string>, portTaken: (by: string) => `该端口已由 Service ${by} 使用`,
+        installed: 'Traefik 已安装', settingsSaved: 'Traefik 设置已保存',
+        doors: '访问端口', noDoors: '未开放端口', usedBy: '使用该控制器的路由', usedByNone: '暂无', howTo: (name: string) => `创建应用路由时选择入口类 ${name}，并将域名解析到上述可从集群外部访问的地址。`,
+        uninstallText: '卸载后，通过该控制器对外提供的应用将无法从集群外部访问。应用路由、HTTP 路由和网关予以保留，重新安装后恢复生效。',
+        gateways: '网关', gatewaysText: '网关（Gateway）定义集群对外开放的端口、域名和证书，供 HTTP 路由使用。', anyHost: '所有域名', certificate: '证书', routes: 'HTTP 路由数',
+        gatewayState: {ready: '就绪', waiting: '等待控制器处理', orphaned: '没有控制器处理该网关。请安装支持 Gateway API 的控制器，或在 Traefik 设置中启用 Gateway API。', refused: '控制器未能应用该设置', certificateMissing: '证书不存在或无效', certificateForbidden: '无权使用其他命名空间中的证书，缺少 ReferenceGrant', conflict: '与该网关的其他设置冲突'} as Record<GatewayState, string>,
+        addHost: '添加 HTTPS 域名', hostNote: '留空表示所有域名。以 *. 开头表示泛域名。', hostWrong: {host: '域名无效', twice: '相同域名的 HTTPS 设置已存在'} as Record<'host' | 'twice', string>, certificateIn: '证书所在命名空间', certificateNote: 'TLS 类型的 Secret', noCertificates: '该命名空间中没有 TLS 类型的 Secret。请先在该命名空间的“配置”中创建，类型选择“TLS 证书”。', hostAdded: (host: string) => `已添加 HTTPS 域名：${host}`,
+        dropHost: (host: string) => `删除 HTTPS 域名：${host}`, dropHostText: '删除后，对应的域名将无法通过 HTTPS 访问。证书所在的 Secret 予以保留。',
+        without: '尚未创建网关，HTTP 路由不会生效。', noGateway: '尚未创建网关', noGatewayText: '创建网关后，HTTP 路由才能生效。', makeGateway: '创建网关', gatewayMade: '网关已创建', noApi: 'Gateway API 未启用', noApiText: '在 Traefik 设置中启用后，即可使用 HTTP 路由。', noControllerGateway: '请先安装支持 Gateway API 的控制器，如 Traefik。', noDefinitions: '集群中没有 Gateway API 的自定义资源定义（CRD），请先安装。', toSettings: '前往 Traefik 设置', waiting: (count: number) => `已有 ${count} 个应用路由在等待入口控制器`,
+        ports: '端口占用', portsText: 'LoadBalancer 类型的 Service 会占用所有节点的对应端口，同一端口只能由一个 Service 使用。', port: '端口', service: 'Service', addresses: '节点地址', outside: '宿主机端口', taken: '等待分配，端口可能已被占用', noPorts: '没有 LoadBalancer 类型的 Service', noPortsText: '安装入口控制器后，其端口将显示在此处。',
         newPolicy: '创建网络策略', open: '前往“网络”页面', untaken: '没有与之对应的入口控制器，应用路由将不会生效。', untakenNone: '集群中尚未安装入口控制器，应用路由将不会生效。'
     },
     storage: {
@@ -169,12 +179,12 @@ export const zh: Messages = {
         textOthers: '集群中可安装的组件及其状态。组件由管理员安装。',
         kinds: {ingress: '入口控制器', storage: '存储驱动', snapshots: '卷快照'} as Record<'ingress' | 'storage' | 'snapshots', string>,
         kindText: {
-            ingress: '接收集群外部的 HTTP 和 HTTPS 请求，按应用路由转发。',
+            ingress: '接收集群外部的 HTTP 和 HTTPS 请求，按应用路由和 HTTP 路由转发。',
             storage: '将集群外的存储或节点上的磁盘提供给存储卷声明。',
             snapshots: '为存储卷声明创建某一时刻的快照，并可从快照恢复为新的存储卷声明。NFS 和 Longhorn 支持，SMB 和本地目录不支持。快照与原数据在同一存储上，不能代替备份。'
         } as Record<'ingress' | 'storage' | 'snapshots', string>,
         of: {traefik: {name: 'Traefik', text: '随 k3s 提供，安装时无需访问互联网。'}, snapshots: {name: '快照控制器', text: '卷快照的 CRD 和控制器。卸载后已有的快照保留。'}} as Record<'traefik' | 'snapshots', { name: string, text: string }>,
-        manage: '在 Helm 中管理', go: '前往“扩展组件”安装'
+        manage: '在 Helm 中管理', manageIt: '管理', go: '前往“扩展组件”安装'
     },
     snapshots: {
         take: '创建快照', takeGo: '创建', taken: (name: string) => `快照 ${name} 已创建`, claim: '存储卷声明',
@@ -220,7 +230,7 @@ export const zh: Messages = {
         title: (names: string, why: string) => `以下数据读取失败：${names}（${why}）。相关内容的状态未知，不代表不存在。`,
         of: {
             deployments: '部署', statefulSets: '有状态副本集', daemonSets: '守护进程集', cronJobs: '定时任务', jobs: '任务', namespaces: '命名空间', nodes: '节点', pods: '容器组', services: 'Service',
-            ingresses: '应用路由', claims: '存储卷声明', warnings: '事件', podMetrics: 'CPU 和内存用量', quotas: '资源配额'
+            ingresses: '应用路由', routes: 'HTTP 路由', gateways: '网关', gatewayClasses: '网关类', claims: '存储卷声明', warnings: '事件', podMetrics: 'CPU 和内存用量', quotas: '资源配额'
         }
     },
     namespaces: {
@@ -447,7 +457,7 @@ export const zh: Messages = {
         versions: '历史版本', version: (number: number) => `版本 ${number}`, present: '当前版本', same: '容器组配置无变化', noVersions: 'Kubernetes 中没有可回滚的历史版本',
         rollBackText: '容器组配置将发生以下变化，容器组将按更新策略替换。', nothing: '无', more: (count: number) => `另有 ${count} 处`,
         pauseText: '暂停后，对容器组配置的修改不会立即生效，正在运行的容器组保持不变。恢复更新后，期间的全部修改将一次性生效。', resumeText: '暂停期间对容器组配置的修改将生效，容器组将按更新策略替换。',
-        removeText: '该工作负载及其容器组将被删除，且无法恢复。', removeStays: '以下关联资源将予以保留：Service、应用路由、ConfigMap、Secret、存储卷声明及自动伸缩配置。', removeType: (name: string) => `请输入 ${name} 以确认删除`, removed: '已提交删除',
+        removeText: '该工作负载及其容器组将被删除，且无法恢复。', removeStays: '以下关联资源将予以保留：Service、HTTP 路由、应用路由、ConfigMap、Secret、存储卷声明及自动伸缩配置。', removeType: (name: string) => `请输入 ${name} 以确认删除`, removed: '已提交删除',
         layerText: '分层仅以标签形式保存在工作负载上，不会触发重启。',
         goRestart: '重启', goScale: (count: number) => `调整为 ${count}`, goStop: '停止', goStart: (count: number) => `启动 ${count} 个副本`, goImage: '应用', goPause: '暂停更新', goResume: '恢复更新', goRemove: '删除', goRollBack: (number: number) => `回滚至版本 ${number}`, goLayer: '保存',
         paused: '该工作负载的更新已暂停，恢复更新后本次变更方可生效。',
@@ -481,7 +491,7 @@ export const zh: Messages = {
     },
     keep: {
         title: {ConfigMap: '创建 ConfigMap', Secret: '创建 Secret'}, newCredentials: '创建镜像拉取凭据',
-        form: {entries: 'Opaque', registry: '镜像仓库凭据', tls: 'TLS 证书'}, formNote: {entries: '自定义的键值，例如数据库密码。', registry: '用于登录私有镜像仓库并拉取镜像。', tls: '证书及其私钥，可用于应用路由的 HTTPS。'},
+        form: {entries: 'Opaque', registry: '镜像仓库凭据', tls: 'TLS 证书'}, formNote: {entries: '自定义的键值，例如数据库密码。', registry: '用于登录私有镜像仓库并拉取镜像。', tls: '证书及其私钥，可用于网关和应用路由的 HTTPS。'},
         data: '数据', keyHint: '键，例如 app.properties', add: '添加一项', paste: '从 .properties / .ini 粘贴', pasteNote: '每行一项，格式为“键=值”。注释和分节名称将被忽略，同名的键将被覆盖。', take: (count: number) => `导入 ${count} 项`,
         server: '仓库地址', serverNote: '与镜像名称中的仓库地址一致。', user: '用户名', password: '密码', certificate: '证书（tls.crt）', secretKey: '私钥（tls.key）',
         fixed: '创建后不可修改', fix: '设为不可修改', fixedNote: '启用后无法修改内容，也无法取消此设置，只能删除后重新创建。', isFixed: '该资源已设置为不可修改，只能删除后重新创建。', seen: '以下显示该 Secret 的实际值，本次查看已记入审计日志。', same: '内容未发生变化',
@@ -489,22 +499,33 @@ export const zh: Messages = {
         problem: {required: '必填项', name: '仅支持小写字母、数字、连字符和点，且以字母或数字开头和结尾', key: '键仅支持字母、数字、连字符、下划线和点', twice: '键重复', server: '仓库地址不能包含空格', pem: '内容须为 PEM 格式', large: '数据总量不能超过 1 MiB'}
     },
     entry: {
-        title: {Service: '创建 Service', Ingress: '创建应用路由'}, text: {Service: '为一组容器组提供稳定的访问地址。', Ingress: '将集群外部的 HTTP 请求按域名和路径转发到 Service。'},
+        title: {Service: '创建 Service', HTTPRoute: '创建 HTTP 路由', Ingress: '创建应用路由'}, text: {Service: '为一组容器组提供稳定的访问地址。', HTTPRoute: '通过网关将集群外部的 HTTP 请求按域名和路径转发到 Service。', Ingress: '通过入口控制器将集群外部的 HTTP 请求按域名和路径转发到 Service。'},
         selector: '选择算符', selectorNote: '请求将转发到具有以下全部标签的容器组。', from: '从工作负载带入', fromNote: '自动填写所选工作负载的标签和端口。',
         matches: (count: number) => `当前匹配 ${count} 个容器组`, matchesNone: '没有匹配的容器组，该 Service 将无法访问。', early: '包含未就绪的容器组', earlyNote: '容器组就绪之前即可通过域名访问，常用于集群成员相互发现。',
-        rules: '转发规则', rulesNote: '按域名和路径将请求转发到对应的 Service。', clash: (address: string, by: string) => `${address} 已由应用路由 ${by} 使用，重复配置后无法确定请求的转发目标。`, anyAddress: '“所有域名”', other: '默认后端', otherNote: '未匹配任何规则的请求将转发到此处，可不设置。'
+        rules: '转发规则', rulesNote: '按域名和路径将请求转发到对应的 Service。', clash: (address: string, by: string) => `${address} 已由路由 ${by} 使用，重复配置后无法确定请求的转发目标。`, anyAddress: '“所有域名”', other: '默认后端', otherNote: '未匹配任何规则的请求将转发到此处，可不设置。'
+    },
+    service: {
+        ways: '访问地址', host: '宿主机', inside: '集群内部', outside: '集群外部', leadsTo: '指向', closed: (names: string) => `以下节点没有可用的局域网 IP，无法通过节点地址从集群外部访问：${names}。`,
+        backends: '后端', notReady: '未就绪', noBackends: '没有后端，访问该 Service 将失败。请检查选择算符和对应的容器组。',
+        leading: '指向该 Service 的路由', noLeading: '暂无'
+    },
+    route: {
+        title: 'HTTP 路由', note: '通过网关将集群外部的请求按域名和路径转发到 Service。', add: '添加 HTTP 路由', none: '没有指向该工作负载的 HTTP 路由', drop: (name: string) => `删除 HTTP 路由 ${name}`,
+        gatewayRefuses: '该网关不接受此命名空间的路由。', way: '访问方式', gateway: '网关', gatewayLost: '该网关不存在或未就绪，路由将不会生效。', noGateway: '集群中没有网关，路由将不会生效。', hostsNote: '多个域名以逗号分隔。以 *. 开头表示泛域名。', onlyHttp: (hosts: string) => `${hosts} 未配置证书，只能通过 HTTP 访问。如需 HTTPS，须在“网关”页面添加 HTTPS 域名。`,
+        rulesNote: '请求匹配某条规则的任一路径时，转发到该规则的后端。', rule: (n: number) => `规则 ${n}`, dropRule: (n: number) => `删除规则 ${n}`, addRule: '添加规则', matchOf: {PathPrefix: '前缀匹配', Exact: '精确匹配', RegularExpression: '正则表达式'} as Record<string, string>,
+        addBackend: '添加后端', weight: '权重', weightNote: '请求按权重比例分配到各后端。', otherBackend: '位于其他命名空间或不是 Service，保持不变'
     },
     copying: {
         title: (name: string) => `复制 ${name}`, text: (source: string) => `以 ${source} 为模板创建新的工作负载，修改内容不影响原工作负载。`,
         labels: (pairs: string, name: string) => `用于选择容器组的标签 ${pairs} 已移除，改用 app.kubernetes.io/name=${name}，原有的 Service 不会将请求转发到新的工作负载。`,
-        claims: (names: string) => `存储卷声明 ${names} 不与原工作负载共用，将以相同设置新建，不包含原有数据。`, ingresses: (names: string) => `应用路由 ${names} 未复制，同一域名和路径不能指向两个工作负载。如有需要，可在“服务/应用路由”中添加。`,
+        claims: (names: string) => `存储卷声明 ${names} 不与原工作负载共用，将以相同设置新建，不包含原有数据。`, routes: (names: string) => `HTTP 路由 ${names} 未复制，以免两个工作负载使用相同的域名和路径。如有需要，可在“服务与路由”中添加。`, ingresses: (names: string) => `应用路由 ${names} 未复制，以免两个工作负载使用相同的域名和路径。如有需要，可在“服务与路由”中添加。`,
         volume: {newClaim: '以相同的存储类和访问模式新建存储卷声明，不包含原有数据。', newTemplate: '以相同的存储类和访问模式，为每个容器组分别创建存储卷声明。创建后不可修改。'} as Record<string, string>,
         size: (size: string) => `实际容量与原声明相同，为 ${size}。修改后以填写的数值为准。`,
         missing: (what: string) => `命名空间中不存在以下被引用的资源，容器组可能无法启动：${what}`
     },
     carry: {
         about: '保存为 YAML 文件', title: '导出工作负载', text: '将所选的工作负载及其关联资源保存为 YAML 文件，可通过“导入”在其他命名空间或集群中重新创建。', beside: '关联资源', besideNote: '所选工作负载使用的配置和存储，以及访问入口和自动伸缩。', nothing: '所选工作负载没有关联资源。',
-        kinds: {Service: 'Service', Ingress: '应用路由', HorizontalPodAutoscaler: '自动伸缩', PersistentVolumeClaim: '存储卷声明'} as Record<string, string>,
+        kinds: {Service: 'Service', HTTPRoute: 'HTTP 路由', Ingress: '应用路由', HorizontalPodAutoscaler: '自动伸缩', PersistentVolumeClaim: '存储卷声明'} as Record<string, string>,
         left: '不包含的内容', secrets: 'Secret 不会写入文件，请在目标命名空间中另行创建：', accounts: '服务账号及其权限不会写入文件：', given: '命名空间、集群 IP 和节点端口不会写入文件，由目标集群重新分配。', data: '存储卷声明仅导出其设置，不包含存储卷中的数据。',
         go: (count: number) => `导出 ${count} 个资源`, saved: (count: number) => `已导出 ${count} 个资源`, lost: (names: string) => `以下资源被引用但不存在，未能导出：${names}`,
         head: (namespace: string, time: string) => `由 k3nest 导出，原命名空间：${namespace}，时间：${time}`, noSecrets: (names: string) => `未包含的 Secret：${names}`, noAccounts: (names: string) => `未包含的服务账号：${names}`
@@ -532,10 +553,10 @@ export const zh: Messages = {
     removal: {
         title: (kind: string, name: string) => `删除${/^[A-Za-z]/.test(kind) ? ' ' : ''}${kind} ${name}`, titleAll: (kind: string, count: number) => `删除 ${count} 个${/^[A-Za-z]/.test(kind) ? ' ' : ''}${kind}`, list: '将删除的资源', typeCount: (count: string) => `请输入数量 ${count} 以确认删除`,
         done: (name: string) => `${name} 已删除`, doneAll: (count: number) => `${count} 个资源已删除`, plain: '删除后无法恢复。', custom: '删除后无法恢复。管理该资源的 Operator 可能一并删除由它创建的容器组、存储卷声明和数据。', workloads: '所选工作负载及其容器组将被删除，且无法恢复。',
-        kinds: {Service: 'Service', Ingress: '应用路由', HorizontalPodAutoscaler: '自动伸缩', PersistentVolumeClaim: '存储卷声明', Pod: '容器组', Namespace: '命名空间', StorageClass: '存储类', PersistentVolume: '存储卷', CustomResourceDefinition: '自定义资源定义'} as Record<string, string>,
+        kinds: {Service: 'Service', HTTPRoute: 'HTTP 路由', Ingress: '应用路由', Gateway: '网关', HorizontalPodAutoscaler: '自动伸缩', PersistentVolumeClaim: '存储卷声明', Pod: '容器组', Namespace: '命名空间', StorageClass: '存储类', PersistentVolume: '存储卷', CustomResourceDefinition: '自定义资源定义', NetworkPolicy: '网络策略', VolumeSnapshot: '卷快照'} as Record<string, string>,
         instances: (count: number) => count ? `将同时删除 ${count} 个该类型的资源` : '没有该类型的资源',
         text: {
-            Service: '删除后无法恢复。通过其名称或地址的访问将立即中断，引用它的应用路由将失效。', Ingress: '删除后无法恢复。通过其中域名和路径的外部访问将立即中断。', HorizontalPodAutoscaler: '删除后副本数保持当前值，不再自动调整。',
+            Service: '删除后无法恢复。通过其名称或地址的访问将立即中断，引用它的 HTTP 路由和应用路由将失效。', HTTPRoute: '删除后无法恢复。通过其中域名和路径的外部访问将立即中断。', Gateway: '删除后无法恢复。使用该网关的 HTTP 路由将全部失效，该网关的 HTTPS 域名设置也将一并删除。', Ingress: '删除后无法恢复。通过其中域名和路径的外部访问将立即中断。', HorizontalPodAutoscaler: '删除后副本数保持当前值，不再自动调整。',
             ConfigMap: '删除后无法恢复。引用该资源的容器组在重新创建时将无法启动。', Secret: '删除后无法恢复。引用该资源的容器组在重新创建时将无法启动。',
             PersistentVolumeClaim: '存储卷中的数据可能随之永久丢失：回收策略为 Delete 的存储类会同时删除数据。正在使用的声明将在相关容器组停止后删除。',
             Namespace: '命名空间中的全部资源将一并删除，包括工作负载、Service、配置和存储卷声明，且无法恢复。', StorageClass: '已分配的存储卷不受影响。使用该存储类的新存储卷声明将无法分配存储卷。',
@@ -574,7 +595,7 @@ export const zh: Messages = {
         reading: '正在加载', readingMany: (count: number) => `正在加载，已读取 ${count} 个`, filter: '按任意列筛选', count: (count: number) => `共 ${count} 个`, name: '名称', age: '存在时长',
         none: (kind: string) => `暂无${/^[A-Za-z]/.test(kind) ? ' ' : ''}${kind}`, noneText: '该命名空间中没有此类资源。', noneAll: '集群中没有此类资源。',
         columns: {
-            Ready: '就绪', Status: '状态', Type: '类型', Data: '条目数', Reason: '原因', Message: '消息', Schedule: '调度计划', Suspend: '已暂停', Capacity: '容量', Class: '所属类', Hosts: '域名', Address: '地址', Ports: '端口', 'Port(s)': '端口', 'Cluster-IP': '集群 IP', 'External-IP': '外部 IP',
+            Ready: '就绪', Status: '状态', Type: '类型', Data: '条目数', Reason: '原因', Message: '消息', Schedule: '调度计划', Suspend: '已暂停', Capacity: '容量', Class: '所属类', Hosts: '域名', Hostnames: '域名', Address: '地址', Ports: '端口', 'Port(s)': '端口', 'Cluster-IP': '集群 IP', 'External-IP': '外部 IP',
             StorageClass: '存储类', Version: '版本', Versions: '版本', Scope: '作用域', Labels: '标签', Roles: '角色', Controller: '控制器', Node: '节点', Restarts: '重启次数', Available: '可用', 'Up-to-date': '已更新', Desired: '期望', Completions: '完成数', Volume: '存储卷', 'Access Modes': '访问模式', Provisioner: '制备器', ReclaimPolicy: '回收策略', 'Reclaim Policy': '回收策略', VolumeBindingMode: '绑定时机', AllowVolumeExpansion: '允许扩容', Claim: '存储卷声明', Images: '镜像', Revision: '修订版本', Duration: '耗时'
         } as Record<string, string>,
         kinds: '资源类型', added: '自定义资源', definitions: '自定义资源定义', ofCluster: '集群级资源', ofNamespaces: '命名空间级资源', allKinds: (count: number) => `该集群共有 ${count} 种资源类型`,

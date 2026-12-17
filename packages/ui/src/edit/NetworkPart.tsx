@@ -1,7 +1,9 @@
 'use client'
 
 import {Trash2} from 'lucide-react'
+import type {KubeObject} from 'shared/health'
 import {useWords} from '../i18n'
+import {useUsualGateway} from '../network/asking'
 import {Field} from '../parts/Field'
 import {IconPush, Push} from '../parts/Push'
 import {portsFor, type IngressEntry, type PathEntry, type ServiceEntry} from './entries'
@@ -9,14 +11,18 @@ import {IngressClass, IngressRules, IngressTls, portsOfService, ServicePorts, Se
 import {usualService, type Bundle} from './model'
 import {newKey} from './objects'
 import {Group, type PartProps} from './parts'
+import {RouteGateway, RouteHosts, RouteRules} from './RouteForms'
+import {hiddenInRoute, idOfGateway, newRouteRule, type RouteEntry} from './routes'
 import s from './EditPage.module.css'
 
 /**
- * How it is reached: the Services that lead to its pods, and the Ingresses that lead to those
+ * How it is reached: the Services that lead to its pods, and the HTTPRoutes and Ingresses that lead to those. Where a Gateway works, a
+ * new way in is a route; what there is of the other kind stays in sight (user's decision, 2026-12-17)
  */
 export function NetworkPart({draft, change, wrong, namespace, name, bundle, fresh}: PartProps & { name: string, bundle: Bundle, fresh: boolean }) {
     const {t} = useWords()
-    const {services, ingresses, containers} = draft
+    const {services, ingresses, routes, containers} = draft
+    const open: KubeObject | undefined = useUsualGateway(namespace)
     const ports = containers.filter(({init}) => !init).flatMap(({draft: each}) => each.ports).filter(({port}) => port.trim())
     //The first of each is called like a new workload, whose name may still change
     const usual = (i: number): string => fresh && !i ? name : ''
@@ -31,6 +37,8 @@ export function NetworkPart({draft, change, wrong, namespace, name, bundle, fres
     const calledBy = (service: ServiceEntry, i: number): string => fresh ? usualService(service, i, name) : ''
     const putService = (key: string, next: Partial<ServiceEntry>): void => change({services: services.map((each: ServiceEntry) => each.key === key ? {...each, ...next} : each)})
     const putIngress = (key: string, next: Partial<IngressEntry>): void => change({ingresses: ingresses.map((each: IngressEntry) => each.key === key ? {...each, ...next} : each)})
+    const putRoute = (key: string, next: Partial<RouteEntry>): void => change({routes: routes.map((each: RouteEntry) => each.key === key ? {...each, ...next} : each)})
+    const firstBackend = (): { service: string, port: string } => ({service: services[0]?.name ?? '', port: services[0]?.ports[0]?.port ?? ''})
     const firstPath = (): PathEntry => ({path: '/', type: 'Prefix', service: services[0]?.name ?? '', port: services[0]?.ports[0]?.port ?? ''})
     //What is typed here counts before what is there already
     const portsOf = (called: string): string[] => {
@@ -42,6 +50,12 @@ export function NetworkPart({draft, change, wrong, namespace, name, bundle, fres
         //What the containers listen on is known already
         ports: portsFor(ports)
     }]})
+    const first: string = services[0] && (services[0].name || calledBy(services[0], 0))
+    const known: string[] = [...new Set([...services.map((each: ServiceEntry, i: number) => each.name || calledBy(each, i)), ...bundle.services.map(({metadata}) => metadata.name)])].filter(Boolean)
+    const addRoute = (): void => {
+        const {service, port} = firstBackend()
+        change({routes: [...routes, {key: newKey(), name: taken(bundle.routes, routes), gateway: idOfGateway(open!), hosts: '', rules: [newRouteRule(service, port)]}]})
+    }
     return (
         <div className={s.groups}>
             <div className={s.column}>
@@ -63,8 +77,29 @@ export function NetworkPart({draft, change, wrong, namespace, name, bundle, fres
                 })}
             </div>
             <div className={s.column}>
-                <div className={s.head}><div><h2>{t.editor.ingresses}</h2><p className={s.note}>{services.length ? t.editor.ingressesNote : t.editor.needsService}</p></div><Push isDisabled={!services.length} onPress={() => change({ingresses: [...ingresses, {key: newKey(), name: taken(bundle.ingresses, ingresses), className: '', rules: [{host: '', paths: [firstPath()]}], tls: []}]})}>{t.editor.addIngress}</Push></div>
-                {ingresses.length ? null : <p className={s.empty}>{t.editor.noIngresses}</p>}
+                {open || routes.length ? (
+                    <>
+                        <div className={s.head}><div><h2>{t.route.title}</h2><p className={s.note}>{services.length ? t.route.note : t.editor.needsService}</p></div><Push isDisabled={!services.length || !open} onPress={addRoute}>{t.route.add}</Push></div>
+                        {routes.length ? null : <p className={s.empty}>{t.route.none}</p>}
+                        {routes.map((route: RouteEntry, n: number) => {
+                            const {key, origin} = route
+                            const of = {entry: route, put: (next: Partial<RouteEntry>) => putRoute(key, next), wrong: (field: string) => wrong(key, field)}
+                            return (
+                                <Group key={key} title={route.name || usual(n) || '—'} aside={<IconPush icon={Trash2} size={16} label={t.route.drop(route.name)} onPress={() => change({routes: routes.filter((each: RouteEntry) => each.key !== key)})}/>}>
+                                    {origin && hiddenInRoute(origin).length ? <p className={s.hidden}>{t.editor.hidden(hiddenInRoute(origin).join(', '))}</p> : null}
+                                    <div className={s.two}>
+                                        <Field label={t.editor.name} code value={route.name} placeholder={usual(n)} isReadOnly={!!origin} onChange={(name: string) => putRoute(key, {name})} wrong={wrong(key, 'name')}/>
+                                        <RouteGateway {...of} namespace={namespace}/>
+                                    </div>
+                                    <RouteHosts {...of}/>
+                                    <RouteRules {...of} namespace={namespace} usual={first} first={firstBackend} portsOf={portsOf} services={known}/>
+                                </Group>
+                            )
+                        })}
+                    </>
+                ) : null}
+                {open && !ingresses.length ? null : <div className={s.head}><div><h2>{t.editor.ingresses}</h2><p className={s.note}>{services.length ? t.editor.ingressesNote : t.editor.needsService}</p></div><Push isDisabled={!services.length} onPress={() => change({ingresses: [...ingresses, {key: newKey(), name: taken(bundle.ingresses, ingresses), className: '', rules: [{host: '', paths: [firstPath()]}], tls: []}]})}>{t.editor.addIngress}</Push></div>}
+                {open || ingresses.length ? null : <p className={s.empty}>{t.editor.noIngresses}</p>}
                 {ingresses.map((ingress: IngressEntry, n: number) => {
                     const {key, origin} = ingress
                     const of = {entry: ingress, put: (next: Partial<IngressEntry>) => putIngress(key, next), wrong: (field: string) => wrong(key, field)}
@@ -74,8 +109,7 @@ export function NetworkPart({draft, change, wrong, namespace, name, bundle, fres
                                 <Field label={t.editor.name} code value={ingress.name} placeholder={usual(n)} isReadOnly={!!origin} onChange={(name: string) => putIngress(key, {name})} wrong={wrong(key, 'name')}/>
                                 <IngressClass {...of}/>
                             </div>
-                            <IngressRules {...of} usual={services[0] && (services[0].name || calledBy(services[0], 0))} first={firstPath} portsOf={portsOf}
-                                services={[...new Set([...services.map((each: ServiceEntry, i: number) => each.name || calledBy(each, i)), ...bundle.services.map(({metadata}) => metadata.name)])].filter(Boolean)}/>
+                            <IngressRules {...of} usual={first} first={firstPath} portsOf={portsOf} services={known}/>
                             <div className={s.inner}><h4>{t.editor.tls}</h4><IngressTls {...of} namespace={namespace}/></div>
                         </Group>
                     )

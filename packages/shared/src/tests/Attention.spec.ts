@@ -96,6 +96,12 @@ describe('what needs a person', (): void => {
         assert.deepStrictEqual(attention(data).map(({id}: Attention): string => id), ['Ingress/shop/main/missing', 'Ingress/shop/main/other', 'Service/shop/lonely/serviceMatchesNothing'])
         //Without the pods nobody can say that nothing fits
         assert.deepStrictEqual(rows(attention({...data, pods: undefined, ingresses: []})), [])
+        const route = (name: string, reason: string | null, to: string): KubeObject => ({
+            metadata: {name: name, namespace: 'shop'}, spec: {parentRefs: [{name: 'web'}], rules: [{backendRefs: [{name: to, port: 80}]}, {backendRefs: [{name: to, port: 80}]}]},
+            status: {parents: reason === null ? [] : [{conditions: [{type: 'Accepted', status: reason ? 'False' : 'True', reason: reason}]}]}
+        }) as unknown as KubeObject
+        const routes: KubeObject[] = [route('one', '', 'missing'), route('two', 'NoMatchingParent', 'outside'), route('three', null, 'outside'), route('four', null, 'outside')]
+        assert.deepStrictEqual(attention({...data, ingresses: [], routes}).map(({id}: Attention): string => id).filter((id: string): boolean => id.startsWith('HTTPRoute')), ['HTTPRoute/shop/one/missing', 'HTTPRoute/shop/two/refused', 'HTTPRoute/shop/four/class'])
     })
 
     it('does not blame a Service for having nobody when an operator looks after it', (): void => {

@@ -33,10 +33,10 @@ export function ObjectActs({kind, object: {metadata: {name, namespace, uid}}, ed
 }
 
 /**
- * A Service or an Ingress is changed on its own page
+ * A Service, an Ingress or an HTTPRoute is changed on its own page
  */
 export function EntryActs({kind, object, line, onRemoved}: { kind: Entering, object: Pick<KubeObject, 'metadata'>, line?: boolean, onRemoved?: () => void }) {
     const go = useGo()
     const {name, namespace} = object.metadata
-    return <ObjectActs kind={kind === 'Service' ? KINDS.services : KINDS.ingresses} object={object} line={line} onRemoved={onRemoved} edit={() => go(entryHref(kind, namespace ?? '', name))}/>
+    return <ObjectActs kind={{Service: KINDS.services, Ingress: KINDS.ingresses, HTTPRoute: KINDS.routes}[kind]} object={object} line={line} onRemoved={onRemoved} edit={() => go(entryHref(kind, namespace ?? '', name))}/>
 }

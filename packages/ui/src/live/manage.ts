@@ -44,17 +44,23 @@ const ATTEMPTS: number = 3
 
 const listOf = (namespace: string): Record<string, string> => ({
     Service: `/api/v1/namespaces/${encodeURIComponent(namespace)}/services`, PersistentVolumeClaim: `/api/v1/namespaces/${encodeURIComponent(namespace)}/persistentvolumeclaims`,
-    Ingress: `/apis/networking.k8s.io/v1/namespaces/${encodeURIComponent(namespace)}/ingresses`
+    Ingress: `/apis/networking.k8s.io/v1/namespaces/${encodeURIComponent(namespace)}/ingresses`,
+    HTTPRoute: `/apis/gateway.networking.k8s.io/v1/namespaces/${encodeURIComponent(namespace)}/httproutes`
 })
 
 /**
  * Read a workload with all that may lead to it, whole
  */
 export async function open(target: Target): Promise<Bundle> {
-    const {Service: services, Ingress: ingresses} = listOf(target.namespace)
+    const {Service: services, Ingress: ingresses, HTTPRoute: routes} = listOf(target.namespace)
     const items = async (path: string, apiVersion: string, kind: string): Promise<KubeObject[]> => ((await kubeJson<{ items?: KubeObject[] }>(path)).items ?? []).map((item: KubeObject) => ({apiVersion, kind, ...item}))
-    const [workload, ...rest] = await Promise.all([kubeJson<KubeObject>(pathOf(target)), items(services, 'v1', 'Service'), items(ingresses, 'networking.k8s.io/v1', 'Ingress')])
-    return {workload, services: rest[0], ingresses: rest[1]}
+    const [workload, ...rest] = await Promise.all([kubeJson<KubeObject>(pathOf(target)), items(services, 'v1', 'Service'), items(ingresses, 'networking.k8s.io/v1', 'Ingress'),
+        //Many clusters have no such kind
+        items(routes, 'gateway.networking.k8s.io/v1', 'HTTPRoute').catch((error: unknown) => {
+            if (error instanceof ApiError && error.status === 404) return []
+            throw error
+        })])
+    return {workload, services: rest[0], ingresses: rest[1], routes: rest[2]}
 }
 
 /**

@@ -1,3 +1,4 @@
+import {isThere, takesSecurely} from './gateways.js'
 import {byName} from './kube.js'
 import {because, type Judgement} from './reasons.js'
 import type {EntryView, KubeObject, Mark, WorkloadView} from './types.js'
@@ -116,28 +117,95 @@ export function judgeClass({metadata, spec}: KubeObject, classes: readonly KubeO
 export interface JudgedEntry {
     view: EntryView
     judgement: Judgement
-    ingress?: string
+}
+
+interface Condition {
+    type: string
+    status: string
+    reason?: string
+    message?: string
+}
+
+interface Parent {
+    group?: string
+    kind?: string
+    name: string
+    namespace?: string
+    sectionName?: string
+}
+
+const isGateway = ({kind = 'Gateway'}: Parent): boolean => kind === 'Gateway'
+
+/**
+ * Whether a route is only for what calls a Service from within, as in a service mesh: nobody outside gets in by it
+ */
+const isOfMesh = ({spec}: KubeObject): boolean => !!spec?.parentRefs?.length && (spec.parentRefs as Parent[]).every(({kind}: Parent): boolean => kind === 'Service')
+
+const CAUSES: Readonly<Record<string, string>> = {NotAllowedByListeners: 'notAllowed', NoMatchingListenerHostname: 'host', NoMatchingParent: 'listener'}
+
+/**
+ * Find out whether a Gateway takes an HTTPRoute. Its controller writes into the route what it thinks of it, for each Gateway the route
+ * names; where nothing is written, nobody has looked at it. One that takes it is enough
+ * @param route
+ * @param gateways undefined when they are not loaded, as the classes
+ * @param classes the GatewayClasses
+ * @returns nothing when it is taken
+ */
+export function judgeParents({metadata, spec, status}: KubeObject, gateways?: readonly KubeObject[], classes?: readonly KubeObject[]): Judgement | undefined {
+    //What is said of a Gateway that is gone counts no more
+    const told: Condition[] = ((status?.parents ?? []) as { parentRef?: Parent, conditions?: Condition[] }[])
+        .filter(({parentRef}): boolean => !parentRef || !isGateway(parentRef) || isThere({name: parentRef.name, namespace: parentRef.namespace ?? metadata.namespace}, gateways, classes))
+        .flatMap(({conditions = []}): Condition[] => conditions.filter(({type}: Condition): boolean => type === 'Accepted'))
+    if (told.some((one: Condition): boolean => one.status === 'True')) return undefined
+    const refused: Condition | undefined = told.find((one: Condition): boolean => one.status === 'False')
+    if (refused) return {mark: 'failed', reason: because('routeRefused', {cause: CAUSES[refused.reason ?? ''] ?? 'other'}, refused.message)}
+    return {mark: 'warning', reason: because('routeUntaken', {gateway: (spec?.parentRefs as { name?: string }[] | undefined)?.[0]?.name})}
+}
+
+interface RouteBackend {
+    group?: string
+    kind?: string
+    name: string
+    namespace?: string
+    port?: number
+}
+
+interface RouteRule {
+    matches?: { path?: { value?: string } }[]
+    backendRefs?: RouteBackend[]
 }
 
 /**
- * The ways into a namespace from outside: the paths of the Ingresses, and the Services that are open by themselves
- * @param ingresses
+ * Whether a Gateway the route names takes its host over HTTPS
+ */
+function isSecure({metadata, spec}: KubeObject, host: string, gateways: readonly KubeObject[]): boolean {
+    return ((spec?.parentRefs ?? []) as Parent[]).filter(isGateway).some(({name, namespace = metadata.namespace, sectionName}): boolean => {
+        const gateway: KubeObject | undefined = gateways.find((one: KubeObject): boolean => one.metadata.name === name && one.metadata.namespace === namespace)
+        return !!gateway && takesSecurely(gateway, host, sectionName)
+    })
+}
+
+/**
+ * The ways into a namespace from outside: the paths of the Ingresses and of the HTTPRoutes, and the Services that are open by themselves
+ * @param leading the Ingresses and the HTTPRoutes of the namespace, and the Gateways of the cluster, as far as they are loaded
  * @param backends the Services of the namespace by name; undefined when they are not loaded
  * @param balancers what judgeBalancer() found, by the name of the Service
  * @param certain whether all that a Service could select is loaded
  * @param classes the IngressClasses; undefined when they are not loaded
  */
 export function entriesOf(
-    ingresses: readonly KubeObject[], backends: ReadonlyMap<string, Backend> | undefined, balancers: ReadonlyMap<string, Judgement>, certain: boolean, classes?: readonly KubeObject[]
+    {ingresses, routes = [], gateways, gatewayClasses}: { ingresses: readonly KubeObject[], routes?: readonly KubeObject[], gateways?: readonly KubeObject[], gatewayClasses?: readonly KubeObject[] },
+    backends: ReadonlyMap<string, Backend> | undefined, balancers: ReadonlyMap<string, Judgement>, certain: boolean, classes?: readonly KubeObject[]
 ): JudgedEntry[] {
     const entries: JudgedEntry[] = []
-    const add = (host: string, path: string, service: string, tls: boolean, judgement: Judgement, more: { port?: number, ingress?: string }): void => {
+    const add = (host: string, path: string, service: string, tls: boolean, judgement: Judgement, more: { port?: number, by?: EntryView['by'] }): void => {
         const view: EntryView = {host: host, path: path, service: service, tls: tls, mark: judgement.mark}
         const workload: string | undefined = backends?.get(service)?.workloads[0]?.name
         if (workload) view.workload = workload
         if (judgement.reason) view.reason = judgement.reason
         if (more.port !== undefined) view.port = more.port
-        entries.push({view: view, judgement: judgement, ingress: more.ingress})
+        if (more.by) view.by = more.by
+        entries.push({view: view, judgement: judgement})
     }
     for (const ingress of ingresses) {
         const {metadata, spec} = ingress
@@ -148,9 +216,24 @@ export function entriesOf(
         const isSecured = (host: string): boolean => secured.some(({hosts}: { hosts?: string[] }): boolean => !hosts?.length
             || hosts.some((some: string): boolean => some === host || (some.startsWith('*.') && host.slice(host.indexOf('.')) === some.slice(1))))
         const route = (host: string, path: string, target: IngressBackend | undefined): void =>
-            add(host, path, target?.service?.name ?? '', isSecured(host), judged(judgeRoute(target, backends, certain)), {ingress: metadata.name})
+            add(host, path, target?.service?.name ?? '', isSecured(host), judged(judgeRoute(target, backends, certain)), {by: {kind: 'Ingress', name: metadata.name}})
         for (const rule of spec?.rules ?? []) for (const path of rule.http?.paths ?? []) route(rule.host ?? '*', path.path ?? '/', path.backend)
         if (spec?.defaultBackend) route('*', '/', spec.defaultBackend)
+    }
+    for (const route of routes) {
+        if (isOfMesh(route)) continue
+        const {metadata, spec} = route
+        const untaken: Judgement | undefined = judgeParents(route, gateways, gatewayClasses)
+        const hosts: string[] = spec?.hostnames?.length ? spec.hostnames : ['*']
+        //A rule without a backend answers by itself, such as one that only redirects
+        for (const {matches, backendRefs = []} of (spec?.rules ?? []) as RouteRule[]) for (const {kind = 'Service', group = '', name, namespace, port} of backendRefs) {
+            const near: boolean = kind === 'Service' && !group && (!namespace || namespace === metadata.namespace)
+            const behind: Judgement = near ? judgeRoute({service: {name: name, port: {number: port}}}, backends, certain) : {mark: 'unknown', reason: because('backendsUnknown', {service: name})}
+            const judgement: Judgement = untaken && behind.mark !== 'failed' ? untaken : behind
+            for (const host of hosts) for (const path of matches?.length ? matches.map((match): string => match.path?.value ?? '/') : ['/']) {
+                add(host, path, near ? name : '', isSecure(route, host, gateways ?? []), judgement, {by: {kind: 'HTTPRoute', name: metadata.name}})
+            }
+        }
     }
     for (const backend of backends?.values() ?? []) {
         const {metadata, spec, status} = backend.service
@@ -162,5 +245,5 @@ export function entriesOf(
         }
     }
     return entries.sort((a: JudgedEntry, b: JudgedEntry): number => byName(a.view.host, b.view.host) || byName(a.view.path, b.view.path)
-        || (a.view.port ?? 0) - (b.view.port ?? 0) || byName(a.view.service, b.view.service) || byName(a.ingress ?? '', b.ingress ?? ''))
+        || (a.view.port ?? 0) - (b.view.port ?? 0) || byName(a.view.service, b.view.service) || byName(a.view.by?.name ?? '', b.view.by?.name ?? ''))
 }

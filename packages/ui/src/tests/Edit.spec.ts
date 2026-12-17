@@ -50,7 +50,14 @@ const RICH: KubeObject = object('Deployment', {
     }, {labels: {app: 'web', tier: 'front'}, annotations: {'kubectl.kubernetes.io/restartedAt': 'x', 'prometheus.io/scrape': 'true'}})
 }, {labels: {app: 'web', 'k3nest.dev/layer': 'web'}, annotations: {'deployment.kubernetes.io/revision': '3', note: 'a'}})
 
-const bundleOf = (workload: KubeObject): Bundle => ({workload, services: SERVICES, ingresses: INGRESSES})
+const route = (name: string, to: string): KubeObject => ({
+    apiVersion: 'gateway.networking.k8s.io/v1', kind: 'HTTPRoute', metadata: {name, namespace: 'shop'},
+    spec: {parentRefs: [{group: 'gateway.networking.k8s.io', kind: 'Gateway', name: 'web', namespace: 'traefik'}], hostnames: ['r.example'], rules: [{matches: [{path: {type: 'PathPrefix', value: '/'}}], backendRefs: [{group: '', kind: 'Service', name: to, port: 80, weight: 1}], timeouts: {request: '5s'}}]}
+}) as unknown as KubeObject
+
+const ROUTES: KubeObject[] = [route('web', 'web'), route('elsewhere', 'other')]
+
+const bundleOf = (workload: KubeObject): Bundle => ({workload, services: SERVICES, ingresses: INGRESSES, routes: ROUTES})
 
 const ALL: Record<string, KubeObject> = {...FIXTURES, rich: RICH}
 
@@ -81,7 +88,7 @@ describe('an editor that was opened', () => {
 
     it('shows the Services and Ingresses that lead to the workload, and no others', () => {
         const draft: Draft = draftFrom(bundleOf(RICH), 'Deployment')
-        assert.deepEqual([draft.services.map(({name}) => name), draft.ingresses.map(({name}) => name)], [['web'], ['web']])
+        assert.deepEqual([draft.services, draft.ingresses, draft.routes].map((all) => all.map(({name}) => name)), [['web'], ['web'], ['web']])
     })
 
     it('says what it does not show', () => {
@@ -124,7 +131,11 @@ describe('one change in the editor', () => {
         ['no session affinity', (draft) => void (draft.services[0].sticky = false), ['Service spec.sessionAffinity', 'Service spec.sessionAffinityConfig']],
         ['host', (draft) => void (draft.ingresses[0].rules[0].host = 'z.example'), ['Ingress spec.rules']],
         ['certificate', (draft) => void (draft.ingresses[0].tls[0].secret = 'new'), ['Ingress spec.tls']],
-        ['no Ingress', (draft) => void draft.ingresses.pop(), ['remove Ingress web']]
+        ['no Ingress', (draft) => void draft.ingresses.pop(), ['remove Ingress web']],
+        ['hosts of a route', (draft) => void (draft.routes[0].hosts = 'z.example'), ['HTTPRoute spec.hostnames']],
+        ['weight in a route', (draft) => void (draft.routes[0].rules[0].backends[0].weight = '5'), ['HTTPRoute spec.rules']],
+        ['Gateway of a route', (draft) => void (draft.routes[0].gateway = 'traefik/new'), ['HTTPRoute spec.parentRefs']],
+        ['no route', (draft) => void draft.routes.pop(), ['remove HTTPRoute web']]
     ]
     for (const [name, edit, places] of CASES) it(`is one place: ${name}`, () => {
         const found: string[] = outcome(RICH, edit).places

@@ -168,6 +168,41 @@ function serviceOf(plan: Plan, site: Site, object: KubeObject): KubeObject {
     }
 }
 
+const GATEWAY: { namespace: string, name: string } = {namespace: 'kube-system', name: 'k3nest-gateway'}
+
+const conditions = (...all: [type: string, status: string, reason: string, message?: string][]): object[] => all.map(([type, status, reason, message = '']): object => ({type: type, status: status, reason: reason, message: message}))
+
+const TAKEN: object[] = conditions(['Accepted', 'True', 'Accepted'], ['ResolvedRefs', 'True', 'ResolvedRefs'])
+
+/**
+ * The Gateway of the cluster, with a certificate for the shop
+ */
+export function gatewayOf(created: string): KubeObject {
+    const fine: object[] = [...TAKEN, ...conditions(['Programmed', 'True', 'Programmed'])]
+    const all: object = {namespaces: {from: 'All'}}
+    return {
+        metadata: {...GATEWAY, uid: uidOf('Gateway/k3nest-gateway'), creationTimestamp: created},
+        spec: {gatewayClassName: 'traefik', listeners: [
+            {name: 'http', port: 8000, protocol: 'HTTP', allowedRoutes: all},
+            {name: 'https-all-shop.example', port: 8443, protocol: 'HTTPS', hostname: '*.shop.example', allowedRoutes: all, tls: {mode: 'Terminate', certificateRefs: [{group: '', kind: 'Secret', name: 'shop-example-tls', namespace: 'shop'}]}}
+        ]},
+        status: {conditions: fine, listeners: ['http', 'https-all-shop.example'].map((name: string): object => ({name: name, attachedRoutes: 1, conditions: fine}))}
+    }
+}
+
+/**
+ * An HTTPRoute, as Traefik has judged it
+ * @param told what its controller says of it; null: nobody has looked at it
+ */
+export function routeOf(name: string, created: string, host: string, backends: { name: string, port: number, weight?: number }[], gateway: string = GATEWAY.name, told: [reason: string, message: string] | null | undefined = undefined): KubeObject {
+    const parent: object = {name: gateway, namespace: GATEWAY.namespace}
+    return {
+        metadata: {name: name, namespace: 'shop', uid: uidOf(`HTTPRoute/shop/${name}`), creationTimestamp: created},
+        spec: {parentRefs: [parent], hostnames: [host], rules: [{matches: [{path: {type: 'PathPrefix', value: '/'}}], backendRefs: backends}]},
+        ...(told === null ? {} : {status: {parents: [{parentRef: parent, controllerName: 'traefik.io/gateway-controller', conditions: told ? conditions(['Accepted', 'False', ...told]) : TAKEN}]}})
+    }
+}
+
 /**
  * An Ingress as Traefik takes it
  * @param namespace

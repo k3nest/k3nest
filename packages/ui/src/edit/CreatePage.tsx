@@ -54,10 +54,10 @@ const named = (names: string[]): KubeObject[] => names.map((name: string) => ({m
 /**
  * What a copy does not share with its original, and why
  */
-function Apart({told: {labels, claims, ingresses}, name}: { told: Told, name: string }) {
+function Apart({told: {labels, claims, ingresses, routes}, name}: { told: Told, name: string }) {
     const {t} = useWords()
     const pairs: string = Object.entries(labels).map(([key, value]) => `${key}=${value}`).join(', ')
-    const all: string[] = [...pairs ? [t.copying.labels(pairs, name || t.creation.nameOf)] : [], ...claims.length ? [t.copying.claims(claims.join(', '))] : [], ...ingresses.length ? [t.copying.ingresses(ingresses.join(', '))] : []]
+    const all: string[] = [...pairs ? [t.copying.labels(pairs, name || t.creation.nameOf)] : [], ...claims.length ? [t.copying.claims(claims.join(', '))] : [], ...routes.length ? [t.copying.routes(routes.join(', '))] : [], ...ingresses.length ? [t.copying.ingresses(ingresses.join(', '))] : []]
     return all.length ? <ul className={s.apart}>{all.map((text: string) => <li key={text}><StatusMark mark="idle" size={13} silent/>{text}</li>)}</ul> : null
 }
 
@@ -82,10 +82,11 @@ function Form({namespace, namespaces, first: given}: { namespace: string, namesp
     const {kind, name, copy} = begun
     const services: string[] = useNames(KINDS.services, namespace || undefined)
     const ingresses: string[] = useNames(KINDS.ingresses, namespace || undefined)
+    const routes: string[] = useNames(KINDS.routes, namespace || undefined)
     const bundle: Bundle = useMemo(() => {
         const taken = (of: string, names: string[]): KubeObject[] => named(namespace ? names.filter((each: string) => !made.current.has(`${of}/${each}`)) : [])
-        return {workload: copy ? {...copy.base, metadata: {...copy.base.metadata, namespace}} : skeletonOf(kind, namespace), services: taken('Service', services), ingresses: taken('Ingress', ingresses)}
-    }, [kind, namespace, services, ingresses, copy])
+        return {workload: copy ? {...copy.base, metadata: {...copy.base.metadata, namespace}} : skeletonOf(kind, namespace), services: taken('Service', services), ingresses: taken('Ingress', ingresses), routes: taken('HTTPRoute', routes)}
+    }, [kind, namespace, services, ingresses, routes, copy])
     const draft: Draft = useMemo(() => fitted(begun.draft, kind), [begun.draft, kind])
     const problems: Problems = useMemo(() => problemsInNew(begun.draft, bundle, kind, name), [begun.draft, bundle, kind, name])
     const faults: string[] = Object.keys(problems)

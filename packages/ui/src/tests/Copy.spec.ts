@@ -20,7 +20,7 @@ const claim = (name: string, modes: string[], storage: string): KubeObject => ({
     spec: {accessModes: modes, storageClassName: 'fast', volumeName: 'pvc-1', resources: {requests: {storage}}}, status: {phase: 'Bound'}
 }) as KubeObject
 
-const copied = (workload: KubeObject, beside: Partial<Bundle> = {}, claims: KubeObject[] = []): Copy => copyOf({namespace: 'shop', kind: workload.kind as WorkloadKind, name: 'web'}, {workload, services: [], ingresses: [], ...beside}, claims)
+const copied = (workload: KubeObject, beside: Partial<Bundle> = {}, claims: KubeObject[] = []): Copy => copyOf({namespace: 'shop', kind: workload.kind as WorkloadKind, name: 'web'}, {workload, services: [], ingresses: [], routes: [], ...beside}, claims)
 const made = ({draft, base, source}: Copy, edit: (draft: Draft) => void = () => undefined, namespace: string = 'shop'): KubeObject[] => {
     const next: Draft = structuredClone(draft)
     edit(next)
@@ -79,7 +79,7 @@ describe('A copy of a workload', () => {
         assert.deepEqual(all.map(({metadata}: KubeObject) => metadata.name), ['copy', 'copy-admin', 'copy-public'])
         assert.deepEqual(all[0], {apiVersion: 'v1', kind: 'Service', metadata: {name: 'copy', namespace: 'shop', annotations: {team: 'a'}}, spec: {type: 'NodePort', sessionAffinity: 'ClientIP', publishNotReadyAddresses: true, selector: NAMED, ports: [{name: 'http', port: 80, targetPort: 'http', protocol: 'TCP'}]}})
         assert.deepEqual(copy.told.ingresses, ['door'], 'two entries cannot have one address')
-        assert.deepEqual(problemsInNew(copy.draft, {workload: {...copy.base, metadata: {...copy.base.metadata, namespace: 'shop'}}, services, ingresses: []}, 'Deployment', 'copy'), {})
+        assert.deepEqual(problemsInNew(copy.draft, {workload: {...copy.base, metadata: {...copy.base.metadata, namespace: 'shop'}}, services, ingresses: [], routes: []}, 'Deployment', 'copy'), {})
         assert.equal(made(copy, (draft) => void (draft.services[0].type = 'ClusterIP'))[1].spec.type, 'ClusterIP')
     })
 
@@ -133,9 +133,10 @@ describe('A file with workloads', () => {
     it('knows what the workloads need, and what leads to them', () => {
         assert.deepEqual(referencesOf(job, 'Deployment'), {configMaps: ['early', 'p'], secrets: ['q', 'registry', 's'], claims: ['d'], accounts: ['runner']})
         const ingress = (name: string, to: string): KubeObject => ({metadata: {name}, spec: {rules: [{http: {paths: [{backend: {service: {name: to}}}]}}]}} as KubeObject)
+        const route = (name: string, to: string): KubeObject => ({metadata: {name}, spec: {rules: [{backendRefs: [{name: to}]}]}} as KubeObject)
         const scaler = (name: string): KubeObject => ({metadata: {name}, spec: {scaleTargetRef: {kind: 'Deployment', name}}} as KubeObject)
-        const found = aroundOf([job], {services: [service('web', {app: 'web'}), service('x', {app: 'x'}), service('none', {})], ingresses: [ingress('in', 'web'), ingress('out', 'x')], scalers: [scaler('web'), scaler('x')]})
-        assert.deepEqual([found.services, found.ingresses, found.scalers].map((all) => all.map(({metadata}) => metadata.name)), [['web'], ['in'], ['web']])
+        const found = aroundOf([job], {services: [service('web', {app: 'web'}), service('x', {app: 'x'}), service('none', {})], ingresses: [ingress('in', 'web'), ingress('out', 'x')], routes: [route('in', 'web'), route('out', 'x')], scalers: [scaler('web'), scaler('x')]})
+        assert.deepEqual([found.services, found.ingresses, found.routes, found.scalers].map((all) => all.map(({metadata}) => metadata.name)), [['web'], ['in'], ['in'], ['web']])
     })
 
     it('can be made again: the pods keep every label that the selector asks for', () => {

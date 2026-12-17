@@ -1,6 +1,6 @@
 import {type Credential, CREDENTIAL_RIGHTS, type CredentialRight, isOfNamespace} from 'shared/credentials'
 import type {KubeObject} from 'shared/health'
-import {type Manifest, MANAGED} from './roles.js'
+import {type Manifest, MANAGED, OPERATOR} from './roles.js'
 
 /**
  * Where the accounts are: who may make pods in a namespace can take every account of it, so it is one that only administrators
@@ -20,14 +20,15 @@ const ANNOTATION: Readonly<Record<'purpose' | 'right' | 'namespace' | 'by' | 'cr
 const RBAC: string = 'rbac.authorization.k8s.io'
 
 /**
- * The roles of each right. The first three are those that every Kubernetes has
+ * The roles of each right: those that every Kubernetes has, and those k3nest puts into the cluster beside them
  */
 const ROLES: Readonly<Record<CredentialRight, readonly string[]>> = {
     administrator: ['cluster-admin'],
     //What view leaves out and the programs show, such as the nodes
     viewer: ['view', 'k3nest:cluster-reader'],
-    namespaceEditor: ['edit'],
-    namespaceViewer: ['view']
+    namespaceEditor: [OPERATOR],
+    //Bound within the namespace it gives nothing beyond that, but also what view does not know, such as the routes
+    namespaceViewer: ['view', 'k3nest:cluster-reader']
 }
 
 /**

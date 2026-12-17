@@ -55,6 +55,19 @@ const EDIT: Rule[] = [
 const BUILT_IN: Record<string, Rule[]> = {'cluster-admin': [{apiGroups: ['*'], resources: ['*'], verbs: ['*']}], view: VIEW, edit: EDIT}
 
 /**
+ * What a role allows. One that is gathered has the rules of all roles with one of its labels, of those every Kubernetes has as well
+ */
+function rulesOf(objects: Objects, name: string): Rule[] {
+    const roles: KubeObject[] = objects.list(objects.type('rbac.authorization.k8s.io', 'v1', 'clusterroles')!)
+    const role: KubeObject | undefined = roles.find(({metadata}: KubeObject): boolean => metadata.name === name)
+    if (!role?.aggregationRule) return role?.rules ?? BUILT_IN[name] ?? []
+    return (role.aggregationRule.clusterRoleSelectors as { matchLabels: Record<string, string> }[]).flatMap(({matchLabels}): Rule[] => [
+        ...(matchLabels['rbac.authorization.k8s.io/aggregate-to-edit'] ? EDIT : []),
+        ...roles.filter(({metadata}: KubeObject): boolean => Object.entries(matchLabels).every(([label, value]: [string, string]): boolean => metadata.labels?.[label] === value)).flatMap(({rules}: KubeObject): Rule[] => rules ?? [])
+    ])
+}
+
+/**
  * Whether the roles and bindings that are in the cluster allow something: what k3nest puts there is what counts
  */
 export function allows(objects: Objects, user: User, wanted: Attributes): boolean {
@@ -71,7 +84,7 @@ export function allows(objects: Objects, user: User, wanted: Attributes): boolea
         ...(wanted.namespace ? objects.list(objects.type(...groupVersion, 'rolebindings')!, wanted.namespace) : [])
     ]
     return bindings.filter(isFor).some(({roleRef}: KubeObject): boolean => {
-        const rules: Rule[] = objects.get(objects.type(...groupVersion, 'clusterroles')!, undefined, roleRef.name)?.rules ?? BUILT_IN[roleRef.name] ?? []
+        const rules: Rule[] = rulesOf(objects, roleRef.name)
         return rules.some((rule: Rule): boolean => has(rule.apiGroups, wanted.group) && has(rule.resources, wanted.resource) && has(rule.verbs, wanted.verb)
             && (!rule.resourceNames || rule.resourceNames.includes(wanted.name ?? '')))
     })

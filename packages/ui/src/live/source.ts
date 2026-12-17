@@ -60,6 +60,11 @@ const STARTING: ReadonlySet<string> = new Set(['starting', 'waiting'])
  */
 const METRICS: ReadonlySet<string> = new Set(['podMetrics', 'nodeMetrics'])
 
+/**
+ * Many clusters have no Gateway API, and need none
+ */
+const OPTIONAL: ReadonlySet<string> = new Set([...METRICS, 'gateways', 'gatewayClasses', 'routes'])
+
 type Lists = Partial<Record<keyof ClusterData | 'nodeMetrics', Kept>>
 
 const CLUSTER: Record<string, ListSpec> = {
@@ -71,6 +76,8 @@ const CLUSTER: Record<string, ListSpec> = {
     cronJobs: {path: '/apis/batch/v1/cronjobs', project: workload},
     nodes: {path: '/api/v1/nodes', project: node},
     classes: {path: '/apis/networking.k8s.io/v1/ingressclasses', project: plain},
+    gateways: {path: '/apis/gateway.networking.k8s.io/v1/gateways', project: plain},
+    gatewayClasses: {path: '/apis/gateway.networking.k8s.io/v1/gatewayclasses', project: plain},
     layouts: {path: '/api/v1/configmaps', fieldSelector: `metadata.name=${LAYOUT_NAME}`, project: plain}
 }
 
@@ -85,6 +92,7 @@ const within = (namespace: string): Record<string, ListSpec> => {
         pods: {path: `${core}/pods`, fieldSelector: 'status.phase!=Succeeded', project: pod, rank: 1},
         services: {path: `${core}/services`, project: plain, rank: 1},
         ingresses: {path: `/apis/networking.k8s.io/v1/namespaces/${namespace}/ingresses`, project: plain, rank: 1},
+        routes: {path: `/apis/gateway.networking.k8s.io/v1/namespaces/${namespace}/httproutes`, project: plain, rank: 1},
         claims: {path: `${core}/persistentvolumeclaims`, project: plain, rank: 1},
         warnings: {path: `${core}/events`, fieldSelector: 'type=Warning', project: plain, rank: 2},
         quotas: {path: `${core}/resourcequotas`, project: plain, rank: 2},
@@ -220,7 +228,7 @@ class Live implements Source {
         for (const [name, kept] of Object.entries(lists) as [keyof ClusterData, Kept][]) {
             const {items, reason}: ListState = kept.state
             //Without the chosen layers there are those everybody begins with
-            if (items || !reason || isAway(reason) || name === 'layouts' || METRICS.has(name) && reason.code === 'K8S_NotFound') continue
+            if (items || !reason || isAway(reason) || name === 'layouts' || OPTIONAL.has(name) && reason.code === 'K8S_NotFound') continue
             found[name] = reason
         }
         const result: Trouble = share(this.#troubles.get(key), found)
@@ -335,7 +343,7 @@ class Live implements Source {
     #ready(name: string): boolean {
         if (!Object.values(this.#cluster).every((kept: Kept) => kept.settled)) return false
         const opened: Opened | undefined = this.#opened.get(name)
-        return !opened || [opened.lists.pods, opened.lists.services, opened.lists.ingresses].every((kept: Kept | undefined) => !kept || kept.settled) || Date.now() - opened.at >= PATIENCE
+        return !opened || [opened.lists.pods, opened.lists.services, opened.lists.ingresses, opened.lists.routes].every((kept: Kept | undefined) => !kept || kept.settled) || Date.now() - opened.at >= PATIENCE
     }
 
     /**

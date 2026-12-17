@@ -5,6 +5,7 @@ import {valueAt} from '../change/patch.ts'
 import {serviceDraft, type ServiceEntry} from './entries.ts'
 import {draftFrom, NAMED, RULES, sizeOf, type Bundle, type Draft, type VolumeEntry} from './model.ts'
 import {newKey, selects, setAt} from './objects.ts'
+import {routesTo} from './routes.ts'
 
 /*
  * A new workload that begins as another one. It is the other one in everything that nobody changes, also in what the form does
@@ -57,6 +58,7 @@ export interface Told {
      * Two entries cannot lead from the same address to two places
      */
     ingresses: string[]
+    routes: string[]
 }
 
 export interface Copy {
@@ -74,7 +76,7 @@ export interface Copy {
  * @param bundle the original, with the Services and the Ingresses of its namespace
  * @param claims the claims its pods use, as far as they are there
  */
-export function copyOf(source: Target, {workload, services, ingresses}: Bundle, claims: readonly KubeObject[]): Copy {
+export function copyOf(source: Target, {workload, services, ingresses, routes}: Bundle, claims: readonly KubeObject[]): Copy {
     const {kind, name} = source
     const at: string[] = templateOf(kind)
     let base: KubeObject = cleaned({...workload, kind})
@@ -104,7 +106,7 @@ export function copyOf(source: Target, {workload, services, ingresses}: Bundle, 
         set(['spec', 'volumeClaimTemplates'], undefined)
     }
 
-    const draft: Draft = draftFrom({workload: base, services: [], ingresses: []}, kind)
+    const draft: Draft = draftFrom({workload: base, services: [], ingresses: [], routes: []}, kind)
     const fresh: string[] = []
     const volumes: VolumeEntry[] = draft.volumes.map((volume: VolumeEntry): VolumeEntry => {
         if (volume.kind !== 'claim') return volume
@@ -126,7 +128,7 @@ export function copyOf(source: Target, {workload, services, ingresses}: Bundle, 
             })
         },
         told: {
-            labels: gone, claims: [...new Set(fresh)],
+            labels: gone, claims: [...new Set(fresh)], routes: routes.filter((route: KubeObject) => routesTo(route, names)).map(({metadata}: KubeObject) => metadata.name),
             ingresses: ingresses.filter(({spec}: KubeObject) => ((spec?.rules ?? []) as { http?: { paths?: { backend?: { service?: { name?: string } } }[] } }[]).some(({http}) => http?.paths?.some(({backend}) => names.has(backend?.service?.name ?? '')))).map(({metadata}: KubeObject) => metadata.name)
         }
     }

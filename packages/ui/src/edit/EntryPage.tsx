@@ -24,11 +24,14 @@ import {Window} from '../parts/Float'
 import {Push} from '../parts/Push'
 import {Select} from '../parts/Select'
 import {StatusMark} from '../parts/StatusMark'
+import {useGateways, useUsualGateway} from '../network/asking'
 import {objectHref} from '../shell/nav'
 import {tell} from '../shell/notice'
 import {Page} from '../shell/Page'
 import {entryFrom, entryOf, hiddenInEntry, newEntry, portsFor, problemsInEntry, type Entering, type EntryDraft, type IngressEntry, type PathEntry, type ServiceEntry, type ServicePort} from './entries'
 import {IngressClass, IngressRules, IngressTls, portsOfService, ServicePorts, ServiceType, ServiceWays} from './EntryForms'
+import {RouteGateway, RouteHosts, RouteRules} from './RouteForms'
+import {idOfGateway, type RouteEntry} from './routes'
 import {useClashes} from './clash'
 import type {SaveStep} from './model'
 import {kept, selects, type Pair, type Problems} from './objects'
@@ -36,9 +39,9 @@ import {Cell, Group, Pairs, sayer, Wrong} from './parts'
 import {Review} from './Review'
 import s from './EditPage.module.css'
 
-const KIND: Record<Entering, Kind> = {Service: KINDS.services, Ingress: KINDS.ingresses}
+const KIND: Record<Entering, Kind> = {Service: KINDS.services, Ingress: KINDS.ingresses, HTTPRoute: KINDS.routes}
 
-const listHref = (kind: Entering, namespace: string | undefined): string => `/services/?${new URLSearchParams({...namespace ? {ns: namespace} : {}, ...kind === 'Ingress' ? {res: keyOfKind(KINDS.ingresses)} : {}})}`
+const listHref = (kind: Entering, namespace: string | undefined): string => `/services/?${new URLSearchParams({...namespace ? {ns: namespace} : {}, ...kind === 'Service' ? {} : {res: keyOfKind(KIND[kind])}})}`
 
 /**
  * The labels of the pods a Service leads to: typed, or taken from a workload. Beside them how many pods there are with these,
@@ -89,10 +92,10 @@ const named = ({items}: ListState): string[] => (items ?? []).map(({metadata}: K
 /**
  * The form, for a new one and for one that is there
  */
-function Form({kind, namespace, namespaces, base, onAgain}: { kind: Entering, namespace: string, namespaces?: string[], base?: KubeObject, onAgain: () => void }) {
+function Form({kind, namespace, namespaces, base, gateway, onAgain}: { kind: Entering, namespace: string, namespaces?: string[], base?: KubeObject, gateway?: string, onAgain: () => void }) {
     const {t} = useWords()
     const go = useGo()
-    const [before] = useState<EntryDraft>(() => base ? entryFrom(base, kind) : newEntry())
+    const [before] = useState<EntryDraft>(() => base ? entryFrom(base, kind) : newEntry(gateway))
     const [draft, setDraft] = useState<EntryDraft>(before)
     const [tried, setTried] = useState<boolean>(false)
     const [leaving, setLeaving] = useState<boolean>(false)
@@ -101,10 +104,11 @@ function Form({kind, namespace, namespaces, base, onAgain}: { kind: Entering, na
     const reachable: boolean = useReachable('cluster')
     //An Ingress wants to know the ports of the Services, and all names that are taken
     const services: ListState = useList(namespace ? {path: pathOfKind(KINDS.services, namespace)} : undefined)
-    const ingresses: ListState = useList(namespace && kind === 'Ingress' ? {path: pathOfKind(KINDS.ingresses, namespace)} : undefined)
-    const problems: Problems = useMemo(() => problemsInEntry(kind, draft, before, base ? [] : named(kind === 'Service' ? services : ingresses), new Set(named(services))), [kind, draft, before, base, services, ingresses])
-    const {service, ingress} = draft
-    const name: string = base?.metadata.name ?? (kind === 'Service' ? service : ingress).name.trim()
+    const others: ListState = useList(namespace && kind !== 'Service' ? {path: pathOfKind(KIND[kind], namespace)} : undefined)
+    const problems: Problems = useMemo(() => problemsInEntry(kind, draft, before, base ? [] : named(kind === 'Service' ? services : others), new Set(named(services))), [kind, draft, before, base, services, others])
+    const {service, ingress, route} = draft
+    const own: { name: string } = kind === 'Service' ? service : kind === 'Ingress' ? ingress : route
+    const name: string = base?.metadata.name ?? own.name.trim()
     const steps: SaveStep[] = useMemo(() => {
         const object: KubeObject = entryOf(kind, namespace, draft, before)
         return base ? same(base, object) ? [] : [{what: 'change', kind, name, from: base, to: object}] : [{what: 'create', kind, name, object}]
@@ -121,6 +125,7 @@ function Form({kind, namespace, namespaces, base, onAgain}: { kind: Entering, na
     const put = (next: Partial<EntryDraft>): void => setDraft((was: EntryDraft) => ({...was, ...next}))
     const putService = (next: Partial<ServiceEntry>): void => setDraft((was: EntryDraft) => ({...was, service: {...was.service, ...next}}))
     const putIngress = (next: Partial<IngressEntry>): void => setDraft((was: EntryDraft) => ({...was, ingress: {...was.ingress, ...next}}))
+    const putRoute = (next: Partial<RouteEntry>): void => setDraft((was: EntryDraft) => ({...was, route: {...was.route, ...next}}))
     const wrong = sayer(problems, t.editor.problem, tried)('network')
     const mine = (field: string): string | undefined => wrong('it', field)
     const page: string = objectHref(keyOfKind(KIND[kind]), namespace, name)
@@ -140,21 +145,26 @@ function Form({kind, namespace, namespaces, base, onAgain}: { kind: Entering, na
     const portsOf = (called: string): string[] => portsOfService(services.items ?? [], called)
     const system: number = base ? kept(base.metadata.labels) + kept(base.metadata.annotations) : 0
     const count: number = base && steps[0]?.what === 'change' ? changesBetween(steps[0].from, steps[0].to).length : 0
+    const ofRoute = {entry: route, put: putRoute, wrong: mine}
+    const firstBackend = (): { service: string, port: string } => {
+        const last = route.rules.at(-1)?.backends.at(-1)
+        return {service: last?.service ?? '', port: last?.port ?? ''}
+    }
     const basic: ReactNode = (
         <Group title={t.editor.parts.basic}>
             {base ? <dl className={s.fixed}><dt>{t.editor.kind}</dt><dd>{kind}</dd><dt>{t.editor.name}</dt><dd><code>{name}</code></dd><dt>{t.editor.namespace}</dt><dd><code>{namespace}</code></dd></dl> : (
                 <div className={s.two}>
-                    <Field label={t.editor.name} code autoFocus autoComplete="off" value={(kind === 'Service' ? service : ingress).name} onChange={(to: string) => kind === 'Service' ? putService({name: to}) : putIngress({name: to})} wrong={problems['network|it|name'] === 'twice' ? t.create.taken : mine('name')} note={t.editor.fixed}/>
+                    <Field label={t.editor.name} code autoFocus autoComplete="off" value={own.name} onChange={(to: string) => kind === 'Service' ? putService({name: to}) : kind === 'Ingress' ? putIngress({name: to}) : putRoute({name: to})} wrong={problems['network|it|name'] === 'twice' ? t.create.taken : mine('name')} note={t.editor.fixed}/>
                     <Select label={t.editor.namespace} value={namespace} onChange={(to: string) => setQuery({ns: to})} options={(namespaces ?? []).map((id: string) => ({id, text: id}))}/>
                 </div>
             )}
-            <div className={s.two}>{kind === 'Service' ? <ServiceType entry={service} put={putService}/> : <IngressClass entry={ingress} put={putIngress}/>}</div>
+            {kind === 'HTTPRoute' ? null : <div className={s.two}>{kind === 'Service' ? <ServiceType entry={service} put={putService}/> : <IngressClass entry={ingress} put={putIngress}/>}</div>}
             {kind === 'Service' ? <ServiceWays entry={service} put={putService}/> : null}
             {kind === 'Service' ? <Check label={t.entry.early} note={t.entry.earlyNote} value={draft.early} onChange={(early: boolean) => put({early})}/> : null}
         </Group>
     )
     return (
-        <Page back={<button type="button" className={cx('ctl', s.back)} onClick={leave}><ChevronLeft size={18} aria-hidden/>{base ? name : t.place.services}</button>} name={title} title={null}
+        <Page back={<button type="button" className={cx('ctl', s.back)} onClick={leave}><ChevronLeft size={18} aria-hidden/>{base ? name : t.removal.kinds[kind]}</button>} name={title} title={null}
             actions={<><Push onPress={leave}>{t.editor.cancel}</Push><Push look="main" isDisabled={!reachable || !changed} onPress={next}>{base ? t.editor.save : t.create.go}</Push></>}>
             <div className={s.page}>
                 <header className={s.title}>
@@ -168,6 +178,11 @@ function Form({kind, namespace, namespaces, base, onAgain}: { kind: Entering, na
                         <>
                             <Selector key={namespace} draft={draft} namespace={namespace} taken={named(services)} put={put} wrong={wrong} onPorts={setTargets}/>
                             <Group title={t.edit.port} wide><ServicePorts entry={service} put={putService} wrong={mine} targets={targets}/></Group>
+                        </>
+                    ) : kind === 'HTTPRoute' ? (
+                        <>
+                            <Group title={t.route.way}><RouteGateway {...ofRoute} namespace={namespace}/><RouteHosts {...ofRoute}/></Group>
+                            <Group title={t.entry.rules} wide note={t.route.rulesNote}><RouteRules {...ofRoute} namespace={namespace} services={named(services)} first={firstBackend} portsOf={portsOf}/></Group>
                         </>
                     ) : (
                         <>
@@ -207,7 +222,10 @@ function Making({kind}: { kind: Entering }) {
     const namespaces: string[] = useNamespaces(false)
     const known: boolean = useSnapshot(hasCluster)
     const [turn, setTurn] = useState<number>(0)
-    if (namespaces.length) return <Form key={turn} kind={kind} namespace={usualNamespace(asked, namespaces)} namespaces={namespaces} onAgain={() => setTurn(turn + 1)}/>
+    const gateways: readonly KubeObject[] | undefined = useGateways()
+    const usual: KubeObject | undefined = useUsualGateway(usualNamespace(asked, namespaces))
+    if (kind === 'HTTPRoute' && !gateways) return <Page name={t.entry.title[kind]}><Waiting/></Page>
+    if (namespaces.length) return <Form key={turn} kind={kind} gateway={usual && idOfGateway(usual)} namespace={usualNamespace(asked, namespaces)} namespaces={namespaces} onAgain={() => setTurn(turn + 1)}/>
     return <Page name={t.entry.title[kind]}>{known ? <EmptyState icon={SearchX} title={t.change.readOnly}><p>{t.change.readOnlyText}</p></EmptyState> : <Waiting/>}</Page>
 }
 
@@ -235,13 +253,13 @@ function Opening({kind, namespace, name}: { kind: Entering, namespace: string, n
 }
 
 /**
- * A Service or an Ingress on a page of its own: a new one, or with a name the one that is changed
+ * A Service, an Ingress or an HTTPRoute on a page of its own: a new one, or with a name the one that is changed
  */
 export function EntryPage() {
     const {t} = useWords()
     const kind: string | undefined = useQuery('kind')
     const namespace: string | undefined = useQuery('ns')
     const name: string | undefined = useQuery('name')
-    if (!orders().manager || kind !== 'Service' && kind !== 'Ingress' || name && !namespace) return <Page name={t.pages.gone}><EmptyState icon={SearchX} title={t.pages.gone}><p>{t.pages.goneText}</p></EmptyState></Page>
+    if (!orders().manager || kind !== 'Service' && kind !== 'Ingress' && kind !== 'HTTPRoute' || name && !namespace) return <Page name={t.pages.gone}><EmptyState icon={SearchX} title={t.pages.gone}><p>{t.pages.goneText}</p></EmptyState></Page>
     return name ? <Opening key={`${kind}/${namespace}/${name}`} kind={kind} namespace={namespace!} name={name}/> : <Making key={kind} kind={kind}/>
 }

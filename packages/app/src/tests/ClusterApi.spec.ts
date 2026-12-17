@@ -96,7 +96,7 @@ describe('ClusterApi', {timeout: 60000}, (): void => {
         await ready()
         assert.strictEqual(api.state.reason, undefined)
         const names = (resource: string): string[] => kube.objects.list(kube.objects.type('rbac.authorization.k8s.io', 'v1', resource)!).map(({metadata}: KubeObject): string => metadata.name)
-        assert.deepStrictEqual(names('clusterroles'), ['k3nest:cluster-reader', 'k3nest:gateway'])
+        assert.deepStrictEqual(names('clusterroles'), ['k3nest:cluster-reader', 'k3nest:gateway', 'k3nest:operator', 'k3nest:routes'])
         assert.deepStrictEqual(names('clusterrolebindings'), ['k3nest:administrators', 'k3nest:cluster-reader', 'k3nest:gateway', 'k3nest:view'])
     })
 
@@ -184,6 +184,12 @@ describe('ClusterApi', {timeout: 60000}, (): void => {
         assert.strictEqual(await codeOf(as('operator', 'olga', ['blog']).json({url: '/api/v1/namespaces/blog/secrets'})), undefined)
         //Another operator, who was not given it
         assert.strictEqual(await make('operator', 'blog', 'x', []), 403)
+        //How it is reached belongs to what runs there. The Gateway with the ports and the certificates does not
+        const reach = (role: Role, kind: string, resource: string): Promise<number | undefined> => codeOf(as(role, 'olga', ['blog']).json({
+            method: 'POST', url: `/apis/gateway.networking.k8s.io/v1/namespaces/blog/${resource}`, body: {apiVersion: 'gateway.networking.k8s.io/v1', kind: kind, metadata: {name: 'web'}}
+        }))
+        assert.deepStrictEqual(await Promise.all([reach('operator', 'HTTPRoute', 'httproutes'), reach('operator', 'Gateway', 'gateways'), reach('viewer', 'HTTPRoute', 'httproutes')]), [undefined, 403, 403])
+        for (const resource of ['gatewayclasses', 'gateways', 'httproutes']) assert.strictEqual(await read('viewer', `/apis/gateway.networking.k8s.io/v1/${resource}`), undefined, resource)
         //A system namespace stays closed, whatever is written down
         assert.strictEqual(await make('operator', 'kube-system', 'e', ['blog', 'kube-system']), 403)
         assert.deepStrictEqual(bound(), ['blog'])

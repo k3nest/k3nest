@@ -1,4 +1,4 @@
-import {attentionOf, brokenIngresses, isNeedy, type Suspect} from './attention.js'
+import {attentionOf, brokenEntries, isNeedy, type Suspect} from './attention.js'
 import {claimUseOf, claimView, judgeClaim, usesClaim, type ClaimUse, type ClaimUser} from './claims.js'
 import {entriesOf, judgeBackend, judgeBalancer, selects, type Backend, type JudgedEntry} from './entries.js'
 import {countMarks, groupsOf, worstOf, type Running} from './grouping.js'
@@ -169,7 +169,7 @@ function find(namespace: string, workloads: readonly Workload[], certain: boolea
         }
         for (const view of backend.workloads) view.service = true
     }
-    const entries: JudgedEntry[] = entriesOf(within(data.ingresses, namespace), backends, balancers, certain, data.classes)
+    const entries: JudgedEntry[] = entriesOf({ingresses: within(data.ingresses, namespace), routes: within(data.routes, namespace), gateways: data.gateways, gatewayClasses: data.gatewayClasses}, backends, balancers, certain, data.classes)
     for (const {view} of entries) for (const workload of backends?.get(view.service)?.workloads ?? []) workload.entry = true
 
     const names: Set<string> = new Set(loose.keys())
@@ -197,7 +197,7 @@ function attentionIn(found: readonly [string, Found][], common: Common, wholeClu
         instances: found.flatMap(([, {instances}]: [string, Found]): JudgedInstance[] => instances),
         nodes: common.nodes,
         claims: found.flatMap(([, {claims}]: [string, Found]): Suspect[] => claims.map(({suspect}: { suspect: Suspect }): Suspect => suspect)),
-        others: found.flatMap(([namespace, {services, entries}]: [string, Found]): Suspect[] => [...brokenIngresses(namespace, entries), ...services]),
+        others: found.flatMap(([namespace, {services, entries}]: [string, Found]): Suspect[] => [...brokenEntries(namespace, entries), ...services]),
         certain: found.every(([, {certain, workloads}]: [string, Found]): boolean => certain || !workloads.length)
     }, common.around, wholeCluster)
 }

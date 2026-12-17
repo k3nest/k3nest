@@ -23,6 +23,7 @@ const after = (object: KubeObject, kind: Entering, edit: (draft: EntryDraft) => 
     //The editor never copies what was read
     draft.service.origin = before.service.origin
     draft.ingress.origin = before.ingress.origin
+    draft.route.origin = before.route.origin
     draft.service.ports.forEach((port, i) => void (port.origin = before.service.ports[i].origin))
     edit(draft)
     return changesBetween(object, entryOf(kind, 'shop', draft, before)).map(({steps, to}) => `${steps.map((step) => typeof step === 'string' ? step : step.named).join('.')}=${JSON.stringify(to)}`)
@@ -73,7 +74,7 @@ describe('A Service or an Ingress on its own page', () => {
     })
 })
 
-describe('An address that two Ingresses claim', () => {
+describe('An address that is claimed twice', () => {
     const at = (namespace: string, name: string, host: string | undefined, path: string): KubeObject => ({kind: 'Ingress', metadata: {namespace, name}, spec: {rules: [{host, http: {paths: [{path}]}}]}} as KubeObject)
 
     it('is said with who has it, but not of itself', () => {
@@ -82,5 +83,17 @@ describe('An address that two Ingresses claim', () => {
         assert.deepEqual(clashesOf([at('b', 'new', 'x.example', '/api')], all), [{address: 'x.example/api', by: 'a / two'}])
         assert.deepEqual(clashesOf([at('c', 'new', undefined, '/')], all), [{address: '', by: 'b / any'}])
         assert.deepEqual(clashesOf([at('a', 'one', 'x.example', '/'), {kind: 'Service', metadata: {name: 'x'}} as KubeObject], all), [])
+    })
+
+    it('is found between routes and Ingresses as well, for each host and path', () => {
+        const route = (namespace: string, name: string, hostnames: string[] | undefined, rules: object[]): KubeObject => ({kind: 'HTTPRoute', metadata: {namespace, name}, spec: {parentRefs: [{name: 'web'}], hostnames, rules}} as KubeObject)
+        const rule = (more: object = {}, ...paths: string[]): object => ({matches: paths.map((value: string) => ({path: {value}, ...more})), backendRefs: [{name: 'web'}]})
+        const all: KubeObject[] = [at('a', 'one', 'x.example', '/'), route('b', 'two', ['x.example', 'y.example'], [rule({}, '/api')]), route('b', 'all', undefined, [{backendRefs: [{name: 'web'}]}])]
+        assert.deepEqual(clashesOf([route('c', 'new', ['x.example', 'y.example'], [rule({}, '/', '/api')])], all), [{address: 'x.example', by: 'a / one'}, {address: 'x.example/api', by: 'b / two'}, {address: 'y.example/api', by: 'b / two'}])
+        assert.deepEqual(clashesOf([at('a', 'two', undefined, '/')], all), [{address: '', by: 'b / all'}])
+        //The Ingress and the route of one application are called the same, and are two all the same
+        assert.deepEqual(clashesOf([route('a', 'one', ['x.example'], [rule({}, '/')])], all), [{address: 'x.example', by: 'a / one'}])
+        //One that only redirects, or is for certain requests, stands beside the other
+        assert.deepEqual(clashesOf([route('c', 'new', ['x.example'], [{filters: [{type: 'RequestRedirect'}]}, rule({method: 'POST'}, '/')])], all), [])
     })
 })

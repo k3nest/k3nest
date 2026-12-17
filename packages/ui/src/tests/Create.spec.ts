@@ -54,7 +54,7 @@ describe('The objects in a text', () => {
 })
 
 describe('A new workload', () => {
-    const EMPTY = (kind: WorkloadKind, taken: string[] = []): Bundle => ({workload: skeletonOf(kind, 'shop'), services: taken.map((name: string) => ({metadata: {name}}) as KubeObject), ingresses: []})
+    const EMPTY = (kind: WorkloadKind, taken: string[] = []): Bundle => ({workload: skeletonOf(kind, 'shop'), services: taken.map((name: string) => ({metadata: {name}}) as KubeObject), ingresses: [], routes: []})
     const draft = (edit: (draft: Draft) => void = () => undefined): Draft => {
         const next: Draft = structuredClone(newDraft())
         next.containers[0].draft.image = 'nginx:1.29'
@@ -114,6 +114,21 @@ describe('A new workload', () => {
         assert.deepEqual(deployment.spec.template.spec.volumes, [{name: 'data', persistentVolumeClaim: {claimName: 'web-data'}}])
         assert.deepEqual([service.spec.selector, ingress.spec.rules[0].http.paths[0].backend], [NAMED, {service: {name: 'web', port: {number: 80}}}])
         assert.equal(problemsInNew(draft(reached), EMPTY('Deployment', ['web']), 'Deployment', 'web')['network|s|name'], 'twice')
+    })
+
+    it('is reached through a Gateway by a route that is called like it, and leads to its Service', () => {
+        const edit = (each: Draft): void => {
+            reached(each)
+            each.ingresses = []
+            each.routes.push({key: 'r', name: '', gateway: 'traefik/web', hosts: 'web.example', rules: [{matches: [{path: '/', type: 'PathPrefix'}], backends: [{service: '', port: '80', weight: ''}]}]})
+        }
+        assert.deepEqual(problemsInNew(draft(edit), EMPTY('Deployment'), 'Deployment', 'web'), {})
+        const route: KubeObject = objects(made('Deployment', edit)).at(-1)!
+        assert.deepEqual([route.kind, route.metadata, route.spec], ['HTTPRoute', {name: 'web', namespace: 'shop'}, {parentRefs: [{name: 'web', namespace: 'traefik'}], hostnames: ['web.example'], rules: [{matches: [{path: {type: 'PathPrefix', value: '/'}}], backendRefs: [{name: 'web', port: 80}]}]}])
+        assert.equal(made('CronJob', (each: Draft) => {
+            edit(each)
+            each.basic.schedule = '0 * * * *'
+        }).some(({kind}: SaveStep) => kind === 'HTTPRoute'), false, 'nobody calls what runs by itself')
     })
 
     it('of a StatefulSet has a claim for each pod, and the Service that names them', () => {

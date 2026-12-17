@@ -348,6 +348,42 @@ describe('the mark of an entry', (): void => {
         ['nothing matches, but the pods are not loaded', route({deployments: [], pods: undefined}), 'unknown backendsUnknown']
     ], (data: ClusterData): EntryView => page(data).entries[0])
 
+    const through = (more: object = {}, accepted: object[] = [{type: 'Accepted', status: 'True', reason: 'Accepted'}]): KubeObject => ({
+        kind: 'HTTPRoute', metadata: {name: 'main', namespace: 'shop'},
+        spec: {parentRefs: [{name: 'web', namespace: 'traefik'}], hostnames: ['shop.example'], rules: [{backendRefs: [{name: 'app', port: 80}]}], ...more},
+        status: {parents: accepted.length ? [{conditions: accepted}] : []}
+    }) as unknown as KubeObject
+    const no = (reason: string): object[] => [{type: 'Accepted', status: 'False', reason: reason, message: 'no'}]
+    table<ClusterData>([
+        ['of a route that is taken', route({ingresses: [], routes: [through()]}), 'ok'],
+        ['of a route nobody has looked at', route({ingresses: [], routes: [through({}, [])]}), 'warning routeUntaken', {gateway: 'web'}],
+        ['of a route whose Gateway is gone', route({ingresses: [], routes: [{...through(), status: {parents: [{parentRef: {name: 'web', namespace: 'traefik'}, conditions: [{type: 'Accepted', status: 'True'}]}]}} as KubeObject], gateways: []}), 'warning routeUntaken', {gateway: 'web'}],
+        ['of a route whose controller is gone', route({ingresses: [], routes: [{...through(), status: {parents: [{parentRef: {name: 'web', namespace: 'traefik'}, conditions: [{type: 'Accepted', status: 'True'}]}]}} as KubeObject], gateways: [{metadata: {name: 'web', namespace: 'traefik'}, spec: {gatewayClassName: 'traefik'}} as KubeObject], gatewayClasses: []}), 'warning routeUntaken'],
+        ['of a route for a host without a listener', route({ingresses: [], routes: [through({}, no('NoMatchingListenerHostname'))]}), 'failed routeRefused', {cause: 'host'}],
+        ['of a route from a namespace that may not', route({ingresses: [], routes: [through({}, no('NotAllowedByListeners'))]}), 'failed routeRefused', {cause: 'notAllowed'}],
+        ['of a route that one of two Gateways takes', route({ingresses: [], routes: [through({}, [...no('NoMatchingParent'), {type: 'Accepted', status: 'True'}])]}), 'ok'],
+        ['of a route to a Service that does not exist', route({ingresses: [], routes: [through({rules: [{backendRefs: [{name: 'gone', port: 80}]}]}, [])]}), 'failed serviceMissing', {service: 'gone'}],
+        ['of a route to a port the Service does not have', route({ingresses: [], routes: [through({rules: [{backendRefs: [{name: 'app', port: 81}]}]})]}), 'failed portMissing', {port: 81}],
+        ['of a route to another namespace', route({ingresses: [], routes: [through({rules: [{backendRefs: [{name: 'app', namespace: 'other', port: 80}]}]})]}), 'unknown backendsUnknown']
+    ], (data: ClusterData): EntryView => page(data).entries[0])
+
+    it('tells each host and path of a route, and which of them are secured', (): void => {
+        const gateway = {metadata: {name: 'web', namespace: 'traefik'}, spec: {listeners: [{name: 'http', protocol: 'HTTP'}, {name: 'wild', protocol: 'HTTPS', hostname: '*.shop.example'}, {name: 'own', protocol: 'HTTPS', hostname: 'own.example'}]}} as unknown as KubeObject
+        const entries = (routes: KubeObject[], gateways?: KubeObject[]): unknown[] => page(route({ingresses: [], routes, gateways})).entries.map(({host, path, tls, service}: EntryView): unknown[] => [host, path, tls, service])
+        const rules: object[] = [{matches: [{path: {value: '/'}}, {path: {value: '/api'}}], backendRefs: [{name: 'app', port: 80}]}]
+        assert.deepStrictEqual(entries([through({hostnames: ['a.shop.example', 'shop.example'], rules})], [gateway]), [['a.shop.example', '/', true, 'app'], ['a.shop.example', '/api', true, 'app'], ['shop.example', '/', false, 'app'], ['shop.example', '/api', false, 'app']])
+        //Bound to one listener, it is not reached through the others
+        assert.deepStrictEqual(entries([through({hostnames: ['own.example'], parentRefs: [{name: 'web', namespace: 'traefik', sectionName: 'http'}]})], [gateway]), [['own.example', '/', false, 'app']])
+        assert.deepStrictEqual(entries([through({hostnames: undefined})]), [['*', '/', false, 'app']])
+        //In a mesh a route is for who calls a Service from within, and another object than a Gateway may take it
+        assert.deepStrictEqual(entries([through({parentRefs: [{group: '', kind: 'Service', name: 'app'}]})], []), [])
+        const bySet: KubeObject = {...through({parentRefs: [{kind: 'ListenerSet', name: 'own'}]}), status: {parents: [{parentRef: {kind: 'ListenerSet', name: 'own'}, conditions: [{type: 'Accepted', status: 'True'}]}]}} as KubeObject
+        assert.strictEqual(page(route({ingresses: [], routes: [bySet], gateways: []})).entries[0].mark, 'ok')
+        //One that only redirects leads to nobody
+        assert.deepStrictEqual(entries([through({rules: [{filters: [{type: 'RequestRedirect'}]}]})], [gateway]), [])
+        assert.ok(workloadIn(route({ingresses: [], routes: [through()]})).entry)
+    })
+
     it('tells the ports of the Services that are open by themselves', (): void => {
         const balancer = (ready: number): KubeObject => ({
             ...daemonSet({wanted: 3, ready: ready}), metadata: {name: 'svclb-app-1', namespace: 'kube-system', labels: {'svccontroller.k3s.cattle.io/svcname': 'app', 'svccontroller.k3s.cattle.io/svcnamespace': 'shop'}}
