@@ -33,6 +33,25 @@ function catalogue(cluster: Record<ReasonCode, Say>, nodes: Record<string, Say>,
     }
 }
 
+/**
+ * Warnings of Kubernetes that no judgement has a name for, by the name Kubernetes gives them. The others are told by that name
+ */
+const EVENTS_EN: Readonly<Record<string, string>> = {
+    Rebooted: 'Node was rebooted', SystemOOM: 'Node ran out of memory, a process was killed', EvictionThresholdMet: 'Node runs short and evicts pods', FreeDiskSpaceFailed: 'Disk still short of space after unused images were removed',
+    ImageGCFailed: 'Unused images could not be removed', InvalidDiskCapacity: 'Capacity of the image file system is not known', CheckLimitsForResolvConf: 'DNS settings of the node exceed the limit',
+    NodeNotReady: 'Its node is not ready', Failed: 'Container cannot be created or started', NetworkNotReady: 'Network of its node is not ready', FailedToRetrieveImagePullSecret: 'Image pull secret cannot be read',
+    DNSConfigForming: 'DNS settings exceed the limit, some are ignored', FailedKillPod: 'Pod cannot be ended', FailedPostStartHook: 'PostStart hook failed', FailedPreStopHook: 'PreStop hook failed', FailedSync: 'State of the pod cannot be read',
+    OutOfcpu: 'Refused by its node, which ran short', OutOfmemory: 'Refused by its node, which ran short', OutOfpods: 'Refused by its node, which ran short', 'OutOfephemeral-storage': 'Refused by its node, which ran short', UnexpectedAdmissionError: 'Refused by its node'
+}
+
+const EVENTS_ZH: Readonly<Record<string, string>> = {
+    Rebooted: '节点已重启', SystemOOM: '节点内存耗尽，有进程被终止', EvictionThresholdMet: '节点资源不足，正在驱逐容器组', FreeDiskSpaceFailed: '清理未使用的镜像后磁盘空间仍不足',
+    ImageGCFailed: '未使用的镜像清理失败', InvalidDiskCapacity: '无法获取镜像文件系统的容量', CheckLimitsForResolvConf: '节点的 DNS 配置超出限制',
+    NodeNotReady: '所在节点未就绪', Failed: '容器创建或启动失败', NetworkNotReady: '节点的容器网络未就绪', FailedToRetrieveImagePullSecret: '无法获取镜像拉取凭据',
+    DNSConfigForming: 'DNS 配置超出限制，部分未生效', FailedKillPod: '容器组终止失败', FailedPostStartHook: 'PostStart 回调执行失败', FailedPreStopHook: 'PreStop 回调执行失败', FailedSync: '无法获取容器组状态',
+    OutOfcpu: '节点资源不足，拒绝运行该容器组', OutOfmemory: '节点资源不足，拒绝运行该容器组', OutOfpods: '节点资源不足，拒绝运行该容器组', 'OutOfephemeral-storage': '节点资源不足，拒绝运行该容器组', UnexpectedAdmissionError: '节点拒绝运行该容器组'
+}
+
 export const REASONS_EN: Texts = catalogue({
     imagePullFailed: ({cause}) => of({
         notFound: 'Image not found', denied: 'Image: access denied', unreachable: 'Image: registry not reachable', certificate: 'Image: certificate not trusted', rateLimited: 'Image: too many pulls',
@@ -95,7 +114,7 @@ export const REASONS_EN: Texts = catalogue({
     completed: () => 'Completed',
     evicted: () => 'Evicted, its node ran short',
     podFailed: ({exitCode}) => `Ended with an error${exitCode === undefined ? '' : `, exit ${exitCode}`}`,
-    event: ({reason}) => String(reason ?? 'Warning')
+    event: ({reason}) => EVENTS_EN[String(reason)] ?? String(reason ?? 'Warning')
 }, NODE_REASONS_EN, CODES_EN)
 
 export const REASONS_ZH: Texts = catalogue({
@@ -132,7 +151,7 @@ export const REASONS_ZH: Texts = catalogue({
     retrying: ({failed}) => `第 ${Number(failed) + 1} 次尝试`,
     nodeLost: ({node}) => node ? `${node} 无响应` : '无响应',
     nodeNotReady: ({node}) => node ? `${node} 未就绪` : '未就绪',
-    nodePressure: ({node, resource}) => `${node ? `${node} 的` : ''}${of({memory: '内存', disk: '磁盘', processes: '进程数'}, resource, '资源')}不足`,
+    nodePressure: ({node, resource}) => `${node ? `${node} 的` : ''}${of({memory: '内存', disk: '磁盘', processes: '可用进程数'}, resource, '资源')}不足`,
     claimLost: () => '存储卷及其数据已丢失',
     provisioningFailed: () => '存储卷创建失败',
     claimPending: () => '正在创建存储卷',
@@ -159,5 +178,5 @@ export const REASONS_ZH: Texts = catalogue({
     completed: () => '已完成',
     evicted: () => '因节点资源不足被驱逐',
     podFailed: ({exitCode}) => `异常退出${exitCode === undefined ? '' : `，退出码 ${exitCode}`}`,
-    event: ({reason}) => String(reason ?? '警告')
+    event: ({reason}) => EVENTS_ZH[String(reason)] ?? String(reason ?? '警告')
 }, NODE_REASONS_ZH, CODES_ZH)

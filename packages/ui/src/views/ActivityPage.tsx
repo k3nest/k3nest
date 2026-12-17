@@ -21,7 +21,7 @@ import {nodeHref} from '../shell/nav'
 import {Page} from '../shell/Page'
 import s from './ActivityPage.module.css'
 
-const MARKS: Record<Operation['state'], Mark> = {queued: 'progress', running: 'progress', waiting: 'warning', interrupted: 'warning', cancelling: 'progress', succeeded: 'ok', failed: 'failed', cancelled: 'idle'}
+export const MARK_OF_OPERATION: Record<Operation['state'], Mark> = {queued: 'progress', running: 'progress', waiting: 'warning', interrupted: 'warning', cancelling: 'progress', succeeded: 'ok', failed: 'failed', cancelled: 'idle'}
 
 /**
  * An operation as a line of a list, with its track while it runs and its steps on request. With onChoose they stand beside the
@@ -37,7 +37,7 @@ export function OperationLine({operation, chosen, onChoose}: { operation: Operat
     return (
         <li className={s.line} data-chosen={chosen || undefined} data-choice={!!onChoose || undefined}>
             <div className={s.head}>
-                <StatusMark mark={isAsking(operation) && operation.state !== 'failed' ? 'warning' : MARKS[operation.state]} size={16}/>
+                <StatusMark mark={isAsking(operation) && operation.state !== 'failed' ? 'warning' : MARK_OF_OPERATION[operation.state]} size={16}/>
                 <span className={s.what}>{onChoose ? <button type="button" className={s.choose} aria-pressed={!!chosen} onClick={onChoose}>{t.operation[operation.kind]}</button> : <b>{t.operation[operation.kind]}</b>}{operation.node ? <Link href={nodeHref(operation.node)}>{operation.node}</Link> : null}</span>
                 <span className={cx(s.who, 'num')}>{t.activity.by(by.kind === 'user' ? by.name : by.kind === 'command' ? t.activity.command : t.activity.supervisor)} · {format.moment(operation.createdAt)}</span>
             </div>

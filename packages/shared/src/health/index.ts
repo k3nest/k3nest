@@ -24,4 +24,4 @@ export {groupsOf, isInstance, membersOf, NO_APPLICATION, type Running} from './g
 export {makerOf, type Maker} from './instances.js'
 export {columnOf, DEFAULT_LAYER, DESCRIPTION, layerOf, layoutOf, LAYER_LABEL, LAYERS, LAYOUT_HOME, LAYOUT_KEY, LAYOUT_NAME, usualColumn, type Layer} from './layers.js'
 export {isDefaultIngressClass, judgeClass} from './entries.js'
-export {reasonOfWarning} from './warnings.js'
+export {isMoot, reasonOfWarning} from './warnings.js'

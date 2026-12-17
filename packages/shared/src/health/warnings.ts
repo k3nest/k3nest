@@ -12,6 +12,11 @@ import {refusalOf} from './workloads.js'
 const OF_DELETED: RegExp = /^skip schedule deleting pod|is being deleted, cannot be assigned/
 
 /**
+ * Whether a warning says nothing: what it is about is going anyway
+ */
+export const isMoot = ({message}: KubeObject): boolean => OF_DELETED.test(message ?? '')
+
+/**
  * What a warning of Kubernetes says, with the same codes as the judgements where it is the same thing
  * @param warning an event of core/v1
  */
@@ -61,8 +66,9 @@ export function reasonOfWarning(warning: KubeObject): Reason {
             return because('jobFailed', {cause: 'tries'}, message)
         case 'DeadlineExceeded':
             return because('jobFailed', {cause: 'deadline'}, message)
+        //Kubernetes writes it on the pods of the node as well, and their name is not that of the node
         case 'NodeNotReady':
-            return because('nodeLost', {node: warning.involvedObject?.name ?? ''}, message)
+            if (warning.involvedObject?.kind === 'Node') return because('nodeLost', {node: warning.involvedObject.name}, message)
     }
     return because('event', {reason: warning.reason ?? ''}, message)
 }
@@ -82,7 +88,7 @@ function tellsMore({params}: Reason, than: Reason): boolean {
  */
 export function warningViews(warnings: readonly KubeObject[], workloadFor: (kind: string, name: string) => Owner | undefined): WarningView[] {
     const views: Map<string, WarningView> = new Map()
-    const sorted: KubeObject[] = warnings.filter((warning: KubeObject): boolean => (!warning.type || warning.type === 'Warning') && !OF_DELETED.test(warning.message ?? ''))
+    const sorted: KubeObject[] = warnings.filter((warning: KubeObject): boolean => (!warning.type || warning.type === 'Warning') && !isMoot(warning))
         .sort((a: KubeObject, b: KubeObject): number => ((timeOf(seenAt(b)) || 0) - (timeOf(seenAt(a)) || 0)) || byName(a.metadata.name, b.metadata.name))
     for (const warning of sorted) {
         const about: Owner = warning.involvedObject ?? {kind: '', name: ''}

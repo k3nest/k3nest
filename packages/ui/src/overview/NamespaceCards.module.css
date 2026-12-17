@@ -1,0 +1,160 @@
+.all {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    gap: 8px;
+}
+
+/* As high as each other in a row, and as many beside each other as there is room for */
+.cards {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr));
+    gap: 14px;
+}
+
+.cards > li {
+    display: grid;
+    min-width: 0;
+}
+
+.card {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 9px;
+    width: 100%;
+    min-width: 0;
+    padding: 13px 16px 12px;
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+    color: var(--text);
+    text-align: left;
+    transition: box-shadow var(--t-fade) ease-out, background-color var(--t-fade) ease-out;
+}
+
+.card:hover {
+    background: color-mix(in srgb, var(--surface) 97%, var(--text));
+    box-shadow: inset 0 0 0 1px var(--line-2);
+}
+
+.card:active {
+    background: color-mix(in srgb, var(--surface) 94%, var(--text));
+}
+
+/* Made by k3s, not by a person: there, but not in front */
+.card[data-system] {
+    background: none;
+}
+
+.card[data-system]:hover {
+    background: var(--hover);
+}
+
+.head {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+}
+
+.head > b {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font: 600 .9375rem/1.375rem var(--font-ui);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.head > :global(.num) {
+    flex: none;
+    font: var(--t-small);
+    color: var(--text-3);
+}
+
+.head > svg {
+    flex: none;
+    color: var(--text-3);
+    transition: rotate var(--t-press) var(--ease-spring);
+}
+
+.head > svg[data-open] {
+    rotate: 180deg;
+}
+
+.health {
+    display: grid;
+    align-items: center;
+    height: 6px;
+}
+
+/* All well: a line like any other, and nothing that calls for a look */
+.health[data-quiet] {
+    border-bottom: 1px solid var(--line);
+    height: 3px;
+    margin-bottom: 3px;
+}
+
+.says {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    min-width: 0;
+    font: var(--t-small);
+    color: var(--text-3);
+    white-space: nowrap;
+}
+
+.says b {
+    font-weight: 400;
+}
+
+.says[data-state] b {
+    font-weight: 600;
+}
+
+.says[data-state="failed"] b {
+    color: var(--bad-text);
+}
+
+.says[data-state="warning"] b {
+    color: var(--warn-text);
+}
+
+.why {
+    min-width: 0;
+    margin-top: -5px;
+    overflow: hidden;
+    font: var(--t-small);
+    color: var(--text-2);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 18px;
+    min-height: 1.25rem;
+    margin-top: auto;
+}
+
+.foot small {
+    margin-right: 6px;
+    font: var(--t-small);
+    color: var(--text-3);
+}
+
+.foot b {
+    font: var(--t-name);
+}
+
+.changed {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}

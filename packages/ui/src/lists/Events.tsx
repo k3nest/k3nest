@@ -22,7 +22,7 @@ const PAGES: ReadonlySet<string> = new Set(['Deployment', 'StatefulSet', 'Daemon
 /**
  * Where the object of an event has its page: its kind says the name in the path only for the common ones
  */
-function hrefOf({kind, namespace, name, apiVersion}: { kind?: string, namespace?: string, name?: string, apiVersion?: string }): string | undefined {
+export function hrefOfObject({kind, namespace, name, apiVersion}: { kind?: string, namespace?: string, name?: string, apiVersion?: string }): string | undefined {
     if (!kind || !name) return undefined
     if (PAGES.has(kind)) return workloadHref({namespace: namespace ?? '', kind: kind as 'Deployment', name})
     const plain: string | undefined = {Pod: 'pods', Service: 'services', PersistentVolumeClaim: 'persistentvolumeclaims', ReplicaSet: 'replicasets', Ingress: 'ingresses', Node: 'nodes'}[kind]
@@ -48,7 +48,7 @@ export function Events({namespace, about, first = 'all'}: { namespace: string | 
         const {kind, name, namespace: place} = event.involvedObject ?? {}
         const warning: boolean = event.type === 'Warning'
         return {
-            key: `${event.metadata.namespace}/${event.metadata.name}`, name: `${kind ?? ''} ${name ?? ''}`.trim(), namespace: place ?? event.metadata.namespace, href: hrefOf(event.involvedObject ?? {}), mark: warning ? 'warning' : 'ok',
+            key: `${event.metadata.namespace}/${event.metadata.name}`, name: `${kind ?? ''} ${name ?? ''}`.trim(), namespace: place ?? event.metadata.namespace, href: hrefOfObject(event.involvedObject ?? {}), mark: warning ? 'warning' : 'ok',
             why: warning ? reasons.text(reasonOfWarning(event), words) : event.reason, at: seenAt(event), cells: [event.message ?? '', String(event.series?.count ?? event.count ?? 1)]
         }
     }), [state.items, about, reasons, words])

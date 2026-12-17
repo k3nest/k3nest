@@ -153,12 +153,17 @@
     white-space: nowrap;
 }
 
+/* What reads stands before what changes, each in its own place: nobody hits one for the other */
 .actions {
     position: relative;
     z-index: 1;
-    display: flex;
-    justify-content: flex-end;
-    min-width: 60px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(76px, auto));
+    justify-items: start;
+}
+
+.second {
+    grid-column: 2;
 }
 
 .chevron {

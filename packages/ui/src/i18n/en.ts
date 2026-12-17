@@ -514,7 +514,13 @@ export const en = {
         same: (count: number) => `Apply to ${count} more with the same image`, undo: 'Undo', changed: (count: number, of: number) => `${count} ${count === 1 ? 'image' : 'images'} of ${of} ${of === 1 ? 'workload' : 'workloads'} changed`, reset: 'Undo all', go: 'Next', review: (count: number) => `Change the images of ${count} ${count === 1 ? 'workload' : 'workloads'}`, apply: 'Apply',
         wrong: 'An image has no spaces in its name. Go back and correct it.', paused: (names: string) => `Rollouts of these workloads are paused. The change takes effect once they are resumed: ${names}`
     },
-    cluster: {volumes: (count: number) => `${count} ${count === 1 ? 'volume' : 'volumes'}`, usual: 'Default'},
+    cluster: {
+        usual: (name: string) => `${name} (default)`, figures: 'Cluster figures',
+        share: (percent: number) => `${percent}% used`, without: (count: number) => `${s(count, 'node')} not counted`, roles: (servers: number, agents: number) => [servers ? s(servers, 'server') : '', agents ? s(agents, 'agent') : ''].filter(Boolean).join(', '),
+        notReady: (count: number) => `${count} not ready`, volumesOf: (size: string) => `${size} in total`, noVolumes: 'No volumes',
+        info: 'About the cluster', kubernetes: 'Kubernetes version', made: 'Created', architecture: 'Architecture', storageClass: 'Storage classes', none: 'None', ingressClass: 'Ingress classes', addons: 'Add-ons', noAddons: 'None installed',
+        warnings: 'Latest warnings', noWarnings: 'No warnings', noOthers: 'No other warnings', operations: 'Latest operations', allOperations: 'Show all', allNamespaces: (count: number) => `Show all ${count} namespaces`
+    },
     scalers: {
         title: 'Create an autoscaler', target: 'Scales', measures: 'Metrics (now / target)', now: 'Replicas now', and: ', ', others: (count: number) => `${count} more`, lost: 'What it scales may have been deleted. Delete the autoscaler, or change its target as YAML.', none: 'Autoscalers of workloads are shown here.',
         choose: 'Select the workload to scale.', allHave: 'There is no Deployment or StatefulSet without an autoscaler in this namespace.'

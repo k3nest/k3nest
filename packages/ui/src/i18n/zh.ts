@@ -513,7 +513,13 @@ export const zh: Messages = {
         same: (count: number) => `应用到其余 ${count} 个使用相同镜像的容器`, undo: '撤销', changed: (count: number, of: number) => `已修改 ${of} 个工作负载中的 ${count} 个镜像`, reset: '全部撤销', go: '下一步', review: (count: number) => `调整 ${count} 个工作负载的镜像`, apply: '执行变更',
         wrong: '镜像名称不能包含空格，请返回修改。', paused: (names: string) => `以下工作负载的更新已暂停，恢复更新后变更方可生效：${names}`
     },
-    cluster: {volumes: (count: number) => `${count} 个存储卷`, usual: '默认'},
+    cluster: {
+        usual: (name: string) => `${name}（默认）`, figures: '集群统计',
+        share: (percent: number) => `已使用 ${percent}%`, without: (count: number) => `${count} 个节点未计入`, roles: (servers: number, agents: number) => [servers ? `${servers} 个 server` : '', agents ? `${agents} 个 agent` : ''].filter(Boolean).join('，'),
+        notReady: (count: number) => `${count} 个未就绪`, volumesOf: (size: string) => `总容量 ${size}`, noVolumes: '暂无存储卷',
+        info: '集群信息', kubernetes: 'Kubernetes 版本', made: '创建时间', architecture: '架构', storageClass: '存储类', none: '无', ingressClass: '入口类', addons: '扩展组件', noAddons: '未安装',
+        warnings: '最近的警告事件', noWarnings: '暂无警告事件', noOthers: '暂无其他警告事件', operations: '最近的操作', allOperations: '查看全部', allNamespaces: (count: number) => `显示全部 ${count} 个命名空间`
+    },
     scalers: {
         title: '创建自动伸缩', target: '伸缩目标', measures: '指标（当前 / 目标）', now: '当前副本', and: '，', others: (count: number) => `其他 ${count} 项`, lost: '伸缩目标可能已被删除。可删除该自动伸缩，或通过 YAML 修改其目标。', none: '为工作负载启用自动伸缩后，将在此处显示。',
         choose: '请选择需要自动伸缩的工作负载。', allHave: '该命名空间中没有可选的部署或有状态副本集，或均已启用自动伸缩。'

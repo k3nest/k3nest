@@ -1,7 +1,7 @@
 .page {
     display: grid;
     gap: 14px;
-    padding: 12px var(--margin) 40px;
+    padding: 12px var(--margin) 20px;
 }
 
 .top {
@@ -10,152 +10,8 @@
     padding-bottom: 4px;
 }
 
-.first {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 16px;
-}
-
 .top[data-narrow] [role="status"] {
     font: 600 1.0625rem/1.5rem var(--font-ui);
-}
-
-.list {
-    border-radius: var(--r-xl);
-    background: var(--surface);
-    box-shadow: inset 0 0 0 1px var(--line);
-    overflow: hidden;
-}
-
-.list li + li {
-    border-top: 1px solid var(--line);
-}
-
-.line {
-    display: grid;
-    grid-template-columns: 16px minmax(120px, 1.1fr) 40px minmax(80px, 1.2fr) minmax(96px, max-content) 72px 84px minmax(130px, max-content) 16px;
-    align-items: center;
-    gap: 14px;
-    width: 100%;
-    min-height: 48px;
-    padding: 0 14px 0 16px;
-    text-align: left;
-    transition: background-color var(--t-fade) ease-out;
-}
-
-.line:hover {
-    background: var(--hover);
-}
-
-.line:active {
-    background: var(--pressed);
-}
-
-.line:focus-visible {
-    outline-offset: -2px;
-    border-radius: var(--r-xl);
-}
-
-.name {
-    font: var(--t-name);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.total {
-    text-align: right;
-    color: var(--text-2);
-}
-
-.state {
-    color: var(--text-2);
-}
-
-.state[data-needy] {
-    color: var(--bad-text);
-    font-weight: 550;
-}
-
-.usage {
-    text-align: right;
-    color: var(--text-2);
-}
-
-.changed {
-    color: var(--text-3);
-    font: var(--t-small);
-    font-variant-numeric: tabular-nums;
-    text-align: right;
-}
-
-.chevron {
-    color: var(--disabled);
-    transition: transform var(--t-control) var(--ease-spring);
-}
-
-.chevron[data-open] {
-    transform: rotate(180deg);
-}
-
-@container namespaces (max-width: 879.98px) {
-    .line {
-        grid-template-columns: 16px minmax(110px, 1.1fr) 36px minmax(70px, 1fr) minmax(96px, max-content) 64px 76px 16px;
-    }
-
-    .changed {
-        display: none;
-    }
-}
-
-@container namespaces (max-width: 619.98px) {
-    .line {
-        grid-template-columns: 17px minmax(0, 1fr) auto 16px;
-        grid-template-areas: "mark name total go" ". health health health" ". state usage usage";
-        gap: 4px 10px;
-        min-height: 60px;
-        padding: 11px 10px 11px 14px;
-    }
-
-    .mark {
-        grid-area: mark;
-    }
-
-    .name {
-        grid-area: name;
-    }
-
-    .total {
-        grid-area: total;
-    }
-
-    .health {
-        grid-area: health;
-        padding: 3px 4px 2px 0;
-    }
-
-    .state {
-        grid-area: state;
-        font: var(--t-small);
-    }
-
-    .usage {
-        display: none;
-    }
-
-    .usage + .usage {
-        display: block;
-        grid-area: usage;
-        font: var(--t-small);
-        font-variant-numeric: tabular-nums;
-        color: var(--text-3);
-        padding-right: 4px;
-    }
-
-    .chevron {
-        grid-area: go;
-    }
 }
 
 /* Beside the namespaces stands what carries them, and below them where there is no room */
@@ -163,26 +19,28 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 18px;
-    align-items: start;
 }
 
 .main,
 .side,
 .part {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
     gap: 14px;
-    align-content: start;
     min-width: 0;
+}
+
+/* Both sides end on one line (user's wish, 2026-12-17). The cards are as high as they need, what is below them takes the rest */
+:is(.main, .side, .part) > :last-child {
+    flex-grow: 1;
+}
+
+.part > h2:first-child {
+    flex: none;
 }
 
 .part {
     gap: 8px;
-}
-
-/* How much a line shows depends on the room of the list, not on that of the page */
-.main {
-    container: namespaces / inline-size;
 }
 
 .part h2 {
@@ -213,7 +71,7 @@
 
 .box {
     overflow: hidden;
-    border-radius: var(--r-xl);
+    border-radius: var(--r-lg);
     background: var(--surface);
     box-shadow: inset 0 0 0 1px var(--line);
 }
@@ -239,7 +97,7 @@
 
 .node:focus-visible {
     outline-offset: -2px;
-    border-radius: var(--r-xl);
+    border-radius: var(--r-lg);
 }
 
 .who {
@@ -275,6 +133,12 @@
     color: var(--warn-text);
 }
 
+.why {
+    font: var(--t-small);
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+}
+
 .small {
     display: flex;
     flex-wrap: wrap;
@@ -283,33 +147,121 @@
     color: var(--text-3);
 }
 
-.storage {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 2px 10px;
-    padding: 10px 16px;
+/* Both at the end of the column: what went wrong, and what was done */
+.latest {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+    gap: 14px;
 }
 
-.storage b {
+.latest:empty {
+    display: none;
+}
+
+.event {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr) max-content;
+    align-items: baseline;
+    gap: 2px 10px;
+    min-height: 36px;
+    padding: 8px 16px;
+}
+
+.event > :first-child {
+    translate: 0 2px;
+    color: var(--text-3);
+}
+
+.event > span:nth-child(2) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 10px;
+    min-width: 0;
+}
+
+.event b {
     font: var(--t-name);
 }
 
-.storage span {
-    font: var(--t-small);
-    color: var(--text-2);
+.event em {
+    margin-left: 6px;
+    font-style: normal;
+    font-weight: 400;
+    color: var(--text-3);
 }
 
-.storage code {
-    margin-left: auto;
-    font: var(--t-tag);
+.event a {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--accent-text);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.event a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.event time {
+    font: var(--t-small);
     color: var(--text-3);
+}
+
+.nothing {
+    padding: 10px 16px;
+    color: var(--text-3);
+}
+
+.facts {
+    display: grid;
+    align-content: start;
+    padding: 8px 16px 10px;
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.facts > div {
+    display: grid;
+    grid-template-columns: 104px minmax(0, 1fr);
+    gap: 12px;
+    padding: 5px 0;
+}
+
+.facts dt {
+    color: var(--text-3);
+}
+
+.facts dd {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.facts small {
+    font: var(--t-small);
+    color: var(--text-3);
+}
+
+.facts a {
+    color: var(--accent-text);
+}
+
+.facts a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.all {
+    margin-left: auto;
+    font: var(--t-small);
+    color: var(--accent-text);
 }
 
 /* The way to what stands behind this page where there is no sidebar */
 .ways {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
     gap: 8px;
 }
 

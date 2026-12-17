@@ -78,7 +78,7 @@ function useRows(attention: Attention[], held: boolean): { rows: Row[], waiting:
 /**
  * Whether a pointer, a finger or the focus is at something
  */
-function useHeld(): [boolean, { onPointerEnter: (event: PointerEvent) => void, onPointerLeave: (event: PointerEvent) => void, onPointerDown: (event: PointerEvent) => void, onFocus: () => void, onBlur: (event: FocusEvent) => void }] {
+export function useHeld(): [boolean, { onPointerEnter: (event: PointerEvent) => void, onPointerLeave: (event: PointerEvent) => void, onPointerDown: (event: PointerEvent) => void, onFocus: () => void, onBlur: (event: FocusEvent) => void }] {
     const [held, setHeld] = useState<boolean>(false)
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
     useEffect(() => () => clearTimeout(timer.current), [])
@@ -210,8 +210,9 @@ function Rows({attention, namespace, most}: BandProps): ReactNode {
                             {each.since ? <Age at={each.since} className={s.since}/> : <span className={s.since}/>}
                             {narrow ? <ChevronRight className={s.chevron} size={16} aria-hidden/> : (
                                 <span className={s.actions}>
-                                    {solved ? null : each.actions.filter((action: Attention['actions'][number]) => !changes(action) || may(each.subject.namespace)).slice(0, 2).map((action: Attention['actions'][number]) => (
-                                        <Push key={action} isDisabled={changes(action) && !reachable} small look="quiet" icon={ACTIONS[action]} aria-label={`${t.action[action]}: ${each.subject.name}`}
+                                    {solved ? null : each.actions.filter((action: Attention['actions'][number]) => !changes(action) || may(each.subject.namespace)).slice(0, 2)
+                                        .toSorted((one, other) => Number(changes(one)) - Number(changes(other))).map((action: Attention['actions'][number], i: number) => (
+                                        <Push key={action} className={changes(action) || i ? s.second : undefined} isDisabled={changes(action) && !reachable} small look="quiet" icon={ACTIONS[action]} aria-label={`${t.action[action]}: ${each.subject.name}`}
                                             onPress={() => changes(action) ? askFor(action === 'restart' ? 'restart' : 'rollBack', {namespace: each.subject.namespace ?? '', kind: each.subject.kind as WorkloadKind, name: each.subject.name}) : go(toAction(each, action, namespace))}>{t.action[action]}</Push>
                                     ))}
                                 </span>

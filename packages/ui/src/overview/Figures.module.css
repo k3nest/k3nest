@@ -1,0 +1,86 @@
+.figures {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+    gap: 14px;
+}
+
+.figure {
+    display: grid;
+    grid-template-rows: auto auto 6px auto;
+    gap: 5px;
+    min-width: 0;
+    padding: 11px 16px 12px;
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+    transition: box-shadow var(--t-fade) ease-out, background-color var(--t-fade) ease-out;
+}
+
+.figure:hover {
+    background: color-mix(in srgb, var(--surface) 97%, var(--text));
+    box-shadow: inset 0 0 0 1px var(--line-2);
+}
+
+.figure:active {
+    background: color-mix(in srgb, var(--surface) 94%, var(--text));
+}
+
+.figure h2 {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font: var(--t-ui);
+    color: var(--text-2);
+}
+
+.value {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+    white-space: nowrap;
+}
+
+.value b {
+    font: 600 1.375rem/1.75rem var(--font-ui);
+    letter-spacing: -.01em;
+}
+
+.value span {
+    color: var(--text-3);
+}
+
+.bar {
+    grid-row: 3;
+    display: block;
+    border-radius: 3px;
+    background: light-dark(#E3E7EE, rgb(255 255 255 / .1));
+    overflow: hidden;
+}
+
+.bar > i {
+    display: block;
+    height: 100%;
+    border-radius: 3px;
+    background: var(--cell);
+}
+
+.bar[data-high] > i {
+    background: var(--warn);
+}
+
+.note {
+    grid-row: 4;
+    min-height: 1.125rem;
+    font: var(--t-small);
+    color: var(--text-3);
+    overflow-wrap: anywhere;
+}
+
+/* Two beside each other on a phone */
+@container main (max-width: 639.98px) {
+    .figures {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+}
