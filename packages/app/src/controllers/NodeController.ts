@@ -292,6 +292,7 @@ export class NodeController extends Controller {
  * What each kind of change needs
  */
 const PERMISSION_OF: Readonly<Record<StructureChange['do'], Permission>> = {
+    //With its address in the local network, if it gets one: that asks for no password either, as the machine itself does not
     add: 'nodes.add',
     join: 'nodes.add.external',
     role: 'nodes.change',
@@ -302,8 +303,8 @@ const PERMISSION_OF: Readonly<Record<StructureChange['do'], Permission>> = {
 /**
  * A change as the components take it: with all that belongs to it, and nothing else
  */
-function changeOf({do: kind, node, role, count, cpus, memory, disk, machine}: StructureChangeDTO): StructureChange {
-    if (kind === 'add' && role) return {do: 'add', role: role, count: count ?? 1, ...cpus === undefined ? {} : {cpus: cpus}, ...memory === undefined ? {} : {memory: memory}, ...disk === undefined ? {} : {disk: disk}}
+function changeOf({do: kind, node, role, count, cpus, memory, disk, lan, machine}: StructureChangeDTO): StructureChange {
+    if (kind === 'add' && role) return {do: 'add', role: role, count: count ?? 1, ...cpus === undefined ? {} : {cpus: cpus}, ...memory === undefined ? {} : {memory: memory}, ...disk === undefined ? {} : {disk: disk}, ...lan ? {lan: lan} : {}}
     if (kind === 'join' && machine) return {do: 'join', machine: orderOf(machine)}
     if (kind === 'role' && node && role) return {do: 'role', node: node, role: role}
     if (kind === 'resize' && node && cpus && memory && disk) return {do: 'resize', node: node, cpus: cpus, memory: memory, disk: disk}
@@ -325,7 +326,7 @@ function auditOf(change: StructureChange): Record<string, string | number> {
         case 'resize':
             return {cpus: change.cpus, memory: change.memory, disk: change.disk}
         case 'add':
-            return {role: change.role, ...change.cpus === undefined ? {} : {cpus: change.cpus}, ...change.memory === undefined ? {} : {memory: change.memory}, ...change.disk === undefined ? {} : {disk: change.disk}}
+            return {role: change.role, ...change.cpus === undefined ? {} : {cpus: change.cpus}, ...change.memory === undefined ? {} : {memory: change.memory}, ...change.disk === undefined ? {} : {disk: change.disk}, ...change.lan ? {lan: change.lan} : {}}
     }
 }
 

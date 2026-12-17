@@ -164,7 +164,7 @@ function Card({piece, doing, may, propsOf}: { piece: Piece, doing: Doing, may: b
     return (
         <div className={s.fresh} data-outside={draft?.do === 'join' || undefined}>
             <header>{grip}<Icon size={18} strokeWidth={1.75} aria-hidden/><h3>{name}</h3>{draft ? <Tag draft={draft}/> : null}{menu}</header>
-            <p>{draft?.do === 'join' ? <><span>{t.machine.external}</span><code>{draft.machine.host}</code></> : draft?.do === 'add' ? <span className="num">{sizeText(draft.size, words)}</span> : null}</p>
+            <p>{draft?.do === 'join' ? <><span>{t.machine.external}</span><code>{draft.machine.host}</code></> : draft?.do === 'add' ? <><span className="num">{sizeText(draft.size, words)}</span>{draft.lan ? <code>{draft.lan}</code> : null}</> : null}</p>
         </div>
     )
 }
@@ -295,7 +295,7 @@ export function Structure() {
                     <Push look="main" isDisabled={!may || !!left && !servers || busy.length > 0} onPress={() => setLooking(true)}>{nodes.length ? t.structure.look : t.structure.lookNew}</Push>
                 </div>
             ) : null}
-            {wanted ? <AddPiece key={JSON.stringify(wanted)} wanted={wanted} taken={pieces.map((piece: Piece) => nameOf(piece, words))} planned={servers > 0} onClose={() => {
+            {wanted ? <AddPiece key={JSON.stringify(wanted)} wanted={wanted} taken={pieces.map((piece: Piece) => nameOf(piece, words))} given={[...nodes.flatMap(({lan}: NodeView) => lan ? [lan.address] : []), ...drafts.flatMap((draft: Draft) => draft.do === 'add' && draft.lan ? [draft.lan] : [])]} planned={servers > 0} onClose={() => {
                 setAdding(undefined)
                 if (asked) setQuery({add: undefined})
             }} onAdd={(added) => {

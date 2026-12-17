@@ -1,7 +1,5 @@
 import type {EnterRequest, LinkView, SessionView, SetupView, SignedIn} from 'shared/access'
 import {setTime} from '../lib/clock'
-import {type IngressPorts, USUAL} from '../lib/entry'
-import {share} from '../lib/share'
 import {store, type Store} from '../lib/store'
 import {api, ApiError, sessionKey, whenSignedOut} from './http'
 
@@ -19,11 +17,6 @@ export type SessionState =
     | { state: 'covered', view: SessionView, setup?: SetupView }
 
 export const session: Store<SessionState> = store<SessionState>({state: 'checking'})
-
-/**
- * The ports people reach the applications of the cluster at
- */
-export const ingressPorts: Store<IngressPorts> = store<IngressPorts>(USUAL)
 
 const outsideOf = (at: SessionState): string | undefined => at.state === 'in' || at.state === 'covered' ? at.view.outside : undefined
 
@@ -50,7 +43,6 @@ function take(view: SessionView): void {
         build ??= view.build
         if (build !== view.build) outdated.set(true)
     }
-    if (view.ingress) ingressPorts.set(share(ingressPorts.get(), view.ingress))
     const before: SessionState = session.get()
     if ((before.state === 'covered' || before.state === 'in') && before.view.identity.id !== view.identity.id) {
         //Somebody else: nothing of the first one may stay, not in the memory of the page either

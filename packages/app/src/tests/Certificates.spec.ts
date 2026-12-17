@@ -138,6 +138,11 @@ describe('Certificates', {timeout: 60000}, (): void => {
             writeFileSync(file, 'damaged')
             await ui.call('certificates', 'refresh')
             assert.ok(typeof await shown(ui.port, 'localhost', authority()) !== 'string')
+            //The address of the container in the local network is one of the names, under the CA that people have installed
+            const trusted: string = authority().fingerprint256
+            await ui.call('certificates', 'locate', '192.168.1.48')
+            assert.match(new X509Certificate(readFileSync(file)).subjectAltName!, /192\.168\.1\.48/)
+            assert.strictEqual(authority().fingerprint256, trusted)
         })
 
         it('are made again when they are good only later', async (): Promise<void> => {

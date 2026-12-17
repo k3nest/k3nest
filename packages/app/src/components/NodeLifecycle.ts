@@ -381,13 +381,14 @@ export class NodeLifecycle extends Component {
      * @param count
      * @param role
      * @param by
-     * @param options force: although the host has no room; after: what has to be done before
+     * @param options force: although the host has no room; after: what has to be done before; lan: the address of the one machine in the
+     * local network
      * @param signal
      */
-    public async enlist(size: Partial<MachineSize>, count: number, role: NodeRole, by: Operation['by'], {force, after = []}: { force: boolean, after?: string[] }, signal: AbortSignal): Promise<Operation[]> {
+    public async enlist(size: Partial<MachineSize>, count: number, role: NodeRole, by: Operation['by'], {force, after = [], lan}: { force: boolean, after?: string[], lan?: string }, signal: AbortSignal): Promise<Operation[]> {
         const operations: Operation[] = []
         for (let added: number = 0; added < count; added++) {
-            const node: NodeRecord = await this.registry.add(this.sizeOf(size), role, this.host.plan.architecture, by, await this.knownNames(signal))
+            const node: NodeRecord = await this.registry.add(this.sizeOf(size), role, this.host.plan.architecture, by, await this.knownNames(signal), lan)
             await this.dnsmasq.update()
             const former: Operation | undefined = role === 'server' ? operations.at(-1) : undefined
             operations.push(await this.install(node.name, by, {force: force}, former ? [former.id] : after))

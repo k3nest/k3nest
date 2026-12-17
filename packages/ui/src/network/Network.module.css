@@ -171,6 +171,15 @@
     color: var(--text-2);
 }
 
+/* Nothing to say about it: the address has the whole line */
+.address > span:empty {
+    display: none;
+}
+
+.address code:has(+ span:empty) {
+    grid-column: 1 / 3;
+}
+
 .ways {
     display: grid;
     gap: 2px;

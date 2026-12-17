@@ -95,12 +95,6 @@ export class Front extends Component implements IInterfaceListener {
     protected readonly publicPort: number = 0
 
     /**
-     * The ports people reach the applications of the cluster at, for the links to them
-     */
-    @Configurable(DTO.Object({http: DTO.Number().port(), https: DTO.Number().port()}))
-    protected readonly ingress: SessionView['ingress'] = {http: 80, https: 443}
-
-    /**
      * The networks nothing is accepted from: the nodes, the pods, the overlay network
      */
     @Configurable(DTO.Array(DTO.String()))
@@ -155,11 +149,10 @@ export class Front extends Component implements IInterfaceListener {
     }
 
     /**
-     * What the pages are told about where they are: their build, and the ports of the applications
+     * What the pages are told about where they are: their build, and the cluster where it is none of k3nest
      */
-    public get served(): Pick<SessionView, 'build' | 'ingress' | 'outside'> {
-        //The applications of a cluster elsewhere are not behind the ports of this container
-        return {build: this.#pages?.build ?? '', ...this.outside ? {ingress: {http: 80, https: 443}, outside: this.outside} : {ingress: this.ingress}}
+    public get served(): Pick<SessionView, 'build' | 'outside'> {
+        return {build: this.#pages?.build ?? '', ...this.outside ? {outside: this.outside} : {}}
     }
 
     /**
@@ -179,10 +172,10 @@ export class Front extends Component implements IInterfaceListener {
      * @param path
      */
     public url(path: string): string {
-        const {hostname, enabled} = this.certificates
+        const {hostname, named, enabled} = this.certificates
         const host: string = hostname.includes(':') ? `[${hostname}]` : hostname
         //Of a reverse proxy only the name is known; without a name it is this machine
-        if (!enabled && this.guard.behindProxy && hostname !== 'localhost') return `https://${host}${path}`
+        if (!enabled && this.guard.behindProxy && named) return `https://${host}${path}`
         const port: number | undefined = this.publicPort || this.port
         return `${enabled ? 'https' : 'http'}://${host}${port === (enabled ? 443 : 80) ? '' : `:${port}`}${path}`
     }

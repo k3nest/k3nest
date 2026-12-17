@@ -18,6 +18,7 @@ import {NodeViews} from '../components/NodeViews.js'
 import {Operations} from '../components/Operations.js'
 import {Reconciler} from '../components/Reconciler.js'
 import {Structure} from '../components/Structure.js'
+import {LanTakenException} from '../exceptions/RefusedException.js'
 import {StepException} from '../exceptions/StepException.js'
 import type {MachinePlan} from '../lib/machine.js'
 import type {NodeRecord} from '../lib/nodes.js'
@@ -320,6 +321,12 @@ class Supervisor {
             public redact = (text: string): string => text
 
             public dropToken = async (): Promise<void> => undefined
+
+            public isActive = (): boolean => true
+
+            public check = async (_name: string | undefined, address: string): Promise<void> => {
+                if (address === '192.168.1.9') throw new LanTakenException('{address} is used by another device', {address: address})
+            }
         }
         const failed = (reason: string): void => void (this.failure = reason)
         class Shutdown extends Component {
@@ -1248,6 +1255,17 @@ describe('The life of nodes', {timeout: 60000}, (): void => {
             //etcd takes one new member at a time
             const installed: string[] = world.calls.filter((call: string): boolean => /^node[345]:(install|sync)$/.test(call))
             assert.deepStrictEqual(installed, ['node3:install', 'node3:sync', 'node4:install', 'node4:sync', 'node5:install', 'node5:sync'])
+        })
+
+        it('gives a new machine its address in the local network from the beginning', async (): Promise<void> => {
+            const add = (lan: string, count: number = 1): StructureChange => ({do: 'add', role: 'agent', count: count, lan: lan})
+            await assert.rejects(supervisor.structure.plan([add('192.168.1.9')], signal), {errno: 'E_LAN_TAKEN'})
+            await assert.rejects(supervisor.structure.plan([add('192.168.1.60', 2)], signal), {errno: 'E_LAN_TAKEN'}, 'one address for two machines')
+            await assert.rejects(supervisor.structure.plan([add('192.168.1.60'), add('192.168.1.60')], signal), {errno: 'E_LAN_TAKEN'})
+            assert.deepStrictEqual(names(), ['node1', 'node2'], 'nothing was made')
+            const operations: Operation[] = await apply([add('192.168.1.60'), {do: 'add', role: 'agent', count: 1}])
+            for (const operation of operations) assert.strictEqual((await settled(operation)).state, 'succeeded', operation.error?.raw)
+            assert.deepStrictEqual(operations.map(({node}: Operation): string | undefined => supervisor.registry.vm(node!).lan), ['192.168.1.60', undefined])
         })
 
         it('keeps the rest of a set waiting in its order after an end of the supervisor', async (): Promise<void> => {

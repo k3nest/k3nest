@@ -46,6 +46,9 @@ describe('What is planned for the structure of the cluster', () => {
 
     it('asks for machines that are alike in one change', () => {
         assert.deepStrictEqual(changesOf([added('new-1'), added('new-2'), added('new-3', {...SIZE, disk: 40})]).map((change: StructureChange) => change.do === 'add' && change.count), [2, 1])
+        //One with an address of its own in the local network is like no other
+        const own = {...added('new-2'), lan: '192.168.1.60'} as Draft
+        assert.deepStrictEqual(changesOf([added('new-1'), own, added('new-3')]).map((change: StructureChange) => change.do === 'add' && [change.count, change.lan]), [[2, undefined], [1, '192.168.1.60']])
     })
 
     it('drops what means nothing any more, and keeps what only has to wait', () => {

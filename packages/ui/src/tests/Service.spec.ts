@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {describe, it} from 'node:test'
 import type {NodeView} from 'shared'
 import type {KubeObject} from 'shared/health'
-import {waysTo} from '../network/ways.ts'
+import {seenAs, waysTo} from '../network/ways.ts'
 
 const node = (name: string, address: string, more: Partial<NodeView> = {}): NodeView => ({name, kind: 'vm', address, ...more}) as NodeView
 
@@ -40,12 +40,8 @@ describe('the ways to a Service', () => {
     })
 })
 
-describe('the host of the container', () => {
-    const host = {name: 'k3nest.lan', http: 8080, https: 8443}
-
-    it('leads to the ports 80 and 443 of the nodes, and to no others', () => {
-        const ways = (ports: object[], type: string = 'LoadBalancer') => waysTo(service({type, ports}, ['10.89.0.11']), [NODES[0]], host).outside
-        assert.deepEqual(ways([{port: 80}, {port: 443}]), [{address: 'k3nest.lan:8080', host: true}, {address: 'k3nest.lan:8443', host: true}])
-        assert.deepEqual([ways([{port: 880}]), ways([{port: 443, protocol: 'UDP'}]), ways([{port: 80, nodePort: 30080}], 'NodePort')], [[], [], []])
+describe('an address of a node', () => {
+    it('is told as other devices know it, or by the name of the node', () => {
+        assert.deepEqual(['10.89.0.11', '10.89.0.12', '100.64.0.5', '198.51.100.4'].map((address: string) => seenAs(address, NODES)), ['node1', '192.168.1.50', '203.0.113.7', '198.51.100.4'])
     })
 })

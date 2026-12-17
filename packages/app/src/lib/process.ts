@@ -7,10 +7,11 @@ import {CommandFailedException} from '../exceptions/CommandFailedException.js'
  * @param command
  * @param args
  * @param signal ends the program when aborted
+ * @param input what it reads from its standard input
  */
-export function run(command: string, args: string[], signal?: AbortSignal): Promise<string> {
+export function run(command: string, args: string[], signal?: AbortSignal, input?: string): Promise<string> {
     return new Promise((resolve: (output: string) => void, reject: (error: Error) => void): void => {
-        execFile(command, args, {signal: signal, maxBuffer: 16 * 1024 * 1024}, (error: ExecFileException | null, stdout: string, stderr: string): void => {
+        const child: ChildProcess = execFile(command, args, {signal: signal, maxBuffer: 16 * 1024 * 1024}, (error: ExecFileException | null, stdout: string, stderr: string): void => {
             if (!error) return resolve(stdout)
             if (signal?.aborted) return reject(signal.reason)
             const failure: CommandFailedException = new CommandFailedException('{command} failed: {reason}', {
@@ -21,6 +22,7 @@ export function run(command: string, args: string[], signal?: AbortSignal): Prom
             if (typeof error.code === 'number') failure.exitStatus = error.code
             reject(failure)
         })
+        if (input !== undefined) child.stdin?.end(input)
     })
 }
 

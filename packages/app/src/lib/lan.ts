@@ -78,6 +78,17 @@ export function lanRules(passages: readonly LanPassage[]): Rule[] {
 }
 
 /**
+ * The same as iptables-restore reads them with --noflush: each table is replaced at once. While the rules came one by one, the ports of
+ * k3nest itself would answer at the addresses the machines have already
+ * @param passages
+ */
+export const lanTables = (passages: readonly LanPassage[]): string => ([['nat', LAN_CHAINS.nat], ['filter', LAN_CHAINS.input]] as const).flatMap(([name, chain]): string[] => [
+    `*${name}`, `:${chain} - [0:0]`,
+    ...lanRules(passages).filter(({table}: Rule): boolean => table === name).map(({rule}: Rule): string => `-A ${chain} ${rule.join(' ')}`),
+    'COMMIT', ''
+]).join('\n')
+
+/**
  * Where the system looks at them: before the ports that lead to the server
  */
 export const LAN_JUMPS: readonly Rule[] = [

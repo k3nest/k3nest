@@ -2,7 +2,6 @@
 
 import {useMemo} from 'react'
 import {endpointsView, type EndpointsView, type EndpointView, type EntryView, type KubeObject, type NamespaceOverview} from 'shared/health'
-import {ingressPorts} from '../api/session'
 import {keyOfKind, KINDS, pathOfKind} from '../data/kinds'
 import type {ListState} from '../data/list'
 import {useList, useNamespace} from '../data/store'
@@ -12,6 +11,7 @@ import {Link} from '../lib/Link'
 import {StatusMark} from '../parts/StatusMark'
 import {objectHref, podHref} from '../shell/nav'
 import {Addresses} from './Addresses'
+import {useEntryPorts} from './asking'
 import o from '../lists/ObjectPage.module.css'
 import s from './Network.module.css'
 
@@ -44,7 +44,7 @@ export function ServiceDetail({object}: { object: KubeObject }) {
     //Two rules of one route may be for the same address, such as one for each method
     const leading: EntryView[] = (overview?.entries ?? []).filter(({service, by, host, path}: EntryView, i: number, all: EntryView[]) => by && service === name
         && all.findIndex((one: EntryView) => one.service === service && one.by?.kind === by.kind && one.by.name === by.name && one.host === host && one.path === path) === i)
-    const ports = ingressPorts.use()
+    const ports = useEntryPorts()
     const type: string = object.spec?.type ?? 'ClusterIP'
     return (
         <>

@@ -149,7 +149,7 @@ export const zh: Messages = {
         addHost: '添加 HTTPS 域名', hostNote: '留空表示所有域名。以 *. 开头表示泛域名。', hostWrong: {host: '域名无效', twice: '相同域名的 HTTPS 设置已存在'} as Record<'host' | 'twice', string>, certificateIn: '证书所在命名空间', certificateNote: 'TLS 类型的 Secret', noCertificates: '该命名空间中没有 TLS 类型的 Secret。请先在该命名空间的“配置”中创建，类型选择“TLS 证书”。', hostAdded: (host: string) => `已添加 HTTPS 域名：${host}`,
         dropHost: (host: string) => `删除 HTTPS 域名：${host}`, dropHostText: '删除后，对应的域名将无法通过 HTTPS 访问。证书所在的 Secret 予以保留。',
         without: '尚未创建网关，HTTP 路由不会生效。', noGateway: '尚未创建网关', noGatewayText: '创建网关后，HTTP 路由才能生效。', makeGateway: '创建网关', gatewayMade: '网关已创建', noApi: 'Gateway API 未启用', noApiText: '在 Traefik 设置中启用后，即可使用 HTTP 路由。', noControllerGateway: '请先安装支持 Gateway API 的控制器，如 Traefik。', noDefinitions: '集群中没有 Gateway API 的自定义资源定义（CRD），请先安装。', toSettings: '前往 Traefik 设置', waiting: (count: number) => `已有 ${count} 个应用路由在等待入口控制器`,
-        ports: '端口占用', portsText: 'LoadBalancer 类型的 Service 会占用所有节点的对应端口，同一端口只能由一个 Service 使用。', port: '端口', service: 'Service', addresses: '节点地址', outside: '宿主机端口', taken: '等待分配，端口可能已被占用', noPorts: '没有 LoadBalancer 类型的 Service', noPortsText: '安装入口控制器后，其端口将显示在此处。',
+        ports: '端口占用', portsText: 'LoadBalancer 类型的 Service 会占用所有节点的对应端口，同一端口只能由一个 Service 使用。', port: '端口', service: 'Service', addresses: '节点地址', taken: '等待分配，端口可能已被占用', noPorts: '没有 LoadBalancer 类型的 Service', noPortsText: '安装入口控制器后，其端口将显示在此处。',
         newPolicy: '创建网络策略', open: '前往“网络”页面', untaken: '没有与之对应的入口控制器，应用路由将不会生效。', untakenNone: '集群中尚未安装入口控制器，应用路由将不会生效。'
     },
     storage: {
@@ -326,10 +326,9 @@ export const zh: Messages = {
     lan: {
         set: '设置', change: '更改', save: '保存', none: '未设置', title: (name: string) => `${name} 的局域网 IP`,
         text: '局域网内的其他设备可通过该 IP 访问此节点的端口，包括 NodePort 和 LoadBalancer 类型的 Service。SSH、Kubernetes API、etcd、kubelet 和容器网络的端口不开放。',
-        note: (subnets: string) => `须为 ${subnets} 中未被占用的地址，并避开路由器自动分配的范围。留空则不使用局域网 IP。`,
+        note: (subnets: string) => `须为 ${subnets} 中未被占用的地址，并避开路由器自动分配（DHCP）的地址范围。留空则不使用局域网 IP。`,
         wrong: '请输入 IPv4 地址',
-        missing: 'k3nest 容器尚未接入局域网。请在宿主机（Linux）上执行以下命令，将尖括号中的内容替换为实际值。接入后，k3nest 管理页面也可从局域网访问。',
-        fill: {subnet: '网段', gateway: '网关', card: '网卡', address: '容器的局域网 IP', container: '容器名称'},
+        ofNumber: (n: number) => `第 ${n} 台虚拟机的局域网 IP`, twice: '与其他节点的局域网 IP 重复',
         inactive: '未生效：k3nest 容器未接入该网段',
         saved: (name: string, address: string) => `${name} 的局域网 IP 已设为 ${address}`, removed: (name: string) => `${name} 不再使用局域网 IP`
     },
@@ -374,7 +373,7 @@ export const zh: Messages = {
         externalKind: '外部机器', system: '操作系统'
     },
     structure: {
-        rangesWill: (pods: string, services: string) => `集群网段：容器组 ${pods}，Service ${services}。集群创建后无法更改。`, end: '删除集群', applyAndRemove: (what: string) => `应用并移除 ${what}`, countOf: (count: number) => `${count} 个节点`, machines: (count: number) => `添加 ${count} 台虚拟机`, busy: (names: string) => `${names} 正在执行其他操作，完成后方可应用`, dropped: (names: string) => `${names} 的更改已不适用，已从待应用的更改中去除`, replaced: (name: string, was: string) => `${name} 原有的更改（${was}）已被取代`, addServer: '添加 server', begin: {server: '至少需要一个 server', agent: '可选，也可稍后添加'}, about: {server: '运行控制面和 etcd，也运行工作负载', agent: '仅运行工作负载'},
+        rangesWill: (pods: string, services: string) => `集群网段：容器组 ${pods}，Service ${services}。集群创建后无法更改。`, end: '删除集群', applyAndRemove: (what: string) => `应用并移除 ${what}`, countOf: (count: number) => `${count} 个节点`, machines: (count: number) => `添加 ${count} 台虚拟机`, busy: (names: string) => `${names} 正在执行其他操作，完成后方可应用`, dropped: (names: string) => `${names} 的更改已不适用，已从待应用的更改中去除`, replaced: (name: string, was: string) => `${name} 原有的更改（${was}）已被取代`, addServer: '添加 server', begin: {server: '至少需要一个 server', agent: '可选，也可稍后添加'}, about: {server: '运行控制平面和 etcd，也运行工作负载', agent: '仅运行工作负载'},
         empty: '集群尚未创建', emptyText: '添加节点并指定至少一个 server 后即可创建集群。', none: '没有节点', dropHere: '将节点拖到此处，或点击“添加节点”',
         newVm: (number?: number) => number ? `新虚拟机 ${number}` : '新虚拟机',
         drag: (name: string) => `拖动 ${name}`, resize: '调整资源…', resizeTitle: (name: string) => `调整 ${name} 的资源`, diskGrows: '磁盘只能增大。',
@@ -505,7 +504,7 @@ export const zh: Messages = {
         rules: '转发规则', rulesNote: '按域名和路径将请求转发到对应的 Service。', clash: (address: string, by: string) => `${address} 已由路由 ${by} 使用，重复配置后无法确定请求的转发目标。`, anyAddress: '“所有域名”', other: '默认后端', otherNote: '未匹配任何规则的请求将转发到此处，可不设置。'
     },
     service: {
-        ways: '访问地址', host: '宿主机', inside: '集群内部', outside: '集群外部', leadsTo: '指向', closed: (names: string) => `以下节点没有可用的局域网 IP，无法通过节点地址从集群外部访问：${names}。`,
+        ways: '访问地址', inside: '集群内部', outside: '集群外部', leadsTo: '指向', closed: (names: string) => `以下节点没有可用的局域网 IP，无法通过节点地址从集群外部访问：${names}。`,
         backends: '后端', notReady: '未就绪', noBackends: '没有后端，访问该 Service 将失败。请检查选择算符和对应的容器组。',
         leading: '指向该 Service 的路由', noLeading: '暂无'
     },

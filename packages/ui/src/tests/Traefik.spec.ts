@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {describe, it} from 'node:test'
 import {parse} from 'yaml'
 import type {KubeObject} from 'shared/health'
-import {doorsOf, grantFor, hostProblem, installOrder, isChangedBeside, isOfK3s, isOver, newGateway, newSettings, portProblems, releaseOf, settingsOf, valuesWith, withHost, withoutListener, withPorts} from '../network/traefik.ts'
+import {doorsOf, entryPortsOf, grantFor, hostProblem, installOrder, isChangedBeside, isOfK3s, isOver, newGateway, newSettings, portProblems, releaseOf, settingsOf, valuesWith, withHost, withoutListener, withPorts} from '../network/traefik.ts'
 
 const balancer = (name: string, ports: number[]): KubeObject => ({metadata: {name, namespace: name}, spec: {type: 'LoadBalancer', ports: ports.map((port: number) => ({port}))}}) as unknown as KubeObject
 
@@ -95,5 +95,20 @@ describe('the Gateway of k3nest', () => {
         assert.equal(isOver(grant, [plain, {...used, metadata: {...used.metadata, name: 'second'}}]), false)
         assert.equal(isOver(grant, [{...used, metadata: {...used.metadata, namespace: 'elsewhere'}}]), true, 'it lets in those of one namespace only')
         assert.equal(isOver({...grant, metadata: {...grant.metadata, labels: {}}}, [plain]), false, 'that of somebody else stays')
+    })
+})
+
+describe('the links to the applications', () => {
+    const by = (name: string, release: string, rest: object = {}, annotations: object = {}): KubeObject => ({metadata: {name, annotations: {'meta.helm.sh/release-name': release, 'meta.helm.sh/release-namespace': release, ...annotations}}, ...rest})
+    const ports = (...all: [string, number][]): object => ({spec: {ports: all.map(([name, port]) => ({name, port}))}})
+
+    it('have the ports of the controller, those of the default class before others', () => {
+        const traefik = by('traefik', 'traefik', ports(['web', 880], ['websecure', 8443]))
+        const nginx = by('ingress-nginx-controller', 'ingress-nginx', ports(['http', 81], ['https', 444]))
+        const classes = [by('nginx', 'ingress-nginx'), by('traefik', 'traefik', {}, {'ingressclass.kubernetes.io/is-default-class': 'true'})]
+        assert.deepEqual(entryPortsOf(classes, [nginx, traefik]), {http: 880, https: 8443})
+        assert.deepEqual(entryPortsOf(classes, [nginx]), {http: 81, https: 444})
+        assert.deepEqual(entryPortsOf(classes, [by('x', 'other', ports(['web', 1]))]), {http: 80, https: 443})
+        assert.deepEqual(entryPortsOf(undefined, undefined), {http: 80, https: 443})
     })
 })

@@ -4,6 +4,7 @@ import type {LanNetwork} from 'shared/lan'
 import {LanNetworkException, LanReservedException, LanTakenException} from '../exceptions/RefusedException.js'
 import {isIn, isReserved, type LanInterface, type LanPassage} from '../lib/lan.js'
 import type {VmNode} from '../lib/nodes.js'
+import type {Certificates} from './Certificates.js'
 import type {ClusterSpec} from './ClusterSpec.js'
 import type {Network} from './Network.js'
 import type {NodeRegistry} from './NodeRegistry.js'
@@ -30,6 +31,9 @@ export class LanAddresses extends Component {
 
     @Inject('network')
     protected readonly network: Pick<Network, 'lanInterfaces' | 'isTaken' | 'openLan'>
+
+    @Inject('certificates')
+    protected readonly certificates: Pick<Certificates, 'locate'>
 
     #interfaces: readonly LanInterface[] = []
 
@@ -93,7 +97,12 @@ export class LanAddresses extends Component {
         this.log.info(address ? '%s has the address %s in the local network' : '%s has no address in the local network any more', name, address ?? '')
     }
 
-    protected async check(name: string, address: string): Promise<void> {
+    /**
+     * Whether a virtual machine can have an address
+     * @param name undefined: one that is not there yet
+     * @param address
+     */
+    public async check(name: string | undefined, address: string): Promise<void> {
         const holder: VmNode | undefined = this.given.find((node: VmNode): boolean => node.lan === address && node.name !== name)
         if (holder) throw new LanTakenException('{address} is the address of {node}', {address: address, node: holder.name})
         await this.apply()
@@ -109,6 +118,7 @@ export class LanAddresses extends Component {
     protected apply(): Promise<void> {
         const work = async (): Promise<void> => {
             this.#interfaces = await this.network.lanInterfaces()
+            await this.certificates.locate(this.#interfaces.find(({internal}: LanInterface): boolean => !internal)?.own)
             const passages: LanPassage[] = this.given.flatMap(({name, lan, vm}: VmNode): LanPassage[] => {
                 const network: LanInterface | undefined = this.#interfaces.find((one: LanInterface): boolean => isIn(lan!, one))
                 if (!network && this.#open.includes(`"${lan}"`)) this.log.warn('%s cannot be reached at %s any more: the container has left that network', name, lan)

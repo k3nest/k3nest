@@ -86,6 +86,8 @@ export class Certificates extends Component {
 
     #timer: NodeJS.Timeout | undefined
 
+    #own: string | undefined
+
     protected async startup(): Promise<void> {
         if (this.mode === 'off') {
             //The name only stands in links then: a wrong one is no reason to stay closed
@@ -139,7 +141,24 @@ export class Certificates extends Component {
      * The name to show in a link to the UI
      */
     public get hostname(): string {
-        return this.hostnames.find(isHostname) ?? 'localhost'
+        return this.hostnames.find(isHostname) ?? this.#own ?? 'localhost'
+    }
+
+    /**
+     * Whether the person said at which name the UI is opened
+     */
+    public get named(): boolean {
+        return this.hostnames.some(isHostname)
+    }
+
+    /**
+     * Take the address of the container itself in the local network, where it has one: people open the UI at it
+     * @param address
+     */
+    public async locate(address: string | undefined): Promise<void> {
+        if (address === this.#own) return
+        this.#own = address
+        if (this.mode === 'self') await this.refresh()
     }
 
     /**
@@ -184,7 +203,7 @@ export class Certificates extends Component {
      */
     protected async ensure(): Promise<void> {
         await mkdir(this.directory, {recursive: true, mode: 0o700})
-        const names: string[] = ['localhost', '127.0.0.1', ...this.hostnames]
+        const names: string[] = ['localhost', '127.0.0.1', ...this.#own ? [this.#own] : [], ...this.hostnames]
             .map(canonicalName)
             .filter((name: string, index: number, all: string[]): boolean => all.indexOf(name) === index)
         for (const name of names) if (!isHostname(name)) throw new Error(`"${name}" in UI_HOSTNAMES is neither a host name nor an address`)

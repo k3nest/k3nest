@@ -226,7 +226,8 @@ export interface ClusterRanges {
  * One change of the structure of the cluster, as a person puts it together on the page
  */
 export type StructureChange =
-    | { do: 'add', role: NodeRole, count: number, cpus?: number, memory?: number, disk?: string }
+    //lan: its address in the local network, of one machine only
+    | { do: 'add', role: NodeRole, count: number, cpus?: number, memory?: number, disk?: string, lan?: string }
     | { do: 'join', machine: MachineOrder }
     | { do: 'role', node: string, role: NodeRole }
     | { do: 'resize', node: string, cpus: number, memory: number, disk: string }

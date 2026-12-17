@@ -2,10 +2,12 @@
 
 import type {ReactNode} from 'react'
 import {ArrowUpRight} from 'lucide-react'
+import type {NodeView} from 'shared'
 import {DEFAULT_LAYER, type EntryView, type Layout, type WorkloadView} from 'shared/health'
-import {ingressPorts} from '../api/session'
-import {useLayout} from '../data/store'
-import {hrefOf, type IngressPorts} from '../lib/entry'
+import {useLayout, useNodes} from '../data/store'
+import {hrefOf, type EntryPorts} from '../lib/entry'
+import {useEntryPorts} from '../network/asking'
+import {seenAs} from '../network/ways'
 import {useWords, type Words} from '../i18n'
 import {Age} from '../parts/Age'
 import {Fold} from '../parts/Fold'
@@ -43,13 +45,14 @@ export function StateBlock({workload: one}: { workload: WorkloadView }) {
 export function WorkloadFacts({workload: one, entries}: { workload: WorkloadView, entries: EntryView[] }) {
     const {t, format} = useWords()
     const row = (name: string, value: ReactNode): ReactNode => <><dt>{name}</dt><dd>{value}</dd></>
-    const ports: IngressPorts = ingressPorts.use()
+    const ports: EntryPorts = useEntryPorts()
+    const nodes: NodeView[] = useNodes()
     const layout: Layout = useLayout(one.namespace)
     const mine: EntryView[] = entries.filter((each: EntryView) => each.workload === one.name)
     return (
         <dl className={s.facts}>
             {row(t.workload.image, [...new Set(one.images)].map((image: string) => <code key={image}>{image}</code>))}
-            {mine.length ? row(t.workload.entry, mine.map((each: EntryView) => each.port !== undefined ? <code key={`${each.host}${each.port}`}>{each.host === '*' ? t.facts.anyNode : each.host}:{each.port}</code> : <a key={each.host + each.path} className={s.link} href={hrefOf(each, ports)} target="_blank" rel="noreferrer"><code>{each.host}{each.path === '/' ? '' : each.path}</code><ArrowUpRight size={13} aria-hidden/></a>))
+            {mine.length ? row(t.workload.entry, mine.map((each: EntryView) => each.port !== undefined ? <code key={`${each.host}${each.port}`}>{each.host === '*' ? t.facts.anyNode : seenAs(each.host, nodes)}:{each.port}</code> : <a key={each.host + each.path} className={s.link} href={hrefOf(each, ports)} target="_blank" rel="noreferrer"><code>{each.host}{each.path === '/' ? '' : each.path}</code><ArrowUpRight size={13} aria-hidden/></a>))
                 : row(t.workload.service, one.service ? t.workload.inside : t.workload.noService)}
             {one.changedAt ? row(t.workload.changed, <><Age at={one.changedAt} form="ago"/> <span className={s.faint}>{format.moment(one.changedAt)}</span></>) : null}
             {one.application ? row(t.grouping.application, one.application) : null}

@@ -3,21 +3,21 @@ import type {EntryView} from 'shared/health'
 /**
  * The ports people reach the applications of the cluster at
  */
-export interface IngressPorts {
+export interface EntryPorts {
     http: number
     https: number
 }
 
 /**
- * The usual ones, where nobody has told others: the demonstration
+ * The usual ones, until it is known which the ingress controller has
  */
-export const USUAL: IngressPorts = {http: 80, https: 443}
+export const USUAL: EntryPorts = {http: 80, https: 443}
 
 /**
- * Where an entry leads. Its port is said where it is not the one a browser takes by itself: 80 and 443 of this host belong to
- * k3nest
+ * Where an entry leads: to the ingress controller, at the port it has on the nodes. That is said where it is not the one a browser takes
+ * by itself
  */
-export function hrefOf({host, path, tls}: Pick<EntryView, 'host' | 'path' | 'tls'>, ports: IngressPorts = USUAL): string {
+export function hrefOf({host, path, tls}: Pick<EntryView, 'host' | 'path' | 'tls'>, ports: EntryPorts = USUAL): string {
     const port: number = tls ? ports.https : ports.http
     return `${tls ? 'https' : 'http'}://${host}${port === (tls ? USUAL.https : USUAL.http) ? '' : `:${port}`}${path}`
 }

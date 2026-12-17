@@ -327,12 +327,12 @@ describe('Nodes behind the door', {timeout: 60000}, (): void => {
         //What is in the address of a write is not read: addresses are logged, and can be sent by a link
         assert.strictEqual(outcome(await alice.send('/api/nodes/node2/rebuild?plan=h', {method: 'POST'})), '400 E_INVALID_VALUE')
         ordered.length = 0
-        const sent: Request = post({changes: [{do: 'add', role: 'server', disk: '30G', node: 'x', machine: undefined}, {do: 'remove', node: 'node2', role: 'agent'}], plan: HASH, allow: ['node2/unmanaged'], confirm: 'node2'})
+        const sent: Request = post({changes: [{do: 'add', role: 'server', disk: '30G', lan: '192.168.1.60', node: 'x', machine: undefined}, {do: 'remove', node: 'node2', role: 'agent'}], plan: HASH, allow: ['node2/unmanaged'], confirm: 'node2'})
         assert.strictEqual(outcome(await alice.send('/api/structure', sent)), '202')
-        assert.deepStrictEqual(ordered, [['structure', [{do: 'add', role: 'server', count: 1, disk: '30G'}, {do: 'remove', node: 'node2'}], {by: {kind: 'user', name: 'alice'}, plan: HASH, allow: ['node2/unmanaged'], confirm: 'node2'}]])
+        assert.deepStrictEqual(ordered, [['structure', [{do: 'add', role: 'server', count: 1, disk: '30G', lan: '192.168.1.60'}, {do: 'remove', node: 'node2'}], {by: {kind: 'user', name: 'alice'}, plan: HASH, allow: ['node2/unmanaged'], confirm: 'node2'}]])
         //A change without what belongs to it is refused before anything is read
         ordered.length = 0
-        for (const wrong of [{do: 'add'}, {do: 'role', node: 'node2'}, {do: 'resize', node: 'node2', cpus: 2}, {do: 'remove'}, {do: 'join'}, {do: 'restart', node: 'node2'}, {do: 'add', role: 'agent', cpus: 0}, {do: 'add', role: 'agent', cpus: 1.5}, {do: 'add', role: 'agent', memory: 1}, {do: 'add', role: 'agent', disk: '20G,x=y'}, {do: 'add', role: 'agent', disk: '20'}, {do: 'add', role: 'agent', count: 100}, {do: 'add', role: 'boss'}, {do: 'role', node: '../x', role: 'server'}]) assert.strictEqual(outcome(await alice.send('/api/structure', change(wrong))), '400 E_INVALID_VALUE', JSON.stringify(wrong))
+        for (const wrong of [{do: 'add'}, {do: 'add', role: 'agent', lan: '192.168.1'}, {do: 'role', node: 'node2'}, {do: 'resize', node: 'node2', cpus: 2}, {do: 'remove'}, {do: 'join'}, {do: 'restart', node: 'node2'}, {do: 'add', role: 'agent', cpus: 0}, {do: 'add', role: 'agent', cpus: 1.5}, {do: 'add', role: 'agent', memory: 1}, {do: 'add', role: 'agent', disk: '20G,x=y'}, {do: 'add', role: 'agent', disk: '20'}, {do: 'add', role: 'agent', count: 100}, {do: 'add', role: 'boss'}, {do: 'role', node: '../x', role: 'server'}]) assert.strictEqual(outcome(await alice.send('/api/structure', change(wrong))), '400 E_INVALID_VALUE', JSON.stringify(wrong))
         assert.strictEqual(outcome(await alice.send('/api/structure', change())), '400 E_INVALID_VALUE', 'no change')
         assert.deepStrictEqual(ordered, [])
     })

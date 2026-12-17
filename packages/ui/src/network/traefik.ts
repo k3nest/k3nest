@@ -1,8 +1,9 @@
 import {parse, stringify} from 'yaml'
 import {TRAEFIK} from 'shared/helm'
-import type {KubeObject, SecretName} from 'shared/health'
+import {isDefaultIngressClass, type KubeObject, type SecretName} from 'shared/health'
 import type {HelmOrder, HelmTarget} from '../helm/model'
 import {HOST, isPort, setAt} from '../edit/objects.ts'
+import {USUAL, type EntryPorts} from '../lib/entry.ts'
 import {portsOf, type OpenPort} from './ports.ts'
 
 /*
@@ -138,6 +139,27 @@ export function doorsOf(service: KubeObject | undefined, workload: KubeObject | 
         const inner: number | undefined = typeof targetPort === 'number' ? targetPort : inside.find((one: Named) => one.name === targetPort)?.containerPort
         return inner ? [{name, inner, outer: port}] : []
     })
+}
+
+/**
+ * The ports of the nodes at which the ingress controller takes the requests for the applications: those of the Service that was
+ * installed with its class, the default one first. The usual ones while it is not known. One controller is the rule: with several, the
+ * links to what the others serve have the ports of the first one
+ */
+export function entryPortsOf(classes: readonly KubeObject[] = [], services: readonly KubeObject[] = []): EntryPorts {
+    for (const one of classes.toSorted((first, second) => Number(isDefaultIngressClass(second)) - Number(isDefaultIngressClass(first)))) {
+        const release: HelmTarget | undefined = releaseOf(one)
+        const service: KubeObject | undefined = release && services.find((each: KubeObject) => {
+            const of: HelmTarget | undefined = releaseOf(each)
+            return of?.release === release.release && of.namespace === release.namespace
+        })
+        if (!service) continue
+        const ports = (service.spec?.ports ?? []) as { name?: string, port: number }[]
+        //As the charts of Traefik and of ingress-nginx name them
+        const portOf = (names: readonly string[], usual: number): number => ports.find(({name = ''}) => names.includes(name))?.port ?? usual
+        return {http: portOf(['web', 'http'], USUAL.http), https: portOf(['websecure', 'https'], USUAL.https)}
+    }
+    return USUAL
 }
 
 /**

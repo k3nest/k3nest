@@ -6,7 +6,8 @@ import {KINDS, pathOfKind} from '../data/kinds'
 import type {ListState} from '../data/list'
 import {orders, useList, useNodes} from '../data/store'
 import type {HelmTarget} from '../helm/model'
-import {doorsOf, INSTANCE, newGateway, TRAEFIK_CONTROLLER} from './traefik'
+import type {EntryPorts} from '../lib/entry'
+import {doorsOf, entryPortsOf, INSTANCE, newGateway, TRAEFIK_CONTROLLER} from './traefik'
 
 /**
  * The classes of ingress controllers there are. undefined as long as it is not known
@@ -108,4 +109,13 @@ export function useRoutesOf({spec}: KubeObject): { routes: readonly KubeObject[]
         const found: readonly KubeObject[] = (routes ?? []).filter(({metadata, spec: of}: KubeObject) => ((of?.parentRefs ?? []) as { name: string, namespace?: string }[]).some(({name, namespace = metadata.namespace}) => ids.has(`${namespace}/${name}`)))
         return {routes: found, without: !!mine.length && !!gateways && !ids.size}
     }, [spec?.controller, classes, gateways, routes])
+}
+
+/**
+ * The ports of the nodes the ingress controller takes requests at, for the links to the applications
+ */
+export function useEntryPorts(): EntryPorts {
+    const classes: readonly KubeObject[] | undefined = useIngressClasses()
+    const services: ListState = useList({path: pathOfKind(KINDS.services), fieldSelector: 'spec.type=LoadBalancer'})
+    return useMemo(() => entryPortsOf(classes, services.items), [classes, services.items])
 }

@@ -12,8 +12,8 @@ const ATTEMPTS: number = 400
 const INTERVAL: number = 3000
 
 /**
- * The kubeconfig of the administrator, copied from node 1 to the storage. Its server is https://127.0.0.1:6443, what
- * publishing the port with -p 127.0.0.1:6443:6443 gives. It opens the whole cluster: it is never logged
+ * The kubeconfig of the administrator, copied from node 1 to the storage. Its server is https://127.0.0.1:6443, where
+ * the port is published on this machine only, as in development: others get theirs on the page Credentials. It opens the whole cluster: it is never logged
  */
 export class Kubeconfig extends Component {
     @Inject('log')

@@ -1,4 +1,8 @@
+import {useEffect, useState} from 'react'
+import type {Reason} from 'shared'
 import type {LanNetwork} from 'shared/lan'
+import {reasonOf} from '../api/http'
+import {orders, usePermission} from '../data/store'
 
 /**
  * The addresses of the virtual machines in the local network
@@ -14,11 +18,23 @@ export interface LanApi {
     set(node: string, address: string | undefined): Promise<unknown>
 }
 
+const NONE: readonly LanNetwork[] = []
+
 /**
- * What connects the container to the local network, with what only the person knows in angle brackets. The priority keeps the way to the
- * internet where it is: Docker goes by the names of the networks otherwise (seen, 2026-12-16)
- * @param names of what is to be filled in
+ * The networks in which a virtual machine can have an address. None while it is not known, for who may not give one, and where the
+ * container is in no other network than that of Docker: then the pages offer no address
+ * @returns the reason, when they could not be read
  */
-export const connectCommands = (names: { subnet: string, gateway: string, card: string, address: string, container: string }): string =>
-    `docker network create -d macvlan --subnet <${names.subnet}> --gateway <${names.gateway}> -o parent=<${names.card}> k3nest-lan
-docker network connect --gw-priority -1 --ip <${names.address}> k3nest-lan <${names.container}>`
+export function useLanNetworks(): { networks: readonly LanNetwork[], reason?: Reason } {
+    const [networks, setNetworks] = useState<readonly LanNetwork[]>(NONE)
+    const [reason, setReason] = useState<Reason>()
+    const api: LanApi | undefined = orders().lan
+    const may: boolean = usePermission('settings.network')
+    useEffect(() => {
+        if (!api || !may) return
+        const stop: AbortController = new AbortController()
+        api.networks(stop.signal).then((all: LanNetwork[]) => setNetworks(all.filter(({internal}: LanNetwork) => !internal)), (error: unknown) => stop.signal.aborted || setReason(reasonOf(error)))
+        return () => stop.abort()
+    }, [api, may])
+    return {networks, reason}
+}

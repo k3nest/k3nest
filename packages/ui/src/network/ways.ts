@@ -13,7 +13,7 @@ export interface Ways {
     /**
      * From other devices, with the node each address is of
      */
-    outside: { address: string, node?: string, host?: true }[]
+    outside: { address: string, node?: string }[]
     /**
      * The virtual machines that have the ports open, but no address anybody outside of the container could use
      */
@@ -24,15 +24,6 @@ export interface Ways {
     waiting: boolean
 }
 
-/**
- * The machine the container runs on, as this browser reaches it, and its ports that lead to the ports 80 and 443 of the nodes
- */
-export interface HostPorts {
-    name: string
-    http: number
-    https: number
-}
-
 interface Port {
     port: number
     nodePort?: number
@@ -41,9 +32,8 @@ interface Port {
 
 /**
  * @param nodes those of the cluster, where k3nest has made them
- * @param host undefined where the container leads nowhere: in front of a cluster it did not make
  */
-export function waysTo({metadata, spec, status}: KubeObject, nodes: readonly NodeView[], host?: HostPorts): Ways {
+export function waysTo({metadata, spec, status}: KubeObject, nodes: readonly NodeView[]): Ways {
     const {type = 'ClusterIP', clusterIP, externalName} = (spec ?? {}) as { type?: string, clusterIP?: string, externalName?: string }
     const ports = (spec?.ports ?? []) as Port[]
     const called: string = `${metadata.name}.${metadata.namespace}.svc`
@@ -58,8 +48,6 @@ export function waysTo({metadata, spec, status}: KubeObject, nodes: readonly Nod
     const mine: ReadonlySet<string> = new Set(nodes.flatMap(({address, external}: NodeView) => [address, external?.tailnet ?? ''].filter(Boolean)))
     const others: string[] = given.filter((address: string) => !mine.has(address))
     const outside: Ways['outside'] = others.flatMap((host: string) => at(host, of).map((address: string) => ({address})))
-    //The way to virtual machines that have no address of their own outside
-    if (host && balanced && given.length) for (const [inner, outer] of [[80, host.http], [443, host.https]]) if (ports.some(({port, protocol = 'TCP'}: Port) => port === inner && protocol === 'TCP')) outside.push({address: `${host.name}:${outer}`, host: true})
     const closed: string[] = []
     const open: readonly NodeView[] = balanced ? nodes.filter(({address, external}: NodeView) => given.includes(address) || given.includes(external?.tailnet ?? '')) : nodes
     for (const node of open) {
@@ -68,4 +56,14 @@ export function waysTo({metadata, spec, status}: KubeObject, nodes: readonly Nod
         else outside.push(...at(value, of).map((address: string) => ({address, node: node.name})))
     }
     return {inside, outside, closed, waiting: balanced && !given.length}
+}
+
+/**
+ * An address the cluster knows a node by, as other devices reach it. A machine that has none for them is called by its name
+ */
+export function seenAs(address: string, nodes: readonly NodeView[]): string {
+    const node: NodeView | undefined = nodes.find((one: NodeView) => one.address === address || one.external?.tailnet === address)
+    if (!node) return address
+    const {kind, value}: NodeAddress = addressesOf(node)[0]
+    return kind === 'cluster' && node.kind === 'vm' ? node.name : value
 }

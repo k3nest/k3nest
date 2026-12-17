@@ -54,7 +54,7 @@ function noteOf(change: StructureChange, nodes: readonly NodeView[], words: Word
     const node: NodeView | undefined = 'node' in change ? nodes.find(({name}: NodeView) => name === change.node) : undefined
     if (change.do === 'remove') return node?.kind === 'vm' ? t.structure.step.destroyed : t.structure.step.unregistered
     const size: Size = {cpus: change.cpus ?? 0, memory: change.memory ?? 0, disk: gibibytesOf(change.disk ?? '')}
-    if (change.do === 'add') return t.structure.step.machine(sizeText(size, words))
+    if (change.do === 'add') return [t.structure.step.machine(sizeText(size, words)), ...change.lan ? [`${t.nodes.addresses.lan} ${change.lan}`] : []].join(' · ')
     const was: Size | undefined = node && sizeOf(node)
     return was ? t.structure.step.sizes(sizeText(was, words), sizeText(size, words)) : sizeText(size, words)
 }

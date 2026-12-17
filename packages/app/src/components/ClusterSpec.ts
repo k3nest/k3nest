@@ -3,7 +3,7 @@ import {Configurable} from 'lakutata/decorator/di'
 import type {Architecture} from 'shared'
 import {POD_RANGE, SERVICE_RANGE} from 'shared/structure'
 import {SetupException} from '../exceptions/SetupException.js'
-import {INGRESS_PORTS, RUN_DIRECTORY} from '../lib/constants.js'
+import {RUN_DIRECTORY} from '../lib/constants.js'
 import type {FixedNetwork, MachineSize} from '../lib/nodes.js'
 import {CACHE_PORT, CACHE_SIZE, CACHED_REGISTRIES, REGISTRY_LIST, REGISTRY_NAME} from '../lib/imageCache.js'
 import {isNetwork, overlap} from '../lib/ranges.js'
@@ -105,15 +105,6 @@ export class ClusterSpec extends Component {
      */
     @Configurable(DTO.Number().port())
     public readonly apiPort: number = 6443
-
-    /**
-     * The ports of the container forwarded to the ports 80 and 443 of the cluster, where k3s has its ingress; 0 for none
-     */
-    @Configurable(DTO.Number().integer().min(0).max(65535))
-    public readonly httpPort: number = INGRESS_PORTS.http
-
-    @Configurable(DTO.Number().integer().min(0).max(65535))
-    public readonly httpsPort: number = INGRESS_PORTS.https
 
     /**
      * The k3s release of a new cluster. The nodes that have k3s keep their version, and the ones added get the version of

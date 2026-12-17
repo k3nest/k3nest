@@ -36,10 +36,9 @@ describe('Network', (): void => {
             await container.registerNamed('spec', ClusterSpec, ports)
             return container.build(Network, {ownPorts: {UI_PORT: 80, CONTROL_PORT: 7070}}).finally((): Promise<void> => container.destroy())
         }
-        const {forwardedPorts} = await build({httpPort: 0, apiPort: 7443})
-        assert.deepStrictEqual(forwardedPorts, [['API_PORT', 7443, 6443], ['HTTPS_PORT', 8443, 443]])
-        await assert.rejects(build({httpPort: 80}), {errno: 'E_SETUP', message: /HTTP_PORT is 80, and so is UI_PORT/})
+        const {forwardedPorts} = await build({apiPort: 7443})
+        assert.deepStrictEqual(forwardedPorts, [['API_PORT', 7443, 6443]], 'nothing of what runs in the cluster')
         await assert.rejects(build({apiPort: 7070}), {errno: 'E_SETUP', message: /API_PORT is 7070, and so is CONTROL_PORT/})
-        await assert.rejects(build({apiPort: 8443}), {errno: 'E_SETUP', message: /API_PORT is 8443, and so is HTTPS_PORT/})
+        await assert.rejects(build({apiPort: 80}), {errno: 'E_SETUP', message: /API_PORT is 80, and so is UI_PORT/})
     })
 })

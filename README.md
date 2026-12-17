@@ -32,19 +32,28 @@ npm run docker:build   # build the image k3nest:<version>
 
 ## Running it
 
-On a Linux host with KVM (so far verified with nested virtualization on an Apple silicon Mac, not yet on a real Linux host):
+On a Linux host with KVM (so far verified with nested virtualization on an Apple silicon Mac, not yet on a real Linux host). The
+container gets an address of its own in your local network, and so can each of its virtual machines. Put in your own values for what is
+in angle brackets:
 
 ```bash
-docker run -d --name k3nest -v k3nest:/storage \
+docker network create -d macvlan --subnet <subnet> --gateway <gateway> -o parent=<network card> k3nest-lan
+docker run -d --name k3nest -v k3nest:/storage --network k3nest-lan --ip <address of k3nest> \
   --device /dev/kvm --device /dev/vhost-net --device /dev/net/tun --cap-add NET_ADMIN \
-  -p 80:80 -p 127.0.0.1:6443:6443 -p 41641:41641/udp --stop-timeout 180 k3nest:0.0.1
-# http://localhost: sign in as admin with the password k3nest, and choose a password of your own at once
+  --stop-timeout 180 k3nest:0.0.1
+# On another device, http://<address of k3nest>: sign in as admin with the password k3nest, and choose a password of your own at once
 docker exec k3nest k3nest node add --role server --yes                    # or on the page Nodes: a new cluster has no node
 docker exec k3nest k3nest node list                                       # its nodes; "k3nest status" for a program
-kubectl --kubeconfig <(docker exec k3nest cat /storage/cluster/kubeconfig) get nodes
 docker stop k3nest                                                        # powers the nodes off, then exits with 0
 ```
 
+- The container is for managing the cluster: the UI is on port 80, the Kubernetes API on 6443. What runs in the cluster is reached at
+  the addresses of the nodes (see Addresses in the local network). A new cluster has no ingress controller: install Traefik on the page
+  Network, which needs no internet, or any other one with Helm.
+- Take addresses that your router does not give out by itself. macvlan needs a wired card as a rule: most Wi-Fi networks refuse it.
+- The host itself does not reach the addresses in this network: that is how macvlan works. Other devices do.
+- Without a local network, to try k3nest on one machine, publish the ports instead of giving `--network` and `--ip`:
+  `-p 127.0.0.1:80:80 -p 127.0.0.1:6443:6443`. The virtual machines have no addresses outside the container then.
 - A new cluster is empty. Its nodes are the ones you add, with the role you give them: virtual machines of this host, machines
   of your own elsewhere (see External nodes), or both. The first server makes the cluster.
 - The first node to be added downloads an Ubuntu cloud image (about 620 MB) and a k3s release with its images (about 230 MB) into
@@ -52,15 +61,13 @@ docker stop k3nest                                                        # powe
 - A node whose installation fails or is interrupted, be it by a `docker stop`, is reported and left alone, while the others
   go on. `k3nest node list` says why. Rebuild it, or remove it. A server that was not finished is switched on with the others
   all the same: etcd may count it already, and then needs it to have a majority.
-- The container needs a network of its own: it refuses to start with `--network host`.
-- Add `-p 8080:8080 -p 8443:8443` to reach the applications of the cluster from outside, HTTP and HTTPS. A new cluster has no
-  ingress controller: install Traefik on the page Network, which needs no internet, or any other one with Helm.
-  Both ports lead to a server. 80 is the management UI.
+- It refuses to start with `--network host`.
 - Helm begins with the chart repositories of cert-manager (`jetstack`), Prometheus (`prometheus-community`), Grafana
   (`grafana-community`), CloudNativePG (`cnpg`), Valkey (`valkey`) and the storage drivers for NFS and SMB (`csi-driver-nfs`,
   `csi-driver-smb`), which the page Storage installs. They are written down at the first start, and their
   indexes are read after it, or at a later start where there was no internet. One that is removed does not come back.
-- UDP 41641 is for external nodes. Most connections are direct without it too; it helps where both sides are behind a strict NAT.
+- External nodes connect to UDP 41641 of the container. Most connections are direct without that port too; it helps where both sides are
+  behind a strict NAT.
 - `--stop-timeout 180` matters: with the 10 seconds Docker gives by default, the nodes are killed before they have
   powered off.
 - Without `/dev/kvm` the nodes run on software emulation, which is much slower.
@@ -79,8 +86,7 @@ On the page Credentials an administrator makes a kubeconfig for `kubectl`, Lens,
 administrator, to view the whole cluster, or to view or edit one namespace, for a day up to a year or until it is revoked.
 k3nest shows it once and does not keep it. Each one can be revoked alone, at once. The tools speak to the API server itself. A server that is an external
 node is reached right at its own port 6443, also while k3nest is off. One that is a virtual machine is reached through the port
-6443 of the container: publish it with `-p 6443:6443` for other machines, not only `127.0.0.1`, and set `API_PUBLIC_PORT` when it
-is another one outside.
+6443 of the container. Where that port is published under another number, set `API_PUBLIC_PORT`.
 
 ### Nodes
 
@@ -117,24 +123,12 @@ docker exec k3nest k3nest operation <id> cancel               # or continue, for
 
 ### Addresses in the local network
 
-The virtual machines are in a network inside the container. To let other devices reach what runs on each of them, such as a proxy
-that spreads the requests over the nodes, give them addresses in your local network. Connect the container to it once, on a Linux
-host, with your own values:
-
-```bash
-docker network create -d macvlan --subnet 192.168.1.0/24 --gateway 192.168.1.1 -o parent=eth0 k3nest-lan
-docker network connect --gw-priority -1 --ip 192.168.1.50 k3nest-lan k3nest   # Docker 28 or later
-```
-
-Then set the address of each machine on its page in the UI. Take addresses that your router does not give out by itself.
+Each virtual machine can have an address in the local network of the container: enter it when you add the machine, or on its page. Other
+devices then reach what runs on this node there, be it a browser or a proxy that spreads the requests over the nodes.
 
 - Every port of the node is open there: those of Services of the types `NodePort` and `LoadBalancer`, whatever they are. Closed are
   22, 2379 to 2381, 6443, 10248 to 10260 and 8472/udp. The applications see the address of the device that asks.
-- The container is in your local network too then, with the management UI on port 80 of its own address.
-- The host itself does not reach these addresses: that is how macvlan works. Other devices do, and other containers in `k3nest-lan`.
-- macvlan needs a wired card as a rule: most Wi-Fi networks refuse it.
-- Connect a container that you make anew as well: the addresses are kept, and work again once it is in the network. Without
-  `--gw-priority -1` the way to the internet may move to the local network, depending on the names of the networks.
+- The addresses are kept with the nodes. They work as long as the container is in the network they are of.
 
 ### External nodes
 
@@ -177,8 +171,6 @@ be added again only once they are taken off there.
 | `POD_CIDR`, `SERVICE_CIDR` | `10.42.0.0/16`, `10.43.0.0/16` | The addresses of the pods and of the services. Fixed once there is a node; until then they can be chosen on the page Nodes too |
 | `API_PORT` | `6443` | The port of the container forwarded to the Kubernetes API |
 | `API_PUBLIC_PORT` | as `API_PORT` | The port it is published at, for the addresses in new credentials |
-| `HTTP_PORT`, `HTTPS_PORT` | `8080`, `8443` | The ports of the container forwarded to the ports 80 and 443 of the cluster, where its ingress controller listens; `0` for none |
-| `HTTP_PUBLIC_PORT`, `HTTPS_PUBLIC_PORT` | the same | The ports of the host you published them at, for the links to the applications: `80` with `-p 80:8080` |
 | `IMAGE_CACHE_SIZE` | `20` | The most the image cache keeps under `/storage/cache/images`, in GiB; `0` for no cache. The nodes pull through it, and from the registry itself where it is not there or cannot be reached; a supervisor that hangs makes pulls wait. It keeps only what is read without a password. It does not look at the free space of the volume, which the disks of the nodes share |
 | `IMAGE_CACHE_REGISTRIES` | `docker.io,registry.k8s.io,ghcr.io,quay.io` | The registries it stands in for. Nodes made before a change keep the list they were made with |
 | `SHUTDOWN_TIMEOUT` | `150` | How long the nodes have to power off, in seconds; keep it 20 or more under the stop timeout |
@@ -221,19 +213,18 @@ of Samba, not yet with one of Microsoft.
 ### The management UI
 
 - A new k3nest has one account, `admin` with the password `k3nest`. Everybody knows that password, so nothing works before it is
-  changed. Sign in before others can reach the port, or publish it at first on the machine itself only.
+  changed. Sign in as soon as it runs: until then anybody in the network can.
 - `k3nest admin link` prints a link that works once, within 15 minutes. It sets a new password for an administrator who has forgotten
   it, or opens an emergency session of an hour.
 - Administrators give each user a role on the page Users and permissions. A viewer sees everything but the content of Secrets. An
   operator can also start nodes, and change what is in the namespaces chosen for that operator, Secrets included: who can create pods
   there can become root on a node. An administrator can do everything. k3nest keeps this in `/storage/ui`, and Kubernetes enforces
   it: each such namespace gets a RoleBinding named `k3nest:operators`.
-- `-p 80:80` gives the UI to your network, `-p 127.0.0.1:80:80` to the machine itself only. Where port 80 of the host is taken,
-  publish another one and name it in `UI_PUBLIC_PORT`: `-p 8000:80 -e UI_PUBLIC_PORT=8000`. With `UI_HOSTNAMES` the links
-  are right from other machines too.
+- The links are made with the address of the container in the local network, or with the first name in `UI_HOSTNAMES`. Where the port is
+  published under another number, name it in `UI_PUBLIC_PORT`: `-p 127.0.0.1:8000:80 -e UI_PUBLIC_PORT=8000`.
 - Over HTTP, passwords and everything on the pages cross the network as they are: fine on the machine itself and in a network
-  you trust. Use HTTPS elsewhere: a reverse proxy in front of k3nest (see `UI_TRUSTED_PROXIES`), or `UI_TLS` with
-  `-p 443:443`.
+  you trust. Use HTTPS elsewhere: a reverse proxy in front of k3nest (see `UI_TRUSTED_PROXIES`), or `UI_TLS`,
+  which opens the UI on port 443.
 - With `UI_TLS=self` the browser does not know the CA of k3nest and warns. Compare the fingerprint with the one `k3nest admin link`
   prints, or install `https://<address>/ca.crt` on your devices: it is good for your `UI_HOSTNAMES` and for private addresses
   only. A host name added later needs a new CA, which has to be installed again; a private address does not.
@@ -241,14 +232,13 @@ of Samba, not yet with one of Microsoft.
 - The built-in accounts are in `/storage/ui/accounts.ldif`, and who did what in `/storage/audit`, for twelve months. When the accounts
   are damaged or missing, or the file that says who may do what, `k3nest admin restore-accounts` takes their copy, which is as new as the
   last change.
-- Give the UI a host name of its own if you can: browsers send the cookies of a host to all its ports, also to the applications
-  of the cluster on 8080 and 8443. The cookie alone opens nothing.
+- Give the UI a host name of its own if you use one: browsers send the cookies of a host to all its ports. The cookie alone opens nothing.
 - `UI_TRUSTED_PROXIES` names the proxies whose word is taken for who asks and whether HTTPS is used. Never name the gateway of
   the Docker network, nor a whole network with it, while the port of the UI is published: what comes in through a published
   port can have the address of that gateway, and anybody could then claim any address. Give the proxy a fixed address in a
   network of its own, name only that, and do not publish the port.
-- The nodes and their pods cannot reach the UI inside the container. On the host, k3nest closes the ways it knows to the port
-  you publish, the gateway of Docker and the addresses in `UI_HOSTNAMES`, but not the others: there they are like any machine
+- The nodes and their pods cannot reach the UI inside the container. Where you publish its port on the host instead, k3nest closes the
+  ways it knows to that port, the gateway of Docker and the addresses in `UI_HOSTNAMES`, but not the others: there they are like any machine
   in your network, and the sign-in has to hold.
 - What is ordered and decided about nodes is in the audit log too, with who did it. Removing a node, or rebuilding one that
   works, asks for the password again.

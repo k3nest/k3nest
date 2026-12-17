@@ -191,10 +191,6 @@ export interface SessionView {
      */
     build: string
     /**
-     * The ports people reach the applications of the cluster at: 80 and 443 belong to these pages
-     */
-    ingress: { http: number, https: number }
-    /**
      * The address of the cluster, when k3nest did not make it but is connected to it: its machines are not for k3nest to manage
      */
     outside?: string

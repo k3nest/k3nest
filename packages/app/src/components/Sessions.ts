@@ -295,7 +295,7 @@ export class Sessions extends Component {
      * @param session
      * @param served what the pages are told about where they are
      */
-    public view(session: Session, served: Pick<SessionView, 'build' | 'ingress'>): SessionView {
+    public view(session: Session, served: Pick<SessionView, 'build' | 'outside'>): SessionView {
         const {identity, freshFor, idleFor, endsIn, mustChangePassword} = session as ActiveSession
         const now: number = Date.now()
         const at = (left: number): string => new Date(now + left).toISOString()

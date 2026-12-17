@@ -14,7 +14,7 @@ export interface Size {
  * own for a node that is not there yet. What enters a machine is kept in the memory of the page only
  */
 export type Draft = { id: string } & (
-    | { do: 'add', role: NodeRole, size: Size }
+    | { do: 'add', role: NodeRole, size: Size, lan?: string }
     | { do: 'join', machine: MachineOrder }
     | { do: 'role', role: NodeRole }
     | { do: 'resize', size: Size }
@@ -133,9 +133,10 @@ export function changesOf(drafts: readonly Draft[]): StructureChange[] {
             const size = {cpus, memory, disk: `${disk}G`}
             if (draft.do === 'resize') changes.push({do: 'resize', node: draft.id, ...size})
             else {
-                const like = changes.find((change: StructureChange) => change.do === 'add' && change.role === draft.role && change.cpus === cpus && change.memory === memory && change.disk === size.disk)
+                //One with an address of its own is like no other
+                const like = draft.lan ? undefined : changes.find((change: StructureChange) => change.do === 'add' && !change.lan && change.role === draft.role && change.cpus === cpus && change.memory === memory && change.disk === size.disk)
                 if (like?.do === 'add') like.count++
-                else changes.push({do: 'add', role: draft.role, count: 1, ...size})
+                else changes.push({do: 'add', role: draft.role, count: 1, ...size, ...draft.lan ? {lan: draft.lan} : {}})
             }
         }
     }

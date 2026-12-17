@@ -4,11 +4,9 @@ import {useMemo, useState, type ReactNode} from 'react'
 import {Check, Copy} from 'lucide-react'
 import type {NodeView} from 'shared'
 import type {KubeObject} from 'shared/health'
-import {ingressPorts, useOutside} from '../api/session'
 import {useNodes} from '../data/store'
 import {useWords} from '../i18n'
 import {copyText} from '../lib/copy'
-import type {IngressPorts} from '../lib/entry'
 import {Link} from '../lib/Link'
 import {IconPush} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
@@ -29,16 +27,14 @@ function Address({address, children}: { address: string, children?: ReactNode })
 export function Addresses({service, inside}: { service: KubeObject, inside?: boolean }) {
     const {t, format} = useWords()
     const nodes: NodeView[] = useNodes()
-    const outside: boolean = !!useOutside()
-    const {http, https}: IngressPorts = ingressPorts.use()
-    const ways: Ways = useMemo(() => waysTo(service, nodes, outside ? undefined : {name: location.hostname, http, https}), [service, nodes, outside, http, https])
+    const ways: Ways = useMemo(() => waysTo(service, nodes), [service, nodes])
     const other: boolean = service.spec?.type === 'ExternalName'
     return (
         <>
             {ways.outside.length || ways.closed.length || ways.waiting ? (
                 <div className={s.ways}>
                     <h3>{other ? t.service.leadsTo : t.service.outside}</h3>
-                    <ul className={s.rows}>{ways.outside.map(({address, node, host}) => <Address key={`${node}/${address}`} address={address}>{node ? <Link href={nodeHref(node)}>{node}</Link> : host ? t.service.host : null}</Address>)}</ul>
+                    <ul className={s.rows}>{ways.outside.map(({address, node}) => <Address key={`${node}/${address}`} address={address}>{node ? <Link href={nodeHref(node)}>{node}</Link> : null}</Address>)}</ul>
                     {ways.waiting ? <p className={s.warn} role="status"><StatusMark mark="warning" size={15} silent/>{t.network.taken}</p> : null}
                     {ways.closed.length ? <p className={s.faint}>{t.service.closed(format.list(ways.closed))}</p> : null}
                 </div>

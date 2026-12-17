@@ -3,11 +3,11 @@
 import {useMemo, type RefObject} from 'react'
 import {AppWindow, ArrowUpRight, CirclePause, CirclePlay, Copy, CopyPlus, FileDown, Gauge, Image, Layers, Pencil, Play, RotateCcw, RotateCw, ScrollText, SlidersVertical, Trash2} from 'lucide-react'
 import {isInstance, type EntryView, type Running, type WorkloadView} from 'shared/health'
-import {ingressPorts} from '../api/session'
 import {askFor, type Asked} from '../change/asked'
 import {orders, useMay, useReachable, useRight} from '../data/store'
 import {copyText} from '../lib/copy'
-import {hrefOf, type IngressPorts} from '../lib/entry'
+import {hrefOf, type EntryPorts} from '../lib/entry'
+import {useEntryPorts} from '../network/asking'
 import {useScreen} from '../lib/size'
 import {useGo} from '../lib/Link'
 import {useWords, type Words} from '../i18n'
@@ -56,7 +56,7 @@ export function Actions({target, entries, onClose}: { target: { workload: Runnin
     const words: Words = useWords()
     const {t, reasons} = words
     const go = useGo()
-    const ports: IngressPorts = ingressPorts.use()
+    const ports: EntryPorts = useEntryPorts()
     const {size, touch, short} = useScreen()
     const anchor: RefObject<Element | null> = useMemo(() => ({current: target?.at ?? null}), [target])
     const one: Running | undefined = target?.workload

@@ -2,13 +2,16 @@
 
 import {useEffect, useState, type ReactNode} from 'react'
 import type {MachineOrder, NodeRole, Reason} from 'shared'
+import {LAN_ADDRESS, type LanNetwork} from 'shared/lan'
 import {reasonOf} from '../api/http'
 import type {Sizes} from '../data/model'
 import {orders, usePermission} from '../data/store'
 import {useWords} from '../i18n'
 import {AddMachine} from '../nodes/AddMachine'
 import type {MachinesApi} from '../nodes/machines'
+import {useLanNetworks} from '../nodes/lan'
 import {Choice} from '../parts/Choice'
+import {Field} from '../parts/Field'
 import {Window} from '../parts/Float'
 import {Push} from '../parts/Push'
 import {Stepper} from '../parts/Stepper'
@@ -20,7 +23,7 @@ export interface WantedPiece {
     role: NodeRole
 }
 
-export type Added = { do: 'add', role: NodeRole, size: Size } | { do: 'join', machine: MachineOrder }
+export type Added = { do: 'add', role: NodeRole, size: Size, lan?: string } | { do: 'join', machine: MachineOrder }
 
 type Kind = 'vm' | 'external'
 
@@ -52,18 +55,29 @@ function SizeFields({size, most, from, onChange}: { size: Size, most: Sizes['mos
 
 /**
  * Nodes to add to the plan: virtual machines of this host, or a machine of somebody. Nothing is made here
+ * @param given the addresses in the local network that other nodes have, or will have
  */
-export function AddPiece({wanted, taken, planned, onClose, onAdd}: { wanted: WantedPiece, taken: readonly string[], planned: boolean, onClose: () => void, onAdd: (added: Added[]) => void }) {
-    const {t} = useWords()
+export function AddPiece({wanted, taken, given, planned, onClose, onAdd}: { wanted: WantedPiece, taken: readonly string[], given: readonly string[], planned: boolean, onClose: () => void, onAdd: (added: Added[]) => void }) {
+    const {t, format} = useWords()
     const {sizes, reason} = useSizes()
     const [kind, setKind] = useState<Kind>('vm')
     const [role, setRole] = useState<NodeRole>(wanted.role)
     const [count, setCount] = useState<number>(1)
     const [chosen, setSize] = useState<Size>()
+    const [addresses, setAddresses] = useState<readonly string[]>([])
+    const [tried, setTried] = useState<boolean>(false)
+    const {networks, reason: unread} = useLanNetworks()
     const machines: MachinesApi | undefined = orders().machines
     const may: boolean = usePermission('nodes.add.external')
     const size: Size | undefined = chosen ?? sizes?.defaults
     const title: string = t.adding.title
+    const wishes: string[] = networks.length ? Array.from({length: count}, (_: unknown, i: number) => addresses[i]?.trim() ?? '') : []
+    const wrongs: (string | undefined)[] = wishes.map((address: string, i: number) => !address ? undefined : !LAN_ADDRESS.test(address) ? t.lan.wrong : given.includes(address) || wishes.indexOf(address) !== i ? t.lan.twice : undefined)
+    const add = (): void => {
+        setTried(true)
+        if (!size || wrongs.some((one) => one)) return
+        onAdd(Array.from({length: count}, (_: unknown, i: number): Added => ({do: 'add', role, size: {cpus: size.cpus, memory: size.memory, disk: size.disk}, ...wishes[i] ? {lan: wishes[i]} : {}})))
+    }
     const head: ReactNode = (
         <>
             {machines && may ? <Choice<Kind> label={t.machine.kind} value={kind} onChange={setKind} wide options={[{id: 'vm', text: t.machine.vm}, {id: 'external', text: t.machine.external}]}/> : null}
@@ -73,7 +87,7 @@ export function AddPiece({wanted, taken, planned, onClose, onAdd}: { wanted: Wan
     if (kind === 'external' && machines) return <AddMachine api={machines} title={title} head={head} role={role} taken={taken} planned={planned} onClose={onClose} onAdd={(machine: MachineOrder) => onAdd([{do: 'join', machine}])}/>
     return (
         <Window open firm onClose={onClose} title={title} width={560} foot={
-            <div className={s.foot}><Push onPress={onClose}>{t.action.cancel}</Push><Push look="main" isDisabled={!size} onPress={() => size && onAdd(Array.from({length: count}, (): Added => ({do: 'add', role, size: {cpus: size.cpus, memory: size.memory, disk: size.disk}})))}>{t.structure.plan}</Push></div>
+            <div className={s.foot}><Push onPress={onClose}>{t.action.cancel}</Push><Push look="main" isDisabled={!size} onPress={add}>{t.structure.plan}</Push></div>
         }>
             <div className={s.form}>
                 {head}
@@ -83,7 +97,11 @@ export function AddPiece({wanted, taken, planned, onClose, onAdd}: { wanted: Wan
                         <SizeFields size={size} most={sizes.most} onChange={setSize}/>
                     </div>
                 ) : reason ? null : <p className={s.dim} role="status">{t.lists.reading}</p>}
-                <Refused reason={reason}/>
+                {sizes ? wishes.map((_: string, i: number) => (
+                        <Field key={i} label={count > 1 ? t.lan.ofNumber(i + 1) : t.nodes.addresses.lan} code autoComplete="off" value={addresses[i] ?? ''} wrong={tried ? wrongs[i] : undefined}
+                            note={i === count - 1 ? t.lan.note(format.list(networks.map(({subnet}: LanNetwork) => subnet))) : undefined} onChange={(next: string) => setAddresses(Array.from({length: Math.max(count, addresses.length)}, (_old: unknown, at: number) => at === i ? next : addresses[at] ?? ''))}/>
+                )) : null}
+                <Refused reason={reason ?? unread}/>
             </div>
         </Window>
     )

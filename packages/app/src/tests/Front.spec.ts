@@ -1,7 +1,7 @@
 import {afterEach, describe, it} from 'node:test'
 import assert from 'node:assert'
 import {setTimeout as sleep} from 'node:timers/promises'
-import {ingressPorts, uiPort, webComponents} from '../config/web.js'
+import {uiPort, webComponents} from '../config/web.js'
 import {type Answer, type Browser, PASSWORD} from './fixtures/Browser.js'
 import {SupervisorProcess} from './fixtures/SupervisorProcess.js'
 
@@ -101,14 +101,18 @@ describe('The front door', {timeout: 60000}, (): void => {
     })
 
     it('tells where it can be opened', async (): Promise<void> => {
-        const link = async (env: Record<string, string>, front: object = {}): Promise<string> => {
-            ui = await SupervisorProcess.start({env: env, components: {front: front}})
+        const link = async (env: Record<string, string>, own?: string): Promise<string> => {
+            ui = await SupervisorProcess.start({env: env})
+            //What the container finds out about itself in a local network
+            if (own) await ui.call('certificates', 'locate', own)
             const {url} = (await ui.control({cmd: 'admin.link'})).payload
             const port: number = ui.port
             await ui.stop()
             return url.split('#')[0].replace(`:${port}/`, ':port/')
         }
         assert.strictEqual(await link({UI_TLS: 'off'}), 'http://localhost:port/enter/')
+        assert.strictEqual(await link({UI_TLS: 'off'}, '192.168.1.48'), 'http://192.168.1.48:port/enter/')
+        assert.strictEqual(await link({UI_TLS: 'off', UI_HOSTNAMES: 'nas.lan'}, '192.168.1.48'), 'http://nas.lan:port/enter/', 'what the person says comes first')
         assert.strictEqual(await link({UI_TLS: 'off', UI_HOSTNAMES: 'nas.lan', UI_PUBLIC_PORT: '80'}), 'http://nas.lan/enter/')
         assert.strictEqual(await link({UI_TLS: 'off', UI_HOSTNAMES: 'nas.lan:80, 192.168.1.20', UI_PUBLIC_PORT: '8081'}), 'http://192.168.1.20:8081/enter/', 'the first name is none')
         assert.strictEqual(await link({UI_TLS: 'off', UI_HOSTNAMES: 'nas.example.com', UI_TRUSTED_PROXIES: '172.18.0.7'}), 'https://nas.example.com/enter/')
@@ -116,11 +120,7 @@ describe('The front door', {timeout: 60000}, (): void => {
         assert.strictEqual(await link({UI_TLS: 'self', UI_HOSTNAMES: 'nas.lan', UI_PUBLIC_PORT: '80'}), 'https://nas.lan:80/enter/')
     })
 
-    it('has the ports of the web for itself, and the applications others', (): void => {
+    it('has the ports of the web for itself', (): void => {
         assert.deepStrictEqual([uiPort(true, {}), uiPort(true, {UI_TLS: 'off'}), uiPort(true, {UI_TLS: 'self'}), uiPort(false, {})], [80, 80, 443, 8080])
-        assert.deepStrictEqual(ingressPorts(true, {}), {http: 8080, https: 8443})
-        assert.deepStrictEqual(ingressPorts(true, {HTTP_PORT: '8000', HTTPS_PUBLIC_PORT: '443'}), {http: 8000, https: 443})
-        assert.deepStrictEqual(ingressPorts(true, {HTTP_PORT: '0', HTTPS_PORT: '0'}), {http: 80, https: 443})
-        assert.deepStrictEqual(ingressPorts(false, {HTTP_PORT: '8000'}), {http: 80, https: 443})
     })
 })

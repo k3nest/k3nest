@@ -2,14 +2,14 @@
 
 import {useMemo, useState, type ReactNode} from 'react'
 import {Inbox, PackagePlus, Star} from 'lucide-react'
+import type {NodeView} from 'shared'
 import type {KubeObject} from 'shared/health'
 import {isDefaultIngressClass} from 'shared/health'
-import {ingressPorts} from '../api/session'
 import {useKindRight} from '../change/rights'
 import {isAdministrator} from '../create/where'
 import {keyOfKind, KINDS, pathOfKind} from '../data/kinds'
 import type {ListState} from '../data/list'
-import {orders, useList, useReachable, useSnapshot} from '../data/store'
+import {orders, useList, useNodes, useReachable, useSnapshot} from '../data/store'
 import {useWords} from '../i18n'
 import {setQuery, useQuery} from '../lib/address'
 import {Choice} from '../parts/Choice'
@@ -25,6 +25,7 @@ import {Page} from '../shell/Page'
 import {useHasTraefik} from './asking'
 import {Gateways} from './Gateways'
 import {portsOf, type OpenPort} from './ports'
+import {seenAs} from './ways'
 import {releaseOf, TRAEFIK_CONTROLLER} from './traefik'
 import {TraefikWindow} from './TraefikWindow'
 import s from './Network.module.css'
@@ -74,15 +75,15 @@ function Classes({classes, ingresses}: { classes: readonly KubeObject[], ingress
 
 function Ports({ports}: { ports: OpenPort[] }) {
     const {t} = useWords()
-    const outside = ingressPorts.use()
-    const columns: Column[] = useMemo(() => [{name: t.network.service}, {name: t.editor.namespace}, {name: t.network.addresses, code: true}, {name: t.network.outside}], [t])
+    const nodes: NodeView[] = useNodes()
+    const columns: Column[] = useMemo(() => [{name: t.network.service}, {name: t.editor.namespace}, {name: t.network.addresses, code: true}], [t])
     const rows: Row[] = useMemo(() => ports.map(({port, protocol, namespace, service, addresses}: OpenPort): Row => {
         const there: boolean = addresses.length > 0
         return {
             key: `${port}/${protocol}/${namespace}/${service}`, name: `${port}/${protocol}`, href: objectHref(keyOfKind(KINDS.services), namespace, service), mark: there ? 'ok' : 'warning', ...there ? {} : {why: t.network.taken},
-            cells: [service, namespace, addresses.join(', '), there && protocol === 'TCP' && port === 80 ? String(outside.http) : there && protocol === 'TCP' && port === 443 ? String(outside.https) : '']
+            cells: [service, namespace, addresses.map((address: string) => seenAs(address, nodes)).join(', ')]
         }
-    }), [ports, outside, t])
+    }), [ports, nodes, t])
     return <DataTable label={t.network.ports} columns={columns} rows={rows} aged={false} title={t.network.port} empty={<EmptyState icon={Inbox} title={t.network.noPorts}><p>{t.network.noPortsText}</p></EmptyState>}/>
 }
 

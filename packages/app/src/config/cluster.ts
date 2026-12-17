@@ -62,8 +62,6 @@ export function clusterOptions(env: Environment): Record<string, string | number
         cacheSize: number(env.IMAGE_CACHE_SIZE),
         cacheRegistries: env.IMAGE_CACHE_REGISTRIES?.split(',').map((name: string): string => name.trim()).join(','),
         apiPort: number(env.API_PORT),
-        httpPort: number(env.HTTP_PORT),
-        httpsPort: number(env.HTTPS_PORT),
         k3sVersion: env.K3S_VERSION,
         k3sDownloadUrl: env.K3S_DOWNLOAD_URL,
         k3sInstallerUrl: env.K3S_INSTALLER_URL,

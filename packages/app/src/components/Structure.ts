@@ -3,11 +3,12 @@ import {Inject} from 'lakutata/decorator/di'
 import {createHash} from 'node:crypto'
 import {type ClusterRanges, type Finding, lossKey, type Operation, type Plan, type StructureChange, type StructurePlan} from 'shared'
 import {bringsServer, conflictsOf, isAgent, type Member, outcomeOf, stagesOf} from 'shared/structure'
-import {NotConfirmedException, PlanChangedException, RangesException, RefusedException} from '../exceptions/RefusedException.js'
+import {LanTakenException, NotConfirmedException, PlanChangedException, RangesException, RefusedException} from '../exceptions/RefusedException.js'
 import {SetupException} from '../exceptions/SetupException.js'
 import {type MachineSize, type NodeRecord} from '../lib/nodes.js'
 import type {ExternalMachines} from './ExternalMachines.js'
 import type {HostCapacity} from './HostCapacity.js'
+import type {LanAddresses} from './LanAddresses.js'
 import type {NodeLifecycle, Planned} from './NodeLifecycle.js'
 import type {NodeRegistry} from './NodeRegistry.js'
 
@@ -60,6 +61,9 @@ export class Structure extends Component {
 
     @Inject('capacity')
     protected readonly capacity: HostCapacity
+
+    @Inject('lanAddresses')
+    protected readonly lanAddresses: Pick<LanAddresses, 'check'>
 
     /**
      * The addresses of the cluster
@@ -130,6 +134,9 @@ export class Structure extends Component {
      */
     protected async read(changes: StructureChange[], signal: AbortSignal): Promise<{ plan: StructurePlan, stages: { parts: Part[], together: boolean }[] }> {
         const nodes: Member[] = this.registry.nodes.map(({name, role}: NodeRecord): Member => ({name: name, role: role}))
+        const addresses: string[] = changes.flatMap((change: StructureChange): string[] => change.do === 'add' && change.lan ? Array<string>(change.count).fill(change.lan) : [])
+        const twice: string | undefined = addresses.find((address: string, i: number): boolean => addresses.indexOf(address) !== i)
+        if (twice) throw new LanTakenException('{address} is meant for two machines', {address: twice})
         const order: number[][] = stagesOf(changes, nodes)
         const {servers, nodes: left} = outcomeOf(changes, nodes)
         const findings: Finding[] = conflictsOf(changes, nodes)
@@ -168,10 +175,11 @@ export class Structure extends Component {
     protected async part(change: StructureChange, index: number, planned: Planned, signal: AbortSignal): Promise<Part> {
         switch (change.do) {
             case 'add': {
-                const {role, count, cpus, memory, disk} = change
+                const {role, count, cpus, memory, disk, lan} = change
+                if (lan) await this.lanAddresses.check(undefined, lan)
                 const size: Partial<MachineSize> = {...cpus === undefined ? {} : {cpus: cpus}, ...memory === undefined ? {} : {memory: memory}, ...disk === undefined ? {} : {disk: disk}}
                 const plan: Plan = await this.lifecycle.planAdd(size, count, role, signal, planned)
-                return {change: index, nodes: String(plan.findings.find(({code}: Finding): boolean => code === 'NAMES')?.params?.names ?? '').split(', ').filter(Boolean), plan: plan, start: (by: Operation['by'], after: string[]): Promise<Operation[]> => this.lifecycle.enlist(size, count, role, by, {force: false, after: after}, signal)}
+                return {change: index, nodes: String(plan.findings.find(({code}: Finding): boolean => code === 'NAMES')?.params?.names ?? '').split(', ').filter(Boolean), plan: plan, start: (by: Operation['by'], after: string[]): Promise<Operation[]> => this.lifecycle.enlist(size, count, role, by, {force: false, after: after, ...(lan ? {lan: lan} : {})}, signal)}
             }
             case 'join': {
                 const {plan, start} = await this.externalMachines.prepare(change.machine, signal, planned.server)

@@ -13,6 +13,7 @@ import {cx} from '../lib/cx'
 import {useScreen} from '../lib/size'
 import {useWords, type Words} from '../i18n'
 import {addressesOf, type NodeAddress} from '../nodes/addresses'
+import {useLanNetworks} from '../nodes/lan'
 import {LanAddress} from '../nodes/LanAddress'
 import {Failure, Progress, UsageBars, useNodeItems, type NodeProps} from '../nodes/NodeCard'
 import {NodeMarksWindow} from '../nodes/NodeMarksWindow'
@@ -101,6 +102,7 @@ function One({name}: { name: string }) {
     const [marking, setMarking] = useState<boolean>(false)
     const rebuild = (one: NodeView): void => setOrdering({what: 'rebuild', node: one})
     const [tab, setTab] = useState<string>('run')
+    const {networks} = useLanNetworks()
     const there: boolean = !!orders().terminals
     const shells: boolean = usePermission('nodes.console') && there && node?.can.console.reason?.code !== 'E_OUTSIDE'
     //A machine of somebody has no serial line here
@@ -142,7 +144,7 @@ function One({name}: { name: string }) {
                                     <h2>{t.nodes.machine}</h2>
                                     {node.machine ?? node.kubernetes?.capacity ? <div className={s.bars}><UsageBars node={node} load={load}/></div> : null}
                                     <dl className={s.facts}>
-                                        {node.kind === 'vm' && (node.lan || orders().lan) ? <><dt>{t.nodes.addresses.lan}</dt><dd><LanAddress node={node}/></dd></> : null}
+                                        {node.kind === 'vm' && (node.lan || networks.length) ? <><dt>{t.nodes.addresses.lan}</dt><dd><LanAddress node={node} networks={networks}/></dd></> : null}
                                         {addressesOf(node.kind === 'vm' ? {address: node.address} : node).map(({kind, value}: NodeAddress) => <Fragment key={kind}><dt>{t.nodes.addresses[kind]}</dt><dd><code>{value}</code></dd></Fragment>)}
                                         {node.external ? <>
                                             <dt>{t.machine.port}</dt><dd className="num">{node.external.port}</dd>

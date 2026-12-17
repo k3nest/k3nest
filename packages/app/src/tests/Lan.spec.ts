@@ -9,7 +9,7 @@ import {LAN_ADDRESS} from 'shared/lan'
 import {ClusterSpec} from '../components/ClusterSpec.js'
 import {LanAddresses} from '../components/LanAddresses.js'
 import {NodeRegistry} from '../components/NodeRegistry.js'
-import {isReserved, type LanInterface, lanInterfacesOf, type LanPassage, lanRules} from '../lib/lan.js'
+import {isReserved, type LanInterface, lanInterfacesOf, type LanPassage, lanRules, lanTables} from '../lib/lan.js'
 
 const LAN: LanInterface = {interface: 'eth1', subnet: '192.168.1.0/24', own: '192.168.1.48', internal: false}
 
@@ -36,6 +36,9 @@ describe('The local network', (): void => {
             'filter -d 192.168.1.51 -p icmp -j ACCEPT',
             'filter -d 192.168.1.51 -j REJECT'
         ])
+        //Both tables are replaced as a whole, also by nothing
+        assert.deepStrictEqual(lanTables([{interface: 'eth1', address: '192.168.1.51', machine: '10.89.0.13'}]).split('\n').filter((line: string): boolean => !line.startsWith('-A')), ['*nat', ':K3NEST-LAN - [0:0]', 'COMMIT', '', '*filter', ':K3NEST-LAN-IN - [0:0]', 'COMMIT', ''])
+        assert.strictEqual(lanTables([]), '*nat\n:K3NEST-LAN - [0:0]\nCOMMIT\n\n*filter\n:K3NEST-LAN-IN - [0:0]\nCOMMIT\n')
     })
 })
 
@@ -47,6 +50,12 @@ describe('The addresses of the virtual machines in the local network', (): void 
     let interfaces: LanInterface[]
     let taken: string[]
     let opened: LanPassage[][]
+
+    let own: string | undefined
+
+    class FakeCertificates extends Component {
+        public locate = async (address: string | undefined): Promise<void> => void (own = address)
+    }
 
     class FakeNetwork extends Component {
         public lanInterfaces = async (): Promise<LanInterface[]> => interfaces
@@ -66,6 +75,7 @@ describe('The addresses of the virtual machines in the local network', (): void 
         await container.registerNamed('spec', ClusterSpec, {storage: directory})
         await container.registerNamed('registry', NodeRegistry)
         await container.registerNamed('network', FakeNetwork)
+        await container.registerNamed('certificates', FakeCertificates)
         registry = await container.get<NodeRegistry>('registry')
         await registry.create()
         for (let count: number = 0; count < 2; count++) await registry.add({cpus: 1, memory: 1024, disk: '20G'}, 'agent', 'aarch64', {kind: 'command'}, new Set())
@@ -101,6 +111,9 @@ describe('The addresses of the virtual machines in the local network', (): void 
         const refusal = (address: string): Promise<string> => addresses.set('node2', address).then((): string => 'taken', ({errno}: { errno: string }): string => errno)
         assert.deepStrictEqual([await refusal('192.168.1.51'), await refusal('192.168.1.9'), await refusal('10.0.0.5'), await refusal('192.168.1.48'), await refusal('192.168.1.255')],
             ['E_LAN_TAKEN', 'E_LAN_TAKEN', 'E_LAN_NETWORK', 'E_LAN_RESERVED', 'E_LAN_RESERVED'])
+        //Two people at the same time: both were let through, one gets it
+        await assert.rejects(registry.recordLan('node2', '192.168.1.51'), {errno: 'E_LAN_TAKEN'})
+        await assert.rejects(registry.add({cpus: 1, memory: 1024, disk: '20G'}, 'agent', 'aarch64', {kind: 'command'}, new Set(), '192.168.1.51'), {errno: 'E_LAN_TAKEN'})
         assert.deepStrictEqual([registry.vm('node2').lan, last()], [undefined, ['192.168.1.51 10.89.0.11 eth1']])
     })
 
@@ -113,5 +126,10 @@ describe('The addresses of the virtual machines in the local network', (): void 
         interfaces = [{...LAN, interface: 'eth2'}]
         assert.deepStrictEqual(await addresses.networks(), [{subnet: '192.168.1.0/24', own: '192.168.1.48', internal: false}])
         assert.deepStrictEqual([addresses.isActive('192.168.1.51'), last()], [true, ['192.168.1.51 10.89.0.11 eth2']])
+        //Where the pages are, too. The network of Docker itself is none that others are in
+        assert.strictEqual(own, '192.168.1.48')
+        interfaces = [{...LAN, internal: true}]
+        await addresses.networks()
+        assert.strictEqual(own, undefined)
     })
 })

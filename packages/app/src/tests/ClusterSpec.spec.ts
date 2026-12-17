@@ -21,7 +21,7 @@ describe('ClusterSpec', (): void => {
             {NET_DOMAIN: 'a b'}, {NET_DOMAIN: '$(id)'}, {NET_DOMAIN: 'a..b'},
             {K3S_VERSION: 'latest'}, {K3S_VERSION: "v1.37.3'; id; '"}, {K3S_VERSION: 'v1.37.3\nid'},
             {STORAGE: 'storage'}, {STORAGE: '/a,b'},
-            {POD_CIDR: '10.42.0.0'}, {POD_CIDR: '10.42.0.0/24'}, {POD_CIDR: '10.42.3.0/16'}, {SERVICE_CIDR: '10.43.0.0/8'}, {HTTP_PORT: '-1'},
+            {POD_CIDR: '10.42.0.0'}, {POD_CIDR: '10.42.0.0/24'}, {POD_CIDR: '10.42.3.0/16'}, {SERVICE_CIDR: '10.43.0.0/8'},
             //Addresses in common
             {POD_CIDR: '10.43.0.0/16'}, {NET_PREFIX: '10.42.7'}, {SERVICE_CIDR: '100.96.0.0/12'},
             //What reaches the nodes in registries.yaml

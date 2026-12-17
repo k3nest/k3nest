@@ -4,7 +4,7 @@ import {EventEmitter} from 'node:events'
 import {existsSync} from 'node:fs'
 import {copyFile, mkdir, readdir, readFile} from 'node:fs/promises'
 import type {Architecture, NodeRole, Operation, Reason} from 'shared'
-import {CapacityException, ExternalMachineException, NoServerException, NodeUnknownException, RefusedException} from '../exceptions/RefusedException.js'
+import {CapacityException, ExternalMachineException, LanTakenException, NoServerException, NodeUnknownException, RefusedException} from '../exceptions/RefusedException.js'
 import {SetupException} from '../exceptions/SetupException.js'
 import {writeDurably} from '../lib/durableFile.js'
 import {type ClusterRecord, EXTERNAL_NAME, type ExternalNode, type FixedNetwork, freeSlot, isExternal, isVm, LAST_SLOT, type MachineSize, NODE_NAME, type NodeRecord, type VmNode} from '../lib/nodes.js'
@@ -239,10 +239,11 @@ export class NodeRegistry extends Component {
      * @param by
      * @param known the names that Kubernetes knows, which are passed over
      */
-    public async add(size: MachineSize, role: NodeRole, architecture: Architecture, by: Operation['by'], known: ReadonlySet<string>): Promise<VmNode> {
+    public async add(size: MachineSize, role: NodeRole, architecture: Architecture, by: Operation['by'], known: ReadonlySet<string>, lan?: string): Promise<VmNode> {
         this.checkOwn()
         let added: VmNode
         await this.change((cluster: ClusterRecord): ClusterRecord => {
+            checkLan(cluster, undefined, lan)
             const index: number = nextIndex(cluster.nextIndex, known)
             const slot: number | undefined = freeSlot(index, cluster.nodes)
             if (slot === undefined) throw new CapacityException('The internal network has no address left: it holds {most} nodes', {most: LAST_SLOT})
@@ -253,7 +254,8 @@ export class NodeRegistry extends Component {
                 architecture: architecture,
                 installation: 'pending',
                 vm: {index: index, slot: slot, ...size},
-                added: {at: new Date().toISOString(), by: by}
+                added: {at: new Date().toISOString(), by: by},
+                ...(lan ? {lan: lan} : {})
             }
             return {...cluster, nextIndex: index + 1, nodes: [...cluster.nodes, added]}
         })
@@ -384,14 +386,17 @@ export class NodeRegistry extends Component {
      * @param address none to take it away
      */
     public async recordLan(name: string, address: string | undefined): Promise<void> {
-        await this.change((cluster: ClusterRecord): ClusterRecord => ({
-            ...cluster,
-            nodes: cluster.nodes.map((node: NodeRecord): NodeRecord => {
-                if (node.name !== name || !isVm(node)) return node
-                const {lan: _former, ...rest} = node
-                return address ? {...rest, lan: address} : rest
-            })
-        }))
+        await this.change((cluster: ClusterRecord): ClusterRecord => {
+            checkLan(cluster, name, address)
+            return {
+                ...cluster,
+                nodes: cluster.nodes.map((node: NodeRecord): NodeRecord => {
+                    if (node.name !== name || !isVm(node)) return node
+                    const {lan: _former, ...rest} = node
+                    return address ? {...rest, lan: address} : rest
+                })
+            }
+        })
     }
 
     /**
@@ -457,4 +462,12 @@ function nextIndex(from: number, known: ReadonlySet<string>): number {
  */
 function isOpen({installation, leaving}: NodeRecord): boolean {
     return installation === 'complete' && !leaving
+}
+
+/**
+ * An address in the local network is of one machine only, also when two people give it at the same time
+ */
+function checkLan({nodes}: ClusterRecord, name: string | undefined, address: string | undefined): void {
+    const holder: NodeRecord | undefined = address ? nodes.find((node: NodeRecord): boolean => isVm(node) && node.lan === address && node.name !== name) : undefined
+    if (holder) throw new LanTakenException('{address} is the address of {node}', {address: address, node: holder.name})
 }

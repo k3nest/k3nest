@@ -150,7 +150,7 @@ export const en = {
         addHost: 'Add HTTPS for a host', hostNote: 'Empty for any host. *. at the beginning stands for all hosts of a domain.', hostWrong: {host: 'Not a valid host', twice: 'This host is there already'} as Record<'host' | 'twice', string>, certificateIn: 'Namespace of the certificate', certificateNote: 'A Secret of the type TLS', noCertificates: 'There is no Secret of the type TLS in this namespace. Create one on the page Config of this namespace.', hostAdded: (host: string) => `HTTPS host added: ${host}`,
         dropHost: (host: string) => `Remove the HTTPS host ${host}`, dropHostText: 'It can then no longer be reached over HTTPS. The Secret with the certificate stays.',
         without: 'There is no Gateway yet: HTTP routes have no effect.', noGateway: 'No Gateway', noGatewayText: 'HTTP routes only work once there is one.', makeGateway: 'Create a Gateway', gatewayMade: 'The Gateway is created', noApi: 'The Gateway API is not in use', noApiText: 'Switch it on in the settings of Traefik to use HTTP routes.', noControllerGateway: 'Install a controller that takes the Gateway API first, such as Traefik.', noDefinitions: 'The cluster has no definitions (CRDs) of the Gateway API. Install them first.', toSettings: 'Open the settings of Traefik', waiting: (count: number) => count === 1 ? '1 Ingress is waiting for a controller' : `${count} Ingresses are waiting for a controller`,
-        ports: 'Ports in use', portsText: 'A Service of the type LoadBalancer takes its ports on every node. Only one Service can have a port.', port: 'Port', service: 'Service', addresses: 'Addresses of the nodes', outside: 'Port of the host', taken: 'Waiting: the port may be taken', noPorts: 'No Services of the type LoadBalancer', noPortsText: 'The ports of an ingress controller appear here once it is installed.',
+        ports: 'Ports in use', portsText: 'A Service of the type LoadBalancer takes its ports on every node. Only one Service can have a port.', port: 'Port', service: 'Service', addresses: 'Addresses of the nodes', taken: 'Waiting: the port may be taken', noPorts: 'No Services of the type LoadBalancer', noPortsText: 'The ports of an ingress controller appear here once it is installed.',
         newPolicy: 'Create a NetworkPolicy', open: 'Open the page Network', untaken: 'No ingress controller has this class, so the Ingress will not work.', untakenNone: 'There is no ingress controller in the cluster, so the Ingress will not work.'
     },
     storage: {
@@ -329,8 +329,7 @@ export const en = {
         text: 'Other devices in the local network reach the ports of this node at this address, those of Services of the types NodePort and LoadBalancer among them. The ports of SSH, the Kubernetes API, etcd, the kubelet and the network of the pods stay closed.',
         note: (subnets: string) => `An address of ${subnets} that nobody uses, outside of what the router gives out by itself. Leave it empty to use none.`,
         wrong: 'Enter an IPv4 address',
-        missing: 'The container of k3nest is not in the local network yet. Run these commands on the host (Linux), with your own values for what is in angle brackets. The pages of k3nest can be reached from the local network then, too.',
-        fill: {subnet: 'subnet', gateway: 'gateway', card: 'network card', address: 'LAN IP of the container', container: 'name of the container'},
+        ofNumber: (n: number) => `LAN IP of virtual machine ${n}`, twice: 'Another node has the same LAN IP',
         inactive: 'Not active: the container of k3nest is not in this network',
         saved: (name: string, address: string) => `The LAN IP of ${name} is ${address}`, removed: (name: string) => `${name} uses no LAN IP any more`
     },
@@ -506,7 +505,7 @@ export const en = {
         rules: 'Rules', rulesNote: 'Requests are sent to a Service by their host and path.', clash: (address: string, by: string) => `${address} belongs to the route ${by} already. With two of them it is not certain which one gets the requests.`, anyAddress: 'Every host', other: 'Default backend', otherNote: 'Gets the requests that fit no rule. Optional.'
     },
     service: {
-        ways: 'Addresses', host: 'Host', inside: 'Inside the cluster', outside: 'From outside', leadsTo: 'Leads to', closed: (names: string) => `These nodes have no address in the local network, and are not reached from outside by one of their own: ${names}.`,
+        ways: 'Addresses', inside: 'Inside the cluster', outside: 'From outside', leadsTo: 'Leads to', closed: (names: string) => `These nodes have no address in the local network, and are not reached from outside by one of their own: ${names}.`,
         backends: 'Backends', notReady: 'Not ready', noBackends: 'Nothing is behind this Service: requests to it fail. Check its selector and the pods.',
         leading: 'Routes to this Service', noLeading: 'None'
     },

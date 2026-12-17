@@ -6,7 +6,7 @@ import {isIPv4} from 'node:net'
 import {SetupException} from '../exceptions/SetupException.js'
 import {BRIDGE} from '../lib/constants.js'
 import {hostInterface} from '../lib/interfaces.js'
-import {LAN_CHAINS, LAN_JUMPS, type LanInterface, lanInterfacesOf, type LanPassage, lanRules} from '../lib/lan.js'
+import {LAN_JUMPS, type LanInterface, lanInterfacesOf, type LanPassage, lanTables} from '../lib/lan.js'
 import {CHAINS, externalRules, type Passage, type Rule, RULE_PLACES, ruledRanges, TAILNET_TABLE, tailnetRules, tailnetRules6} from '../lib/tailnet.js'
 import {run, succeeds} from '../lib/process.js'
 import type {ClusterSpec} from './ClusterSpec.js'
@@ -54,12 +54,12 @@ export class Network extends Component {
     protected readonly uiHostnames: string[] = []
 
     /**
-     * Before anything listens: with the network of the host, the rules would take over ports of the host itself, 6443 and
-     * those of the ingress, and the UI its port 80, such as the management page of a NAS
+     * Before anything listens: with the network of the host, the rules would take over the port 6443 of the host itself,
+     * and the UI its port 80, such as the management page of a NAS
      */
     protected async init(): Promise<void> {
         const found: string | undefined = await hostInterface()
-        if (found) throw new SetupException('The container uses the network of the host ({interface} is there): it needs its own. Remove --network host, and publish the ports with -p', {interface: found})
+        if (found) throw new SetupException('The container uses the network of the host ({interface} is there): it needs its own. Remove --network host, and give it an address in the local network', {interface: found})
         const ports: [string, number][] = [...this.forwardedPorts.map(([option, port]): [string, number] => [option, port]), ...Object.entries(this.ownPorts)]
         for (const [position, [option, port]] of ports.entries()) {
             const other: string | undefined = ports.slice(position + 1).find(([, otherPort]): boolean => otherPort === port)?.[0]
@@ -68,16 +68,11 @@ export class Network extends Component {
     }
 
     /**
-     * The ports of the container that lead to the server, with the option that sets each: the Kubernetes API, and the ingress
-     * of k3s
+     * The ports of the container that lead to the server, with the option that sets each: only the Kubernetes API. The container manages
+     * the cluster; what runs in it is reached at the addresses of the nodes (the user's decision, 2026-12-17)
      */
     public get forwardedPorts(): [option: string, port: number, target: number][] {
-        const ports: [string, number, number][] = [
-            ['API_PORT', this.spec.apiPort, 6443],
-            ['HTTP_PORT', this.spec.httpPort, 80],
-            ['HTTPS_PORT', this.spec.httpsPort, 443]
-        ]
-        return ports.filter(([, port]): boolean => port > 0)
+        return [['API_PORT', this.spec.apiPort, 6443]]
     }
 
     /**
@@ -226,11 +221,8 @@ export class Network extends Component {
             await succeeds('ip', ['addr', 'del', `${address}/32`, 'dev', name])
             this.#lanAddresses.delete(address)
         }
-        for (const [table, chain] of [['nat', LAN_CHAINS.nat], ['filter', LAN_CHAINS.input]]) {
-            await succeeds(iptables, ['-t', table, '-N', chain])
-            await run(iptables, ['-t', table, '-F', chain])
-        }
-        await this.apply(iptables, [...lanRules(passages), ...LAN_JUMPS])
+        await run(`${iptables}-restore`, ['--noflush'], undefined, lanTables(passages))
+        await this.apply(iptables, LAN_JUMPS)
         for (const [address, name] of wanted) {
             await run('ip', ['addr', 'replace', `${address}/32`, 'dev', name])
             this.#lanAddresses.set(address, name)
@@ -296,11 +288,13 @@ export class Network extends Component {
      * nothing to rely on: what comes in through a published port has the address of the gateway of Docker, as the browsers on
      * the host do, so the door cannot tell them apart, and only what leaves here can be refused. It closes the ways that are
      * known in here, the gateway and the addresses in UI_HOSTNAMES: not another address of the host, not a name, and not a port
-     * that is published under another number. What has to hold is the sign-in
+     * that is published under another number. What has to hold is the sign-in. Where the container is in the
+     * local network itself, nothing is published, and the gateway is the router of the person, which the applications may need
      */
     protected async closePublishedPort(iptables: string): Promise<void> {
-        const gateway: string | undefined = (await run('ip', ['-4', 'route', 'show', 'default'])).match(/ via (\S+)/)?.[1]
-        for (const address of new Set([gateway, ...this.uiHostnames])) {
+        const [, gateway, name] = (await run('ip', ['-4', 'route', 'show', 'default'])).match(/ via (\S+) dev (\S+)/) ?? []
+        const ofDocker: boolean = (await this.lanInterfaces()).some(({interface: one, internal}: LanInterface): boolean => one === name && internal)
+        for (const address of new Set([...ofDocker ? [gateway] : [], ...this.uiHostnames])) {
             if (!address || !isIPv4(address)) continue
             await this.addRule(iptables, 'filter', ['FORWARD', '-i', BRIDGE, '-p', 'tcp', '-d', address, '--dport', String(this.uiPort), '-j', 'REJECT'])
         }

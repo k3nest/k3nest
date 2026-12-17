@@ -14,7 +14,6 @@ import {SessionController} from '../controllers/SessionController.js'
 import {SetupController} from '../controllers/SetupController.js'
 import {UserController} from '../controllers/UserController.js'
 import {SetupException} from '../exceptions/SetupException.js'
-import {INGRESS_PORTS} from '../lib/constants.js'
 import {Front, listeningAddress} from '../web/Front.js'
 import {Guard} from '../web/Guard.js'
 import {networks} from '../web/peer.js'
@@ -99,20 +98,6 @@ export function uiPort(cluster: boolean, env: Environment): number {
 }
 
 /**
- * The ports people reach the applications of the cluster at, for the links to them. Where nothing is forwarded, k3nest does
- * not know: then they are the usual ones
- * @param cluster
- * @param env
- */
-export function ingressPorts(cluster: boolean, env: Environment): { http: number, https: number } {
-    const port = (outside: string | undefined, inside: string | undefined, forwarded: number, usual: number): number => cluster ? Number(outside || inside || forwarded) || usual : usual
-    return {
-        http: port(env.HTTP_PUBLIC_PORT, env.HTTP_PORT, INGRESS_PORTS.http, 80),
-        https: port(env.HTTPS_PUBLIC_PORT, env.HTTPS_PORT, INGRESS_PORTS.https, 443)
-    }
-}
-
-/**
  * A file named by a variable
  * @param name
  * @param file
@@ -189,7 +174,6 @@ export function webComponents(options: WebOptions, env: Environment): NonNullabl
             host: listeningAddress(options.cluster),
             wantedPort: options.port,
             ...given({publicPort: env.UI_PUBLIC_PORT ? Number(env.UI_PUBLIC_PORT) : undefined}),
-            ingress: ingressPorts(options.cluster, env),
             refused: options.cluster ? [`${options.netPrefix}.0/24`, env.POD_CIDR || '10.42.0.0/16', '100.64.0.0/10'] : []
         }
     }
