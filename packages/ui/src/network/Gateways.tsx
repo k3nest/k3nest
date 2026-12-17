@@ -3,7 +3,7 @@
 import {useMemo, useState, type ReactNode} from 'react'
 import {Inbox, Plus, Trash2} from 'lucide-react'
 import type {Reason} from 'shared'
-import {gatewayView, type GatewayView, type KubeObject, type ListenerView, type SecretName} from 'shared/health'
+import {gatewayView, type GatewayView, type KubeObject, type ListenerView, type RouteKind, type SecretName} from 'shared/health'
 import {reasonOf} from '../api/http'
 import {useKindRight} from '../change/rights'
 import {useNamespaces} from '../create/where'
@@ -12,7 +12,7 @@ import type {ListState} from '../data/list'
 import {orders, useList, useReachable} from '../data/store'
 import {useWords, type Words} from '../i18n'
 import {useNamespaceName} from '../lib/address'
-import {Link} from '../lib/Link'
+import {Link, useGo} from '../lib/Link'
 import {DataTable, type Column, type Row} from '../lists/DataTable'
 import {NotYet} from '../lists/KindList'
 import {EmptyState} from '../overview/Empty'
@@ -21,9 +21,12 @@ import {Window} from '../parts/Float'
 import {IconPush, Push} from '../parts/Push'
 import {Select} from '../parts/Select'
 import {StatusMark} from '../parts/StatusMark'
-import {objectHref} from '../shell/nav'
+import {idOfGateway} from '../edit/routes'
+import {entryHref, objectHref} from '../shell/nav'
 import {saying, tell} from '../shell/notice'
-import {ensureGateway, isOfTraefik, knows, useDoors, useGatewayApi} from './asking'
+import {ensureGateway, isOfTraefik, knows, useDoors, useGatewayApi, useRoutes, useRunning} from './asking'
+import {Leads} from './Leads'
+import {leadsOf, textOf, type Lead} from './lead'
 import {grantFor, hostProblem, isOver, releaseOf, TRAEFIK_CONTROLLER, withHost, withoutListener, type Door, type HostDraft, type HostWay} from './traefik'
 import s from './Network.module.css'
 
@@ -109,6 +112,7 @@ const isSecure = (protocol: string): boolean => protocol === 'HTTPS' || protocol
 function Listeners({gateway, all, classes, doors}: { gateway: KubeObject, all: readonly KubeObject[], classes: readonly KubeObject[], doors: readonly Door[] }) {
     const {t, language} = useWords()
     const saidOf = useSaid()
+    const go = useGo()
     const may: boolean = useKindRight(KINDS.gateways, gateway.metadata.namespace, 'update')
     const reachable: boolean = useReachable('cluster')
     const view: GatewayView = useMemo(() => gatewayView(gateway, classes), [gateway, classes])
@@ -121,13 +125,29 @@ function Listeners({gateway, all, classes, doors}: { gateway: KubeObject, all: r
     const portOf = (wanted: string): number | undefined => view.listeners.find(({protocol}: ListenerView) => protocol === wanted)?.port
     //A TLS listener may have a port of its own, for another purpose
     const secure: number | undefined = portOf('HTTPS') ?? (ours ? doors.find(({name}) => name === 'websecure')?.inner : 443) ?? portOf('TLS')
-    const columns: Column[] = useMemo(() => [{name: t.editor.protocol}, {name: t.network.port}, {name: t.network.certificate, code: true}, {name: t.network.routes}], [t])
-    const rows: Row[] = useMemo(() => view.listeners.map(({name, protocol, port, host, passes, certificates, routes, mark, state, raw}: ListenerView): Row => ({
+    const here: string | undefined = useNamespaceName()
+    const makes: boolean = useKindRight(KINDS.routes, here, 'create')
+    const routes: readonly KubeObject[] | undefined = useRoutes()
+    const services: ListState = useList({path: pathOfKind(KINDS.services)})
+    const running: readonly KubeObject[] = useRunning()
+    const leads: ReadonlyMap<string, Lead[]> = useMemo(() => new Map(view.listeners.map((one: ListenerView) => [one.name, leadsOf(gateway, one, routes ?? [], services.items, running)])), [gateway, view, routes, services.items, running])
+    //The namespace is the one that is open: the form asks for it
+    const makeHref = ({host, kinds, protocol}: ListenerView): string | undefined => {
+        const kind: RouteKind | undefined = protocol === 'TLS' ? 'TLSRoute' : protocol === 'TCP' ? 'TCPRoute' : protocol === 'UDP' ? 'UDPRoute' : 'HTTPRoute'
+        return kinds.includes(kind) ? `${entryHref(kind, here ?? '')}&${new URLSearchParams({gateway: idOfGateway(gateway), ...host ? {host} : {}})}` : undefined
+    }
+    const columns: Column[] = useMemo(() => [{name: t.editor.protocol}, {name: t.network.port}, {name: t.network.certificate, code: true}, {
+        name: t.network.routes, draw: (row: Row) => {
+            const one: ListenerView = view.listeners.find(({name}: ListenerView) => name === row.key)!
+            return <Leads leads={leads.get(row.key) ?? []} makeHref={makes && view.state !== 'orphaned' ? makeHref(one) : undefined}/>
+        }
+    }], [t, view, leads, makes, here]) // eslint-disable-line react-hooks/exhaustive-deps
+    const rows: Row[] = useMemo(() => view.listeners.map(({name, protocol, port, host, passes, certificates, mark, state, raw}: ListenerView): Row => ({
         //A port without encryption knows no hosts
         key: name, name: host ?? (protocol === 'TCP' || protocol === 'UDP' ? name : t.network.anyHost), mark: view.state === 'ready' ? mark : view.mark, ...view.state !== 'ready' || state === 'ready' ? {} : {why: saidOf(t.network.gatewayState[state], state === 'refused' ? raw : undefined)},
         //The one inside the controller says nothing to anybody
-        cells: [protocol === 'TLS' ? t.network.wayOf[passes ? 'passthrough' : 'terminate'] : protocol, view.state === 'orphaned' ? '' : String((ours ? doors.find(({inner}) => inner === port)?.outer : undefined) ?? port), certificates.map((one: SecretName) => one.namespace === gateway.metadata.namespace ? one.name : idOf(one)).join(', '), String(routes)]
-    })), [view, doors, gateway, t]) // eslint-disable-line react-hooks/exhaustive-deps
+        cells: [protocol === 'TLS' ? t.network.wayOf[passes ? 'passthrough' : 'terminate'] : protocol, view.state === 'orphaned' ? '' : String((ours ? doors.find(({inner}) => inner === port)?.outer : undefined) ?? port), certificates.map((one: SecretName) => one.namespace === gateway.metadata.namespace ? one.name : idOf(one)).join(', '), (leads.get(name) ?? []).map(textOf).join(' ')]
+    })), [view, doors, gateway, leads, t]) // eslint-disable-line react-hooks/exhaustive-deps
     const drop = async (): Promise<void> => {
         const {alter, removeEach} = orders().manager!
         const next: KubeObject = withoutListener(gateway, dropping!.name)
@@ -146,7 +166,13 @@ function Listeners({gateway, all, classes, doors}: { gateway: KubeObject, all: r
     }
     const acts = (row: Row): ReactNode => {
         const one: ListenerView | undefined = view.listeners.find(({name}: ListenerView) => name === row.key)
-        return may && one && isSecure(one.protocol) && view.listeners.length > 1 ? <IconPush icon={Trash2} size={15} label={t.network.dropHost(row.name)} isDisabled={!reachable} onPress={() => setDropping(one)}/> : null
+        const href: string | undefined = one && makes && view.state !== 'orphaned' && leads.get(row.key)?.length ? makeHref(one) : undefined
+        return (
+            <>
+                {href ? <IconPush icon={Plus} size={16} label={t.network.createRouteFor(row.name)} isDisabled={!reachable} onPress={() => go(href)}/> : null}
+                {may && one && isSecure(one.protocol) && view.listeners.length > 1 ? <IconPush icon={Trash2} size={15} label={t.network.dropHost(row.name)} isDisabled={!reachable} onPress={() => setDropping(one)}/> : null}
+            </>
+        )
     }
     return (
         <section className={s.panel}>

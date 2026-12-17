@@ -4,7 +4,7 @@ import {allowsFrom, gatewayView, isOpen, takesHost, takesKind, takesSecurely, ty
 import {useWords} from '../i18n'
 import {Link} from '../lib/Link'
 import {isOfTraefik, useDoors, useGatewayClasses, useGateways} from '../network/asking'
-import {Field} from '../parts/Field'
+import {Combo} from '../parts/Combo'
 import {Select} from '../parts/Select'
 import {Add, Cell, Drop, Pick, Table, Wrong} from './parts'
 import {CALL_TYPES, hasMatches, hostsOf, idOfGateway, isNear, newMatch, newRouteRule, PATH_TYPES, type BackendEntry, type MatchEntry, type RouteEntry, type RouteRuleEntry} from './routes'
@@ -57,10 +57,16 @@ export function RouteHosts({entry: {gateway, kind, hosts}, put, wrong}: Of) {
     const gateways: readonly KubeObject[] | undefined = useGateways()
     const one: KubeObject | undefined = gateways?.find((each: KubeObject) => idOfGateway(each) === gateway)
     const encrypted: boolean = kind === 'TLSRoute'
+    //Those the Gateway has, for a route of this kind
+    const known: string[] = one ? gatewayView(one).listeners.flatMap(({host, kinds}: ListenerView) => host && kinds.includes(kind) ? [host] : []) : []
     const plain: string[] = one ? hostsOf(hosts).filter((host: string) => encrypted ? !takesHost(one, host, kind) : !takesSecurely(one, host)) : []
     return (
         <>
-            <Field label={t.editor.host} code value={hosts} placeholder={encrypted ? undefined : t.editor.anyHost} onChange={(next: string) => put({hosts: next})} note={t.route.hostsNote} wrong={wrong('hosts')}/>
+            <div className={s.proposed}>
+                <span>{t.editor.host}</span>
+                <Combo tall label={t.editor.host} value={hosts} options={known} placeholder={encrypted ? undefined : t.editor.anyHost} onChange={(next: string) => put({hosts: next})} wrong={!!wrong('hosts')}/>
+                {wrong('hosts') ? <Wrong>{wrong('hosts')}</Wrong> : <small>{hostsOf(hosts).some((host: string) => host.startsWith('*.')) ? t.route.wildNote : t.route.hostsNote}</small>}
+            </div>
             {plain.length && !wrong('hosts') ? <p className={s.note} role="status">{(encrypted ? t.route.noTls : t.route.onlyHttp)(format.list(plain))}</p> : null}
         </>
     )

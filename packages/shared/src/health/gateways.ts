@@ -183,3 +183,31 @@ export function takesKind(gateway: KubeObject, kind: RouteKind, classes?: readon
  */
 export const takesHost = ({spec}: KubeObject, host: string, kind: RouteKind): boolean =>
     ((spec?.listeners ?? []) as Listener[]).some(({protocol, hostname}: Listener): boolean => PROTOCOLS[kind].includes(protocol) && (isFor(hostname, host) || (host.startsWith('*.') && !!hostname && isFor(host, hostname))))
+
+interface ParentRef {
+    kind?: string
+    name: string
+    namespace?: string
+    sectionName?: string
+    port?: number
+}
+
+/**
+ * The routes whose requests come in through a listener: they name its Gateway, and it has their host. One that names no listener goes
+ * through all that fit it, such as those for HTTP and for HTTPS
+ * @param gateway
+ * @param name of the listener
+ * @param routes of all namespaces, each with its kind
+ */
+export function routesThrough({metadata, spec}: KubeObject, name: string, routes: readonly KubeObject[]): KubeObject[] {
+    const listener: Listener | undefined = ((spec?.listeners ?? []) as Listener[]).find((one: Listener): boolean => one.name === name)
+    if (!listener) return []
+    const {protocol, port, hostname, allowedRoutes} = listener
+    const from: string = allowedRoutes?.namespaces?.from ?? 'Same'
+    return routes.filter(({kind = 'HTTPRoute', metadata: {namespace}, spec: of}: KubeObject): boolean => PROTOCOLS[kind as RouteKind].includes(protocol)
+        //By the labels of the namespace, which are not known here: said rather than left out
+        && (from !== 'Same' || namespace === metadata.namespace)
+        && ((of?.parentRefs ?? []) as ParentRef[]).some((one: ParentRef): boolean => (one.kind ?? 'Gateway') === 'Gateway' && one.name === metadata.name && (one.namespace ?? namespace) === metadata.namespace
+            && (!one.sectionName || one.sectionName === name) && (!one.port || one.port === port))
+        && (!hostname || !of?.hostnames?.length || (of.hostnames as string[]).some((host: string): boolean => isFor(hostname, host) || isFor(host, hostname))))
+}

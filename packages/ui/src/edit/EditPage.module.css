@@ -294,6 +294,21 @@
     grid-template-columns: minmax(0, 1.4fr) minmax(0, .8fr) minmax(0, .6fr) 28px;
 }
 
+/* A field with proposals, as the other fields of a form: its name above it, what is to be said below */
+.proposed {
+    display: grid;
+    gap: 5px;
+}
+
+.proposed > span:first-child {
+    font: var(--t-name);
+}
+
+.proposed > small {
+    font: var(--t-small);
+    color: var(--text-2);
+}
+
 .ruleHead {
     display: flex;
     align-items: center;

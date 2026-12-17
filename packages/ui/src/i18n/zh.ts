@@ -149,7 +149,7 @@ export const zh: Messages = {
         installed: 'Traefik 已安装', settingsSaved: 'Traefik 设置已保存',
         doors: '访问端口', noDoors: '未开放端口', usedBy: '使用该控制器的路由', usedByNone: '暂无', howTo: (name: string) => `创建应用路由时选择入口类 ${name}，并将域名解析到上述可从集群外部访问的地址。`,
         uninstallText: '卸载后，通过该控制器对外提供的应用将无法从集群外部访问。应用路由、网关路由和网关予以保留，重新安装后恢复生效。',
-        gateways: '网关', gatewaysText: '网关（Gateway）定义集群对外开放的端口、域名和证书，供网关路由使用。', anyHost: '所有域名', certificate: '证书', routes: '路由数',
+        gateways: '网关', gatewaysText: '网关（Gateway）定义集群对外开放的端口、域名和证书，供网关路由使用。', anyHost: '所有域名', certificate: '证书', routes: '路由与工作负载', noRoutes: '暂无路由', createRoute: '创建路由', createRouteFor: (host: string) => `创建路由：${host}`, moreRoutes: (count: number) => `显示其余 ${count} 条`, fewerRoutes: '收起', serviceGone: (name: string) => `Service ${name} 不存在`,
         gatewayState: {ready: '就绪', waiting: '等待控制器处理', orphaned: '没有控制器处理该网关。请安装支持 Gateway API 的控制器，或在 Traefik 设置中启用 Gateway API。', refused: '控制器未能应用该设置', certificateMissing: '证书不存在或无效', certificateForbidden: '无权使用其他命名空间中的证书，缺少 ReferenceGrant', conflict: '与该网关的其他设置冲突'} as Record<GatewayState, string>,
         addHost: '添加域名', wayOf: {https: 'HTTPS', terminate: 'TLS（网关解密）', passthrough: 'TLS（直通）'}, wayNote: {https: '由网关解密，请求通过 HTTP 路由或 gRPC 路由转发。', terminate: '由网关解密（Terminate），连接通过 TLS 路由转发，适用于不使用 HTTP 的应用。', passthrough: '网关不解密（Passthrough），证书由应用自行提供，连接通过 TLS 路由转发。'}, hostNoteTls: '以 *. 开头表示泛域名。', hostNote: '留空表示所有域名。以 *. 开头表示泛域名。', hostWrong: {host: '域名无效', twice: '该域名已存在', required: '必填项'}, certificateIn: '证书所在命名空间', certificateNote: 'TLS 类型的 Secret', noCertificates: '该命名空间中没有 TLS 类型的 Secret。请先在该命名空间的“配置”中创建，类型选择“TLS 证书”。', hostAdded: (host: string) => `已添加域名：${host}`,
         dropHost: (host: string) => `删除域名：${host}`, dropHostText: '删除后，通过该域名的加密访问将立即中断。', dropHostKept: '证书所在的 Secret 予以保留。',
@@ -519,7 +519,7 @@ export const zh: Messages = {
         gatewayWithout: (kind: string) => `该网关没有适用于 ${kind}的监听器，路由将不会生效。`, listener: '端口', noTls: (hosts: string) => `网关未开放 ${hosts} 的 TLS 访问，路由对上述域名不生效。须在“网关”页面添加域名，协议选择 TLS。`,
         service: 'gRPC 服务', method: '方法', anyService: '所有服务', anyMethod: '所有方法', addCall: '添加匹配条件', callsNote: 'gRPC 调用匹配某条规则的任一条件时，转发到该规则的后端。服务名称应填写包含包名的全名。',
         title: 'HTTP 路由', note: '通过网关将集群外部的请求按域名和路径转发到 Service。', add: '添加 HTTP 路由', none: '没有指向该工作负载的 HTTP 路由', drop: (name: string) => `删除 HTTP 路由 ${name}`,
-        gatewayRefuses: '该网关不接受此命名空间的路由。', way: '访问方式', gateway: '网关', gatewayLost: '该网关不存在或未就绪，路由将不会生效。', noGateway: '集群中没有网关，路由将不会生效。', hostsNote: '多个域名以逗号分隔。以 *. 开头表示泛域名。', onlyHttp: (hosts: string) => `${hosts} 未配置证书，只能通过 HTTP 访问。如需 HTTPS，须在“网关”页面添加该域名及证书。`,
+        gatewayRefuses: '该网关不接受此命名空间的路由。', way: '访问方式', gateway: '网关', gatewayLost: '该网关不存在或未就绪，路由将不会生效。', noGateway: '集群中没有网关，路由将不会生效。', hostsNote: '可选择网关已有的域名或直接输入，多个域名以逗号分隔。以 *. 开头表示泛域名。', wildNote: '泛域名匹配该域名下的所有子域名。如该路由仅用于一个应用，请将 * 替换为具体名称，例如 www。', onlyHttp: (hosts: string) => `${hosts} 未配置证书，只能通过 HTTP 访问。如需 HTTPS，须在“网关”页面添加该域名及证书。`,
         rulesNote: '请求匹配某条规则的任一路径时，转发到该规则的后端。', rule: (n: number) => `规则 ${n}`, dropRule: (n: number) => `删除规则 ${n}`, addRule: '添加规则', matchOf: {PathPrefix: '前缀匹配', Exact: '精确匹配', RegularExpression: '正则表达式'} as Record<string, string>,
         addBackend: '添加后端', weight: '权重', weightNote: '流量按权重比例分配到各后端。', otherBackend: '位于其他命名空间或不是 Service，保持不变'
     },

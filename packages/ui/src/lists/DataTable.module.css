@@ -234,6 +234,14 @@
     color: var(--warn-text);
 }
 
+/* It has lines and links of its own, above the link that the whole line is */
+.row > [data-drawn] {
+    position: relative;
+    z-index: 1;
+    overflow: visible;
+    white-space: normal;
+}
+
 .row > [data-code] {
     font: var(--t-tag);
 }

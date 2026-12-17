@@ -246,13 +246,15 @@ function Making({kind}: { kind: Entering }) {
     const fitting: KubeObject | undefined = useUsualGateway(space, route)
     const other: KubeObject | undefined = useUsualGateway(space)
     //One that has no listener for it yet, if need be: the form says what is missing
-    const usual: KubeObject | undefined = fitting ?? other
+    const wanted: string | undefined = useQuery('gateway')
+    const host: string = useQuery('host') ?? ''
+    const usual: KubeObject | undefined = gateways?.find((one: KubeObject) => idOfGateway(one) === wanted) ?? fitting ?? other
     if (route && (!gateways || !classes)) return <Page name={t.entry.title[kind]}><Waiting/></Page>
     const listeners: string[] = route && usual ? gatewayView(usual, classes).listeners.filter(({kinds}: ListenerView) => kinds.includes(route)).map(({name}: ListenerView) => name) : []
     if (namespaces.length) return <Form key={`${turn}/${kind}`} kind={kind} carried={carried} onKind={(next: RouteKind, draft: EntryDraft) => {
         setCarried(draft)
         setQuery({kind: next})
-    }} first={route && emptyRoute(route, usual && idOfGateway(usual), hasHosts(route) || listeners.length !== 1 ? '' : listeners[0])} namespace={usualNamespace(asked, namespaces)} namespaces={namespaces} onAgain={() => {
+    }} first={route && {...emptyRoute(route, usual && idOfGateway(usual), hasHosts(route) || listeners.length !== 1 ? '' : listeners[0]), hosts: host}} namespace={usualNamespace(asked, namespaces)} namespaces={namespaces} onAgain={() => {
         setCarried(undefined)
         setTurn(turn + 1)
     }}/>

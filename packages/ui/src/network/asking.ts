@@ -68,6 +68,15 @@ export function useInstallation(namespace: string | undefined, instance: string 
     }
 }
 
+/**
+ * What runs all the time, of all namespaces, each with its kind. The page follows these lists anyway
+ */
+export function useRunning(): readonly KubeObject[] {
+    const [deployments, stateful, daemons] = [useList({path: pathOfKind(KINDS.deployments)}), useList({path: pathOfKind(KINDS.statefulSets)}), useList({path: pathOfKind(KINDS.daemonSets)})]
+    return useMemo(() => [[deployments, 'Deployment'] as const, [stateful, 'StatefulSet'] as const, [daemons, 'DaemonSet'] as const]
+        .flatMap(([{items}, kind]) => (items ?? []).map((object: KubeObject) => ({...object, kind}))), [deployments.items, stateful.items, daemons.items]) // eslint-disable-line react-hooks/exhaustive-deps
+}
+
 const NONE: readonly KubeObject[] = []
 
 /**

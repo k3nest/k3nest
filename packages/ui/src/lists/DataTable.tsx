@@ -58,6 +58,11 @@ export interface Column {
      * Not there where there is little room
      */
     wide?: boolean
+    /**
+     * What stands in the cell, where a text is not enough. The text of the cell is what one looks for and sorts by. It has to stay the same
+     * function
+     */
+    draw?: (row: Row) => ReactNode
 }
 
 interface Sort {
@@ -106,7 +111,8 @@ const Line = memo(function Line({row, columns, spaced, aged, marked, labelled, o
             {onChoose ? <span role="cell" className={s.choose}>{row.fixed ? null : <Box label={row.name} value={!!chosen} onChange={(next: boolean) => onChoose(row.key, next)}/>}</span> : null}
             <span role="rowheader">{name}</span>
             {spaced ? <span role="cell" className={s.space} data-name="">{row.namespace}</span> : null}
-            {columns.map(({name: title, code}: Column, i: number) => <span key={title} role="cell" data-name={title} data-code={code || undefined} title={row.cells[i]?.length > 24 ? row.cells[i] : undefined}>{row.cells[i]}</span>)}
+            {columns.map(({name: title, code, draw}: Column, i: number) => draw ? <span key={title} role="cell" data-name={title} data-drawn="">{draw(row)}</span>
+                : <span key={title} role="cell" data-name={title} data-code={code || undefined} title={row.cells[i]?.length > 24 ? row.cells[i] : undefined}>{row.cells[i]}</span>)}
             {labelled ? <span role="cell" className={s.labels} data-name={t.object.labels}>{row.labels ? <Labels labels={row.labels} most={labelled} onAll={(at: Element) => onLabels!(row, at)}/> : null}</span> : null}
             {aged ? <span role="cell" className={s.age}>{row.at ? <Age at={row.at}/> : null}</span> : null}
             {acts ? <span role="cell" className={s.acts}>{acts(row)}</span> : null}
