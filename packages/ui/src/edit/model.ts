@@ -208,7 +208,7 @@ export function draftFrom({workload, services, ingresses, routes}: Bundle, kind:
         },
         services: mine.map(serviceDraft),
         ingresses: ingresses.filter((ingress: KubeObject) => leadsTo(ingress, names)).map(ingressDraft),
-        routes: routes.filter((route: KubeObject) => routesTo(route, names)).map(routeDraft)
+        routes: routes.filter((route: KubeObject) => routesTo(route, names)).map((route: KubeObject) => routeDraft(route))
     }
 }
 

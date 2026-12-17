@@ -173,7 +173,7 @@ export interface Attention {
     /**
      * What it is about
      */
-    subject: { kind: WorkloadKind | 'Node' | 'PersistentVolumeClaim' | 'Ingress' | 'HTTPRoute' | 'Service', namespace?: string, name: string, apiVersion?: undefined }
+    subject: { kind: WorkloadKind | 'Node' | 'PersistentVolumeClaim' | 'Ingress' | RouteKind | 'Service', namespace?: string, name: string, apiVersion?: undefined }
         | { kind: string, namespace: string, name: string, apiVersion: string }
     reason: Reason
     since?: string
@@ -244,8 +244,21 @@ export interface WorkloadGroup {
     instances?: InstanceView[]
 }
 
+/**
+ * The kinds of routes of the Gateway API
+ */
+export const ROUTE_KINDS = ['HTTPRoute', 'GRPCRoute', 'TLSRoute', 'TCPRoute', 'UDPRoute'] as const
+
+export type RouteKind = typeof ROUTE_KINDS[number]
+
 export interface EntryView {
+    /**
+     * "*" for any
+     */
     host: string
+    /**
+     * Of a gRPC route the call: /<service>/<method>. Empty where there is none, as of a TLS route
+     */
     path: string
     service: string
     workload?: string
@@ -260,7 +273,7 @@ export interface EntryView {
     /**
      * What leads here, where it is not the Service itself
      */
-    by?: { kind: 'Ingress' | 'HTTPRoute', name: string }
+    by?: { kind: 'Ingress' | RouteKind, name: string }
 }
 
 export interface WarningView {
@@ -428,6 +441,13 @@ export interface ClusterData {
      * The HTTPRoutes. Many clusters have no such kind, so that they are missing is not said
      */
     routes?: KubeObject[]
+    /**
+     * Those of the other kinds, in lists of their own as the API has them
+     */
+    grpcRoutes?: KubeObject[]
+    tlsRoutes?: KubeObject[]
+    tcpRoutes?: KubeObject[]
+    udpRoutes?: KubeObject[]
     claims?: KubeObject[]
     warnings?: KubeObject[]
     podMetrics?: KubeObject[]

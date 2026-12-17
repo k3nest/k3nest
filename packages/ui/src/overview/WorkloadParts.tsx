@@ -3,9 +3,9 @@
 import type {ReactNode} from 'react'
 import {ArrowUpRight} from 'lucide-react'
 import type {NodeView} from 'shared'
-import {DEFAULT_LAYER, type EntryView, type Layout, type WorkloadView} from 'shared/health'
+import {DEFAULT_LAYER, type EntryView, type Layout, type RouteKind, type WorkloadView} from 'shared/health'
 import {useLayout, useNodes} from '../data/store'
-import {hrefOf, type EntryPorts} from '../lib/entry'
+import {hrefOf, isPage, type EntryPorts} from '../lib/entry'
 import {useEntryPorts} from '../network/asking'
 import {seenAs} from '../network/ways'
 import {useWords, type Words} from '../i18n'
@@ -52,7 +52,8 @@ export function WorkloadFacts({workload: one, entries}: { workload: WorkloadView
     return (
         <dl className={s.facts}>
             {row(t.workload.image, [...new Set(one.images)].map((image: string) => <code key={image}>{image}</code>))}
-            {mine.length ? row(t.workload.entry, mine.map((each: EntryView) => each.port !== undefined ? <code key={`${each.host}${each.port}`}>{each.host === '*' ? t.facts.anyNode : seenAs(each.host, nodes)}:{each.port}</code> : <a key={each.host + each.path} className={s.link} href={hrefOf(each, ports)} target="_blank" rel="noreferrer"><code>{each.host}{each.path === '/' ? '' : each.path}</code><ArrowUpRight size={13} aria-hidden/></a>))
+            {mine.length ? row(t.workload.entry, mine.map((each: EntryView) => each.port !== undefined ? <code key={`${each.host}${each.port}`}>{each.host === '*' ? t.facts.anyNode : seenAs(each.host, nodes)}:{each.port}</code> : !isPage(each) ? <span key={`${each.by!.kind}/${each.by!.name}/${each.host}${each.path}`}><code>{each.host === '*' ? each.by!.name : each.host}{each.path === '/' ? '' : each.path}</code> <span className={s.faint}>{t.route.kinds[each.by!.kind as RouteKind]}</span></span>
+                : <a key={each.host + each.path} className={s.link} href={hrefOf(each, ports)} target="_blank" rel="noreferrer"><code>{each.host}{each.path === '/' ? '' : each.path}</code><ArrowUpRight size={13} aria-hidden/></a>))
                 : row(t.workload.service, one.service ? t.workload.inside : t.workload.noService)}
             {one.changedAt ? row(t.workload.changed, <><Age at={one.changedAt} form="ago"/> <span className={s.faint}>{format.moment(one.changedAt)}</span></>) : null}
             {one.application ? row(t.grouping.application, one.application) : null}

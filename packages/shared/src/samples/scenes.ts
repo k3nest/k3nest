@@ -2,7 +2,7 @@ import type {KubeObject} from '../health/index.js'
 import {
     copyOf, ending, HOUR, iso, lastStateOf, leftBehind, mark, MINUTE, notReady, podOf, preparing, restartedPod, SECOND, uidOf, unscheduled, waits, warningOf
 } from './objects.js'
-import {balancerOf, claimOf, ingressOf, nodeFor, routeOf, runOf, type Site, type Work} from './works.js'
+import {balancerOf, claimOf, ingressOf, nodeFor, routeOf, runOf, tcpRouteOf, type Site, type Work} from './works.js'
 
 /**
  * Changes a workload with which all is well into one with which something is not
@@ -411,7 +411,7 @@ export const SHOP_SCENES: Record<'calm' | 'usual' | 'everything' | 'lostNode', R
  * @param site
  * @param objects
  */
-export function breakEntries({now, nodes}: Site, objects: { services: KubeObject[], ingresses: KubeObject[], routes: KubeObject[], claims: KubeObject[], daemonSets: KubeObject[], warnings: KubeObject[] }): void {
+export function breakEntries({now, nodes}: Site, objects: { services: KubeObject[], ingresses: KubeObject[], routes: KubeObject[], tcpRoutes: KubeObject[], claims: KubeObject[], daemonSets: KubeObject[], warnings: KubeObject[] }): void {
     const created: string = iso(now - 40 * 24 * HOUR)
     const service = (name: string, spec: object, status: object = {loadBalancer: {}}): KubeObject => ({
         metadata: {name: name, namespace: 'shop', uid: uidOf(`Service/shop/${name}`), creationTimestamp: created},
@@ -441,6 +441,7 @@ export function breakEntries({now, nodes}: Site, objects: { services: KubeObject
         routeOf('wholesale', created, 'wholesale.example', [{name: 'warehouse-erp', port: 80}], undefined, ['NoMatchingListenerHostname', 'No listener matches this hostname']),
         routeOf('old-gateway', created, 'status.shop.example', [{name: 'warehouse-erp', port: 80}], 'internal-gateway', null)
     )
+    objects.tcpRoutes.push(tcpRouteOf('scanners', created, {name: 'warehouse-erp', port: 80}))
     const unused = (name: string, size: string, ago: number, annotations: Record<string, string>): KubeObject => {
         const claim: KubeObject = claimOf('shop', name, size, created, 'node1')
         unbound(claim, now - ago)

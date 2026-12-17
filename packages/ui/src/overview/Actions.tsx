@@ -6,7 +6,7 @@ import {isInstance, type EntryView, type Running, type WorkloadView} from 'share
 import {askFor, type Asked} from '../change/asked'
 import {orders, useMay, useReachable, useRight} from '../data/store'
 import {copyText} from '../lib/copy'
-import {hrefOf, type EntryPorts} from '../lib/entry'
+import {hrefOf, isPage, type EntryPorts} from '../lib/entry'
 import {useEntryPorts} from '../network/asking'
 import {useScreen} from '../lib/size'
 import {useGo} from '../lib/Link'
@@ -62,7 +62,7 @@ export function Actions({target, entries, onClose}: { target: { workload: Runnin
     const one: Running | undefined = target?.workload
     const workload: WorkloadView | undefined = one && !isInstance(one) ? one : undefined
     const layers: boolean = useMayLayer(one?.namespace ?? '')
-    const entry: EntryView | undefined = workload && entries.find((each: EntryView) => each.workload === workload.name && each.port === undefined)
+    const entry: EntryView | undefined = workload && entries.find((each: EntryView) => each.workload === workload.name && each.port === undefined && isPage(each))
     const changes: Item[] = useChanges(workload)
     const sections: { title?: string, items: Item[] }[] = one ? [
         {items: [

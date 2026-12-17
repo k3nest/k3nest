@@ -18,6 +18,8 @@ export interface Texts {
 
 const ago = (at: string | number | undefined, format: Format): string => at === undefined ? '' : format.ago(now() - Date.parse(String(at)))
 
+const KINDS_OF_ROUTES: Readonly<Record<string, string>> = {HTTPRoute: 'HTTP', GRPCRoute: 'gRPC', TLSRoute: 'TLS', TCPRoute: 'TCP', UDPRoute: 'UDP'}
+
 const of = (words: Record<string, string>, key: string | number | undefined, otherwise: string): string => words[String(key)] ?? otherwise
 
 /**
@@ -96,7 +98,8 @@ export const REASONS_EN: Texts = catalogue({
     portMissing: ({service, port}) => `Service ${service} has no port ${port}`,
     noIngressClass: ({class: name}) => name ? `No ingress controller for the class ${name}` : 'No ingress controller takes it',
     routeRefused: ({cause}) => of({notAllowed: 'The Gateway takes no routes from this namespace', host: 'The Gateway has no listener for this host', listener: 'The Gateway has no such listener'}, cause, 'The Gateway does not take the route'),
-    routeUntaken: ({gateway}) => gateway ? `Gateway ${gateway} does not exist or is not ready` : 'No Gateway is named',
+    routeKindUntaken: ({gateway, kind}) => `Has no effect: no listener for it (Gateway ${gateway}, ${KINDS_OF_ROUTES[String(kind)] ?? kind} route)`,
+    routeUntaken: ({gateway}) => gateway ? `Has no effect: Gateway ${gateway} does not exist or is not ready` : 'Has no effect: no Gateway is named',
     serviceMatchesNothing: ({service}) => `Service ${service} fits no pod`,
     backendsUnknown: () => 'What answers behind it is not known',
     balancerDown: ({ready, wanted}) => `Port is open on ${ready}/${wanted} nodes`,
@@ -162,7 +165,8 @@ export const REASONS_ZH: Texts = catalogue({
     portMissing: ({service, port}) => `Service ${service} 未定义端口 ${port}`,
     noIngressClass: ({class: name}) => name ? `入口类 ${name} 不存在，应用路由不生效` : '没有可用的入口控制器，应用路由不生效',
     routeRefused: ({cause}) => of({notAllowed: '网关不接受该命名空间的路由', host: '网关未开放该域名', listener: '网关中没有路由指定的监听器'}, cause, '网关未接受该路由'),
-    routeUntaken: ({gateway}) => gateway ? `网关 ${gateway} 不存在或未就绪，路由不生效` : '未指定网关，路由不生效',
+    routeKindUntaken: ({gateway, kind}) => `路由不生效：无适用的监听器（网关 ${gateway}，${KINDS_OF_ROUTES[String(kind)] ?? kind} 路由）`,
+    routeUntaken: ({gateway}) => gateway ? `路由不生效：网关不可用（${gateway} 不存在或未就绪）` : '路由不生效：未指定网关',
     serviceMatchesNothing: ({service}) => `Service ${service} 未匹配到容器组`,
     backendsUnknown: () => '后端状态未知',
     balancerDown: ({ready, wanted}) => `端口仅在 ${ready}/${wanted} 个节点上可用`,

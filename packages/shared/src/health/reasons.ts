@@ -275,12 +275,12 @@ export const REASONS = [
     {
         code: 'serviceMissing', of: ['entry'], marks: ['failed'],
         params: {service: 'its name'},
-        means: 'An Ingress or an HTTPRoute leads to a Service that does not exist',
+        means: 'An Ingress or a route leads to a Service that does not exist',
     },
     {
         code: 'portMissing', of: ['entry'], marks: ['failed'],
         params: {service: 'its name', port: 'the port, its number or its name'},
-        means: 'An Ingress or an HTTPRoute leads to a port that the Service does not have',
+        means: 'An Ingress or a route leads to a port that the Service does not have',
     },
     {
         code: 'noIngressClass', of: ['entry'], marks: ['warning'],
@@ -290,12 +290,17 @@ export const REASONS = [
     {
         code: 'routeRefused', of: ['entry'], marks: ['failed'],
         params: {cause: 'notAllowed (the Gateway does not take routes of this namespace), host (none of its listeners is for this host), listener (it has no such listener), or other'},
-        means: 'The Gateway an HTTPRoute names does not take it',
+        means: 'The Gateway a route names does not take it',
     },
     {
         code: 'routeUntaken', of: ['entry'], marks: ['warning'],
         params: {'gateway?': 'the Gateway it names'},
-        means: 'No controller has looked at the HTTPRoute: its Gateway does not exist, or nobody looks after that',
+        means: 'No controller has looked at the route: its Gateway does not exist, or nobody looks after that',
+    },
+    {
+        code: 'routeKindUntaken', of: ['entry'], marks: ['warning'],
+        params: {kind: 'the kind of the route', gateway: 'the Gateway it names'},
+        means: 'The Gateway has no listener for routes of this kind: it was not given one, or its controller knows none. Nothing is written into such a route',
     },
     {
         code: 'serviceMatchesNothing', of: ['entry', 'service'], marks: ['warning'],

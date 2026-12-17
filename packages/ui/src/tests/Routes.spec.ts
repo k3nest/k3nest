@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {describe, it} from 'node:test'
-import type {KubeObject} from 'shared/health'
-import {hiddenInRoute, hostsOf, isNear, judgeRoute, newRouteRule, routeDraft, routeOf, routesTo, type RouteEntry} from '../edit/routes.ts'
+import type {KubeObject, RouteKind} from 'shared/health'
+import {emptyRoute, hiddenInRoute, hostsOf, isNear, judgeRoute, newRouteRule, routeDraft, routeOf, routesTo, type RouteEntry} from '../edit/routes.ts'
 
 const read = (name: string, spec: object): KubeObject => ({apiVersion: 'gateway.networking.k8s.io/v1', kind: 'HTTPRoute', metadata: {name, namespace: 'shop', uid: name}, spec: {parentRefs: [{group: 'gateway.networking.k8s.io', kind: 'Gateway', name: 'web', namespace: 'traefik'}], ...spec}}) as unknown as KubeObject
 
@@ -60,7 +60,7 @@ describe('an HTTPRoute in its form', () => {
     })
 
     it('makes a new one with only what was said', () => {
-        const entry: RouteEntry = {key: 'a', name: ' blog ', gateway: 'traefik/web', hosts: 'blog.test', rules: [newRouteRule('blog', '80')]}
+        const entry: RouteEntry = {...emptyRoute('HTTPRoute', 'traefik/web'), name: ' blog ', hosts: 'blog.test', rules: [newRouteRule('blog', '80')]}
         assert.deepEqual(routeOf(entry, 'shop'), {
             apiVersion: 'gateway.networking.k8s.io/v1', kind: 'HTTPRoute', metadata: {name: 'blog', namespace: 'shop'},
             spec: {parentRefs: [{name: 'web', namespace: 'traefik'}], hostnames: ['blog.test'], rules: [{matches: ALL, backendRefs: [{name: 'blog', port: 80}]}]}
@@ -70,7 +70,7 @@ describe('an HTTPRoute in its form', () => {
     it('says what is wrong, field by field', () => {
         const found = (entry: Partial<RouteEntry>, taken: string[] = []): Record<string, string> => {
             const all: Record<string, string> = {}
-            judgeRoute({key: 'a', name: 'blog', gateway: 'traefik/web', hosts: '', rules: [newRouteRule('web', '80')], ...entry}, taken, new Set(['web']), (field, problem) => void (all[field] = problem))
+            judgeRoute({...emptyRoute('HTTPRoute', 'traefik/web'), name: 'blog', rules: [newRouteRule('web', '80')], ...entry}, taken, new Set(['web']), (field, problem) => void (all[field] = problem))
             return all
         }
         assert.deepEqual(found({}), {})
@@ -83,7 +83,7 @@ describe('an HTTPRoute in its form', () => {
     })
 
     it('names what it does not show', () => {
-        assert.deepEqual([PLAIN, SPLIT, REDIRECT].map(hiddenInRoute), [[], [], ['rules.filters']])
+        assert.deepEqual([PLAIN, SPLIT, REDIRECT].map((one: KubeObject) => hiddenInRoute(one)), [[], [], ['rules.filters']])
         assert.deepEqual(hiddenInRoute(RICH), ['parentRefs', 'parentRefs.sectionName', 'rules.timeouts', 'rules.matches.method', 'rules.matches.headers'])
     })
 
@@ -91,5 +91,71 @@ describe('an HTTPRoute in its form', () => {
         assert.deepEqual([routesTo(PLAIN, new Set(['api'])), routesTo(REDIRECT, new Set(['api'])), routesTo(RICH, new Set(['far']))], [true, false, false])
         assert.ok(!isNear({name: 'far', namespace: 'other'}, 'shop') && isNear({name: 'web', namespace: 'shop'}, 'shop') && isNear(undefined, 'shop'))
         assert.deepEqual(hostsOf(' a.test,, b.test '), ['a.test', 'b.test'])
+    })
+})
+
+describe('a route of another kind in its form', () => {
+    const of = (kind: RouteKind, name: string, spec: object): KubeObject => ({...read(name, spec), kind}) as KubeObject
+    const call = (method: object): object => ({method: {type: 'Exact', ...method}})
+    const CALLS: KubeObject = of('GRPCRoute', 'calls', {hostnames: ['grpc.test'], rules: [{matches: [call({service: 'shop.Cart', method: 'Add'}), {headers: [{name: 'x', value: 'y'}]}], backendRefs: [to('cart')]}, {backendRefs: [to('web')]}]})
+    const SECURE: KubeObject = of('TLSRoute', 'secure', {hostnames: ['db.test'], rules: [{name: 'only', backendRefs: [to('db', 90), to('next', 10)]}]})
+    const PORT: KubeObject = of('TCPRoute', 'port', {parentRefs: [{name: 'web', namespace: 'traefik', sectionName: 'mqtt'}], rules: [{backendRefs: [to('mqtt')]}]})
+    const after = (object: KubeObject, change: (draft: RouteEntry) => Partial<RouteEntry>): Record<string, unknown> => {
+        const draft: RouteEntry = routeDraft(object, object.kind as RouteKind)
+        return routeOf({...draft, ...change(draft)}, 'shop').spec as Record<string, unknown>
+    }
+    const spec = (object: KubeObject): Record<string, unknown> => object.spec as Record<string, unknown>
+
+    it('is not changed by opening and saving it', () => {
+        for (const object of [CALLS, SECURE, PORT]) assert.deepEqual(routeOf(routeDraft(object, object.kind as RouteKind), 'shop'), object, object.metadata.name)
+    })
+
+    it('changes one place at a time', () => {
+        const rules = spec(CALLS).rules as { matches: object[] }[]
+        const first = (change: object) => after(CALLS, ({rules: all}) => ({rules: all.with(0, {...all[0], matches: all[0].matches.with(0, {...all[0].matches[0], ...change})})})).rules as { matches: object[] }[]
+        assert.deepEqual(first({call: {service: 'shop.Order', method: ''}}), [{...rules[0], matches: [call({service: 'shop.Order'}), rules[0].matches[1]]}, rules[1]])
+        //A match by a header stays when it is given a call, and without one again Kubernetes must not find an empty one
+        const second = (method: string) => (after(CALLS, ({rules: all}) => ({rules: all.with(0, {...all[0], matches: all[0].matches.with(1, {...all[0].matches[1], call: {service: '', method}})})})).rules as { matches: object[] }[])[0].matches[1]
+        assert.deepEqual([second('Check'), second(' ')], [{headers: [{name: 'x', value: 'y'}], method: {type: 'Exact', method: 'Check'}}, {headers: [{name: 'x', value: 'y'}]}])
+        //The rule without a match is for everything, until it is given one
+        assert.deepEqual((after(CALLS, ({rules: all}) => ({rules: all.with(1, {...all[1], matches: [{path: '', type: 'RegularExpression', call: {service: 'shop.*', method: ''}}]})})).rules as object[])[1], {matches: [{method: {type: 'RegularExpression', service: 'shop.*'}}], backendRefs: [to('web')]})
+        assert.deepEqual(after(SECURE, () => ({hosts: 'db.test, *.db.test'})), {...spec(SECURE), hostnames: ['db.test', '*.db.test']})
+        assert.deepEqual(after(SECURE, ({rules: [rule]}) => ({rules: [{...rule, backends: [rule.backends[0]]}]})), {...spec(SECURE), rules: [{name: 'only', backendRefs: [to('db', 90)]}]})
+        assert.deepEqual(after(PORT, () => ({listener: 'amqp'})), {...spec(PORT), parentRefs: [{name: 'web', namespace: 'traefik', sectionName: 'amqp'}]})
+        assert.deepEqual(after(PORT, () => ({gateway: 'shop/own', listener: 'one'})).parentRefs, [{name: 'own', sectionName: 'one'}])
+    })
+
+    it('is made with what its kind has, and nothing else', () => {
+        const made = (kind: RouteKind, more: Partial<RouteEntry>): unknown[] => {
+            const object: KubeObject = routeOf({...emptyRoute(kind, 'traefik/web', 'mqtt'), name: 'new', rules: [newRouteRule('web', '80', kind)], ...more}, 'shop')
+            return [object.kind, object.spec]
+        }
+        const near = {parentRefs: [{name: 'web', namespace: 'traefik'}]}, bound = {parentRefs: [{name: 'web', namespace: 'traefik', sectionName: 'mqtt'}]}, rules = [{backendRefs: [{name: 'web', port: 80}]}]
+        assert.deepEqual(made('GRPCRoute', {hosts: 'grpc.test'}), ['GRPCRoute', {...near, hostnames: ['grpc.test'], rules}])
+        assert.deepEqual(made('TLSRoute', {hosts: 'db.test'}), ['TLSRoute', {...near, hostnames: ['db.test'], rules}])
+        //A host typed before another kind was chosen
+        assert.deepEqual([made('TCPRoute', {hosts: 'db.test'}), made('UDPRoute', {})], [['TCPRoute', {...bound, rules}], ['UDPRoute', {...bound, rules}]])
+    })
+
+    it('says what is wrong with it', () => {
+        const found = (kind: RouteKind, entry: Partial<RouteEntry> = {}): Record<string, string> => {
+            const all: Record<string, string> = {}
+            judgeRoute({...emptyRoute(kind, 'traefik/web'), name: 'new', rules: [newRouteRule('web', '80', kind)], ...entry}, [], new Set(['web']), (field, problem) => void (all[field] = problem))
+            return all
+        }
+        assert.deepEqual([found('GRPCRoute'), found('TLSRoute'), found('TCPRoute'), found('UDPRoute', {listener: 'dns'})], [{}, {hosts: 'required'}, {listener: 'required'}, {}])
+        const calls = (...all: [service: string, method: string, type?: string][]): Partial<RouteEntry> => ({rules: [{matches: all.map(([service, method, type = 'Exact']) => ({path: '', type, call: {service, method}})), backends: [{service: 'web', port: '80', weight: ''}]}]})
+        assert.deepEqual(found('GRPCRoute', calls(['shop.Cart', 'Add'], ['shop.Cart/Add', ''], ['', 'a.b'], ['shop..*', '', 'RegularExpression'])), {'match.0.1': 'call', 'match.0.2': 'call'})
+        assert.deepEqual(found('GRPCRoute', calls(['', ''], ['shop.Cart', ''])), {'match.0.0': 'either'}, 'the one for everything makes the other needless')
+        //One by a header alone is not for everything
+        const {rules: [rule]} = routeDraft(CALLS, 'GRPCRoute')
+        assert.deepEqual(found('GRPCRoute', {rules: [{...rule, matches: [rule.matches[1], {path: '', type: 'Exact', call: {service: 'shop.Cart', method: ''}}], backends: [{service: 'web', port: '80', weight: ''}]}]}), {})
+        //One bound by its port alone stays so, until it goes to another Gateway
+        const bound: KubeObject = of('TCPRoute', 'bound', {parentRefs: [{name: 'web', namespace: 'traefik', port: 1884}], rules: [{backendRefs: [to('web')]}]})
+        assert.deepEqual([found('TCPRoute', routeDraft(bound, 'TCPRoute')), found('TCPRoute', {...routeDraft(bound, 'TCPRoute'), gateway: 'shop/own'}), hiddenInRoute(bound, 'TCPRoute')], [{}, {listener: 'required'}, ['parentRefs.port']])
+    })
+
+    it('names what its form does not show', () => {
+        assert.deepEqual([hiddenInRoute(CALLS, 'GRPCRoute'), hiddenInRoute(SECURE, 'TLSRoute'), hiddenInRoute(PORT, 'TCPRoute')], [['rules.matches.headers'], ['rules.name'], []])
     })
 })

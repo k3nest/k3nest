@@ -4,10 +4,10 @@ import {useMemo, useState, type ReactNode} from 'react'
 import {createPortal} from 'react-dom'
 import {ChevronLeft, Download, Inbox} from 'lucide-react'
 import type {Reason} from 'shared'
-import type {KubeObject, WorkloadKind} from 'shared/health'
+import type {KubeObject, RouteKind, WorkloadKind} from 'shared/health'
 import {ApiError, reasonOf} from '../api/http'
 import {KIND_OF} from '../change/removal'
-import {KINDS, pathOfKind, type Kind} from '../data/kinds'
+import {KINDS, pathOfKind, ROUTES, type Kind} from '../data/kinds'
 import type {ListState} from '../data/list'
 import {orders, useList, useReachable} from '../data/store'
 import {useWords, type Words} from '../i18n'
@@ -73,7 +73,7 @@ function Choosing({namespace, slot}: { namespace: string, slot: HTMLElement | nu
     const screen = useScreen()
     const chosen: KubeObject[] = workloads.filter((one: KubeObject) => !taken || taken.has(keyOf(one)))
     const beside = useMemo(() => {
-        const found = aroundOf(chosen, {services: named(around[0], KINDS.services), ingresses: named(around[1], KINDS.ingresses), routes: named({items: [...routes ?? []]}, KINDS.routes), scalers: named(around[2], KINDS.scalers)})
+        const found = aroundOf(chosen, {services: named(around[0], KINDS.services), ingresses: named(around[1], KINDS.ingresses), routes: (routes ?? []).flatMap((route: KubeObject) => named({items: [route]}, ROUTES[route.kind as RouteKind])), scalers: named(around[2], KINDS.scalers)})
         const references: References[] = chosen.map((one: KubeObject) => referencesOf(one, one.kind as WorkloadKind))
         const names = (of: keyof References): string[] => [...new Set(references.flatMap((each: References) => each[of]))].sort()
         const list = (kind: Kind, all: readonly string[]): Beside[] => all.map((name: string) => ({kind, name}))
@@ -81,7 +81,7 @@ function Choosing({namespace, slot}: { namespace: string, slot: HTMLElement | nu
             objects: new Map([...found.services, ...found.routes, ...found.ingresses, ...found.scalers].map((object: KubeObject) => [keyOf(object), object])),
             all: [
                 ...list(KINDS.configMaps, names('configMaps')), ...list(KINDS.claims, names('claims')), ...list(KINDS.services, found.services.map(({metadata}: KubeObject) => metadata.name)),
-                ...list(KINDS.routes, found.routes.map(({metadata}: KubeObject) => metadata.name)), ...list(KINDS.ingresses, found.ingresses.map(({metadata}: KubeObject) => metadata.name)), ...list(KINDS.scalers, found.scalers.map(({metadata}: KubeObject) => metadata.name))
+                ...found.routes.map(({kind, metadata}: KubeObject): Beside => ({kind: ROUTES[kind as RouteKind], name: metadata.name})), ...list(KINDS.ingresses, found.ingresses.map(({metadata}: KubeObject) => metadata.name)), ...list(KINDS.scalers, found.scalers.map(({metadata}: KubeObject) => metadata.name))
             ],
             secrets: [...new Set([...names('secrets'), ...certificatesOf(found.ingresses.filter((each: KubeObject) => !dropped.has(keyOf(each))))])].sort(), accounts: names('accounts')
         }

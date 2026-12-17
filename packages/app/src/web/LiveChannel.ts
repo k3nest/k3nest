@@ -29,9 +29,10 @@ const WAITING: { high: number, low: number } = {high: 1024 * 1024, low: 256 * 10
 const SILENT: number = 4
 
 /**
- * What one browser may follow at the same time
+ * What one browser may follow at the same time. The page of an ingress controller needs 36, and what the page before it has followed goes
+ * on for some seconds (counted, 2026-12-17)
  */
-const FOLLOWED: number = 40
+const FOLLOWED: number = 50
 
 const LONGEST_MESSAGE: number = 64 * 1024
 
@@ -324,7 +325,7 @@ export class LiveChannel extends Component implements TargetHandler {
 
     protected readonly channels: Slots = new Slots('channels', {person: 12, all: 200, reserved: 40})
 
-    protected readonly watches: Slots = new Slots('watches', {person: 4 * FOLLOWED, all: 400, reserved: 4 * FOLLOWED})
+    protected readonly watches: Slots = new Slots('watches', {person: 4 * FOLLOWED, all: 500, reserved: 4 * FOLLOWED})
 
     readonly #open: Set<Channel> = new Set()
 

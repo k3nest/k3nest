@@ -4,7 +4,7 @@ import {ApiError, kubeJson, pause} from '../api/http'
 import {Conflict, type Target} from '../change/orders'
 import {changesBetween, differences, patchFor, type Change, type Difference, type PatchOperation} from '../change/patch'
 import {newScaler, scalerPatch, type ScalerDraft} from '../change/scaler'
-import {KINDS, pathOfKind, type Kind} from '../data/kinds'
+import {KINDS, pathOfKind, ROUTES, type Kind} from '../data/kinds'
 import type {Bundle, SaveStep} from '../edit/model'
 import type {Removal} from '../change/removal'
 import {everywhere, listPath, pathOf, writing} from './change'
@@ -45,7 +45,7 @@ const ATTEMPTS: number = 3
 const listOf = (namespace: string): Record<string, string> => ({
     Service: `/api/v1/namespaces/${encodeURIComponent(namespace)}/services`, PersistentVolumeClaim: `/api/v1/namespaces/${encodeURIComponent(namespace)}/persistentvolumeclaims`,
     Ingress: `/apis/networking.k8s.io/v1/namespaces/${encodeURIComponent(namespace)}/ingresses`,
-    HTTPRoute: `/apis/gateway.networking.k8s.io/v1/namespaces/${encodeURIComponent(namespace)}/httproutes`
+    ...Object.fromEntries(Object.values(ROUTES).map((kind: Kind) => [kind.kind, pathOfKind(kind, namespace)]))
 })
 
 /**

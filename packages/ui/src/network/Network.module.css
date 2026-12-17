@@ -237,8 +237,8 @@
         grid-row: 2;
     }
 
-    .address > span:empty {
-        display: none;
+    .address code:has(+ span:empty) {
+        grid-column: 1;
     }
 
     .address > button {

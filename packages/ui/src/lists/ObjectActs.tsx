@@ -5,7 +5,7 @@ import type {KubeObject} from 'shared/health'
 import {isKept} from '../change/removal'
 import {removing} from '../change/removing'
 import {useKindRight} from '../change/rights'
-import {KINDS, type Kind} from '../data/kinds'
+import {KINDS, ROUTES, type Kind} from '../data/kinds'
 import {useReachable} from '../data/store'
 import type {Entering} from '../edit/entries'
 import {useWords} from '../i18n'
@@ -33,10 +33,10 @@ export function ObjectActs({kind, object: {metadata: {name, namespace, uid}}, ed
 }
 
 /**
- * A Service, an Ingress or an HTTPRoute is changed on its own page
+ * A Service, an Ingress or a route is changed on its own page
  */
 export function EntryActs({kind, object, line, onRemoved}: { kind: Entering, object: Pick<KubeObject, 'metadata'>, line?: boolean, onRemoved?: () => void }) {
     const go = useGo()
     const {name, namespace} = object.metadata
-    return <ObjectActs kind={{Service: KINDS.services, Ingress: KINDS.ingresses, HTTPRoute: KINDS.routes}[kind]} object={object} line={line} onRemoved={onRemoved} edit={() => go(entryHref(kind, namespace ?? '', name))}/>
+    return <ObjectActs kind={{Service: KINDS.services, Ingress: KINDS.ingresses, ...ROUTES}[kind]} object={object} line={line} onRemoved={onRemoved} edit={() => go(entryHref(kind, namespace ?? '', name))}/>
 }

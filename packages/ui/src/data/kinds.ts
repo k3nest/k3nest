@@ -1,4 +1,4 @@
-import type {KubeObject} from 'shared/health'
+import type {KubeObject, RouteKind} from 'shared/health'
 
 /**
  * A kind of object the API of the cluster has
@@ -41,6 +41,10 @@ export const KINDS = {
     gatewayClasses: kind('gateway.networking.k8s.io', 'v1', 'gatewayclasses', 'GatewayClass', false),
     gateways: kind('gateway.networking.k8s.io', 'v1', 'gateways', 'Gateway'),
     routes: kind('gateway.networking.k8s.io', 'v1', 'httproutes', 'HTTPRoute'),
+    grpcRoutes: kind('gateway.networking.k8s.io', 'v1', 'grpcroutes', 'GRPCRoute'),
+    tlsRoutes: kind('gateway.networking.k8s.io', 'v1', 'tlsroutes', 'TLSRoute'),
+    tcpRoutes: kind('gateway.networking.k8s.io', 'v1', 'tcproutes', 'TCPRoute'),
+    udpRoutes: kind('gateway.networking.k8s.io', 'v1', 'udproutes', 'UDPRoute'),
     grants: kind('gateway.networking.k8s.io', 'v1beta1', 'referencegrants', 'ReferenceGrant'),
     scalers: kind('autoscaling', 'v2', 'horizontalpodautoscalers', 'HorizontalPodAutoscaler'),
     configMaps: kind('', 'v1', 'configmaps', 'ConfigMap'),
@@ -60,6 +64,16 @@ export const KINDS = {
     cronJobs: kind('batch', 'v1', 'cronjobs', 'CronJob'),
     jobs: kind('batch', 'v1', 'jobs', 'Job')
 } as const
+
+/**
+ * The routes of the Gateway API: they stand in one list
+ */
+export const ROUTES: Readonly<Record<RouteKind, Kind>> = {HTTPRoute: KINDS.routes, GRPCRoute: KINDS.grpcRoutes, TLSRoute: KINDS.tlsRoutes, TCPRoute: KINDS.tcpRoutes, UDPRoute: KINDS.udpRoutes}
+
+/**
+ * The kind of route an address names, if it is one
+ */
+export const routeKindOf = (key: string): RouteKind | undefined => (Object.keys(ROUTES) as RouteKind[]).find((kind: RouteKind) => keyOfKind(ROUTES[kind]) === key)
 
 /**
  * Read a kind out of an address. Whether it is one of a namespace is known of the common ones only
@@ -85,7 +99,7 @@ const OWN: ReadonlySet<string> = new Set([
 /**
  * Of a group somebody added, but with pages of their own here
  */
-const AT_HOME: ReadonlySet<string> = new Set([KINDS.gatewayClasses, KINDS.gateways, KINDS.routes].map(({group, resource}: Kind) => `${group}/${resource}`))
+const AT_HOME: ReadonlySet<string> = new Set([KINDS.gatewayClasses, KINDS.gateways, ...Object.values(ROUTES)].map(({group, resource}: Kind) => `${group}/${resource}`))
 
 export const isCustom = (kind: Pick<Kind, 'group' | 'resource'> | undefined): boolean => !!kind && !OWN.has(kind.group) && !AT_HOME.has(`${kind.group}/${kind.resource}`)
 

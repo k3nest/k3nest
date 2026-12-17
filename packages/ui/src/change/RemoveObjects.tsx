@@ -6,6 +6,7 @@ import type {ClaimView, NamespaceOverview} from 'shared/health'
 import {reasonOf} from '../api/http'
 import {isCustom, KINDS, pathOfKind, type Kind} from '../data/kinds'
 import {orders, useKnown} from '../data/store'
+import {isRouteKind} from '../edit/routes'
 import {useWords, type Words} from '../i18n'
 import {Field} from '../parts/Field'
 import {Window} from '../parts/Float'
@@ -53,7 +54,9 @@ function RemoveObjects({all, onClose, onDone}: { all: readonly Removal[], onClos
     const [busy, setBusy] = useState<boolean>(false)
     const [{kind, name, namespace}] = all
     const many: boolean = all.length > 1
-    const called: string = isWorkload(kind) ? t.place.workloads : t.removal.kinds[kind.kind] ?? kind.kind
+    //The list of the routes has several kinds: what is said of one of them is true of all
+    const several: boolean = all.some(({kind: one}: Removal) => one.kind !== kind.kind)
+    const called: string = isWorkload(kind) ? t.place.workloads : several && all.every(({kind: one}: Removal) => isRouteKind(one.kind)) ? t.sub.routes : t.removal.kinds[kind.kind] ?? kind.kind
     const proof: string | undefined = proofOf(all)
     const overview: NamespaceOverview | undefined | null = useKnown(namespace ?? '')
     const refused: boolean = standings.some(({state}: Standing) => state === 'refused')
@@ -88,7 +91,7 @@ function RemoveObjects({all, onClose, onDone}: { all: readonly Removal[], onClos
     const line = ({one, state, reason}: Standing): ReactNode => (
         <li key={`${one.kind.kind}/${one.namespace}/${one.name}`} data-state={state}>
             {state === 'left' ? null : <StatusMark mark={state === 'gone' ? 'ok' : state === 'refused' ? 'failed' : 'progress'} size={14} silent/>}
-            <span><code>{one.name}</code>{many && isWorkload(one.kind) ? <small>{t.kind[one.kind.kind as 'Deployment']}</small> : null}{one.namespace && one.namespace !== namespace ? <small>{one.namespace}</small> : null}{counts.has(one.name) ? <small>{t.removal.instances(counts.get(one.name)!)}</small> : null}{usedBy(one) ? <small>{t.facts.usedBy(usedBy(one))}</small> : null}
+            <span><code>{one.name}</code>{many && isWorkload(one.kind) ? <small>{t.kind[one.kind.kind as 'Deployment']}</small> : several ? <small>{t.removal.kinds[one.kind.kind] ?? one.kind.kind}</small> : null}{one.namespace && one.namespace !== namespace ? <small>{one.namespace}</small> : null}{counts.has(one.name) ? <small>{t.removal.instances(counts.get(one.name)!)}</small> : null}{usedBy(one) ? <small>{t.facts.usedBy(usedBy(one))}</small> : null}
                 {reason ? <em>{reasons.text(reason, words)}</em> : null}</span>
         </li>
     )
@@ -98,7 +101,7 @@ function RemoveObjects({all, onClose, onDone}: { all: readonly Removal[], onClos
             <div className={s.foot}><Push onPress={close}>{refused ? t.action.close : t.action.cancel}</Push><Push look="danger" isDisabled={proof !== undefined && typed.trim() !== proof} isPending={busy} onPress={() => void go()}>{refused ? t.create.again : t.editor.drop}</Push></div>
         )}>
             <div className={s.body}>
-                <p className={s.text}>{isWorkload(kind) ? <><b>{many ? t.removal.workloads : t.change.removeText}</b><br/>{t.change.removeStays}</> : (isCustom(kind) ? t.removal.custom : t.removal.text[kind.kind] ?? t.removal.plain)}</p>
+                <p className={s.text}>{isWorkload(kind) ? <><b>{many ? t.removal.workloads : t.change.removeText}</b><br/>{t.change.removeStays}</> : (isCustom(kind) ? t.removal.custom : t.removal.text[several ? 'GRPCRoute' : kind.kind] ?? t.removal.plain)}</p>
                 {shown ? <ul className={s.removals} tabIndex={0} aria-label={t.removal.list}>{standings.map(line)}</ul> : null}
                 {proof === undefined ? null : <Field label={many ? t.removal.typeCount(proof) : t.change.removeType(proof)} code autoFocus autoComplete="off" inputMode={many ? 'numeric' : undefined} value={typed} onChange={setTyped}/>}
             </div>

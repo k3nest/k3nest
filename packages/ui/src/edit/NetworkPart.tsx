@@ -12,7 +12,7 @@ import {usualService, type Bundle} from './model'
 import {newKey} from './objects'
 import {Group, type PartProps} from './parts'
 import {RouteGateway, RouteHosts, RouteRules} from './RouteForms'
-import {hiddenInRoute, idOfGateway, newRouteRule, type RouteEntry} from './routes'
+import {emptyRoute, hiddenInRoute, idOfGateway, newRouteRule, type RouteEntry} from './routes'
 import s from './EditPage.module.css'
 
 /**
@@ -54,7 +54,7 @@ export function NetworkPart({draft, change, wrong, namespace, name, bundle, fres
     const known: string[] = [...new Set([...services.map((each: ServiceEntry, i: number) => each.name || calledBy(each, i)), ...bundle.services.map(({metadata}) => metadata.name)])].filter(Boolean)
     const addRoute = (): void => {
         const {service, port} = firstBackend()
-        change({routes: [...routes, {key: newKey(), name: taken(bundle.routes, routes), gateway: idOfGateway(open!), hosts: '', rules: [newRouteRule(service, port)]}]})
+        change({routes: [...routes, {...emptyRoute('HTTPRoute', idOfGateway(open!)), name: taken(bundle.routes, routes), rules: [newRouteRule(service, port)]}]})
     }
     return (
         <div className={s.groups}>

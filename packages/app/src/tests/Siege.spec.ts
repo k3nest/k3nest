@@ -205,6 +205,11 @@ describe('The gateway under siege', {timeout: 60000}, (): void => {
      */
     const vic: Browser[] = []
 
+    /**
+     * Somebody else, who is no administrator either
+     */
+    let wanda: Browser
+
     const open = async (browser: Browser): Promise<WebSocket | string> => {
         const {status, body} = await browser.send('/api/tickets', {method: 'POST', body: {kind: 'channel', target: {type: 'live'}}})
         if (status !== 200) return body.errno!
@@ -221,6 +226,7 @@ describe('The gateway under siege', {timeout: 60000}, (): void => {
         ui = await SupervisorProcess.start({storage: storage, kube: {address: '127.0.0.1', port: kube.port, kubeconfig: `${storage}/kubeconfig`}})
         alice = await ui.administrator()
         vic.push(await ui.person('vic', 'viewer'))
+        wanda = await ui.person('wanda', 'viewer')
         for (let count: number = 0; count < 3; count++) {
             const browser: Browser = ui.browser()
             await browser.enter('/api/session', {username: 'vic', password: PASSWORD})
@@ -242,19 +248,22 @@ describe('The gateway under siege', {timeout: 60000}, (): void => {
         const ends: string[] = []
         for (const channel of channels) {
             channel.on('message', (data: Buffer): void => void (/"end"/.test(String(data)) && ends.push(String(data))))
-            for (let id: number = 1; id <= 40; id++) channel.send(JSON.stringify({op: 'watch', id: id, path: PODS, from: kube.objects.version}))
+            for (let id: number = 1; id <= 50; id++) channel.send(JSON.stringify({op: 'watch', id: id, path: PODS, from: kube.objects.version}))
         }
         await sleep(1000)
-        assert.strictEqual(ends.length, 12 * 40 - 160, 'the watches')
+        assert.strictEqual(ends.length, 12 * 50 - 200, 'the watches')
         //Everybody else goes on
-        const followed: WebSocket | string = await open(alice)
-        assert.ok(typeof followed !== 'string', String(followed))
-        const told: Promise<string> = new Promise((resolve): unknown => followed.on('message', (data: Buffer): void => void (/ADDED/.test(String(data)) && resolve(String(data)))))
-        followed.send(JSON.stringify({op: 'watch', id: 1, path: PODS, from: kube.objects.version}))
-        await sleep(100)
-        kube.objects.put({apiVersion: 'v1', kind: 'Pod', metadata: {name: 'late', namespace: 'shop'}} as KubeObject)
-        assert.match(await told, /"late"/)
-        for (const channel of [...channels, followed]) channel.terminate()
+        for (const [browser, name] of [[alice, 'late'], [wanda, 'later']] as const) {
+            const followed: WebSocket | string = await open(browser)
+            assert.ok(typeof followed !== 'string', String(followed))
+            channels.push(followed)
+            const told: Promise<string> = new Promise((resolve): unknown => followed.on('message', (data: Buffer): void => void (/ADDED|"end"/.test(String(data)) && resolve(String(data)))))
+            followed.send(JSON.stringify({op: 'watch', id: 1, path: PODS, from: kube.objects.version}))
+            await sleep(100)
+            kube.objects.put({apiVersion: 'v1', kind: 'Pod', metadata: {name: name, namespace: 'shop'}} as KubeObject)
+            assert.match(await told, new RegExp(`"${name}"`))
+        }
+        for (const channel of channels) channel.terminate()
     })
 
     it('lets an administrator read Secrets whatever somebody else makes it write down', async (): Promise<void> => {

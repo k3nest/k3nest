@@ -1,6 +1,6 @@
 import {Activity, Blocks, Boxes, Cable, Container, Cpu, Database, FileSliders, Gauge, HardDrive, KeyRound, Layers, LayoutGrid, Library, Network, Package, Plug, Puzzle, Search, Settings, TriangleAlert, UsersRound, type LucideIcon} from 'lucide-react'
-import {isInstance, type Running, type WorkloadKind} from 'shared/health'
-import {isCustom, keyOfKind, kindOfKey, KINDS} from '../data/kinds.ts'
+import {isInstance, type RouteKind, type Running, type WorkloadKind} from 'shared/health'
+import {isCustom, keyOfKind, kindOfKey, KINDS, ROUTES} from '../data/kinds.ts'
 import type {Messages} from '../i18n'
 
 export type PlaceName = keyof Messages['place']
@@ -15,9 +15,9 @@ export interface SubPlace {
     name: SubName
     query: Readonly<Record<string, string>>
     /**
-     * The kind it lists, as an address names it
+     * The kinds it lists, as an address names them
      */
-    of?: string
+    of?: readonly string[]
 }
 
 /**
@@ -37,9 +37,9 @@ export interface Place {
 
 const place = (name: PlaceName, path: string, icon: LucideIcon, ofNamespace?: true): Place => ({name, path, icon, ofNamespace})
 
-const parts = (...all: [name: SubName, part: string, kind?: keyof typeof KINDS][]): SubPlace[] => all.map(([name, part, kind]) => ({name, query: {part}, ...kind ? {of: keyOfKind(KINDS[kind])} : {}}))
+const parts = (...all: [name: SubName, part: string, kind?: keyof typeof KINDS][]): SubPlace[] => all.map(([name, part, kind]) => ({name, query: {part}, ...kind ? {of: [keyOfKind(KINDS[kind])]} : {}}))
 
-const ofKinds = (...all: [SubName, keyof typeof KINDS][]): SubPlace[] => all.map(([name, kind]) => ({name, query: {res: keyOfKind(KINDS[kind])}, of: keyOfKind(KINDS[kind])}))
+const ofKinds = (...all: [SubName, keyof typeof KINDS][]): SubPlace[] => all.map(([name, kind]) => ({name, query: {res: keyOfKind(KINDS[kind])}, of: kind === 'routes' ? Object.values(ROUTES).map(keyOfKind) : [keyOfKind(KINDS[kind])]}))
 
 /**
  * The cluster as a whole: how it stands, its machines, and what belongs to no namespace
@@ -99,7 +99,7 @@ const UNDER: Record<string, PlaceName> = {'/': 'overview', '/workload/': 'overvi
 /**
  * The kinds that stand in a list of the navigation. All others are found under the resources of the cluster
  */
-const LISTS: Record<string, PlaceName> = Object.fromEntries((Object.entries({pods: ['pods'], services: ['services', 'routes', 'ingresses', 'policies'], network: ['ingressClasses', 'gateways', 'gatewayClasses'], scalers: ['scalers'], config: ['configMaps', 'secrets'], storage: ['claims', 'volumeSnapshots'], volumes: ['volumes', 'storageClasses']}) as [PlaceName, (keyof typeof KINDS)[]][])
+const LISTS: Record<string, PlaceName> = Object.fromEntries((Object.entries({pods: ['pods'], services: ['services', 'routes', 'grpcRoutes', 'tlsRoutes', 'tcpRoutes', 'udpRoutes', 'ingresses', 'policies'], network: ['ingressClasses', 'gateways', 'gatewayClasses'], scalers: ['scalers'], config: ['configMaps', 'secrets'], storage: ['claims', 'volumeSnapshots'], volumes: ['volumes', 'storageClasses']}) as [PlaceName, (keyof typeof KINDS)[]][])
     .flatMap(([name, kinds]) => kinds.map((kind) => [keyOfKind(KINDS[kind]), name])))
 
 /**
@@ -113,7 +113,8 @@ export const listOfKind = (res: string, within: boolean): PlaceName => LISTS[res
  * The list the form of a kind belongs to, as an address names it
  */
 export const listOfForm = (kind: string | undefined): string | undefined => {
-    const found = Object.values(KINDS).find((each) => each.kind === kind)
+    //The routes of every kind are in one list
+    const found = kind && kind in ROUTES ? KINDS.routes : Object.values(KINDS).find((each) => each.kind === kind)
     return found && keyOfKind(found)
 }
 
@@ -144,7 +145,7 @@ export function subHref(to: Place, sub: SubPlace, namespace: string | undefined)
 /**
  * The part of a place that lists a kind: what stands in the menu leads back to it
  */
-export const partOf = (place: Place, res: string): SubPlace | undefined => place.children?.find((sub: SubPlace) => sub.of === res)
+export const partOf = (place: Place, res: string): SubPlace | undefined => place.children?.find((sub: SubPlace) => sub.of?.includes(res))
 
 /**
  * Whether a part is the one shown, by the address: the first one where it names none
@@ -228,9 +229,9 @@ export function severalHref(page: 'images' | 'export', namespace: string, some: 
 }
 
 /**
- * The page for a Service, an Ingress or an HTTPRoute: a new one, or the one of this name
+ * The page for a Service, an Ingress or a route: a new one, or the one of this name
  */
-export function entryHref(kind: 'Service' | 'Ingress' | 'HTTPRoute', namespace: string, name?: string): string {
+export function entryHref(kind: 'Service' | 'Ingress' | RouteKind, namespace: string, name?: string): string {
     return `/entry/?kind=${kind}&ns=${encodeURIComponent(namespace)}${name ? `&name=${encodeURIComponent(name)}` : ''}`
 }
 

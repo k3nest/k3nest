@@ -124,6 +124,15 @@ export function releaseOf({metadata: {annotations}}: Pick<KubeObject, 'metadata'
  */
 export const INSTANCE: string = 'app.kubernetes.io/instance'
 
+/**
+ * A port of the controller: its own number, and the one it is open at on the nodes
+ */
+export interface Door {
+    name: string
+    inner: number
+    outer: number
+}
+
 interface Named {
     name?: string
     containerPort: number
@@ -133,9 +142,9 @@ interface Named {
 /**
  * The ports inside the controller and the ones they are open at. The Gateway API wants the inner one in a listener
  */
-export function doorsOf(service: KubeObject | undefined, workload: KubeObject | undefined): { name: string, inner: number, outer: number }[] {
+export function doorsOf(service: KubeObject | undefined, workload: KubeObject | undefined, of: string = 'TCP'): Door[] {
     const inside: Named[] = ((workload?.spec?.template?.spec?.containers ?? []) as { ports?: Named[] }[]).flatMap(({ports = []}) => ports)
-    return ((service?.spec?.ports ?? []) as { name?: string, port: number, targetPort?: number | string, protocol?: string }[]).filter(({protocol = 'TCP'}) => protocol === 'TCP').flatMap(({name = '', port, targetPort = port}) => {
+    return ((service?.spec?.ports ?? []) as { name?: string, port: number, targetPort?: number | string, protocol?: string }[]).filter(({protocol = 'TCP'}) => protocol === of).flatMap(({name = '', port, targetPort = port}) => {
         const inner: number | undefined = typeof targetPort === 'number' ? targetPort : inside.find((one: Named) => one.name === targetPort)?.containerPort
         return inner ? [{name, inner, outer: port}] : []
     })
@@ -190,11 +199,18 @@ export const newGateway = (className: string, namespace: string, port: number): 
     spec: {gatewayClassName: className, listeners: [{name: 'http', port, protocol: 'HTTP', allowedRoutes: {namespaces: {from: 'All'}}}]}
 }) as unknown as KubeObject
 
+/**
+ * What becomes of the encryption. https: the Gateway ends it and looks into the requests. terminate: it ends it, and passes on what is
+ * inside, whatever it is. passthrough: the application has the certificate
+ */
+export type HostWay = 'https' | 'terminate' | 'passthrough'
+
 export interface HostDraft {
     /**
-     * Empty: every host that has no listener of its own
+     * Empty: every host that has no listener of its own. Only over HTTPS: the others are told apart by it
      */
     host: string
+    way?: HostWay
     secret?: SecretName
 }
 
@@ -208,17 +224,19 @@ interface Listener {
 
 const listenersOf = ({spec}: KubeObject): Listener[] => (spec?.listeners ?? []) as Listener[]
 
-export function hostProblem({host}: HostDraft, gateway: KubeObject): 'host' | 'twice' | undefined {
+export function hostProblem({host, way = 'https'}: HostDraft, gateway: KubeObject, port?: number): 'host' | 'twice' | 'required' | undefined {
     const wanted: string = host.trim().toLowerCase()
     if (wanted && !HOST.test(wanted)) return 'host'
-    return listenersOf(gateway).some(({protocol, hostname = ''}: Listener) => protocol === 'HTTPS' && hostname === wanted) ? 'twice' : undefined
+    if (!wanted && way !== 'https') return 'required'
+    //On one port only the host says which one is meant
+    return listenersOf(gateway).some((one: Listener) => (one.protocol === 'HTTPS' || one.protocol === 'TLS') && (one.hostname ?? '') === wanted && (port === undefined || one.port === port)) ? 'twice' : undefined
 }
 
 /**
  * The name of a listener: what it is for, as far as a name may say it
  */
-function nameFor(host: string, taken: readonly string[]): string {
-    const plain: string = `https${host ? `-${host.replace('*.', 'all-')}` : ''}`.slice(0, 240)
+function nameFor(way: HostWay, host: string, taken: readonly string[]): string {
+    const plain: string = `${way === 'https' ? 'https' : 'tls'}${host ? `-${host.replace('*.', 'all-')}` : ''}`.slice(0, 240)
     for (let i: number = 1; ; i++) {
         const name: string = i === 1 ? plain : `${plain}-${i}`
         if (!taken.includes(name)) return name
@@ -226,16 +244,16 @@ function nameFor(host: string, taken: readonly string[]): string {
 }
 
 /**
- * The Gateway with HTTPS for one more host
+ * The Gateway with HTTPS or TLS for one more host
  * @param port the one inside Traefik
  */
-export function withHost(gateway: KubeObject, {host, secret}: HostDraft, port: number): KubeObject {
+export function withHost(gateway: KubeObject, {host, way = 'https', secret}: HostDraft, port: number): KubeObject {
     const all: Listener[] = listenersOf(gateway)
     const wanted: string = host.trim().toLowerCase()
-    const near: boolean = secret!.namespace === gateway.metadata.namespace
+    const near: boolean = secret?.namespace === gateway.metadata.namespace
     return setAt(gateway, ['spec', 'listeners'], [...all, {
-        name: nameFor(wanted, all.map(({name}: Listener) => name)), port, protocol: 'HTTPS', ...wanted ? {hostname: wanted} : {}, allowedRoutes: {namespaces: {from: 'All'}},
-        tls: {mode: 'Terminate', certificateRefs: [{group: '', kind: 'Secret', name: secret!.name, ...near ? {} : {namespace: secret!.namespace}}]}
+        name: nameFor(way, wanted, all.map(({name}: Listener) => name)), port, protocol: way === 'https' ? 'HTTPS' : 'TLS', ...wanted ? {hostname: wanted} : {}, allowedRoutes: {namespaces: {from: 'All'}},
+        tls: way === 'passthrough' ? {mode: 'Passthrough'} : {mode: 'Terminate', certificateRefs: [{group: '', kind: 'Secret', name: secret!.name, ...near ? {} : {namespace: secret!.namespace}}]}
     }])
 }
 

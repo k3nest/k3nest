@@ -281,6 +281,15 @@
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
 }
 
+/* A call of gRPC has two names in place of one path */
+.match[data-call] {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, .7fr) 28px;
+}
+
+.match[data-call][data-alone] {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, .7fr);
+}
+
 .backend[data-shared] {
     grid-template-columns: minmax(0, 1.4fr) minmax(0, .8fr) minmax(0, .6fr) 28px;
 }
@@ -609,4 +618,19 @@
     color: var(--accent-text);
     text-decoration: underline;
     text-underline-offset: 3px;
+}
+
+@media (max-width: 600px) {
+    /* The name of a service has its package in front: it needs the whole line */
+    .match[data-call] {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 28px;
+    }
+
+    .match[data-call][data-alone] {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .match[data-call] > :first-child {
+        grid-column: 1 / -1;
+    }
 }

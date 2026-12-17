@@ -7,6 +7,7 @@ import type {Reason} from 'shared'
 import type {Attention, WorkloadKind} from 'shared/health'
 import {askFor} from '../change/asked'
 import {useMay, useReachable} from '../data/store'
+import {isRouteKind} from '../edit/routes'
 import {cx} from '../lib/cx'
 import {useScreen} from '../lib/size'
 import {useWords, type Words} from '../i18n'
@@ -105,7 +106,7 @@ export function useHeld(): [boolean, { onPointerEnter: (event: PointerEvent) => 
 export function subjectHref({subject}: Attention, namespace?: string): string {
     if (subject.apiVersion !== undefined) return instanceHref(subject)
     if (subject.kind === 'Node') return nodeHref(subject.name)
-    if (subject.kind === 'PersistentVolumeClaim' || subject.kind === 'Service' || subject.kind === 'Ingress' || subject.kind === 'HTTPRoute') return overviewHref(subject.namespace ?? namespace ?? '')
+    if (subject.kind === 'PersistentVolumeClaim' || subject.kind === 'Service' || subject.kind === 'Ingress' || isRouteKind(subject.kind)) return overviewHref(subject.namespace ?? namespace ?? '')
     return workloadHref({namespace: subject.namespace ?? namespace ?? '', kind: subject.kind, name: subject.name})
 }
 

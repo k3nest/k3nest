@@ -1,4 +1,4 @@
-import type {KubeObject, Mark} from './types.js'
+import type {KubeObject, Mark, RouteKind} from './types.js'
 
 /*
  * The Gateways of the Gateway API: where requests come in, and for which hosts. Kubernetes takes one that no controller looks after
@@ -27,6 +27,15 @@ export interface ListenerView {
      * Without: any host
      */
     host?: string
+    /**
+     * Whether what comes in goes on as it is, encrypted. Its certificate is the one of the application then
+     */
+    passes?: true
+    /**
+     * The kinds of routes its controller takes there, as it says itself. What a GatewayClass says it can do is no measure: Traefik 3.8.1
+     * leaves TCPRoutes out there, and takes them (seen, 2026-12-17)
+     */
+    kinds: string[]
     certificates: SecretName[]
     /**
      * How many routes lead through it
@@ -62,7 +71,7 @@ interface Listener {
     port: number
     protocol: string
     hostname?: string
-    tls?: { certificateRefs?: { group?: string, kind?: string, name: string, namespace?: string }[] }
+    tls?: { mode?: string, certificateRefs?: { group?: string, kind?: string, name: string, namespace?: string }[] }
     allowedRoutes?: { namespaces?: { from?: string } }
 }
 
@@ -106,9 +115,10 @@ export function gatewayView(gateway: KubeObject, classes?: readonly KubeObject[]
         //The API itself writes Unknown into a new one
         ...(orphaned ? judged('orphaned') : refused ? judged('refused', refused) : judged(of('Accepted')?.status === 'True' && of('Programmed')?.status === 'True' ? 'ready' : 'waiting')),
         listeners: ((spec?.listeners ?? []) as Listener[]).map(({name, port, protocol, hostname, tls}: Listener): ListenerView => {
-            const told = ((status?.listeners ?? []) as { name: string, attachedRoutes?: number, conditions?: Condition[] }[]).find((one): boolean => one.name === name)
+            const told = ((status?.listeners ?? []) as { name: string, attachedRoutes?: number, supportedKinds?: { kind: string }[], conditions?: Condition[] }[]).find((one): boolean => one.name === name)
             return {
-                name: name, port: port, protocol: protocol, ...(hostname ? {host: hostname} : {}),
+                name: name, port: port, protocol: protocol, ...(hostname ? {host: hostname} : {}), ...(tls?.mode === 'Passthrough' ? {passes: true as const} : {}),
+                kinds: (told?.supportedKinds ?? []).map(({kind}): string => kind),
                 certificates: (tls?.certificateRefs ?? []).filter(({kind = 'Secret'}): boolean => kind === 'Secret').map((ref): SecretName => ({namespace: ref.namespace ?? namespace, name: ref.name})),
                 routes: told?.attachedRoutes ?? 0, ...judgeListener(told?.conditions ?? [])
             }
@@ -122,10 +132,15 @@ export function gatewayView(gateway: KubeObject, classes?: readonly KubeObject[]
 export const isOpen = (gateway: KubeObject, classes?: readonly KubeObject[]): boolean => gatewayView(gateway, classes).state === 'ready'
 
 /**
+ * The protocols of the listeners a route can be for
+ */
+const PROTOCOLS: Readonly<Record<RouteKind, readonly string[]>> = {HTTPRoute: ['HTTP', 'HTTPS'], GRPCRoute: ['HTTP', 'HTTPS'], TLSRoute: ['TLS'], TCPRoute: ['TCP', 'TLS'], UDPRoute: ['UDP']}
+
+/**
  * Whether a Gateway takes the routes of a namespace. undefined: it goes by the labels of the namespace, which are not known here
  */
-export function allowsFrom({metadata, spec}: KubeObject, namespace: string): boolean | undefined {
-    const from: string[] = ((spec?.listeners ?? []) as Listener[]).filter(({protocol}: Listener): boolean => protocol === 'HTTP' || protocol === 'HTTPS').map(({allowedRoutes}: Listener): string => allowedRoutes?.namespaces?.from ?? 'Same')
+export function allowsFrom({metadata, spec}: KubeObject, namespace: string, kind: RouteKind = 'HTTPRoute'): boolean | undefined {
+    const from: string[] = ((spec?.listeners ?? []) as Listener[]).filter(({protocol}: Listener): boolean => PROTOCOLS[kind].includes(protocol)).map(({allowedRoutes}: Listener): string => allowedRoutes?.namespaces?.from ?? 'Same')
     if (from.some((one: string): boolean => one === 'All' || (one === 'Same' && metadata.namespace === namespace))) return true
     return from.includes('Selector') ? undefined : false
 }
@@ -153,3 +168,18 @@ const isFor = (listener: string | undefined, host: string): boolean => !listener
  */
 export const takesSecurely = ({spec}: KubeObject, host: string, section?: string): boolean =>
     ((spec?.listeners ?? []) as Listener[]).some(({name, protocol, hostname}: Listener): boolean => protocol === 'HTTPS' && (!section || name === section) && isFor(hostname, host))
+
+/**
+ * Whether a Gateway has a listener for routes of a kind
+ * @returns undefined while its controller has said nothing of its listeners
+ */
+export function takesKind(gateway: KubeObject, kind: RouteKind, classes?: readonly KubeObject[]): boolean | undefined {
+    const {listeners}: GatewayView = gatewayView(gateway, classes)
+    return listeners.some(({kinds}: ListenerView): boolean => kinds.length > 0) ? listeners.some(({kinds}: ListenerView): boolean => kinds.includes(kind)) : undefined
+}
+
+/**
+ * Whether a Gateway has a listener for a host of a route of a kind
+ */
+export const takesHost = ({spec}: KubeObject, host: string, kind: RouteKind): boolean =>
+    ((spec?.listeners ?? []) as Listener[]).some(({protocol, hostname}: Listener): boolean => PROTOCOLS[kind].includes(protocol) && (isFor(hostname, host) || (host.startsWith('*.') && !!hostname && isFor(host, hostname))))

@@ -2,9 +2,9 @@
 
 import {useMemo, useState, type ReactNode} from 'react'
 import {Settings2, Trash2} from 'lucide-react'
-import {isDefaultIngressClass, MARKS, type KubeObject, type Mark, type NamespaceOverview, type PodView, type WorkloadGroup, type WorkloadView} from 'shared/health'
+import {isDefaultIngressClass, MARKS, type KubeObject, type Mark, type NamespaceOverview, type PodView, type RouteKind, type WorkloadGroup, type WorkloadView} from 'shared/health'
 import {isAdministrator} from '../create/where'
-import {keyOfKind, KINDS, pathOfKind} from '../data/kinds'
+import {keyOfKind, KINDS, pathOfKind, ROUTES} from '../data/kinds'
 import type {ListState} from '../data/list'
 import {orders, useList, useNamespace, useReachable, useSnapshot} from '../data/store'
 import {useKeptByK3s} from '../helm/asking'
@@ -79,8 +79,8 @@ export function Controller({object}: { object: KubeObject }) {
             ) : null}
             <section className={o.box}>
                 <h2>{t.network.usedBy}<span className="num">{ingresses.items ? mine.length + routes.length : ''}</span></h2>
-                {mine.length + routes.length ? <ul className={s.rows}>{routes.map(({metadata, spec}: KubeObject) => (
-                    <li key={metadata.uid}><Link href={objectHref(keyOfKind(KINDS.routes), metadata.namespace, metadata.name)}>{metadata.namespace} / {metadata.name}</Link><span className={s.faint}>{t.removal.kinds.HTTPRoute} · {((spec?.hostnames ?? [t.network.anyHost]) as string[]).join(', ')}</span></li>
+                {mine.length + routes.length ? <ul className={s.rows}>{routes.map(({kind, metadata, spec}: KubeObject) => (
+                    <li key={metadata.uid}><Link href={objectHref(keyOfKind(ROUTES[kind as RouteKind]), metadata.namespace, metadata.name)}>{metadata.namespace} / {metadata.name}</Link><span className={s.faint}>{t.route.kinds[kind as RouteKind]} · {((spec?.hostnames ?? [t.network.anyHost]) as string[]).join(', ')}</span></li>
                 ))}{mine.map(({metadata, spec}: KubeObject) => (
                     <li key={metadata.uid}><Link href={objectHref(keyOfKind(KINDS.ingresses), metadata.namespace, metadata.name)}>{metadata.namespace} / {metadata.name}</Link><span className={s.faint}>{t.removal.kinds.Ingress} · {((spec?.rules ?? []) as { host?: string }[]).map(({host}) => host ?? t.network.anyHost).join(', ')}</span></li>
                 ))}</ul> : <p className={o.none}>{t.network.usedByNone}</p>}

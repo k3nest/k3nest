@@ -120,7 +120,7 @@ describe('A new workload', () => {
         const edit = (each: Draft): void => {
             reached(each)
             each.ingresses = []
-            each.routes.push({key: 'r', name: '', gateway: 'traefik/web', hosts: 'web.example', rules: [{matches: [{path: '/', type: 'PathPrefix'}], backends: [{service: '', port: '80', weight: ''}]}]})
+            each.routes.push({key: 'r', kind: 'HTTPRoute', listener: '', name: '', gateway: 'traefik/web', hosts: 'web.example', rules: [{matches: [{path: '/', type: 'PathPrefix'}], backends: [{service: '', port: '80', weight: ''}]}]})
         }
         assert.deepEqual(problemsInNew(draft(edit), EMPTY('Deployment'), 'Deployment', 'web'), {})
         const route: KubeObject = objects(made('Deployment', edit)).at(-1)!

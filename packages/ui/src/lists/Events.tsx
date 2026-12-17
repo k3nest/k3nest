@@ -3,6 +3,7 @@
 import {useMemo, useState, type ReactNode} from 'react'
 import {Inbox} from 'lucide-react'
 import {reasonOfWarning, type KubeObject} from 'shared/health'
+import {ROUTES} from '../data/kinds'
 import type {ListState} from '../data/list'
 import {useList} from '../data/store'
 import {useWords, type Words} from '../i18n'
@@ -25,7 +26,7 @@ const PAGES: ReadonlySet<string> = new Set(['Deployment', 'StatefulSet', 'Daemon
 export function hrefOfObject({kind, namespace, name, apiVersion}: { kind?: string, namespace?: string, name?: string, apiVersion?: string }): string | undefined {
     if (!kind || !name) return undefined
     if (PAGES.has(kind)) return workloadHref({namespace: namespace ?? '', kind: kind as 'Deployment', name})
-    const plain: string | undefined = {Pod: 'pods', Service: 'services', PersistentVolumeClaim: 'persistentvolumeclaims', ReplicaSet: 'replicasets', Ingress: 'ingresses', HTTPRoute: 'httproutes', Node: 'nodes'}[kind]
+    const plain: string | undefined = {Pod: 'pods', Service: 'services', PersistentVolumeClaim: 'persistentvolumeclaims', ReplicaSet: 'replicasets', Ingress: 'ingresses', ...Object.fromEntries(Object.values(ROUTES).map(({kind: route, resource}) => [route, resource])), Node: 'nodes'}[kind]
     if (kind === 'Node') return `/node/?name=${encodeURIComponent(name)}`
     return plain && objectHref(`${apiVersion || 'v1'}/${plain}`, namespace, name)
 }

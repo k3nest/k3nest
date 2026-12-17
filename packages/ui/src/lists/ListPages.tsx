@@ -4,11 +4,11 @@ import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 
 import {Link, useGo} from '../lib/Link'
 import {ChevronLeft, ChevronRight, Ellipsis, FileDown, Image, Inbox, Plus} from 'lucide-react'
 import type {Reason} from 'shared'
-import {DEFAULT_LAYER, MARKS, podView, surroundings, workloadOf, type ClaimView, type EntryView, type InstanceView, type KubeObject, type Mark, type NamespaceOverview, type PodView, type Surroundings, type WorkloadGroup, type WorkloadKind, type WorkloadView} from 'shared/health'
+import {DEFAULT_LAYER, MARKS, podView, surroundings, workloadOf, type ClaimView, type EntryView, type InstanceView, type KubeObject, type Mark, type NamespaceOverview, type PodView, type RouteKind, type Surroundings, type WorkloadGroup, type WorkloadKind, type WorkloadView} from 'shared/health'
 import {reasonOf} from '../api/http'
 import {KIND_OF} from '../change/removal'
 import {useKindActs, useKindRight} from '../change/rights'
-import {KINDS, keyOfKind, pathOfKind, type Kind} from '../data/kinds'
+import {KINDS, keyOfKind, pathOfKind, ROUTES, type Kind} from '../data/kinds'
 import type {ListState} from '../data/list'
 import type {Trouble} from '../data/model'
 import {orders, useList, useNamespace, useReachable, useTrouble} from '../data/store'
@@ -20,6 +20,7 @@ import {creating} from '../create/creating'
 import {NewClaim} from '../create/NewClaim'
 import {NewSnapshot, SnapshotActs} from '../storage/SnapshotWindows'
 import type {Entering} from '../edit/entries'
+import {isRouteKind} from '../edit/routes'
 import {useGatewayApi} from '../network/asking'
 import {KeepActions, NewKeep} from '../keep/KeepActions'
 import type {Keeping} from '../keep/model'
@@ -44,6 +45,7 @@ import {judgedKey, KindList, NoneFits, NotYet, type Judged} from './KindList'
 import {useNarrowed, type Narrowed} from './narrowed'
 import {EntryActs, ObjectActs} from './ObjectActs'
 import {RemoveChosen} from './RemoveChosen'
+import {Routes} from './Routes'
 import {NewScaler, Scalers} from './Scalers'
 import {useSelecting} from './selecting'
 import type {Selecting} from './terms'
@@ -176,7 +178,17 @@ export function Kinds({kinds, namespace, judged}: { kinds: readonly Kind[], name
     const some: boolean = useKindActs(kind, namespace)
     const removes: boolean = useKindRight(kind, namespace, 'delete')
     return <KindList key={keyOfKind(kind)} kind={kind} namespace={namespace} judged={judged?.[kind.kind]} acts={some ? acts : undefined} choice={removes ? (rows: Row[], clear: () => void) => <RemoveChosen rows={rows} kind={kind} clear={clear}/> : undefined}
-        tools={kinds.length < 2 ? null : <div data-in-menu><Choice label={t.object.kind} value={keyOfKind(kind)} onChange={(res: string) => setQuery({res: res === keyOfKind(kinds[0]) ? undefined : res, fields: undefined})} options={kinds.map((each: Kind) => ({id: keyOfKind(each), text: t.removal.kinds[each.kind] ?? each.kind}))}/></div>}/>
+        tools={kinds.length < 2 ? null : <KindChoice kinds={kinds}/>}/>
+}
+
+/**
+ * The switch between the kinds of a page, where there is no menu beside it
+ */
+function KindChoice({kinds}: { kinds: readonly Kind[] }) {
+    const {t} = useWords()
+    const kind: Kind = useKindOf(kinds)
+    return <div data-in-menu><Choice label={t.object.kind} value={keyOfKind(kind)} onChange={(res: string) => setQuery({res: res === keyOfKind(kinds[0]) ? undefined : res, fields: undefined})}
+        options={kinds.map((each: Kind) => ({id: keyOfKind(each), text: each === KINDS.routes ? t.sub.routes : t.removal.kinds[each.kind] ?? each.kind}))}/></div>
 }
 
 /**
@@ -192,7 +204,7 @@ const CONFIG: readonly Kind[] = [KINDS.configMaps, KINDS.secrets]
 //Snapshots where the add-on is there: without it, the list says that there is no such kind
 const STORAGE: readonly Kind[] = [KINDS.claims, KINDS.volumeSnapshots]
 
-const OF_THE_WAY: ReadonlySet<string> = new Set(['routeUntaken', 'routeRefused', 'noIngressClass'])
+const OF_THE_WAY: ReadonlySet<string> = new Set(['routeUntaken', 'routeKindUntaken', 'routeRefused', 'noIngressClass'])
 
 const objectIn = ({name, namespace, uid}: Row): Pick<KubeObject, 'metadata'> => ({metadata: {name, namespace, uid}})
 
@@ -204,7 +216,6 @@ const ACTS: Partial<Record<string, (row: Row) => ReactNode>> = {
     [keyOfKind(KINDS.configMaps)]: (row: Row) => <KeepActions kind="ConfigMap" line object={objectIn(row)}/>,
     [keyOfKind(KINDS.secrets)]: (row: Row) => <KeepActions kind="Secret" line object={objectIn(row)}/>,
     [keyOfKind(KINDS.services)]: (row: Row) => <EntryActs kind="Service" line object={objectIn(row)}/>,
-    [keyOfKind(KINDS.routes)]: (row: Row) => <EntryActs kind="HTTPRoute" line object={objectIn(row)}/>,
     [keyOfKind(KINDS.ingresses)]: (row: Row) => <EntryActs kind="Ingress" line object={objectIn(row)}/>,
     [keyOfKind(KINDS.volumeSnapshots)]: (row: Row) => <SnapshotActs object={objectIn(row)}/>
 }
@@ -217,7 +228,7 @@ function useJudged(overview: NamespaceOverview | undefined | null): Partial<Reco
     return useMemo(() => {
         const services: Judged = new Map()
         const claims: Judged = new Map()
-        const leading: Record<'Ingress' | 'HTTPRoute', Judged> = {Ingress: new Map(), HTTPRoute: new Map()}
+        const leading: Record<'Ingress' | RouteKind, Judged> = {Ingress: new Map(), HTTPRoute: new Map(), GRPCRoute: new Map(), TLSRoute: new Map(), TCPRoute: new Map(), UDPRoute: new Map()}
         //One may have several ways, and is as bad as the worst of them
         const worst = (all: Judged, name: string, found: { mark: Mark, why?: string }): void => {
             const key: string = judgedKey(overview!.namespace, name)
@@ -237,17 +248,20 @@ function useJudged(overview: NamespaceOverview | undefined | null): Partial<Reco
 
 function JudgedKinds({kinds, namespace}: { kinds: readonly Kind[], namespace: string }) {
     const judged = useJudged(useNamespace(namespace, 'kind'))
+    if (useKindOf(kinds) === KINDS.routes) return <Routes namespace={namespace} judged={judged} tools={<KindChoice kinds={kinds}/>}/>
     return <Kinds kinds={kinds} namespace={namespace} judged={judged}/>
 }
 
 function NewEntry({kind, namespace, small}: { kind: Entering, namespace: string, small: boolean }) {
     const {t} = useWords()
     const go = useGo()
-    const may: boolean = useKindRight({Service: KINDS.services, Ingress: KINDS.ingresses, HTTPRoute: KINDS.routes}[kind], namespace, 'create')
+    const may: boolean = useKindRight({Service: KINDS.services, Ingress: KINDS.ingresses, ...ROUTES}[kind], namespace, 'create')
+    //Which kind of route it is, the form asks
+    const title: string = isRouteKind(kind) ? t.route.create : t.entry.title[kind]
     const reachable: boolean = useReachable('cluster')
     const open = (): void => go(entryHref(kind, namespace))
     if (!may) return null
-    return small ? <IconPush icon={Plus} size={20} label={t.entry.title[kind]} isDisabled={!reachable} onPress={open}/> : <Push look="main" icon={Plus} isDisabled={!reachable} onPress={open}>{t.entry.title[kind]}</Push>
+    return small ? <IconPush icon={Plus} size={20} label={title} isDisabled={!reachable} onPress={open}/> : <Push look="main" icon={Plus} isDisabled={!reachable} onPress={open}>{title}</Push>
 }
 
 /**
@@ -285,7 +299,7 @@ function NoRoutes() {
     const {t} = useWords()
     return (
         <>
-            <div data-in-menu><Choice label={t.object.kind} value={keyOfKind(KINDS.routes)} onChange={(res: string) => setQuery({res})} options={NETWORK.map((each: Kind) => ({id: keyOfKind(each), text: t.removal.kinds[each.kind] ?? each.kind}))}/></div>
+            <KindChoice kinds={NETWORK}/>
             <EmptyState icon={Inbox} title={t.network.noApi}><p>{t.network.noDefinitions}</p></EmptyState>
         </>
     )

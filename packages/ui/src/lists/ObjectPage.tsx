@@ -6,7 +6,7 @@ import {ChevronLeft, Eye, EyeOff, Pencil, RefreshCw, SearchX} from 'lucide-react
 import type {Reason} from 'shared'
 import type {InstanceView, KubeObject, NamespaceOverview, PodView, WorkloadGroup, WorkloadView} from 'shared/health'
 import {reasonOf} from '../api/http'
-import {isCustom, isSecrets, keyOfKind, kindOfKey, KINDS, pathOfKind, type Kind} from '../data/kinds'
+import {isCustom, isSecrets, keyOfKind, kindOfKey, KINDS, pathOfKind, routeKindOf, type Kind} from '../data/kinds'
 import type {ListState} from '../data/list'
 import {orders, useList, useMay, useNamespace} from '../data/store'
 import {useUsage} from '../data/usage'
@@ -316,7 +316,7 @@ function One({res, name, given}: { res: string, name: string, given: string | un
     ]
     return (
         <Page back={back} name={name} title={null} actions={title === 'Pod' ? <>{workload && may && workload.kind !== 'Job' ? <Push icon={Pencil} onPress={() => go(editHref(workload))}>{t.action.edit}</Push> : null}<RemovePod object={object} owner={owner}/></> : title === 'ConfigMap' || title === 'Secret' && secret ? <KeepActions kind={title} object={object} fixed={!!object.immutable} onRemoved={away}/>
-            : res === keyOfKind(KINDS.services) || res === keyOfKind(KINDS.ingresses) || res === keyOfKind(KINDS.routes) ? <EntryActs kind={res === keyOfKind(KINDS.services) ? 'Service' : res === keyOfKind(KINDS.ingresses) ? 'Ingress' : 'HTTPRoute'} object={object} onRemoved={away}/>
+            : res === keyOfKind(KINDS.services) || res === keyOfKind(KINDS.ingresses) || routeKindOf(res) ? <EntryActs kind={res === keyOfKind(KINDS.services) ? 'Service' : res === keyOfKind(KINDS.ingresses) ? 'Ingress' : routeKindOf(res)!} object={object} onRemoved={away}/>
                 : hidden ? null : res === keyOfKind(KINDS.ingressClasses) ? <ControllerActs object={object} onRemoved={away}/> : res === keyOfKind(KINDS.scalers) ? <ScalerActs object={object} onRemoved={away}/> : <ObjectActs kind={{...kind, kind: title, namespaced: !!given}} object={object} onRemoved={away}/>}>
             <div className={s.page}>
                 <header className={s.head}>

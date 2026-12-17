@@ -1,11 +1,11 @@
-import type {KubeObject} from 'shared/health'
+import type {KubeObject, RouteKind} from 'shared/health'
 import {same} from '../change/patch.ts'
 import {having} from './container.ts'
-import {hiddenInRoute, judgeRoute, newRouteRule, routeDraft, routeOf, type RouteEntry} from './routes.ts'
+import {emptyRoute, hiddenInRoute, isRouteKind, judgeRoute, routeDraft, routeOf, type RouteEntry} from './routes.ts'
 import {bare, filled, HOST, isPort, isPortName, judgePairs, mapOf, NAME, newKey, numeric, pairsOf, setAt, text, type Pair, type Problem, type Problems} from './objects.ts'
 
 /*
- * Services, Ingresses and HTTPRoutes as the forms have them: in the editor of a workload, and on a page of their own
+ * Services, Ingresses and routes as the forms have them: in the editor of a workload, and on a page of their own
  */
 
 export interface ServicePort {
@@ -198,10 +198,10 @@ export function portsFor(ports: readonly { name?: string, protocol?: string, por
 /**
  * The kinds that have a page of their own
  */
-export type Entering = 'Service' | 'Ingress' | 'HTTPRoute'
+export type Entering = 'Service' | 'Ingress' | RouteKind
 
 /**
- * A Service, an Ingress or an HTTPRoute on its own page, where everything of it is in sight
+ * A Service, an Ingress or a route on its own page, where everything of it is in sight
  */
 export interface EntryDraft {
     service: ServiceEntry
@@ -224,17 +224,15 @@ const emptyService = (): ServiceEntry => ({key: newKey(), name: '', type: 'Clust
 
 const emptyIngress = (): IngressEntry => ({key: newKey(), name: '', className: '', rules: [{host: '', paths: [{path: '/', type: 'Prefix', service: '', port: ''}]}], tls: []})
 
-const emptyRoute = (gateway: string): RouteEntry => ({key: newKey(), name: '', gateway, hosts: '', rules: [newRouteRule()]})
-
 /**
- * @param gateway the one a new route is for
+ * @param route a new one, of the kind the page is for
  */
-export const newEntry = (gateway: string = ''): EntryDraft => ({service: emptyService(), ingress: emptyIngress(), route: emptyRoute(gateway), labels: [], annotations: [], selector: [], early: false, other: {service: '', port: ''}})
+export const newEntry = (route: RouteEntry = emptyRoute()): EntryDraft => ({service: emptyService(), ingress: emptyIngress(), route, labels: [], annotations: [], selector: [], early: false, other: {service: '', port: ''}})
 
 export function entryFrom(object: KubeObject, kind: Entering): EntryDraft {
     const {selector, publishNotReadyAddresses, defaultBackend} = object.spec ?? {}
     return {
-        service: kind === 'Service' ? serviceDraft(object) : emptyService(), ingress: kind === 'Ingress' ? ingressDraft(object) : emptyIngress(), route: kind === 'HTTPRoute' ? routeDraft(object) : emptyRoute(''),
+        service: kind === 'Service' ? serviceDraft(object) : emptyService(), ingress: kind === 'Ingress' ? ingressDraft(object) : emptyIngress(), route: isRouteKind(kind) ? routeDraft(object, kind) : emptyRoute(),
         labels: pairsOf(object.metadata.labels), annotations: pairsOf(object.metadata.annotations),
         selector: Object.entries((selector ?? {}) as Record<string, string>).map(([name, value]) => ({name, value})), early: !!publishNotReadyAddresses,
         other: {service: defaultBackend?.service?.name ?? '', port: text(defaultBackend?.service?.port?.number ?? defaultBackend?.service?.port?.name)}
@@ -260,7 +258,7 @@ export function entryOf(kind: Entering, namespace: string, draft: EntryDraft, be
         if (draft.early !== before.early) set(['spec', 'publishNotReadyAddresses'], draft.early || undefined)
         return next
     }
-    if (kind === 'HTTPRoute') return next
+    if (isRouteKind(kind)) return next
     const {service, port} = draft.other
     if (!same(draft.other, before.other)) {
         const target: number | string | undefined = numeric(port)
@@ -287,7 +285,7 @@ function judgeEntry(kind: Entering, draft: EntryDraft, taken: readonly string[],
         if (draft.service.type !== 'ExternalName' && !draft.selector.some(({name}: Pair) => name.trim())) say('selector', 'all', 'required')
         return found
     }
-    if (kind === 'HTTPRoute') {
+    if (isRouteKind(kind)) {
         judgeRoute(draft.route, taken, services, itself)
         return found
     }
@@ -307,7 +305,7 @@ export function problemsInEntry(kind: Entering, draft: EntryDraft, before: Entry
     return Object.fromEntries(Object.entries(judgeEntry(kind, draft, taken, services)).filter(([field, problem]: [string, Problem]) => known[field] !== problem))
 }
 
-const SHOWN: Record<Exclude<Entering, 'HTTPRoute'>, ReadonlySet<string>> = {
+const SHOWN: Record<Exclude<Entering, RouteKind>, ReadonlySet<string>> = {
     //What follows from the rest, or is given by the cluster, is not worth a word
     Service: new Set(['ports', 'selector', 'type', 'sessionAffinity', 'sessionAffinityConfig', 'publishNotReadyAddresses', 'clusterIP', 'clusterIPs', 'ipFamilies', 'ipFamilyPolicy', 'internalTrafficPolicy', 'externalTrafficPolicy', 'allocateLoadBalancerNodePorts', 'healthCheckNodePort']),
     Ingress: new Set(['ingressClassName', 'rules', 'tls', 'defaultBackend'])
@@ -316,9 +314,9 @@ const SHOWN: Record<Exclude<Entering, 'HTTPRoute'>, ReadonlySet<string>> = {
 /**
  * What an object has that its page does not show
  */
-export const hiddenInEntry = (object: KubeObject, kind: Entering): string[] => kind === 'HTTPRoute' ? hiddenInRoute(object) : hiddenBeside(object, kind)
+export const hiddenInEntry = (object: KubeObject, kind: Entering): string[] => isRouteKind(kind) ? hiddenInRoute(object, kind) : hiddenBeside(object, kind)
 
-const hiddenBeside = ({spec = {}}: KubeObject, kind: Exclude<Entering, 'HTTPRoute'>): string[] => [
+const hiddenBeside = ({spec = {}}: KubeObject, kind: Exclude<Entering, RouteKind>): string[] => [
     ...Object.entries(spec as Record<string, unknown>).filter(([name, value]) => !SHOWN[kind].has(name) || name === 'externalTrafficPolicy' && value === 'Local' || name === 'internalTrafficPolicy' && value === 'Local').map(([name]) => name),
     ...kind === 'Ingress' && spec.defaultBackend?.resource ? ['defaultBackend.resource'] : []
 ]

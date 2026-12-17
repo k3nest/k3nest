@@ -93,6 +93,12 @@ describe('An address that is claimed twice', () => {
         assert.deepEqual(clashesOf([at('a', 'two', undefined, '/')], all), [{address: '', by: 'b / all'}])
         //The Ingress and the route of one application are called the same, and are two all the same
         assert.deepEqual(clashesOf([route('a', 'one', ['x.example'], [rule({}, '/')])], all), [{address: 'x.example', by: 'a / one'}])
+        //The other kinds: by the call, by the host that is asked for encrypted, and by the port
+        const other = (kind: string, name: string, spec: object): KubeObject => ({kind, metadata: {namespace: 'd', name}, spec: {parentRefs: [{name: 'web', sectionName: 'mqtt'}], rules: [{backendRefs: [{name: 'web'}]}], ...spec}} as KubeObject)
+        const calls = (name: string, service: string): KubeObject => other('GRPCRoute', name, {hostnames: ['x.example'], rules: [{matches: [{method: {service}}], backendRefs: [{name: 'web'}]}]})
+        assert.deepEqual(clashesOf([calls('new', 'shop.Cart')], [calls('old', 'shop.Cart'), calls('else', 'shop.Order')]), [{address: 'x.example/shop.Cart', by: 'd / old'}])
+        assert.deepEqual(clashesOf([other('TLSRoute', 'new', {hostnames: ['db.example']})], [other('TLSRoute', 'old', {hostnames: ['db.example']}), other('TCPRoute', 'port', {})]), [{address: 'db.example/TLS', by: 'd / old'}])
+        assert.deepEqual(clashesOf([other('TCPRoute', 'new', {})], [other('TCPRoute', 'old', {}), other('UDPRoute', 'udp', {})]), [{address: 'd/web:mqtt/TCP', by: 'd / old'}])
         //One that only redirects, or is for certain requests, stands beside the other
         assert.deepEqual(clashesOf([route('c', 'new', ['x.example'], [{filters: [{type: 'RequestRedirect'}]}, rule({method: 'POST'}, '/')])], all), [])
     })

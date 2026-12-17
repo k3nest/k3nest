@@ -354,6 +354,10 @@ describe('the mark of an entry', (): void => {
         status: {parents: accepted.length ? [{conditions: accepted}] : []}
     }) as unknown as KubeObject
     const no = (reason: string): object[] => [{type: 'Accepted', status: 'False', reason: reason, message: 'no'}]
+    const gateway = (listener: object, kinds: string[]): KubeObject => ({
+        metadata: {name: 'web', namespace: 'traefik'}, spec: {gatewayClassName: 'traefik', listeners: [{name: 'one', port: 8443, allowedRoutes: {namespaces: {from: 'All'}}, ...listener}]},
+        status: {listeners: [{name: 'one', supportedKinds: kinds.map((kind: string): object => ({kind: kind}))}]}
+    }) as unknown as KubeObject
     table<ClusterData>([
         ['of a route that is taken', route({ingresses: [], routes: [through()]}), 'ok'],
         ['of a route nobody has looked at', route({ingresses: [], routes: [through({}, [])]}), 'warning routeUntaken', {gateway: 'web'}],
@@ -364,6 +368,13 @@ describe('the mark of an entry', (): void => {
         ['of a route that one of two Gateways takes', route({ingresses: [], routes: [through({}, [...no('NoMatchingParent'), {type: 'Accepted', status: 'True'}])]}), 'ok'],
         ['of a route to a Service that does not exist', route({ingresses: [], routes: [through({rules: [{backendRefs: [{name: 'gone', port: 80}]}]}, [])]}), 'failed serviceMissing', {service: 'gone'}],
         ['of a route to a port the Service does not have', route({ingresses: [], routes: [through({rules: [{backendRefs: [{name: 'app', port: 81}]}]})]}), 'failed portMissing', {port: 81}],
+        ['of a TLS route without a listener for it, which Traefik calls not allowed', route({ingresses: [], tlsRoutes: [through({}, no('NotAllowedByListeners'))], gateways: [gateway({protocol: 'HTTPS'}, ['HTTPRoute', 'GRPCRoute'])]}), 'warning routeKindUntaken', {kind: 'TLSRoute', gateway: 'web'}],
+        ['of a TCP route nobody has written into', route({ingresses: [], tcpRoutes: [through({}, [])], gateways: [gateway({protocol: 'TCP'}, ['HTTPRoute'])]}), 'warning routeKindUntaken', {kind: 'TCPRoute'}],
+        ['of a TCP route that is taken', route({ingresses: [], tcpRoutes: [through()], gateways: [gateway({protocol: 'TCP'}, ['TCPRoute'])]}), 'ok'],
+        ['of a TLS route for a host no listener has', route({ingresses: [], tlsRoutes: [through({}, no('NotAllowedByListeners'))], gateways: [gateway({protocol: 'TLS', hostname: 'other.example'}, ['TLSRoute'])]}), 'failed routeRefused', {cause: 'host'}],
+        ['of a TLS route from a namespace that may not', route({ingresses: [], tlsRoutes: [through({}, no('NotAllowedByListeners'))], gateways: [gateway({protocol: 'TLS', allowedRoutes: {}}, ['TLSRoute'])]}), 'failed routeRefused', {cause: 'notAllowed'}],
+        ['of an HTTP route whose own listener takes none from here, while another one does', route({ingresses: [], routes: [through({parentRefs: [{name: 'web', namespace: 'traefik', sectionName: 'inner'}]}, no('NotAllowedByListeners'))], gateways: [gateway({protocol: 'HTTP'}, ['HTTPRoute'])]}), 'failed routeRefused', {cause: 'notAllowed'}],
+        ['of a Gateway that has said nothing yet', route({ingresses: [], tlsRoutes: [through({}, [])], gateways: [gateway({protocol: 'TLS'}, [])]}), 'warning routeUntaken', {gateway: 'web'}],
         ['of a route to another namespace', route({ingresses: [], routes: [through({rules: [{backendRefs: [{name: 'app', namespace: 'other', port: 80}]}]})]}), 'unknown backendsUnknown']
     ], (data: ClusterData): EntryView => page(data).entries[0])
 
@@ -382,6 +393,13 @@ describe('the mark of an entry', (): void => {
         //One that only redirects leads to nobody
         assert.deepStrictEqual(entries([through({rules: [{filters: [{type: 'RequestRedirect'}]}]})], [gateway]), [])
         assert.ok(workloadIn(route({ingresses: [], routes: [through()]})).entry)
+    })
+
+    it('tells what the other routes are for', (): void => {
+        const of = (data: Partial<ClusterData>): string[] => page(route({ingresses: [], ...data})).entries.map(({host, path, tls, by}: EntryView): string => `${by?.kind} ${host}${path}${tls ? ' secured' : ''}`)
+        const calls = (...methods: object[]): object => ({rules: [{matches: methods.map((method: object): object => ({method: method})), backendRefs: [{name: 'app', port: 80}]}]})
+        assert.deepStrictEqual(of({grpcRoutes: [through(calls({service: 'shop.Cart', method: 'Add'}, {service: 'shop.Cart'}, {method: 'Check'}))]}), ['GRPCRoute shop.example/*/Check', 'GRPCRoute shop.example/shop.Cart', 'GRPCRoute shop.example/shop.Cart/Add'])
+        assert.deepStrictEqual([...of({grpcRoutes: [through()]}), ...of({tlsRoutes: [through()]}), ...of({tcpRoutes: [through({hostnames: undefined})]})], ['GRPCRoute shop.example/', 'TLSRoute shop.example secured', 'TCPRoute *'])
     })
 
     it('tells the ports of the Services that are open by themselves', (): void => {

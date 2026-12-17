@@ -23,18 +23,21 @@ import {Select} from '../parts/Select'
 import {StatusMark} from '../parts/StatusMark'
 import {objectHref} from '../shell/nav'
 import {saying, tell} from '../shell/notice'
-import {ensureGateway, GATEWAY_CONTROLLER, useGatewayApi, useInstallation} from './asking'
-import {doorsOf, grantFor, hostProblem, INSTANCE, isOver, releaseOf, TRAEFIK_CONTROLLER, withHost, withoutListener, type HostDraft} from './traefik'
+import {ensureGateway, isOfTraefik, knows, useDoors, useGatewayApi} from './asking'
+import {grantFor, hostProblem, isOver, releaseOf, TRAEFIK_CONTROLLER, withHost, withoutListener, type Door, type HostDraft, type HostWay} from './traefik'
 import s from './Network.module.css'
 
 const CLASSES: string = keyOfKind(KINDS.ingressClasses)
 
+const WAYS: readonly HostWay[] = ['https', 'terminate', 'passthrough']
+
 const idOf = ({namespace, name}: SecretName): string => `${namespace}/${name}`
 
 /**
- * HTTPS for one more host: its name, and the Secret with the certificate. One of another namespace is allowed to this Gateway with it
+ * HTTPS or TLS for one more host: its name, and the Secret with the certificate. One of another namespace is allowed to this Gateway with it
+ * @param tls whether its controller knows TLS routes
  */
-function HostWindow({gateway, port, onClose}: { gateway: KubeObject, port: number, onClose: () => void }) {
+function HostWindow({gateway, port, tls, onClose}: { gateway: KubeObject, port: number, tls: boolean, onClose: () => void }) {
     const words: Words = useWords()
     const {t, reasons} = words
     const namespaces: string[] = useNamespaces(true)
@@ -48,17 +51,19 @@ function HostWindow({gateway, port, onClose}: { gateway: KubeObject, port: numbe
     const [tried, setTried] = useState<boolean>(false)
     const [busy, setBusy] = useState<boolean>(false)
     const [reason, setReason] = useState<Reason>()
-    const problem = hostProblem(draft, gateway)
+    const problem = hostProblem(draft, gateway, port)
+    const {way = 'https'} = draft
+    const passes: boolean = way === 'passthrough'
     const add = async (): Promise<void> => {
         setTried(true)
         const {secret} = draft
-        if (problem || !secret) return
+        if (problem || !secret && !passes) return
         setBusy(true)
         setReason(undefined)
         const {alter, make} = orders().manager!
         try {
             //The one that is there already allows the same
-            if (secret.namespace !== gateway.metadata.namespace) await make(KINDS.grants, grantFor(gateway, secret)).catch((error: unknown) => {
+            if (secret && !passes && secret.namespace !== gateway.metadata.namespace) await make(KINDS.grants, grantFor(gateway, secret)).catch((error: unknown) => {
                 if (reasonOf(error).code !== 'K8S_AlreadyExists') throw error
             })
             await alter(KINDS.gateways, gateway, withHost(gateway, draft, port))
@@ -74,16 +79,17 @@ function HostWindow({gateway, port, onClose}: { gateway: KubeObject, port: numbe
         <Window open firm={busy} onClose={() => busy || onClose()} title={t.network.addHost} width={480}
             foot={<div className={s.foot}><Push onPress={onClose}>{t.action.cancel}</Push><Push look="main" isPending={busy} onPress={() => void add()}>{t.helm.add}</Push></div>}>
             <div className={s.form}>
-                <Field label={t.editor.host} code autoFocus autoComplete="off" value={draft.host} onChange={(host: string) => setDraft({...draft, host})} note={t.network.hostNote} wrong={problem && (tried || problem === 'twice') ? t.network.hostWrong[problem] : undefined}/>
-                <div className={s.pair}>
+                {tls ? <Select label={t.editor.protocol} value={way} onChange={(next: string) => setDraft({...draft, way: next as HostWay})} note={t.network.wayNote[way]} options={WAYS.map((id: HostWay) => ({id, text: t.network.wayOf[id]}))}/> : null}
+                <Field label={t.editor.host} code autoFocus autoComplete="off" value={draft.host} onChange={(host: string) => setDraft({...draft, host})} note={way === 'https' ? t.network.hostNote : t.network.hostNoteTls} wrong={problem && (tried || problem === 'twice') ? t.network.hostWrong[problem] : undefined}/>
+                {passes ? null : <div className={s.pair}>
                     <Select label={t.network.certificateIn} value={space} onChange={(next: string) => {
                         setChosen(next)
                         setDraft({...draft, secret: undefined})
                     }} options={namespaces.map((id: string) => ({id, text: id}))}/>
                     <Select label={t.network.certificate} value={draft.secret?.name ?? ''} onChange={(name: string) => setDraft({...draft, secret: {namespace: space, name}})} disabled={!names.length} note={t.network.certificateNote}
                         wrong={tried && !draft.secret ? t.editor.problem.required : undefined} options={names.map((id: string) => ({id, text: id}))}/>
-                </div>
-                {secrets.items && !names.length ? <p className={s.text} role="status">{t.network.noCertificates}</p> : secrets.reason ? <p className={s.warn} role="alert">{reasons.text(secrets.reason, words)}</p> : null}
+                </div>}
+                {passes ? null : secrets.items && !names.length ? <p className={s.text} role="status">{t.network.noCertificates}</p> : secrets.reason ? <p className={s.warn} role="alert">{reasons.text(secrets.reason, words)}</p> : null}
                 {reason ? <div className={s.refused} role="alert"><StatusMark mark="failed" size={15} silent/><p>{reasons.text(reason, words)}{reason.raw ? <small>{reason.raw}</small> : null}</p></div> : null}
             </div>
         </Window>
@@ -98,23 +104,29 @@ const useSaid = (): (text: string, raw?: string) => string => {
     return (text, raw) => raw ? `${text}${language === 'zh' ? '：' : ': '}${raw}` : text
 }
 
-function Listeners({gateway, all, classes, doors}: { gateway: KubeObject, all: readonly KubeObject[], classes: readonly KubeObject[], doors: readonly { name: string, inner: number, outer: number }[] }) {
-    const {t} = useWords()
+const isSecure = (protocol: string): boolean => protocol === 'HTTPS' || protocol === 'TLS'
+
+function Listeners({gateway, all, classes, doors}: { gateway: KubeObject, all: readonly KubeObject[], classes: readonly KubeObject[], doors: readonly Door[] }) {
+    const {t, language} = useWords()
     const saidOf = useSaid()
     const may: boolean = useKindRight(KINDS.gateways, gateway.metadata.namespace, 'update')
     const reachable: boolean = useReachable('cluster')
     const view: GatewayView = useMemo(() => gatewayView(gateway, classes), [gateway, classes])
     //Only Traefik has other ports inside than it is open at. All others take the ones of the listeners
-    const ours: boolean = classes.some(({metadata, spec}: KubeObject) => metadata.name === view.className && spec?.controllerName === GATEWAY_CONTROLLER)
+    const ours: boolean = isOfTraefik(gateway, classes)
+    const tls: boolean = view.listeners.some(({kinds}: ListenerView) => kinds.includes('TLSRoute')) || classes.some((one: KubeObject) => one.metadata.name === view.className && knows(one, 'TLSRoute'))
     const [adding, setAdding] = useState<boolean>(false)
     const [dropping, setDropping] = useState<ListenerView>()
     const [busy, setBusy] = useState<boolean>(false)
-    const secure: number | undefined = view.listeners.find(({protocol}: ListenerView) => protocol === 'HTTPS')?.port ?? (ours ? doors.find(({name}) => name === 'websecure')?.inner : 443)
+    const portOf = (wanted: string): number | undefined => view.listeners.find(({protocol}: ListenerView) => protocol === wanted)?.port
+    //A TLS listener may have a port of its own, for another purpose
+    const secure: number | undefined = portOf('HTTPS') ?? (ours ? doors.find(({name}) => name === 'websecure')?.inner : 443) ?? portOf('TLS')
     const columns: Column[] = useMemo(() => [{name: t.editor.protocol}, {name: t.network.port}, {name: t.network.certificate, code: true}, {name: t.network.routes}], [t])
-    const rows: Row[] = useMemo(() => view.listeners.map(({name, protocol, port, host, certificates, routes, mark, state, raw}: ListenerView): Row => ({
-        key: name, name: host ?? t.network.anyHost, mark: view.state === 'ready' ? mark : view.mark, ...view.state !== 'ready' || state === 'ready' ? {} : {why: saidOf(t.network.gatewayState[state], state === 'refused' ? raw : undefined)},
+    const rows: Row[] = useMemo(() => view.listeners.map(({name, protocol, port, host, passes, certificates, routes, mark, state, raw}: ListenerView): Row => ({
+        //A port without encryption knows no hosts
+        key: name, name: host ?? (protocol === 'TCP' || protocol === 'UDP' ? name : t.network.anyHost), mark: view.state === 'ready' ? mark : view.mark, ...view.state !== 'ready' || state === 'ready' ? {} : {why: saidOf(t.network.gatewayState[state], state === 'refused' ? raw : undefined)},
         //The one inside the controller says nothing to anybody
-        cells: [protocol, view.state === 'orphaned' ? '' : String((ours ? doors.find(({inner}) => inner === port)?.outer : undefined) ?? port), certificates.map((one: SecretName) => one.namespace === gateway.metadata.namespace ? one.name : idOf(one)).join(', '), String(routes)]
+        cells: [protocol === 'TLS' ? t.network.wayOf[passes ? 'passthrough' : 'terminate'] : protocol, view.state === 'orphaned' ? '' : String((ours ? doors.find(({inner}) => inner === port)?.outer : undefined) ?? port), certificates.map((one: SecretName) => one.namespace === gateway.metadata.namespace ? one.name : idOf(one)).join(', '), String(routes)]
     })), [view, doors, gateway, t]) // eslint-disable-line react-hooks/exhaustive-deps
     const drop = async (): Promise<void> => {
         const {alter, removeEach} = orders().manager!
@@ -134,7 +146,7 @@ function Listeners({gateway, all, classes, doors}: { gateway: KubeObject, all: r
     }
     const acts = (row: Row): ReactNode => {
         const one: ListenerView | undefined = view.listeners.find(({name}: ListenerView) => name === row.key)
-        return may && one?.protocol === 'HTTPS' && view.listeners.length > 1 ? <IconPush icon={Trash2} size={15} label={t.network.dropHost(row.name)} isDisabled={!reachable} onPress={() => setDropping(one)}/> : null
+        return may && one && isSecure(one.protocol) && view.listeners.length > 1 ? <IconPush icon={Trash2} size={15} label={t.network.dropHost(row.name)} isDisabled={!reachable} onPress={() => setDropping(one)}/> : null
     }
     return (
         <section className={s.panel}>
@@ -144,9 +156,9 @@ function Listeners({gateway, all, classes, doors}: { gateway: KubeObject, all: r
             </div>
             {view.state === 'ready' ? null : <p className={s.warn} role="status"><StatusMark mark={view.mark} size={15} silent/>{saidOf(t.network.gatewayState[view.state], view.raw)}</p>}
             <DataTable label={view.name} bare columns={columns} rows={rows} acts={acts} aged={false} title={t.editor.host} empty={null}/>
-            {adding ? <HostWindow gateway={gateway} port={secure!} onClose={() => setAdding(false)}/> : null}
+            {adding ? <HostWindow gateway={gateway} port={secure!} tls={tls} onClose={() => setAdding(false)}/> : null}
             {dropping ? <Window open alert firm={busy} onClose={() => busy || setDropping(undefined)} title={t.network.dropHost(dropping.host ?? t.network.anyHost)} width={440}
-                foot={<div className={s.foot}><Push onPress={() => setDropping(undefined)}>{t.action.cancel}</Push><Push look="danger" isPending={busy} onPress={() => saying(drop())}>{t.editor.drop}</Push></div>}><p>{t.network.dropHostText}</p></Window> : null}
+                foot={<div className={s.foot}><Push onPress={() => setDropping(undefined)}>{t.action.cancel}</Push><Push look="danger" isPending={busy} onPress={() => saying(drop())}>{t.editor.drop}</Push></div>}><p>{t.network.dropHostText}{dropping.certificates.length ? `${language === 'zh' ? '' : ' '}${t.network.dropHostKept}` : null}</p></Window> : null}
         </section>
     )
 }
@@ -161,8 +173,7 @@ export function Gateways({classes}: { classes: readonly KubeObject[] }) {
     const kinds: ListState = useList(api ? {path: pathOfKind(KINDS.gatewayClasses)} : undefined)
     const traefik: KubeObject | undefined = classes.find(({spec}: KubeObject) => spec?.controller === TRAEFIK_CONTROLLER)
     const release = traefik && releaseOf(traefik)
-    const {service, workloads} = useInstallation(release?.namespace, traefik?.metadata.labels?.[INSTANCE])
-    const doors = useMemo(() => doorsOf(service, workloads[0]), [service, workloads[0]]) // eslint-disable-line react-hooks/exhaustive-deps
+    const doors: readonly Door[] = useDoors()
     const may: boolean = useKindRight(KINDS.gateways, release?.namespace, 'create')
     const reachable: boolean = useReachable('cluster')
     const [busy, setBusy] = useState<boolean>(false)

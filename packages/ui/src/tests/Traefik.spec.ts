@@ -85,6 +85,17 @@ describe('the Gateway of k3nest', () => {
         assert.deepEqual(['example.test', '*.example.test', '', 'a b', 'https://a.test'].map((host: string) => hostProblem({host}, two)), [undefined, 'twice', 'twice', 'host', 'host'])
     })
 
+    it('has TLS hosts as well, with the certificate here or with the application', () => {
+        const ended: KubeObject = withHost(plain, {host: 'mqtt.test', way: 'terminate', secret: {namespace: 'shop', name: 'own'}}, 8443)
+        const passed: KubeObject = withHost(ended, {host: '*.db.test', way: 'passthrough', secret: {namespace: 'shop', name: 'own'}}, 8443)
+        const listeners = passed.spec!.listeners as Record<string, unknown>[]
+        assert.deepEqual(listeners.slice(1).map(({name, protocol, port, tls}) => [name, protocol, port, tls]), [
+            ['tls-mqtt.test', 'TLS', 8443, {mode: 'Terminate', certificateRefs: [{group: '', kind: 'Secret', name: 'own', namespace: 'shop'}]}], ['tls-all-db.test', 'TLS', 8443, {mode: 'Passthrough'}]
+        ])
+        //One port: the host is all that tells them apart
+        assert.deepEqual([hostProblem({host: '', way: 'terminate'}, plain), hostProblem({host: 'mqtt.test'}, passed), hostProblem({host: 'other.test', way: 'passthrough'}, passed), hostProblem({host: 'mqtt.test'}, passed, 9443)], ['required', 'twice', undefined, undefined])
+    })
+
     it('is allowed one certificate of another namespace, for as long as it names it', () => {
         const secret = {namespace: 'shop', name: 'own'}
         const grant: KubeObject = grantFor(plain, secret)

@@ -3,7 +3,7 @@ import type {JudgedInstance} from './instances.js'
 import {byName, MINUTE, timeOf} from './kube.js'
 import {isNode, reasonRank, type Judgement} from './reasons.js'
 import type {Surroundings} from './surroundings.js'
-import type {Attention, Mark, PodView} from './types.js'
+import type {Attention, Mark, PodView, RouteKind} from './types.js'
 import {isDown, isGivenUp, type JudgedWorkload} from './views.js'
 import {actionsFor, canRollBack, isRolling, type ServingKind} from './workloads.js'
 
@@ -28,7 +28,7 @@ const FOR_LACK_OF_VOLUME: ReadonlySet<string> = new Set([
  * Something other than a workload that may need a person, and the workloads it takes along
  */
 export interface Suspect {
-    kind: 'Node' | 'PersistentVolumeClaim' | 'Ingress' | 'HTTPRoute' | 'Service'
+    kind: 'Node' | 'PersistentVolumeClaim' | 'Ingress' | RouteKind | 'Service'
     namespace?: string
     name: string
     judgement: Judgement
@@ -51,7 +51,7 @@ export interface Scene {
     nodes: readonly Suspect[]
     claims: readonly Suspect[]
     /**
-     * Ingresses, HTTPRoutes and Services
+     * Ingresses, routes and Services
      */
     others: readonly Suspect[]
     /**
@@ -207,8 +207,10 @@ export function attentionOf(scene: Scene, around: Surroundings, everyNode: boole
         || byName(a.attention.id, b.attention.id)).map(({attention}: Row): Attention => attention)
 }
 
+const WITHOUT_CONTROLLER: ReadonlySet<string> = new Set(['noIngressClass', 'routeUntaken', 'routeKindUntaken'])
+
 /**
- * The Ingresses and HTTPRoutes that lead nowhere, one for each Service that is missing, and those that nobody takes
+ * The Ingresses and routes that lead nowhere, one for each Service that is missing, and those that nobody takes
  * @param namespace
  * @param entries
  */
@@ -217,8 +219,8 @@ export function brokenEntries(namespace: string, entries: readonly JudgedEntry[]
     for (const {view, judgement} of entries) {
         const {by}: JudgedEntry['view'] = view
         //One for all that ask for the same: what is missing is the controller
-        if (by && (judgement.reason?.code === 'noIngressClass' || judgement.reason?.code === 'routeUntaken')) {
-            const key: string = `${by.kind}/class/${judgement.reason.params?.class ?? judgement.reason.params?.gateway ?? ''}`
+        if (by && WITHOUT_CONTROLLER.has(judgement.reason?.code ?? '')) {
+            const key: string = `${by.kind}/class/${judgement.reason!.params?.class ?? judgement.reason!.params?.gateway ?? ''}`
             if (!broken.has(key)) broken.set(key, {kind: by.kind, namespace: namespace, name: by.name, judgement: judgement, detail: 'class'})
             continue
         }

@@ -1,13 +1,13 @@
 import {useMemo} from 'react'
 import type {NodeView} from 'shared'
-import {allowsFrom, isOpen, type KubeObject} from 'shared/health'
+import {allowsFrom, isOpen, ROUTE_KINDS, takesKind, type KubeObject, type RouteKind} from 'shared/health'
 import {useOutside} from '../api/session'
-import {KINDS, pathOfKind} from '../data/kinds'
+import {KINDS, pathOfKind, ROUTES} from '../data/kinds'
 import type {ListState} from '../data/list'
 import {orders, useList, useNodes} from '../data/store'
 import type {HelmTarget} from '../helm/model'
 import type {EntryPorts} from '../lib/entry'
-import {doorsOf, entryPortsOf, INSTANCE, newGateway, TRAEFIK_CONTROLLER} from './traefik'
+import {doorsOf, entryPortsOf, INSTANCE, newGateway, releaseOf, TRAEFIK_CONTROLLER, type Door} from './traefik'
 
 /**
  * The classes of ingress controllers there are. undefined as long as it is not known
@@ -80,21 +80,55 @@ export const useGateways = (): readonly KubeObject[] | undefined => orNone(useLi
 export const useGatewayClasses = (): readonly KubeObject[] | undefined => orNone(useList({path: pathOfKind(KINDS.gatewayClasses)}))
 
 /**
- * The HTTPRoutes of a namespace, or of all
+ * The routes of every kind, of a namespace or of all, each with its kind: what comes in a list does not say it
  */
-export const useRoutes = (namespace?: string): readonly KubeObject[] | undefined => orNone(useList({path: pathOfKind(KINDS.routes, namespace)}))
+export function useRoutes(namespace?: string): readonly KubeObject[] | undefined {
+    //Always the same five, in the same order
+    const lists: (readonly KubeObject[] | undefined)[] = ROUTE_KINDS.map((kind: RouteKind) => orNone(useList({path: pathOfKind(ROUTES[kind], namespace)}))) // eslint-disable-line react-hooks/rules-of-hooks
+    return useMemo(() => lists.every(Boolean) ? ROUTE_KINDS.flatMap((kind: RouteKind, i: number) => lists[i]!.map((route: KubeObject) => ({...route, kind}))) : undefined, lists) // eslint-disable-line react-hooks/exhaustive-deps
+}
 
 /**
  * The Gateway a new route of a namespace is for, where there is one that works and takes it. Without one, a new way in is an Ingress
  */
-export function useUsualGateway(namespace: string): KubeObject | undefined {
+export function useUsualGateway(namespace: string, kind: RouteKind = 'HTTPRoute'): KubeObject | undefined {
     const gateways: readonly KubeObject[] | undefined = useGateways()
     const classes: readonly KubeObject[] | undefined = useGatewayClasses()
-    return gateways?.find((one: KubeObject) => isOpen(one, classes) && allowsFrom(one, namespace))
+    return gateways?.find((one: KubeObject) => isOpen(one, classes) && allowsFrom(one, namespace, kind) && takesKind(one, kind, classes) !== false)
 }
 
 /**
- * The HTTPRoutes that go through the controller of a class of Ingresses: by the Gateways of its class of those. Only of Traefik it is known
+ * The kinds of routes that can come to something here: some Gateway has a listener for them, or its controller says that it knows them, and
+ * then a listener can be added. undefined as long as it is not known
+ */
+export function useRouteKinds(): readonly RouteKind[] | undefined {
+    const gateways: readonly KubeObject[] | undefined = useGateways()
+    const classes: readonly KubeObject[] | undefined = useGatewayClasses()
+    return useMemo(() => gateways && classes && ROUTE_KINDS.filter((kind: RouteKind) => kind === 'HTTPRoute' || gateways.some((one: KubeObject) => takesKind(one, kind, classes)) || classes.some((one: KubeObject) => knows(one, kind))), [gateways, classes])
+}
+
+/**
+ * Whether the controller of a class says of itself that it knows a kind of route. Not everyone does who knows it
+ */
+export const knows = ({status}: KubeObject, kind: RouteKind): boolean => ((status?.supportedFeatures ?? []) as { name: string }[]).some(({name}) => name === kind)
+
+/**
+ * The ports of Traefik, by the number it has for them itself
+ */
+export function useDoors(protocol?: string): readonly Door[] {
+    const traefik: KubeObject | undefined = useIngressClasses()?.find(({spec}: KubeObject) => spec?.controller === TRAEFIK_CONTROLLER)
+    const {service, workloads} = useInstallation(traefik && releaseOf(traefik)?.namespace, traefik?.metadata.labels?.[INSTANCE])
+    const workload: KubeObject | undefined = workloads[0]
+    return useMemo(() => doorsOf(service, workload, protocol), [service, workload, protocol])
+}
+
+/**
+ * Whether a Gateway is one of Traefik, whose listeners have other ports than it is open at. All others take the ones of the listeners
+ */
+export const isOfTraefik = ({spec}: KubeObject, classes: readonly KubeObject[] | undefined): boolean => !!classes?.some(({metadata, spec: of}: KubeObject) => metadata.name === spec?.gatewayClassName && of?.controllerName === GATEWAY_CONTROLLER)
+
+/**
+ * The routes that go through the controller of a class of Ingresses: by the Gateways of its class of those. Only of Traefik it is known
  * which one that is
  * @returns without: it takes the Gateway API, but has no Gateway, as somebody has closed the page before it was made
  */

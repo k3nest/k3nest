@@ -186,7 +186,7 @@ export function gatewayOf(created: string): KubeObject {
             {name: 'http', port: 8000, protocol: 'HTTP', allowedRoutes: all},
             {name: 'https-all-shop.example', port: 8443, protocol: 'HTTPS', hostname: '*.shop.example', allowedRoutes: all, tls: {mode: 'Terminate', certificateRefs: [{group: '', kind: 'Secret', name: 'shop-example-tls', namespace: 'shop'}]}}
         ]},
-        status: {conditions: fine, listeners: ['http', 'https-all-shop.example'].map((name: string): object => ({name: name, attachedRoutes: 1, conditions: fine}))}
+        status: {conditions: fine, listeners: ['http', 'https-all-shop.example'].map((name: string): object => ({name: name, attachedRoutes: 1, supportedKinds: [{kind: 'HTTPRoute'}, {kind: 'GRPCRoute'}], conditions: fine}))}
     }
 }
 
@@ -200,6 +200,16 @@ export function routeOf(name: string, created: string, host: string, backends: {
         metadata: {name: name, namespace: 'shop', uid: uidOf(`HTTPRoute/shop/${name}`), creationTimestamp: created},
         spec: {parentRefs: [parent], hostnames: [host], rules: [{matches: [{path: {type: 'PathPrefix', value: '/'}}], backendRefs: backends}]},
         ...(told === null ? {} : {status: {parents: [{parentRef: parent, controllerName: 'traefik.io/gateway-controller', conditions: told ? conditions(['Accepted', 'False', ...told]) : TAKEN}]}})
+    }
+}
+
+/**
+ * A TCPRoute from a cluster with another controller. Traefik 3.7 writes nothing into one
+ */
+export function tcpRouteOf(name: string, created: string, backend: { name: string, port: number }): KubeObject {
+    return {
+        metadata: {name: name, namespace: 'shop', uid: uidOf(`TCPRoute/shop/${name}`), creationTimestamp: created},
+        spec: {parentRefs: [{...GATEWAY, sectionName: 'mqtt'}], rules: [{backendRefs: [backend]}]}
     }
 }
 

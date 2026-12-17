@@ -8,7 +8,7 @@ import {useRoutes} from '../network/asking'
 import {clashesOf, type Clash} from './clashes'
 
 /**
- * What to say of new Ingresses and HTTPRoutes that claim an address another one has already, in any namespace. Kubernetes takes them without a
+ * What to say of new Ingresses and routes that claim an address another one has already, in any namespace. Kubernetes takes them without a
  * word, and then one of the two gets the requests
  */
 export function useClashes(): (objects: readonly KubeObject[]) => string[] {

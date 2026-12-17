@@ -129,7 +129,7 @@ export function sampleCluster(options: SampleOptions): ClusterData {
     }
     if (open === null) return data
     Object.assign(data, {
-        pods: gathered('pods'), services: gathered('services'), ingresses: gathered('ingresses'), routes: open === SAMPLE_NAMESPACE && scene !== 'calm' ? [routeOf('preview', iso(now - 9 * DAY), 'preview.shop.example', gathered('services').slice(0, 1).map(({metadata, spec}: KubeObject) => ({name: metadata.name, port: spec.ports[0].port})))] : [], claims: gathered('claims'), warnings: gathered('warnings'),
+        pods: gathered('pods'), services: gathered('services'), ingresses: gathered('ingresses'), routes: open === SAMPLE_NAMESPACE && scene !== 'calm' ? [routeOf('preview', iso(now - 9 * DAY), 'preview.shop.example', gathered('services').slice(0, 1).map(({metadata, spec}: KubeObject) => ({name: metadata.name, port: spec.ports[0].port})))] : [], tcpRoutes: [], claims: gathered('claims'), warnings: gathered('warnings'),
         podMetrics: here.flatMap((work: Work): KubeObject[] => metricsIn(work, now)),
         quotas: open === SAMPLE_NAMESPACE ? [quotaOf(now, quota, scene === 'everything' ? quota * 1024 - 128 : Math.round(limits * 1024), data.pods?.length ?? 0)] : []
     })

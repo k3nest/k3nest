@@ -2,11 +2,11 @@
 
 import {useMemo} from 'react'
 import {endpointsView, type EndpointsView, type EndpointView, type EntryView, type KubeObject, type NamespaceOverview} from 'shared/health'
-import {keyOfKind, KINDS, pathOfKind} from '../data/kinds'
+import {keyOfKind, KINDS, pathOfKind, ROUTES} from '../data/kinds'
 import type {ListState} from '../data/list'
 import {useList, useNamespace} from '../data/store'
 import {useWords, type Words} from '../i18n'
-import {hrefOf} from '../lib/entry'
+import {hrefOf, isPage} from '../lib/entry'
 import {Link} from '../lib/Link'
 import {StatusMark} from '../parts/StatusMark'
 import {objectHref, podHref} from '../shell/nav'
@@ -68,8 +68,8 @@ export function ServiceDetail({object}: { object: KubeObject }) {
                 {leading.length ? <ul className={s.rows}>{leading.map((entry: EntryView) => {
                     const {host, path, by, mark, reason} = entry
                     const address: string = `${host === '*' ? t.network.anyHost : host}${path === '/' ? '' : path}`
-                    return <li key={`${by!.kind}/${by!.name}/${host}${path}`}><StatusMark mark={mark} size={14}/>{host.startsWith('*') ? <code>{address}</code> : <a href={hrefOf(entry, ports)} target="_blank" rel="noreferrer">{address}</a>}
-                        <span className={s.faint}>{t.removal.kinds[by!.kind]} <Link href={objectHref(keyOfKind(by!.kind === 'Ingress' ? KINDS.ingresses : KINDS.routes), namespace, by!.name)}>{by!.name}</Link>{reason && mark !== 'ok' ? ` · ${reasons.text(reason, words)}` : ''}</span></li>
+                    return <li key={`${by!.kind}/${by!.name}/${host}${path}`}><StatusMark mark={mark} size={14}/>{host === '*' && !path ? null : host.startsWith('*') || !isPage(entry) ? <code>{address}</code> : <a href={hrefOf(entry, ports)} target="_blank" rel="noreferrer">{address}</a>}
+                        <span className={s.faint}>{t.removal.kinds[by!.kind]} <Link href={objectHref(keyOfKind(by!.kind === 'Ingress' ? KINDS.ingresses : ROUTES[by!.kind]), namespace, by!.name)}>{by!.name}</Link>{reason && mark !== 'ok' ? ` · ${reasons.text(reason, words)}` : ''}</span></li>
                 })}</ul> : <p className={o.none}>{t.service.noLeading}</p>}
             </section>
         </>

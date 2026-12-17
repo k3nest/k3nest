@@ -3,7 +3,7 @@ import {clusterOverview, LAYOUT_NAME, layoutOf, namespaceOverview, quantityOf, t
 import type {ApiState} from 'shared/live'
 import {kubeJson, reach} from '../api/http'
 import {session, type SessionState} from '../api/session'
-import {pathOfKind, type Kind} from '../data/kinds'
+import {KINDS, pathOfKind, type Kind} from '../data/kinds'
 import {OF_NONE, type Doing, type Link, type NodeLoad, type Snapshot, type Source, type Trouble, type Wanted} from '../data/model'
 import type {Order, Target} from '../change/orders'
 import type {Difference} from '../change/patch'
@@ -63,7 +63,7 @@ const METRICS: ReadonlySet<string> = new Set(['podMetrics', 'nodeMetrics'])
 /**
  * Many clusters have no Gateway API, and need none
  */
-const OPTIONAL: ReadonlySet<string> = new Set([...METRICS, 'gateways', 'gatewayClasses', 'routes'])
+const OPTIONAL: ReadonlySet<string> = new Set([...METRICS, 'gateways', 'gatewayClasses', 'routes', 'grpcRoutes', 'tlsRoutes', 'tcpRoutes', 'udpRoutes'])
 
 type Lists = Partial<Record<keyof ClusterData | 'nodeMetrics', Kept>>
 
@@ -92,7 +92,8 @@ const within = (namespace: string): Record<string, ListSpec> => {
         pods: {path: `${core}/pods`, fieldSelector: 'status.phase!=Succeeded', project: pod, rank: 1},
         services: {path: `${core}/services`, project: plain, rank: 1},
         ingresses: {path: `/apis/networking.k8s.io/v1/namespaces/${namespace}/ingresses`, project: plain, rank: 1},
-        routes: {path: `/apis/gateway.networking.k8s.io/v1/namespaces/${namespace}/httproutes`, project: plain, rank: 1},
+        routes: {path: pathOfKind(KINDS.routes, namespace), project: plain, rank: 1},
+        ...Object.fromEntries((['grpcRoutes', 'tlsRoutes', 'tcpRoutes', 'udpRoutes'] as const).map((name) => [name, {path: pathOfKind(KINDS[name], namespace), project: plain, rank: 2}])),
         claims: {path: `${core}/persistentvolumeclaims`, project: plain, rank: 1},
         warnings: {path: `${core}/events`, fieldSelector: 'type=Warning', project: plain, rank: 2},
         quotas: {path: `${core}/resourcequotas`, project: plain, rank: 2},

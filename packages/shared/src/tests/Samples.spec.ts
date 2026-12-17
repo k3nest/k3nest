@@ -43,7 +43,7 @@ function saidOf(data: ClusterData): Said[] {
     const say = (of: Said['of'], thing: { mark?: Mark, reason?: Reason }): void => {
         if (thing.reason) said.push({mark: thing.mark, reason: thing.reason, of: of})
     }
-    const kindOf = (kind: string): Said['of'] => kind === 'Node' ? 'node' : kind === 'PersistentVolumeClaim' ? 'claim' : kind === 'Ingress' || kind === 'HTTPRoute' ? 'entry' : kind === 'Service' ? 'service' : kind.endsWith('Job') ? 'job' : 'workload'
+    const kindOf = (kind: string): Said['of'] => kind === 'Node' ? 'node' : kind === 'PersistentVolumeClaim' ? 'claim' : kind === 'Ingress' || kind.endsWith('Route') ? 'entry' : kind === 'Service' ? 'service' : kind.endsWith('Job') ? 'job' : 'workload'
     const overview: NamespaceOverview = page(data)
     const cluster: ClusterOverview = clusterOverview(data, {now: NOW})
     for (const row of [...overview.attention, ...cluster.attention]) say(kindOf(row.subject.kind), row)

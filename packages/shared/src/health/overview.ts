@@ -11,7 +11,7 @@ import {hasEnded} from './pods.js'
 import type {Judgement} from './reasons.js'
 import {surroundings, type Surroundings} from './surroundings.js'
 import type {
-    Attention, ClaimView, ClusterData, ClusterOverview, Grouping, InstanceView, KubeObject, Layout, Mark, NamespaceOverview, NamespaceSummary, PodView, Usage, WorkloadView
+    Attention, ClaimView, ClusterData, ClusterOverview, Grouping, InstanceView, KubeObject, Layout, Mark, NamespaceOverview, NamespaceSummary, PodView, Usage, RouteKind, WorkloadView
 } from './types.js'
 import {belongings, judgeWorkload, type Belongings, type JudgedWorkload} from './views.js'
 import {warningViews} from './warnings.js'
@@ -85,6 +85,15 @@ function commonOf(data: ClusterData, now: Date): Common {
 function within(objects: readonly KubeObject[] | undefined, namespace: string): KubeObject[] {
     return (objects ?? []).filter((object: KubeObject): boolean => object.metadata.namespace === namespace)
 }
+
+const ROUTES: readonly [RouteKind, 'routes' | 'grpcRoutes' | 'tlsRoutes' | 'tcpRoutes' | 'udpRoutes'][] = [
+    ['HTTPRoute', 'routes'], ['GRPCRoute', 'grpcRoutes'], ['TLSRoute', 'tlsRoutes'], ['TCPRoute', 'tcpRoutes'], ['UDPRoute', 'udpRoutes']
+]
+
+/**
+ * The routes of every kind. What comes in a list does not say its kind
+ */
+const routesIn = (data: ClusterData, namespace: string): KubeObject[] => ROUTES.flatMap(([kind, list]): KubeObject[] => within(data[list], namespace).map((route: KubeObject): KubeObject => ({...route, kind: kind})))
 
 /**
  * The pods that belong to no workload that is listed here: made by hand, or by an operator
@@ -169,7 +178,7 @@ function find(namespace: string, workloads: readonly Workload[], certain: boolea
         }
         for (const view of backend.workloads) view.service = true
     }
-    const entries: JudgedEntry[] = entriesOf({ingresses: within(data.ingresses, namespace), routes: within(data.routes, namespace), gateways: data.gateways, gatewayClasses: data.gatewayClasses}, backends, balancers, certain, data.classes)
+    const entries: JudgedEntry[] = entriesOf({ingresses: within(data.ingresses, namespace), routes: routesIn(data, namespace), gateways: data.gateways, gatewayClasses: data.gatewayClasses}, backends, balancers, certain, data.classes)
     for (const {view} of entries) for (const workload of backends?.get(view.service)?.workloads ?? []) workload.entry = true
 
     const names: Set<string> = new Set(loose.keys())
