@@ -14,7 +14,7 @@ const SPOKEN: readonly string[] = ['还没', '没看懂', '没有看懂', '以�
 /**
  * Names that were used beside the ones the rest of the pages have
  */
-const OTHER_NAMES: Readonly<Record<string, string>> = {'告警': '警告', '凭证': '凭据', '失联': '无响应', '无须': '无需', '负载均衡类型': 'LoadBalancer 类型', '迁移容器组': '驱逐容器组', '建立快照': '创建快照', '污点容忍': '容忍度'}
+const OTHER_NAMES: Readonly<Record<string, string>> = {'告警': '警告', '凭证': '凭据', '失联': '无响应', '无须': '无需', '负载均衡类型': 'LoadBalancer 类型', '迁移容器组': '驱逐容器组', '建立快照': '创建快照', '污点容忍': '容忍度', '控制面': '控制平面', '主节点': '控制平面节点'}
 
 const TEXTS: readonly string[] = ['i18n/zh.ts', 'i18n/codes.ts', 'i18n/nodeReasons.ts', 'i18n/reasons.ts']
 

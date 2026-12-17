@@ -1,7 +1,12 @@
-import type {Role} from 'shared'
+import type {NodeRole, Role} from 'shared'
 import type {GatewayState, LayerColumn} from 'shared/health'
 import type {HelmAct, HelmStatus} from 'shared/helm'
 import type {Messages} from './en'
+
+/**
+ * The roles of the nodes, in the terms of Kubernetes: k3s calls them server and agent
+ */
+const ROLES: Readonly<Record<NodeRole, string>> = {server: '控制平面节点', agent: '工作节点'}
 
 /**
  * Everything the UI says in Chinese: formal and short, in the terms of the Chinese documentation of Kubernetes
@@ -290,9 +295,9 @@ export const zh: Messages = {
         leaveOf: (name: string) => `移除用户 ${name}`, leave: '移除', left: (name: string) => `用户 ${name} 已移除`, leaveText: '该用户在 k3nest 中的权限将被移除，所有会话将立即结束。LDAP 服务器上的账号和该用户已创建的连接凭据不受影响，如需收回凭据，请在“连接凭据”中吊销。'
     },
     segment: {
-        files: '下载 k3s', prepare: '准备虚拟机', power: '开机', copy: '传输文件', wait: '等待 server', install: '安装', ready: '等待就绪',
+        files: '下载 k3s', prepare: '准备虚拟机', power: '开机', copy: '传输文件', wait: '等待控制平面节点', install: '安装', ready: '等待就绪',
         move: '驱逐容器组', off: '关机', leave: '移出集群', erase: '删除磁盘',
-        access: '创建访问账号', tailnet: '加入网络', test: '容器组互通测试', leaveTailnet: '退出网络', etcd: '退出 etcd', role: '更改角色', resize: '调整资源', servers: '停止其他 server', reset: '重置 etcd 成员', hostCopy: '传输 headscale', hostInstall: '安装 headscale', hostJoin: '加入网络'
+        access: '创建访问账号', tailnet: '加入网络', test: '容器组互通测试', leaveTailnet: '退出网络', etcd: '退出 etcd', role: '更改角色', resize: '调整资源', servers: '停止其他控制平面节点', reset: '重置 etcd 成员', hostCopy: '传输 headscale', hostInstall: '安装 headscale', hostJoin: '加入网络'
     },
     track: {
         limit: '该步骤开始后，操作无法取消',
@@ -314,9 +319,9 @@ export const zh: Messages = {
         summary: (ready: number, total: number) => ready === total ? `共 ${total} 个节点，全部就绪` : `共 ${total} 个节点，${ready} 个就绪`,
         cpus: (count: number) => `${count} 核`,
         pods: (count: number) => `${count} 个容器组`,
-        addresses: {public: '公网 IP', lan: '局域网 IP', host: '主机名', cluster: '集群内 IP'}, version: 'k3s 版本', disk: '磁盘', role: '角色', machine: '规格',
+        addresses: {public: '公网 IP', lan: '局域网 IP', host: '主机名', cluster: '集群内 IP'}, version: 'k3s 版本', disk: '磁盘', role: '角色', roles: ROLES, machine: '规格',
         close: '停止调度', open: '恢复调度', closed: (name: string) => `${name} 已停止调度，现有容器组继续运行`, opened: (name: string) => `${name} 已恢复调度`, drain: '排空节点…', marks: '标签和污点…',
-        remove: '移除', rebuild: '销毁并重建…', recover: '以该 server 恢复集群…',
+        remove: '移除', rebuild: '销毁并重建…', recover: '以该节点恢复集群…',
         stopped: (step: string) => `停止于“${step}”`,
         started: (time: string) => `开始时间：${time}`,
         machineOn: '虚拟机仍在运行，磁盘未更改', machineOff: '虚拟机未启动',
@@ -373,12 +378,12 @@ export const zh: Messages = {
         externalKind: '外部机器', system: '操作系统'
     },
     structure: {
-        rangesWill: (pods: string, services: string) => `集群网段：容器组 ${pods}，Service ${services}。集群创建后无法更改。`, end: '删除集群', applyAndRemove: (what: string) => `应用并移除 ${what}`, countOf: (count: number) => `${count} 个节点`, machines: (count: number) => `添加 ${count} 台虚拟机`, busy: (names: string) => `${names} 正在执行其他操作，完成后方可应用`, dropped: (names: string) => `${names} 的更改已不适用，已从待应用的更改中去除`, replaced: (name: string, was: string) => `${name} 原有的更改（${was}）已被取代`, addServer: '添加 server', begin: {server: '至少需要一个 server', agent: '可选，也可稍后添加'}, about: {server: '运行控制平面和 etcd，也运行工作负载', agent: '仅运行工作负载'},
-        empty: '集群尚未创建', emptyText: '添加节点并指定至少一个 server 后即可创建集群。', none: '没有节点', dropHere: '将节点拖到此处，或点击“添加节点”',
+        rangesWill: (pods: string, services: string) => `集群网段：容器组 ${pods}，Service ${services}。集群创建后无法更改。`, end: '删除集群', applyAndRemove: (what: string) => `应用并移除 ${what}`, countOf: (count: number) => `${count} 个节点`, machines: (count: number) => `添加 ${count} 台虚拟机`, busy: (names: string) => `${names} 正在执行其他操作，完成后方可应用`, dropped: (names: string) => `${names} 的更改已不适用，已从待应用的更改中去除`, replaced: (name: string, was: string) => `${name} 原有的更改（${was}）已被取代`, addServer: '添加控制平面节点', begin: {server: '至少需要一个控制平面节点', agent: '可选，也可稍后添加'}, bands: ROLES, about: {server: 'k3s server：运行控制平面和 etcd，也运行工作负载', agent: 'k3s agent：仅运行工作负载'},
+        empty: '集群尚未创建', emptyText: '添加节点后即可创建集群，其中至少一个须为控制平面节点。', none: '没有节点', dropHere: '将节点拖到此处，或点击“添加节点”',
         newVm: (number?: number) => number ? `新虚拟机 ${number}` : '新虚拟机',
         drag: (name: string) => `拖动 ${name}`, resize: '调整资源…', resizeTitle: (name: string) => `调整 ${name} 的资源`, diskGrows: '磁盘只能增大。',
         leave: '移除', drop: '取消添加', undo: '撤销此更改', undoAll: '全部撤销', plan: '加入待应用的更改', becomes: (size: string) => `改为 ${size}`,
-        tag: {new: '待添加', role: (role: string) => `待改为 ${role}`, size: '待调整资源', leaving: '待移除'},
+        tag: {new: '待添加', role: (role: NodeRole) => `待改为${ROLES[role]}`, size: '待调整资源', leaving: '待移除'},
         changes: (count: number) => `${count} 项更改尚未应用`, comma: '、', look: '查看并应用', lookNew: '查看并创建',
         applyTitle: '应用更改', createTitle: '创建集群', apply: '应用', create: '创建', back: '返回', checking: '正在检查这些更改', ordered: '更改已提交，正在依次执行',
         ranges: '集群网段', rangesShort: '集群网段', rangesFixed: '集群创建后无法更改。', rangesSaved: '网段已保存', save: '保存',
@@ -386,7 +391,7 @@ export const zh: Messages = {
         rangeWrong: (example: string, from: number, to: number) => `请输入前缀长度为 ${from} 至 ${to} 的网段，例如 ${example}`,
         typeCount: (count: string) => `有 ${count} 个节点的更改将丢失数据，请输入 ${count} 以确认`,
         step: {
-            create: (name: string) => `在 ${name} 上创建集群`, add: (names: string, role: string) => `添加 ${names}（${role}）`, role: (name: string, role: string) => `将 ${name} 改为 ${role}`,
+            create: (name: string) => `在 ${name} 上创建集群`, add: (names: string, role: NodeRole) => `添加 ${names}（${ROLES[role]}）`, role: (name: string, role: NodeRole) => `将 ${name} 改为${ROLES[role]}`,
             resize: (name: string) => `调整 ${name} 的资源`, remove: (name: string) => `移除 ${name}`, overSsh: (host: string) => `通过 SSH 在 ${host} 上安装 k3s`,
             machine: (size: string) => `创建虚拟机：${size}`, sizes: (was: string, size: string) => `${was} 改为 ${size}`, destroyed: '移出集群，并删除虚拟机及其磁盘', unregistered: '移出集群和外部节点网络'
         }
@@ -426,7 +431,7 @@ export const zh: Messages = {
     },
     recovering: {
         title: (name: string) => `以 ${name} 恢复集群`,
-        lossText: (name: string) => `etcd 的在线成员未过半数，集群已停止响应。仅在确定其他 server 无法重新上线时执行此操作。执行后，集群将以 ${name} 上的 etcd 数据继续运行。`,
+        lossText: (name: string) => `etcd 的在线成员未过半数，集群已停止响应。仅在确定其他控制平面节点无法重新上线时执行此操作。执行后，集群将以 ${name} 上的 etcd 数据继续运行。`,
         text: (name: string) => `集群已停止响应。执行后，${name} 将成为 etcd 的唯一成员，集群以其现有的 etcd 数据继续运行。`,
         submit: (name: string) => `以 ${name} 恢复集群`, looking: '正在检查集群状态'
     },
@@ -536,7 +541,7 @@ export const zh: Messages = {
     },
     cluster: {
         usual: (name: string) => `${name}（默认）`, figures: '集群统计',
-        share: (percent: number) => `已使用 ${percent}%`, without: (count: number) => `${count} 个节点未计入`, roles: (servers: number, agents: number) => [servers ? `${servers} 个 server` : '', agents ? `${agents} 个 agent` : ''].filter(Boolean).join('，'),
+        share: (percent: number) => `已使用 ${percent}%`, without: (count: number) => `${count} 个节点未计入`, roles: (servers: number, agents: number) => [servers ? `${servers} 个控制平面节点` : '', agents ? `${agents} 个工作节点` : ''].filter(Boolean).join('，'),
         notReady: (count: number) => `${count} 个未就绪`, volumesOf: (size: string) => `总容量 ${size}`, noVolumes: '暂无存储卷',
         info: '集群信息', kubernetes: 'Kubernetes 版本', made: '创建时间', architecture: '架构', storageClass: '存储类', none: '无', ingressClass: '入口类', addons: '扩展组件', noAddons: '未安装',
         warnings: '最近的警告事件', noWarnings: '暂无警告事件', noOthers: '暂无其他警告事件', operations: '最近的操作', allOperations: '查看全部', allNamespaces: (count: number) => `显示全部 ${count} 个命名空间`

@@ -81,7 +81,7 @@ export function AddPiece({wanted, taken, given, planned, onClose, onAdd}: { want
     const head: ReactNode = (
         <>
             {machines && may ? <Choice<Kind> label={t.machine.kind} value={kind} onChange={setKind} wide options={[{id: 'vm', text: t.machine.vm}, {id: 'external', text: t.machine.external}]}/> : null}
-            <div className={s.line}><b>{t.nodes.role}</b><Choice<NodeRole> label={t.nodes.role} value={role} onChange={setRole} options={[{id: 'server', text: 'server'}, {id: 'agent', text: 'agent'}]}/></div>
+            <div className={s.line}><b>{t.nodes.role}</b><Choice<NodeRole> label={t.nodes.role} value={role} onChange={setRole} options={(['server', 'agent'] as const).map((id: NodeRole) => ({id, text: t.nodes.roles[id]}))}/></div>
         </>
     )
     if (kind === 'external' && machines) return <AddMachine api={machines} title={title} head={head} role={role} taken={taken} planned={planned} onClose={onClose} onAdd={(machine: MachineOrder) => onAdd([{do: 'join', machine}])}/>

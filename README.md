@@ -109,6 +109,7 @@ docker exec k3nest k3nest operation <id> cancel               # or continue, for
   after the next start; only a deletion that had begun is finished.
 - The only server of a cluster is never removed as long as there are other nodes. Add another one first, or make an agent a
   server: the control plane moves with it. The database is etcd, also with a single server.
+- The pages use the names of Kubernetes: a server of k3s is a control plane node there, and an agent a worker node.
 - On the page Nodes the nodes stand by their role. Dragging one to the other role, adding, resizing and removing are only
   planned there, and done in one go after you have seen what they do. They are carried out one after the other, new nodes
   first; when one of them does not succeed, the rest waits for a decision.

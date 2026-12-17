@@ -1,8 +1,13 @@
-import type {Role} from 'shared'
+import type {NodeRole, Role} from 'shared'
 import type {GatewayState, LayerColumn} from 'shared/health'
 import type {HelmAct, HelmStatus} from 'shared/helm'
 
 const s = (count: number, one: string, many: string = `${one}s`): string => `${count} ${count === 1 ? one : many}`
+
+/**
+ * The roles of the nodes, in the terms of Kubernetes: k3s calls them server and agent
+ */
+const ROLES: Readonly<Record<NodeRole, string>> = {server: 'Control plane node', agent: 'Worker node'}
 
 /**
  * Everything the UI says in English. This catalogue gives the type: a text missing in another language does not compile
@@ -291,9 +296,9 @@ export const en = {
         leaveOf: (name: string) => `Remove the user ${name}`, leave: 'Remove', left: (name: string) => `The user ${name} has been removed`, leaveText: 'The permissions of this user in k3nest are removed, and all sessions end at once. The account on the LDAP server stays, and credentials this user has created go on working: revoke them under Credentials.'
     },
     segment: {
-        files: 'Download k3s', prepare: 'Make the virtual machine', power: 'Power on', copy: 'Copy k3s', wait: 'Wait for server', install: 'Install', ready: 'Wait until ready',
+        files: 'Download k3s', prepare: 'Make the virtual machine', power: 'Power on', copy: 'Copy k3s', wait: 'Wait for the control plane node', install: 'Install', ready: 'Wait until ready',
         move: 'Evict pods', off: 'Power off', leave: 'Leave cluster', erase: 'Delete disk',
-        access: 'Access account', tailnet: 'Join the network', test: 'Pods reach each other', leaveTailnet: 'Leave the network', etcd: 'Leave etcd', role: 'Change role', resize: 'Change size', servers: 'Stop the other servers', reset: 'Reset etcd members', hostCopy: 'Copy headscale', hostInstall: 'Install headscale', hostJoin: 'Join the network'
+        access: 'Access account', tailnet: 'Join the network', test: 'Pods reach each other', leaveTailnet: 'Leave the network', etcd: 'Leave etcd', role: 'Change role', resize: 'Change size', servers: 'Stop the other control plane nodes', reset: 'Reset etcd members', hostCopy: 'Copy headscale', hostInstall: 'Install headscale', hostJoin: 'Join the network'
     },
     track: {
         limit: 'The operation cannot be cancelled once this step has started',
@@ -315,9 +320,9 @@ export const en = {
         summary: (ready: number, total: number) => ready === total ? `${s(total, 'node')}, all ready` : `${s(total, 'node')}, ${ready} ready`,
         cpus: (count: number) => s(count, 'core'),
         pods: (count: number) => s(count, 'pod'),
-        addresses: {public: 'Public IP', lan: 'LAN IP', host: 'Host name', cluster: 'Internal IP'}, version: 'k3s version', disk: 'Disk', role: 'Role', machine: 'Size',
+        addresses: {public: 'Public IP', lan: 'LAN IP', host: 'Host name', cluster: 'Internal IP'}, version: 'k3s version', disk: 'Disk', role: 'Role', roles: ROLES, machine: 'Size',
         close: 'Stop scheduling', open: 'Resume scheduling', closed: (name: string) => `${name} takes no new pods; those it has go on`, opened: (name: string) => `${name} takes new pods again`, drain: 'Drain…', marks: 'Labels and taints…',
-        remove: 'Remove', rebuild: 'Destroy and rebuild…', recover: 'Recover the cluster on this server…',
+        remove: 'Remove', rebuild: 'Destroy and rebuild…', recover: 'Recover the cluster on this node…',
         stopped: (step: string) => `Stopped at “${step}”`,
         started: (time: string) => `started ${time}`,
         machineOn: 'virtual machine running, disk unchanged', machineOff: 'virtual machine not started',
@@ -374,12 +379,12 @@ export const en = {
         externalKind: 'External machine', system: 'Operating system'
     },
     structure: {
-        rangesWill: (pods: string, services: string) => `Addresses: pods ${pods}, services ${services}. They cannot be changed once the cluster is created.`, end: 'Delete the cluster', applyAndRemove: (what: string) => `Apply and remove ${what}`, countOf: (count: number) => s(count, 'node'), machines: (count: number) => `Add ${s(count, 'virtual machine')}`, busy: (names: string) => `Something else is being done with ${names}: the changes can be applied after it`, dropped: (names: string) => `The change of ${names} means nothing any more and was dropped`, replaced: (name: string, was: string) => `The former change of ${name} (${was}) was replaced`, addServer: 'Add a server', begin: {server: 'At least one server is needed', agent: 'Optional, also later'}, about: {server: 'Run the control plane and etcd, and workloads too', agent: 'Run workloads only'},
-        empty: 'There is no cluster yet', emptyText: 'Add nodes, at least one of them a server, to create the cluster.', none: 'No nodes', dropHere: 'Drop a node here, or press “Add node”',
+        rangesWill: (pods: string, services: string) => `Addresses: pods ${pods}, services ${services}. They cannot be changed once the cluster is created.`, end: 'Delete the cluster', applyAndRemove: (what: string) => `Apply and remove ${what}`, countOf: (count: number) => s(count, 'node'), machines: (count: number) => `Add ${s(count, 'virtual machine')}`, busy: (names: string) => `Something else is being done with ${names}: the changes can be applied after it`, dropped: (names: string) => `The change of ${names} means nothing any more and was dropped`, replaced: (name: string, was: string) => `The former change of ${name} (${was}) was replaced`, addServer: 'Add a control plane node', begin: {server: 'At least one control plane node is needed', agent: 'Optional, also later'}, bands: {server: 'Control plane nodes', agent: 'Worker nodes'}, about: {server: 'k3s server: runs the control plane and etcd, and workloads too', agent: 'k3s agent: runs workloads only'},
+        empty: 'There is no cluster yet', emptyText: 'Add nodes, at least one of them a control plane node, to create the cluster.', none: 'No nodes', dropHere: 'Drop a node here, or press “Add node”',
         newVm: (number?: number) => number ? `New virtual machine ${number}` : 'New virtual machine',
         drag: (name: string) => `Drag ${name}`, resize: 'Change its size…', resizeTitle: (name: string) => `Change the size of ${name}`, diskGrows: 'A disk can only grow.',
         leave: 'Remove', drop: 'Do not add it', undo: 'Undo this change', undoAll: 'Undo all', plan: 'Add to the plan', becomes: (size: string) => `becomes ${size}`,
-        tag: {new: 'new', role: (role: string) => `becomes ${role === 'agent' ? 'an agent' : 'a server'}`, size: 'new size', leaving: 'to be removed'},
+        tag: {new: 'new', role: (role: NodeRole) => `becomes a ${ROLES[role].toLowerCase()}`, size: 'new size', leaving: 'to be removed'},
         changes: (count: number) => `${s(count, 'change')} not applied yet`, comma: ', ', look: 'Review and apply', lookNew: 'Review and create',
         applyTitle: 'Apply the changes', createTitle: 'Create the cluster', apply: 'Apply', create: 'Create', back: 'Back', checking: 'Checking the changes', ordered: 'The changes were ordered and are carried out one after the other',
         ranges: 'Addresses of the cluster', rangesShort: 'Addresses of the cluster', rangesFixed: 'They cannot be changed once the cluster is created.', rangesSaved: 'The addresses are saved', save: 'Save',
@@ -387,7 +392,7 @@ export const en = {
         rangeWrong: (example: string, from: number, to: number) => `A range with a prefix length of ${from} to ${to}, such as ${example}`,
         typeCount: (count: string) => `The changes of ${count} nodes lose data. Type ${count} to confirm`,
         step: {
-            create: (name: string) => `Create the cluster on ${name}`, add: (names: string, role: string) => `Add ${names} (${role})`, role: (name: string, role: string) => `Make ${name} ${role === 'agent' ? 'an agent' : 'a server'}`,
+            create: (name: string) => `Create the cluster on ${name}`, add: (names: string, role: NodeRole) => `Add ${names} (role: ${ROLES[role].toLowerCase()})`, role: (name: string, role: NodeRole) => `Make ${name} a ${ROLES[role].toLowerCase()}`,
             resize: (name: string) => `Change the size of ${name}`, remove: (name: string) => `Remove ${name}`, overSsh: (host: string) => `k3s is installed on ${host} over SSH`,
             machine: (size: string) => `A new virtual machine: ${size}`, sizes: (was: string, size: string) => `${was} becomes ${size}`, destroyed: 'It leaves the cluster, and its virtual machine is deleted with its disk', unregistered: 'It leaves the cluster and the network for external nodes'
         }
@@ -427,7 +432,7 @@ export const en = {
     },
     recovering: {
         title: (name: string) => `Recover the cluster on ${name}`,
-        lossText: (name: string) => `etcd has lost its majority, and the cluster has stopped responding. Do this only if no other server can come back. The cluster then goes on with the etcd data on ${name}.`,
+        lossText: (name: string) => `etcd has lost its majority, and the cluster has stopped responding. Do this only if no other control plane node can come back. The cluster then goes on with the etcd data on ${name}.`,
         text: (name: string) => `The cluster has stopped responding. ${name} becomes the only member of etcd, and the cluster goes on with the etcd data it has.`,
         submit: (name: string) => `Recover the cluster on ${name}`, looking: 'Checking the state of the cluster'
     },
@@ -537,7 +542,7 @@ export const en = {
     },
     cluster: {
         usual: (name: string) => `${name} (default)`, figures: 'Cluster figures',
-        share: (percent: number) => `${percent}% used`, without: (count: number) => `${s(count, 'node')} not counted`, roles: (servers: number, agents: number) => [servers ? s(servers, 'server') : '', agents ? s(agents, 'agent') : ''].filter(Boolean).join(', '),
+        share: (percent: number) => `${percent}% used`, without: (count: number) => `${s(count, 'node')} not counted`, roles: (servers: number, agents: number) => [servers ? s(servers, 'control plane node') : '', agents ? s(agents, 'worker node') : ''].filter(Boolean).join(', '),
         notReady: (count: number) => `${count} not ready`, volumesOf: (size: string) => `${size} in total`, noVolumes: 'No volumes',
         info: 'About the cluster', kubernetes: 'Kubernetes version', made: 'Created', architecture: 'Architecture', storageClass: 'Storage classes', none: 'None', ingressClass: 'Ingress classes', addons: 'Add-ons', noAddons: 'None installed',
         warnings: 'Latest warnings', noWarnings: 'No warnings', noOthers: 'No other warnings', operations: 'Latest operations', allOperations: 'Show all', allNamespaces: (count: number) => `Show all ${count} namespaces`

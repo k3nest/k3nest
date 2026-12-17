@@ -52,7 +52,7 @@ function Machines() {
                     return (
                         <li key={node.name}>
                             <Link href={nodeHref(node.name)} className={s.node}>
-                                <span className={s.who}><StatusMark mark={state.mark} size={15} silent/><b>{node.name}</b><span>{node.kind === 'external' ? `${node.role} · ${t.machine.externalKind}` : node.role}</span><em data-state={state.mark}>{t.node[state.word]}</em></span>
+                                <span className={s.who}><StatusMark mark={state.mark} size={15} silent/><b>{node.name}</b><span>{[t.nodes.roles[node.role], ...node.kind === 'external' ? [t.machine.externalKind] : []].join(' · ')}</span><em data-state={state.mark}>{t.node[state.word]}</em></span>
                                 {why ? <span className={s.why}>{why}</span> : null}
                                 {/* Empty bars would look like a node with nothing to do */}
                                 {isReady(node) || cpu !== undefined ? <UsageBars node={node} load={load[node.name]}/> : null}

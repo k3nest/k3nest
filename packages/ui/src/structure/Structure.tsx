@@ -169,7 +169,7 @@ function Card({piece, doing, may, propsOf}: { piece: Piece, doing: Doing, may: b
     )
 }
 
-function Band({role, pieces, all, doing, may, propsOf, onAdd}: { role: NodeRole, pieces: readonly Piece[], all: readonly Piece[], doing: Doing, may: boolean, propsOf: (node: NodeView) => Omit<NodeProps, 'onRemove' | 'onRebuild' | 'onRecover' | 'onDrain' | 'onMarks'>, onAdd: () => void }) {
+function Band({role, outside, pieces, all, doing, may, propsOf, onAdd}: { outside: boolean, role: NodeRole, pieces: readonly Piece[], all: readonly Piece[], doing: Doing, may: boolean, propsOf: (node: NodeView) => Omit<NodeProps, 'onRemove' | 'onRebuild' | 'onRecover' | 'onDrain' | 'onMarks'>, onAdd: () => void }) {
     const words: Words = useWords()
     const {t} = words
     const {dragAndDropHooks} = useDragAndDrop({
@@ -183,8 +183,8 @@ function Band({role, pieces, all, doing, may, propsOf, onAdd}: { role: NodeRole,
     })
     return (
         <section className={s.band} data-role={role}>
-            <header><h2>{role}</h2><span className="num">{pieces.filter(({draft}: Piece) => draft?.do !== 'remove').length}</span><p>{t.structure.about[role]}</p></header>
-            <GridList key={String(may)} aria-label={role} layout="grid" className={s.shelf} items={pieces} dependencies={[pieces, may, propsOf]} dragAndDropHooks={may ? dragAndDropHooks : undefined}
+            <header><h2>{t.structure.bands[role]}</h2><span className="num">{pieces.filter(({draft}: Piece) => draft?.do !== 'remove').length}</span>{outside ? null : <p>{t.structure.about[role]}</p>}</header>
+            <GridList key={String(may)} aria-label={t.structure.bands[role]} layout="grid" className={s.shelf} items={pieces} dependencies={[pieces, may, propsOf]} dragAndDropHooks={may ? dragAndDropHooks : undefined}
                 renderEmptyState={() => (
                     <span className={s.nothing}>
                         {!may ? t.structure.none : all.length ? t.structure.dropHere : t.structure.begin[role]}
@@ -286,7 +286,7 @@ export function Structure() {
             </header>
             {outside ? <p className={s.dim}>{t.connect.connected(outside)}</p> : nodes.length || drafts.length ? null : <p className={s.dim}>{t.structure.emptyText}</p>}
             <div className={s.map}>
-                {(['server', 'agent'] as const).map((role: NodeRole) => <Band key={role} role={role} pieces={pieces.filter((piece: Piece) => piece.role === role)} all={pieces} doing={doing} may={may} propsOf={propsOf} onAdd={() => setAdding({role})}/>)}
+                {(['server', 'agent'] as const).map((role: NodeRole) => <Band key={role} role={role} outside={!!outside} pieces={pieces.filter((piece: Piece) => piece.role === role)} all={pieces} doing={doing} may={may} propsOf={propsOf} onAdd={() => setAdding({role})}/>)}
             </div>
             {drafts.length ? (
                 <div className={cx(s.bar)} role="region" aria-label={t.structure.changes(drafts.length)}>

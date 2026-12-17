@@ -122,7 +122,7 @@ function One({name}: { name: string }) {
                 <header className={s.head}>
                     <span className={s.name}><StatusMark mark={state.mark} size={22} silent/><h1>{node.name}</h1></span>
                     <span className={s.word} data-state={state.mark}>{t.node[state.word]}</span>
-                    <span className={s.role}>{node.kind === 'external' ? `${node.role} · ${t.machine.externalKind}` : node.role}</span>
+                    <span className={s.role}>{[t.nodes.roles[node.role], ...node.kind === 'external' ? [t.machine.externalKind] : []].join(' · ')}</span>
                 </header>
                 {state.reason ? <p className={s.said} data-state={state.mark}>{words.reasons.text(state.reason, words)}{state.since ? <> · <Age at={state.since}/></> : null}</p> : null}
                 {broken ? <section className={s.box} data-state="failed"><Failure node={node} operation={failed} onRemove={remove} onRebuild={rebuild}/></section> : null}
