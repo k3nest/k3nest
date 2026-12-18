@@ -6,7 +6,8 @@
 import type {Finding, MachineCredentials, Reason} from '../index.js'
 
 /**
- * The name of the cluster in the network: its tag is tag:<name>, its router <name>-router
+ * The name of the cluster in the network: its tag is tag:<name>, its router <name>-router. It tells several clusters of one control server
+ * apart, and nothing else: whoever has one only needs not know of it, so k3nest finds one by itself (user's decision, 2026-12-18)
  */
 export const TAILNET_NAME: RegExp = /^[a-z][a-z0-9-]{0,40}[a-z0-9]$/
 
@@ -25,6 +26,17 @@ export const tagOf = (name: string): string => `tag:${name}`
 export const routerOf = (name: string): string => `${name}-router`
 
 /**
+ * A name that no other cluster has there
+ * @param members the names and the tags of the others in the network
+ */
+export function freeName(members: ReadonlySet<string>): string {
+    for (let i: number = 1; ; i++) {
+        const name: string = i === 1 ? 'k3nest' : `k3nest-${i}`
+        if (!members.has(routerOf(name)) && !members.has(tagOf(name))) return name
+    }
+}
+
+/**
  * What the person set. The key of the API is kept by k3nest and never told
  */
 export interface TailnetSettings {
@@ -36,6 +48,11 @@ export interface TailnetSettings {
      */
     authority?: string
 }
+
+/**
+ * The same as somebody gives it: without a name, k3nest keeps the one it has there, or takes a free one
+ */
+export type TailnetWish = Omit<TailnetSettings, 'name'> & { name?: string }
 
 /**
  * One certificate in PEM
@@ -52,10 +69,6 @@ export interface HeadscaleOrder extends MachineCredentials {
     host: string
     port: number
     hostKey: string
-    /**
-     * The name of this cluster in the network
-     */
-    name: string
 }
 
 /**
@@ -116,6 +129,10 @@ export interface TailnetView {
      * Until when the key of the API is valid, where it says so
      */
     keyExpires?: string
+    /**
+     * The external nodes in it. While there are any, it can be neither left nor changed
+     */
+    nodes: string[]
     /**
      * Whether external machines can be added now
      */

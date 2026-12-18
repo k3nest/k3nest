@@ -6,7 +6,10 @@ import type {HeadscaleOrder, TailnetExport, TailnetTest, TailnetView} from 'shar
  */
 export interface TailnetInput {
     url: string
-    name: string
+    /**
+     * Only where somebody gave one
+     */
+    name?: string
     key?: string
     /**
      * The certificate its own one comes from, where that is not one every system knows
@@ -50,6 +53,6 @@ export interface TailnetApi {
 /**
  * The input as it is sent: the key only where one was typed
  */
-export const inputOf = (url: string, name: string, key: string, authority: string = ''): TailnetInput => ({url: url.trim(), name: name.trim(), ...key.trim() ? {key: key.trim()} : {}, ...authority.trim() ? {authority: `${authority.trim()}\n`} : {}})
+export const inputOf = (url: string, name: string, key: string, authority: string = ''): TailnetInput => ({url: url.trim(), ...name.trim() ? {name: name.trim()} : {}, ...key.trim() ? {key: key.trim()} : {}, ...authority.trim() ? {authority: `${authority.trim()}\n`} : {}})
 
 export const sameInput = (one: TailnetInput | undefined, other: TailnetInput): boolean => !!one && one.url === other.url && one.name === other.name && one.key === other.key && one.authority === other.authority

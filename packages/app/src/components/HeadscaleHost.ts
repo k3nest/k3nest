@@ -130,7 +130,7 @@ export class HeadscaleHost extends Component {
         findings.push(...hostFindings(facts, new Map(this.registry.externals.map(({name, external}: ExternalNode): [string, string] => [external.machineId, name]))))
         const architecture = architectureOf(facts.arch?.[0] ?? '')
         if (architecture && !existsSync(this.programOf(architecture))) findings.push({code: 'HEADSCALE_MISSING', level: 'blocker', group: 'host', params: {architecture: architecture}})
-        return {plan: finish('headscale.install', `${order.host}:${order.port} ${order.hostKey} ${order.name}`, findings, ['hostCopy', 'hostInstall', 'hostJoin']), facts: facts}
+        return {plan: finish('headscale.install', `${order.host}:${order.port} ${order.hostKey}`, findings, ['hostCopy', 'hostInstall', 'hostJoin']), facts: facts}
     }
 
     protected programOf(architecture: string): string {
@@ -203,8 +203,8 @@ export class HeadscaleHost extends Component {
      * The container is its first member: only then has it worked
      */
     protected async join({signal, log}: StepContext): Promise<void> {
-        const {order: {host, name}, made} = this.#pending!
-        await this.tailnet.set({url: `https://${host}`, name: name, authority: made!.authority}, made!.key, signal).catch((error: Error): never => {
+        const {order: {host}, made} = this.#pending!
+        await this.tailnet.set({url: `https://${host}`, authority: made!.authority}, made!.key, signal).catch((error: Error): never => {
             signal.throwIfAborted()
             throw new StepException('E_HEADSCALE_AWAY', 'headscale runs on {host}, but is not reached at https://{host}: {reason}', {host: host, reason: error.message})
         })

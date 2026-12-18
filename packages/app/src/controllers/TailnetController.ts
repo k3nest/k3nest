@@ -49,15 +49,15 @@ export class TailnetController extends Controller {
     @POST('/tailnet/test', TailnetSettingsDTO, requires('settings.network'))
     public async test({url, name, key, authority}: TailnetSettingsDTO): Promise<TailnetTest> {
         const done: () => void = TESTS.take(this.current.session)
-        return this.tailnet.test({url: url, name: name, ...authority ? {authority: authority} : {}}, key, this.signal ?? NEVER).finally(done)
+        return this.tailnet.test({url: url, ...name ? {name: name} : {}, ...authority ? {authority: authority} : {}}, key, this.signal ?? NEVER).finally(done)
     }
 
     @PUT('/tailnet', TailnetSettingsDTO, requires('settings.network'))
     public async set({url, name, key, authority}: TailnetSettingsDTO): Promise<TailnetView> {
         const done: () => void = TESTS.take(this.current.session)
         try {
-            const view: TailnetView = await this.tailnet.set({url: url, name: name, ...authority ? {authority: authority} : {}}, key, this.signal ?? NEVER, (): void => this.vouch('settings.network'))
-            this.audit.record({action: 'tailnet.set', result: 'done', session: this.current.session, target: url, params: {name: name, key: key ? 'new' : 'kept'}})
+            const view: TailnetView = await this.tailnet.set({url: url, ...name ? {name: name} : {}, ...authority ? {authority: authority} : {}}, key, this.signal ?? NEVER, (): void => this.vouch('settings.network'))
+            this.audit.record({action: 'tailnet.set', result: 'done', session: this.current.session, target: url, params: {name: view.settings!.name, key: key ? 'new' : 'kept'}})
             return view
         } finally {
             done()
@@ -90,7 +90,7 @@ export class TailnetController extends Controller {
         const done: () => void = TESTS.take(session)
         const order: HeadscaleOrder = orderOf(given)
         const {id} = await this.headscaleHost.order(order, {by: {kind: 'user', name: session.identity.name}, plan: plan, vouch: (): void => this.vouch('settings.network')}, NEVER).finally(done)
-        this.audit.record({action: 'headscale.install', result: 'done', session: session, target: order.host, operation: id, params: {user: order.user, name: order.name}})
+        this.audit.record({action: 'headscale.install', result: 'done', session: session, target: order.host, operation: id, params: {user: order.user}})
         return Result.status(202, {operation: id})
     }
 
@@ -122,12 +122,11 @@ export class TailnetController extends Controller {
 /**
  * The order as the component takes it: only what was given
  */
-function orderOf({host, port, hostKey, name, user, password, privateKey, passphrase}: HeadscaleOrder): HeadscaleOrder {
+function orderOf({host, port, hostKey, user, password, privateKey, passphrase}: HeadscaleOrder): HeadscaleOrder {
     return {
         host: host,
         port: port,
         hostKey: hostKey,
-        name: name,
         user: user,
         ...password ? {password: password} : {},
         ...privateKey ? {privateKey: privateKey} : {},

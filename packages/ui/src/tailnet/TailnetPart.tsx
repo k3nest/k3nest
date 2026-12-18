@@ -79,23 +79,21 @@ function Facts({view}: { view: TailnetView }) {
         <dl className={s.facts}>
             <dt>{t.tailnet.server}</dt>
             <dd><code>{settings.url}</code>{view.server?.version ? <small>{t.tailnet.version} {view.server.version}</small> : null}</dd>
-            <dt>{t.tailnet.tag}</dt>
-            <dd><code>{tagOf(settings.name)}</code></dd>
             <dt>{t.tailnet.router}</dt>
             <dd>
                 <code>{view.router?.hostname}</code>
                 {view.router?.address ? <code>{view.router.address}</code> : null}
                 <span className={s.online} data-on={view.router?.online || undefined}>{view.router?.online ? t.tailnet.online : t.tailnet.offline}</span>
-            </dd>
-            <dt>{t.tailnet.routes}</dt>
-            <dd>
-                {view.routes.advertised.length ? <ul className={s.routes}>{view.routes.advertised.map((route: string) => (
+                {/* It is the router that offers them */}
+                {view.routes.advertised.length ? <div className={s.offered}><small>{t.tailnet.routes}</small><ul className={s.routes}>{view.routes.advertised.map((route: string) => (
                     <li key={route}>
                         <code>{route}</code>
                         {approved.has(route) ? <span className={s.good}><CircleCheck size={13} strokeWidth={2} aria-hidden/>{t.tailnet.approved}</span> : <span className={s.wait}><Clock size={13} strokeWidth={2} aria-hidden/>{t.tailnet.waiting}</span>}
                     </li>
-                ))}</ul> : '—'}
+                ))}</ul></div> : null}
             </dd>
+            <dt>{t.tailnet.tag}</dt>
+            <dd><code>{tagOf(settings.name)}</code></dd>
             <dt>{t.tailnet.relays}</dt>
             <dd>
                 {view.relays.length ? <ul className={s.routes}>{view.relays.map(({code, name, official}) => (
@@ -117,7 +115,9 @@ function SettingsForm({api, view, onSaved}: { api: TailnetApi, view: TailnetView
     const {t} = useWords()
     const again = useAgain('settings.network')
     const [url, setUrl] = useState<string>(view.settings?.url ?? '')
-    const [name, setName] = useState<string>(view.settings?.name ?? 'k3nest')
+    const [typed, setName] = useState<string>()
+    //With external nodes in it, only the key can be changed
+    const held: string | undefined = view.settings && view.nodes.length ? t.tailnet.held(view.nodes.join(', ')) : undefined
     const [key, setKey] = useState<string>('')
     const [authority, setAuthority] = useState<string>(view.settings?.authority ?? '')
     const [tried, setTried] = useState<boolean>(false)
@@ -125,10 +125,12 @@ function SettingsForm({api, view, onSaved}: { api: TailnetApi, view: TailnetView
     const [reason, setReason] = useState<Reason>()
     const [testing, setTesting] = useState<boolean>(false)
     const [saving, setSaving] = useState<boolean>(false)
+    //The name it has there is worth nothing elsewhere: another k3nest may have it
+    const name: string = typed ?? (view.settings?.url === url.trim() ? view.settings.name : '')
     const input: TailnetInput = inputOf(url, name, key, authority)
     const wrong = {
         url: !CONTROL_URL.test(input.url),
-        name: !TAILNET_NAME.test(input.name),
+        name: !!input.name && !TAILNET_NAME.test(input.name),
         //The key that is kept goes only to the server it was given for
         key: input.key ? !API_KEY.test(input.key) : view.settings?.url !== input.url,
         authority: !!input.authority && !AUTHORITY.test(input.authority)
@@ -169,12 +171,16 @@ function SettingsForm({api, view, onSaved}: { api: TailnetApi, view: TailnetView
             {view.settings ? <h2>{t.tailnet.change}</h2> : null}
             <div className={s.form}>
                 {view.settings ? null : <div className={s.head}><FileTrigger acceptedFileTypes={['.json']} onSelect={load}><Push icon={FileUp}>{t.tailnet.import}</Push></FileTrigger><span className={s.dim}>{t.tailnet.importNote}</span></div>}
-                <Field label={t.tailnet.url} code autoComplete="off" value={url} onChange={setUrl} placeholder="https://hs.example.org" note={t.tailnet.urlNote} wrong={tried && wrong.url ? t.tailnet.wrong.url : undefined}/>
-                <Field label={t.tailnet.name} code autoComplete="off" value={name} onChange={setName} note={t.tailnet.nameNote(TAILNET_NAME.test(input.name) ? input.name : 'k3nest')} wrong={tried && wrong.name ? t.tailnet.wrong.name : undefined}/>
+                <Field label={t.tailnet.url} code autoComplete="off" value={url} onChange={setUrl} isReadOnly={!!held} placeholder="https://hs.example.org" note={held ?? t.tailnet.urlNote} wrong={tried && wrong.url ? t.tailnet.wrong.url : undefined}/>
                 <Field label={t.tailnet.key} code type="password" autoComplete="new-password" value={key} onChange={setKey} placeholder={view.settings?.url === input.url ? t.tailnet.keyKept : 'hskey-api-…'} note={t.tailnet.keyNote} wrong={tried && wrong.key ? t.tailnet.wrong.key : undefined}/>
-                <Fold title={`${t.tailnet.authority}${input.authority ? ` · ${t.tailnet.authorityThere}` : ''}`} quiet>
-                    <TextCell label={t.tailnet.authority} value={authority} onChange={setAuthority} lines placeholder="-----BEGIN CERTIFICATE-----" wrong={tried && wrong.authority}/>
-                    <p className={s.dim}>{t.tailnet.authorityNote}</p>
+                <Fold title={`${t.tailnet.advanced}${input.authority ? ` · ${t.tailnet.authorityThere}` : ''}`} quiet>
+                    <Field label={t.tailnet.name} code autoComplete="off" value={name} onChange={setName} isReadOnly={!!held} placeholder={t.tailnet.nameBySelf} note={held ?? t.tailnet.nameNote(wrong.name ? undefined : input.name, view.settings?.url === input.url)} wrong={tried && wrong.name ? t.tailnet.wrong.name : undefined}/>
+                    {/* Of one that cannot be changed, it is enough to know that there is one */}
+                    {held ? null : <div>
+                        <b className={s.label}>{t.tailnet.authority}</b>
+                        <TextCell label={t.tailnet.authority} value={authority} onChange={setAuthority} lines placeholder="-----BEGIN CERTIFICATE-----" wrong={tried && wrong.authority}/>
+                        <p className={s.dim}>{t.tailnet.authorityNote}</p>
+                    </div>}
                 </Fold>
                 {test ? (
                     <div className={s.tested}>
@@ -319,7 +325,7 @@ function Tailnet({api, may, words, t}: { api: TailnetApi, may: boolean, words: W
                 ) : null}
                 <Refused reason={failure}/>
                 {view?.settings ? <Facts view={view}/> : null}
-                {view?.settings && may ? <div className={s.foot}><Push icon={Download} onPress={() => setExporting(true)}>{t.tailnet.export}</Push><Push look="danger" onPress={() => setForgetting(true)}>{t.tailnet.forget}</Push></div> : null}
+                {view?.settings && may ? <div className={s.foot}><Push icon={Download} onPress={() => setExporting(true)}>{t.tailnet.export}</Push><Push look={view.nodes.length ? 'plain' : 'danger'} off={view.nodes.length > 0} onPress={() => setForgetting(true)}>{t.tailnet.forget}</Push></div> : null}
             </section>
             {installing ? (
                 <section className={s.part}>
@@ -340,7 +346,11 @@ function Tailnet({api, may, words, t}: { api: TailnetApi, may: boolean, words: W
                 again()
             }}/> : null}
             {exporting ? <Export api={api} onClose={() => setExporting(false)}/> : null}
-            {forgetting ? <Forget api={api} onClose={(done: boolean) => {
+            {forgetting && view?.nodes.length ? (
+                <Window open onClose={() => setForgetting(false)} title={t.tailnet.forgetTitle} width={480} foot={<div className={s.foot}><Push onPress={() => setForgetting(false)}>{t.action.close}</Push></div>}>
+                    <p>{words.reasons.text({code: 'E_TAILNET_IN_USE', params: {nodes: view.nodes.join(', ')}}, words)}</p>
+                </Window>
+            ) : forgetting ? <Forget api={api} onClose={(done: boolean) => {
                 setForgetting(false)
                 if (done) again()
             }}/> : null}

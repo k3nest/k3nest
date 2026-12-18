@@ -308,12 +308,26 @@ describe('The network of the external nodes', (): void => {
         router.nodes = ['lan-box']
         await assert.rejects(tailnet.forget(), {errno: 'E_TAILNET_IN_USE'})
         await assert.rejects(tailnet.set({url: headscale.url, name: 'home-lab'}, undefined, signal), /TAILNET_IN_USE/)
+        //Another certificate would make the container leave and join again
+        await assert.rejects(tailnet.set({url: headscale.url, name: 'k3nest', authority: (await createAuthority(['127.0.0.1'], directory)).certificate.toString()}, undefined, signal), /TAILNET_IN_USE|UNREACHABLE/)
         assert.strictEqual(router.left, 0)
         assert.strictEqual(tailnet.view().state, 'on')
+        assert.deepStrictEqual(tailnet.view().nodes, ['lan-box'])
         //A new key for the same network is no change of it
         await tailnet.set({url: headscale.url, name: 'k3nest'}, KEY, signal)
         assert.strictEqual((await settled(tailnet)).state, 'on')
         assert.strictEqual(router.left, 0)
+    })
+
+    it('finds a name by itself that no other cluster has there, and keeps it', async (): Promise<void> => {
+        const tailnet: Tailnet = await open(new FakeRouter())
+        headscale.members = [{id: '1', name: 'k3nest-router', givenName: 'k3nest-router', nodeKey: 'nodekey:another', tags: ['tag:k3nest']}, {id: '2', name: 'lan-box', givenName: 'lan-box', nodeKey: 'nodekey:box', tags: ['tag:k3nest-2']}]
+        await tailnet.set({url: headscale.url}, KEY, signal)
+        assert.strictEqual((await settled(tailnet)).settings!.name, 'k3nest-3')
+        //The others have left: it stays what it is
+        headscale.members = []
+        await tailnet.set({url: headscale.url}, KEY, signal)
+        assert.strictEqual((await settled(tailnet)).settings!.name, 'k3nest-3')
     })
 
     it('leaves the old network before it joins another', async (): Promise<void> => {

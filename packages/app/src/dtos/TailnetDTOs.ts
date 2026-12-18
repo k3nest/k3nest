@@ -10,8 +10,11 @@ export class TailnetSettingsDTO extends DTO {
     @Expect(DTO.String().max(300).pattern(CONTROL_URL).required())
     public url: string
 
-    @Expect(DTO.String().pattern(TAILNET_NAME).required())
-    public name: string
+    /**
+     * Left out to keep the one there is, or to have one found
+     */
+    @Expect(DTO.String().pattern(TAILNET_NAME).optional())
+    public name?: string
 
     @Expect(DTO.String().pattern(API_KEY).optional())
     public key?: string
@@ -32,9 +35,6 @@ export class HeadscaleOrderDTO extends MachineAddressDTO {
      */
     @Expect(DTO.String().pattern(/^[A-Za-z0-9+/]{40,4000}={0,2}$/).required())
     public hostKey: string
-
-    @Expect(DTO.String().pattern(TAILNET_NAME).required())
-    public name: string
 
     @Expect(DTO.String().pattern(/^[a-z_][a-z0-9_.-]{0,31}$/).required())
     public user: string

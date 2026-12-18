@@ -11,6 +11,7 @@ const VIEW: TailnetView = {
     relays: [{code: 'home', name: 'Home', official: false}],
     server: {version: 'v0.29.8'},
     keyExpires: new Date(Date.now() + 80 * 86_400_000).toISOString(),
+    nodes: [],
     ready: true,
     routing: true
 }

@@ -4,7 +4,7 @@ import {mkdir, readFile, rm} from 'node:fs/promises'
 import path from 'node:path'
 import {setTimeout as sleep} from 'node:timers/promises'
 import type {Finding, Reason} from 'shared'
-import {routerOf, tagOf, type TailnetExport, type TailnetSettings, type TailnetState, type TailnetTest, type TailnetView} from 'shared/tailnet'
+import {freeName, routerOf, tagOf, type TailnetExport, type TailnetSettings, type TailnetState, type TailnetTest, type TailnetView, type TailnetWish} from 'shared/tailnet'
 import {ControlServerException} from '../exceptions/ControlServerException.js'
 import {RefusedException, TailnetInUseException, TailnetJoinException, TailnetUnsetException} from '../exceptions/RefusedException.js'
 import {writeDurably} from '../lib/durableFile.js'
@@ -191,6 +191,7 @@ export class Tailnet extends Component {
             relays: relays,
             server: this.#settings ? (this.#version ? {version: this.#version} : {}) : null,
             ...(this.#keyExpires ? {keyExpires: this.#keyExpires} : {}),
+            nodes: this.#router?.members() ?? [],
             ready: this.#state === 'on' && !!this.#router,
             routing: !!this.#router
         }
@@ -202,13 +203,23 @@ export class Tailnet extends Component {
      * @param key the key of the API; the one that is kept when none is given
      * @param signal
      */
-    public async test(settings: TailnetSettings, key: string | undefined, signal: AbortSignal): Promise<TailnetTest> {
+    public async test(settings: TailnetWish, key: string | undefined, signal: AbortSignal): Promise<TailnetTest> {
+        const {findings, usable}: TailnetTest = await this.examine(settings, key, signal)
+        return {findings: findings, usable: usable}
+    }
+
+    /**
+     * The same, with the name it would have there, once that is known
+     */
+    protected async examine(settings: TailnetWish, key: string | undefined, signal: AbortSignal): Promise<TailnetTest & { name?: string }> {
         const findings: Finding[] = []
+        const given: string | undefined = settings.name ?? (this.#settings?.url === settings.url ? this.#settings.name : undefined)
         //The key that is kept goes only to the server it was given for
         const known: string | undefined = key ?? (this.#settings?.url === settings.url ? await this.key().catch((): undefined => undefined) : undefined)
         if (!this.#router) findings.push({code: 'TAILNET_NO_ROUTER', level: 'blocker', group: 'network'})
         const members: string[] = this.#router?.members() ?? []
-        if (members.length && this.#settings && (this.#settings.url !== settings.url || this.#settings.name !== settings.name)) findings.push({code: 'TAILNET_IN_USE', level: 'blocker', group: 'network', params: {nodes: members.join(', ')}})
+        //Whatever makes the container leave and join again would cut them off
+        if (members.length && this.#settings && (this.#settings.url !== settings.url || this.#settings.name !== given || !isSame(this.#settings.authority, settings.authority))) findings.push({code: 'TAILNET_IN_USE', level: 'blocker', group: 'network', params: {nodes: members.join(', ')}})
         if (!known) findings.push({code: 'TAILNET_KEY_MISSING', level: 'blocker', group: 'network'})
         const server: Headscale = new Headscale(settings.url, known ?? '', settings.authority)
         try {
@@ -231,7 +242,18 @@ export class Tailnet extends Component {
             findings.push({code: refused ? 'TAILNET_KEY_REFUSED' : 'TAILNET_API_FAILED', level: 'blocker', group: 'network', raw: detailOf(error)})
             return finished(findings)
         }
-        const tag: string = tagOf(settings.name)
+        let others: Member[]
+        try {
+            others = await server.members(signal)
+        } catch (error) {
+            findings.push({code: 'TAILNET_API_FAILED', level: 'blocker', group: 'network', raw: detailOf(error)})
+            return finished(findings)
+        }
+        const clash: string[] = this.clashing(others)
+        const mine: string | undefined = this.#router?.status()?.nodeKey
+        others = others.filter(({nodeKey}: Member): boolean => nodeKey !== mine)
+        const name: string = given ?? freeName(new Set(others.flatMap(({name: called, givenName, tags}: Member): string[] => [called, givenName, ...tags])))
+        const tag: string = tagOf(name)
         try {
             const policy: string | null = await server.policy(signal)
             if (policy === null) findings.push({code: 'TAILNET_POLICY_NONE', level: 'note', group: 'network'})
@@ -240,33 +262,26 @@ export class Tailnet extends Component {
         } catch (error) {
             findings.push({code: 'TAILNET_POLICY_UNKNOWN', level: 'note', group: 'network', raw: detailOf(error)})
         }
-        try {
-            const hostname: string = routerOf(settings.name)
-            const mine: string | undefined = this.#router?.status()?.nodeKey
-            const members: Member[] = await server.members(signal)
-            const clash: string[] = this.clashing(members)
-            if (clash.length) findings.push({code: this.#router?.movable() ? 'TAILNET_RANGE_MOVES' : 'TAILNET_RANGE_TAKEN', level: this.#router?.movable() ? 'note' : 'blocker', group: 'network', params: {ranges: clash.join(', ')}})
-            const others: Member[] = members.filter((member: Member): boolean => (member.name === hostname || member.givenName === hostname) && member.nodeKey !== mine)
-            if (others.length) findings.push({code: 'TAILNET_NAME_TAKEN', level: 'warning', group: 'network', params: {name: hostname}})
-        } catch (error) {
-            findings.push({code: 'TAILNET_API_FAILED', level: 'blocker', group: 'network', raw: detailOf(error)})
-        }
-        return finished(findings)
+        if (clash.length) findings.push({code: this.#router?.movable() ? 'TAILNET_RANGE_MOVES' : 'TAILNET_RANGE_TAKEN', level: this.#router?.movable() ? 'note' : 'blocker', group: 'network', params: {ranges: clash.join(', ')}})
+        const hostname: string = routerOf(name)
+        if (others.some((member: Member): boolean => member.name === hostname || member.givenName === hostname)) findings.push({code: 'TAILNET_NAME_TAKEN', level: 'warning', group: 'network', params: {name: hostname}})
+        return {...finished(findings), name: name}
     }
 
     /**
      * Take settings: they are tested again first, then kept, and the container joins in the background
-     * @param settings
+     * @param wish
      * @param key the key of the API; the one that is kept when none is given
      * @param signal
      * @param vouch called after the test, before anything is changed: throws when who asked may not any more
      */
-    public async set(settings: TailnetSettings, key: string | undefined, signal: AbortSignal, vouch: () => void = (): void => undefined): Promise<TailnetView> {
-        const {usable, findings}: TailnetTest = await this.test(settings, key, signal)
-        if (!usable) throw new RefusedException('The settings cannot be used: {problems}', {problems: findings.filter(({level}: Finding): boolean => level === 'blocker').map(({code}: Finding): string => code).join(', ')})
+    public async set(wish: TailnetWish, key: string | undefined, signal: AbortSignal, vouch: () => void = (): void => undefined): Promise<TailnetView> {
+        const {usable, findings, name} = await this.examine(wish, key, signal)
+        if (!usable || !name) throw new RefusedException('The settings cannot be used: {problems}', {problems: findings.filter(({level}: Finding): boolean => level === 'blocker').map(({code}: Finding): string => code).join(', ')})
         vouch()
+        const settings: TailnetSettings = {...wish, name: name}
         const before: TailnetSettings | null = this.#settings
-        const changed: boolean = !before || before.url !== settings.url || before.name !== settings.name || before.authority !== settings.authority
+        const changed: boolean = !before || before.url !== settings.url || before.name !== settings.name || !isSame(before.authority, settings.authority)
         if (changed && before) await this.leaveNow()
         if (findings.some(({code}: Finding): boolean => code === 'TAILNET_RANGE_MOVES')) {
             const members: Member[] = await new Headscale(settings.url, key ?? await this.key(), settings.authority).members(signal)
@@ -403,6 +418,11 @@ export class Tailnet extends Component {
         this.#failure = undefined
     }
 }
+
+/**
+ * Whether two certificates are the same: one that was typed may end with another line than one that was made
+ */
+const isSame = (one: string | undefined, other: string | undefined): boolean => one?.trim() === other?.trim()
 
 function detailOf(error: unknown): string {
     return error instanceof ControlServerException ? error.detail || error.message : (error as Error).message

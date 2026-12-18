@@ -19,7 +19,7 @@ import {headscaleConfiguration, hostCheckScript, hostFindings, installScript} fr
 
 const signal: AbortSignal = new AbortController().signal
 
-const ORDER: HeadscaleOrder = {host: '203.0.113.9', port: 22, hostKey: 'A'.repeat(60), name: 'k3nest', user: 'root', password: 'secret-of-the-host'}
+const ORDER: HeadscaleOrder = {host: '203.0.113.9', port: 22, hostKey: 'A'.repeat(60), user: 'root', password: 'secret-of-the-host'}
 
 const GOOD: string[] = ['os=debian', 'os_version=12', 'os_name=Debian 12', 'arch=aarch64', 'init=systemd', 'container=none', 'disk=20000000', 'machine_id=mmmm', 'uid=0', 'listen=tcp 0.0.0.0:22', 'end=1']
 
@@ -109,7 +109,7 @@ describe('headscale on a host', {timeout: 30000}, (): void => {
         away = false
         await operations.decide(id, 'retry')
         assert.strictEqual((await operations.settled(id)).state, 'succeeded')
-        assert.deepStrictEqual([settings.length, settings[1].url, settings[1].name], [2, 'https://203.0.113.9', 'k3nest'])
+        assert.deepStrictEqual([settings.length, settings[1].url, settings[1].name], [2, 'https://203.0.113.9', undefined])
         assert.match(settings[1].authority!, /^-----BEGIN CERTIFICATE-----/)
         assert.ok(scripts.some((script: string): boolean => script.includes('the program')))
         assert.ok(scripts.at(-1)!.includes('rm -f /etc/headscale/k3nest-unfinished'))

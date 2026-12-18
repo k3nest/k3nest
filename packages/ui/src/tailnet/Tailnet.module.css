@@ -66,6 +66,17 @@
     gap: 4px;
 }
 
+/* Below the router, as it is the one that offers them */
+.offered {
+    display: grid;
+    flex-basis: 100%;
+    gap: 4px;
+}
+
+.label {
+    font: var(--t-name);
+}
+
 .routes li {
     display: flex;
     flex-wrap: wrap;

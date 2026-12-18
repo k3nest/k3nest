@@ -3,13 +3,12 @@
 import {useState, type ReactNode} from 'react'
 import {ShieldCheck} from 'lucide-react'
 import type {MachineIntroduction, Plan, Reason} from 'shared'
-import {TAILNET_NAME, type HeadscaleOrder} from 'shared/tailnet'
+import type {HeadscaleOrder} from 'shared/tailnet'
 import {reasonOf} from '../api/http'
 import {orders} from '../data/store'
 import {useWords} from '../i18n'
 import {entryOf, EntryFields, NO_ENTRY, WhoIsIt, wrongOf, type Entry} from '../nodes/Entering'
 import {Findings} from '../nodes/Findings'
-import {Field} from '../parts/Field'
 import {Window} from '../parts/Float'
 import {Push} from '../parts/Push'
 import {Refused} from '../session/Card'
@@ -28,14 +27,12 @@ export function InstallHeadscale({api, onClose}: { api: TailnetApi, onClose: (or
     const again = useAgain('settings.network')
     const [step, setStep] = useState<Step>('enter')
     const [entry, setEntry] = useState<Entry>(NO_ENTRY)
-    const [name, setName] = useState<string>('k3nest')
     const [tried, setTried] = useState<boolean>(false)
     const [introduction, setIntroduction] = useState<MachineIntroduction>()
     const [plan, setPlan] = useState<Plan>()
     const [busy, setBusy] = useState<boolean>(false)
     const [reason, setReason] = useState<Reason>()
-    const named: boolean = TAILNET_NAME.test(name.trim())
-    const order = (): HeadscaleOrder => ({...entryOf(entry), hostKey: introduction!.key, name: name.trim()})
+    const order = (): HeadscaleOrder => ({...entryOf(entry), hostKey: introduction!.key})
     const run = <T, >(work: () => Promise<T>, then: (value: T) => void): void => {
         setBusy(true)
         setReason(undefined)
@@ -43,7 +40,7 @@ export function InstallHeadscale({api, onClose}: { api: TailnetApi, onClose: (or
     }
     const introduce = (): void => {
         setTried(true)
-        if (Object.values(wrongOf(entry)).some(Boolean) || !named) return
+        if (Object.values(wrongOf(entry)).some(Boolean)) return
         run(() => orders().machines!.introduce(entry.host.trim(), Number(entry.port)), (found: MachineIntroduction) => {
             setIntroduction(found)
             setStep('who')
@@ -77,7 +74,6 @@ export function InstallHeadscale({api, onClose}: { api: TailnetApi, onClose: (or
                     <>
                         <p className={s.dim}>{t.tailnet.installText}</p>
                         <EntryFields entry={entry} onChange={setEntry} tried={tried} hostNote={t.tailnet.hostNote} secretNote={t.tailnet.secretNote}/>
-                        <Field label={t.tailnet.name} code autoComplete="off" value={name} onChange={setName} note={t.tailnet.nameNote(named ? name.trim() : 'k3nest')} wrong={tried && !named ? t.tailnet.wrong.name : undefined}/>
                     </>
                 ) : null}
                 {step === 'who' && introduction ? <WhoIsIt introduction={introduction}/> : null}
