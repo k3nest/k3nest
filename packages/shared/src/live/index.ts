@@ -192,7 +192,8 @@ const OF_PATCH: RegExp = /^\s*"" is invalid: patch: Invalid value: ".*": /s
 
 /**
  * The reason to show for an error on /api/k8s: the code of k3nest, or K8S_ and the reason of Kubernetes. An apply with a field
- * that is not known has none of these: it comes as K8S_Unknown, with the original text
+ * that is not known has none of these: it comes as K8S_Unknown, with the original text. Nor has a kind the cluster does not have: the API
+ * answers a plain 404 to everything in a group nobody added
  * @param status
  */
 export function reasonOfStatus(status: KubeStatus): Reason {
@@ -200,7 +201,7 @@ export function reasonOfStatus(status: KubeStatus): Reason {
     const params: Record<string, string | number> = {code: status.code}
     if (status.details?.name) params.name = status.details.name
     if (status.details?.kind) params.kind = status.details.kind
-    return {code: `K8S_${status.reason || 'Unknown'}`, params: params, raw: status.message?.replace(OF_PATCH, '')}
+    return {code: `K8S_${status.reason || (status.code === 404 ? 'NotFound' : 'Unknown')}`, params: params, raw: status.message?.replace(OF_PATCH, '')}
 }
 
 const ESCAPED_BY_GO: RegExp = /[&<>\u2028\u2029]/g

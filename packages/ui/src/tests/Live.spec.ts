@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {describe, it} from 'node:test'
 import {judgePod, namespaceOverview, surroundings, type ClusterData, type KubeObject} from 'shared/health'
 import {sampleCluster, type SampleOptions} from 'shared/samples'
-import {ApiError, ask, sessionKey, whenSignedOut} from '../api/http.ts'
+import {ApiError, ask, kubeJson, sessionKey, whenSignedOut} from '../api/http.ts'
 import {keyOfKind, KINDS, kindOfKey, kindsOfDiscovery, kindsOfVersion, pathOfKind} from '../data/kinds.ts'
 import {CODES_EN, CODES_ZH} from '../i18n/codes.ts'
 import {FORMATS} from '../i18n/format.ts'
@@ -108,6 +108,29 @@ describe('the codes', () => {
                 assert.ok(text && !/undefined|NaN|\[object/.test(text), `${code}: ${text}`)
             }
         }
+    })
+})
+
+describe('a refusal of Kubernetes', () => {
+    const refused = async (status: number, body: string): Promise<[string, string | undefined, number]> => {
+        const [before, storage] = [globalThis.fetch, Object.getOwnPropertyDescriptor(globalThis, 'localStorage')]
+        Object.defineProperty(globalThis, 'localStorage', {configurable: true, value: {getItem: () => null, setItem: () => undefined, removeItem: () => undefined}})
+        globalThis.fetch = async () => new Response(body, {status, headers: {'X-K3nest': '1'}})
+        try {
+            return await kubeJson('/apis/snapshot.storage.k8s.io/v1/volumesnapshots').then(() => assert.fail('taken'), (error: ApiError) => [error.reason.code, error.reason.raw, error.status])
+        } finally {
+            globalThis.fetch = before
+            if (storage) Object.defineProperty(globalThis, 'localStorage', storage)
+            else Reflect.deleteProperty(globalThis, 'localStorage')
+        }
+    }
+
+    it('is told by its reason, and by what it says where it has none', async () => {
+        assert.deepEqual(await refused(403, JSON.stringify({kind: 'Status', code: 403, reason: 'Forbidden', message: 'no'})), ['K8S_Forbidden', 'no', 403])
+        //As the API answers to everything of a group that nobody has added (seen, 2026-12-18)
+        assert.deepEqual(await refused(404, '404 page not found\n'), ['K8S_NotFound', '404 page not found', 404])
+        assert.deepEqual(await refused(503, 'service unavailable\n'), ['K8S_Unknown', 'service unavailable', 503])
+        assert.deepEqual(await refused(500, ''), ['K8S_Unknown', undefined, 500])
     })
 })
 

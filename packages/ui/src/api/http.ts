@@ -167,14 +167,27 @@ export async function api<T>(path: string, call?: Call): Promise<T> {
 }
 
 /**
+ * What the Kubernetes API answered to a request it refused. Not all of it speaks of itself with a Status: of a kind the cluster does not
+ * have, and of an extension that does not answer, there is only a line of text
+ */
+function statusOf(code: number, text: string): KubeStatus {
+    try {
+        const status = JSON.parse(text) as KubeStatus | null
+        if (status?.kind === 'Status') return status
+    } catch {
+        //Not JSON: told as it is
+    }
+    return {kind: 'Status', code, ...text.trim() ? {message: text.trim().slice(0, 500)} : {}} as KubeStatus
+}
+
+/**
  * A path of the Kubernetes API, as this person
  */
 export async function kube(path: string, call?: Call): Promise<Response> {
     const response: Response = await ask(`/api/k8s${path}`, call)
     setTime('cluster', Date.parse(response.headers.get('Date') ?? ''))
     if (response.ok) return response
-    const status: KubeStatus | undefined = await response.json().catch(() => undefined) as KubeStatus | undefined
-    throw new ApiError(status?.kind === 'Status' ? reasonOfStatus(status) : {code: 'K8S_Unknown', params: {code: response.status}}, response.status)
+    throw new ApiError(reasonOfStatus(statusOf(response.status, await response.text().catch(() => ''))), response.status)
 }
 
 export async function kubeJson<T>(path: string, call?: Call): Promise<T> {
