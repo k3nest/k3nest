@@ -6,6 +6,7 @@ import {createServer, type IncomingMessage, request, type Server, type ServerRes
 import type {AddressInfo} from 'node:net'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
+import {setTimeout as sleep} from 'node:timers/promises'
 import {Container} from 'lakutata'
 import {Logger} from 'lakutata/com/logger'
 import {ImageCache} from '../components/ImageCache.js'
@@ -246,6 +247,9 @@ describe('The image cache', (): void => {
         rmSync(root, {recursive: true})
         await launch(3500)
         await ask(`/v2/lib/app/blobs/${digestOf(LAYER)}?ns=a.test`)
+        //It is kept after it was sent: the second one could be there first
+        await cache.settled()
+        await sleep(5)
         await ask(`/v2/lib/app/blobs/${digestOf(OTHER)}?ns=a.test`)
         await cache.settled()
         const kept = (): string[] => readdirSync(path.join(root, 'blobs', 'sha256')).sort()
