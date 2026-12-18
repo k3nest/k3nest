@@ -8,6 +8,7 @@ import {Field} from '../parts/Field'
 import {IconPush, Push} from '../parts/Push'
 import {portsFor, type IngressEntry, type PathEntry, type ServiceEntry} from './entries'
 import {IngressClass, IngressRedirect, IngressRules, IngressTls, portsOfService, ServicePorts, ServiceType, ServiceWays} from './EntryForms'
+import {followed} from './follow'
 import {usualService, type Bundle} from './model'
 import {newKey} from './objects'
 import {Group, type PartProps} from './parts'
@@ -36,7 +37,15 @@ export function NetworkPart({draft, change, wrong, namespace, name, bundle, fres
         }
     }
     const calledBy = (service: ServiceEntry, i: number): string => fresh ? usualService(service, i, name) : ''
-    const putService = (key: string, next: Partial<ServiceEntry>): void => change({services: services.map((each: ServiceEntry) => each.key === key ? {...each, ...next} : each)})
+    //What leads to it follows its ports and its name
+    const putService = (key: string, next: Partial<ServiceEntry>): void => {
+        const at: number = services.findIndex((each: ServiceEntry) => each.key === key)
+        const before: ServiceEntry = services[at]
+        const after: ServiceEntry = {...before, ...next}
+        const all: ServiceEntry[] = services.with(at, after)
+        const elsewhere: ReadonlySet<string> = new Set([...all.filter((_, i: number) => i !== at).map((each: ServiceEntry, i: number) => each.name || calledBy(each, i < at ? i : i + 1)), ...bundle.services.map(({metadata}) => metadata.name).filter((one: string) => one !== before.origin?.metadata.name)])
+        change({services: all, ...followed({routes, ingresses}, before, after, before.name || calledBy(before, at), after.name || calledBy(after, at), at === 0, elsewhere)})
+    }
     const putIngress = (key: string, next: Partial<IngressEntry>): void => change({ingresses: ingresses.map((each: IngressEntry) => each.key === key ? {...each, ...next} : each)})
     const putRoute = (key: string, next: Partial<RouteEntry>): void => change({routes: routes.map((each: RouteEntry) => each.key === key ? {...each, ...next} : each)})
     const firstBackend = (): { service: string, port: string } => ({service: services[0]?.name ?? '', port: services[0]?.ports[0]?.port ?? ''})
