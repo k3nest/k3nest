@@ -1,7 +1,9 @@
 'use client'
 
 import {useState, type ReactNode} from 'react'
-import {ArrowDown} from 'lucide-react'
+import {Search, X} from 'lucide-react'
+import {Input} from 'react-aria-components/Input'
+import {SearchField} from 'react-aria-components/SearchField'
 import {MARKS, type KubeObject, type PodView} from 'shared/health'
 import {versionIn, type Revision} from '../change/orders'
 import {orders} from '../data/store'
@@ -11,6 +13,7 @@ import {Link} from '../lib/Link'
 import {useWords, type Words} from '../i18n'
 import {Age} from '../parts/Age'
 import {MiddleText} from '../parts/MiddleText'
+import {IconPush} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
 import {podHref} from '../shell/nav'
 import s from './PodCards.module.css'
@@ -71,29 +74,34 @@ export function PodCards({namespace, workload, pods, objects, usage, versions, c
     )
 }
 
-type Order = 'trouble' | 'cpu' | 'memory'
-
 /**
- * What tells the pods of one workload apart: the end of their names
+ * From so many on they can be looked for, as in Kuboard v4
  */
-const endOf = (pod: string, workload: string): string => pod.startsWith(`${workload}-`) ? pod.slice(workload.length + 1) : pod
+const FINDABLE: number = 6
 
 /**
- * The pods of a workload beside the chosen one, one line each, so that many fit: those with a trouble first, or those that use the most
+ * The pods of a workload beside the chosen one, as in Kuboard v3 and v4: two lines each, the whole name first, those with a trouble first.
+ * Many can be looked for by name, node or address
  */
 export function PodRows({namespace, workload, pods, objects, usage, versions, chosen, onChoose}: Required<Pick<PodCardsProps, 'onChoose'>> & Omit<PodCardsProps, 'many' | 'onChoose'>) {
     const words: Words = useWords()
     const {t, reasons, format} = words
-    const [order, setOrder] = useState<Order>('trouble')
+    const [text, setText] = useState<string>('')
     if (!pods.length) return <p className={s.none}>{t.workload.noPods}</p>
-    const used = (pod: PodView, of: 'cpu' | 'memory'): number => usage.get(pod.name)?.[of] ?? -1
-    const sorted: PodView[] = pods.toSorted((one: PodView, other: PodView) => order === 'trouble' ? MARKS.indexOf(one.mark) - MARKS.indexOf(other.mark) || one.name.localeCompare(other.name) : used(other, order) - used(one, order))
-    const head = (id: Order, text: string) => <button type="button" className={cx('ctl', s.sort)} aria-pressed={order === id} onClick={() => setOrder(order === id ? 'trouble' : id)}>{text}{order === id ? <ArrowDown size={12} aria-hidden/> : null}</button>
+    const wanted: string = text.trim().toLowerCase()
+    const sorted: PodView[] = pods.toSorted((one: PodView, other: PodView) => MARKS.indexOf(one.mark) - MARKS.indexOf(other.mark) || one.name.localeCompare(other.name))
+    const found: PodView[] = wanted ? sorted.filter(({name, node, address}: PodView) => [name, node, address].some((value: string | undefined) => value?.toLowerCase().includes(wanted))) : sorted
     return (
         <div className={s.rows}>
-            <div className={s.head} role="group" aria-label={t.pod.sort}><span>{t.pod.name}</span><span>{t.pod.node}</span>{head('cpu', t.pod.cpu)}{head('memory', t.pod.memory)}<span>{t.pod.age}</span></div>
-            <ul aria-label={t.pod.choose}>
-                {sorted.map((pod: PodView) => {
+            {pods.length >= FINDABLE ? (
+                <SearchField className={s.find} aria-label={t.pod.find} value={text} onChange={setText}>
+                    <Search size={15} strokeWidth={1.75} aria-hidden/>
+                    <Input placeholder={t.pod.find}/>
+                    {text ? <IconPush icon={X} size={14} label={t.overview.clear} slot={null} onPress={() => setText('')}/> : null}
+                </SearchField>
+            ) : null}
+            {found.length ? <ul aria-label={t.pod.choose}>
+                {found.map((pod: PodView) => {
                     const one: PodUse | undefined = usage.get(pod.name)
                     const object: KubeObject | undefined = versions && (objects?.find(({metadata}: KubeObject) => metadata.name === pod.name) ?? orders().pod(namespace, pod.name))
                     const kept: string | undefined = versions && object && versionIn(object, workload)
@@ -101,19 +109,20 @@ export function PodRows({namespace, workload, pods, objects, usage, versions, ch
                     const notes: string[] = [...pod.containers.ready < pod.containers.total ? [t.pod.containersReady(pod.containers.ready, pod.containers.total)] : [], ...pod.restarts ? [t.workload.restarts(pod.restarts)] : [], ...version ? [t.running.version(version.number)] : []]
                     return (
                         <li key={pod.name}>
-                            <button type="button" className={cx('ctl', s.row)} aria-pressed={pod.name === chosen} onClick={() => onChoose(pod.name)} title={pod.name}>
-                                <StatusMark mark={pod.mark} size={13}/>
-                                <b className="mono"><MiddleText text={endOf(pod.name, workload)}/></b>
-                                <span className={s.node}>{pod.node ?? t.workload.noNode}</span>
-                                <span className="num">{one ? format.cpu(one.cpu) : '—'}</span>
-                                <span className="num">{one ? format.bytes(one.memory) : '—'}</span>
-                                <Age at={pod.created} className={s.age}/>
-                                {pod.reason && pod.mark !== 'ok' || notes.length ? <small>{[...pod.reason && pod.mark !== 'ok' ? [reasons.text(pod.reason, words)] : [], ...notes].join(' · ')}</small> : null}
+                            <button type="button" className={cx('ctl', s.row)} aria-pressed={pod.name === chosen} onClick={() => onChoose(pod.name)}>
+                                <span className={s.top}><StatusMark mark={pod.mark} size={13}/><b className="mono">{pod.name}</b><Age at={pod.created} className={s.age}/></span>
+                                {pod.reason && pod.mark !== 'ok' ? <span className={s.why}>{reasons.text(pod.reason, words)}</span> : null}
+                                <span className={s.sub}>
+                                    <span>{pod.node ?? t.workload.noNode}</span>
+                                    {pod.address ? <span className="mono">{pod.address}</span> : null}
+                                    {one ? <><span className="num">{t.pod.cpu} {format.cpu(one.cpu)}</span><span className="num">{t.pod.memory} {format.bytes(one.memory)}</span></> : null}
+                                    {notes.map((note: string) => <span key={note}>{note}</span>)}
+                                </span>
                             </button>
                         </li>
                     )
                 })}
-            </ul>
+            </ul> : <p className={s.none}>{t.overview.nothingFits}</p>}
         </div>
     )
 }

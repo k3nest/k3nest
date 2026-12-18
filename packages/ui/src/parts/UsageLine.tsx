@@ -77,7 +77,9 @@ export function UsageLine({label, at, values, every, text, references = [], leas
     const top: number = roof(Math.max(most, least, ...near.map(({value}: Reference) => value)) * 1.05)
     const low: number = compact ? Math.min(...known) : 0
     const high: number = compact ? Math.max(most, low + least) : top
-    const [first, last] = [at[0], at[at.length - 1]]
+    //From the first time anything was measured: before it there is nothing to see
+    const start: number = values.findIndex((value: number | null) => value !== null)
+    const [first, last] = [at[start], at[at.length - 1]]
     const x = (time: number): number => pad.left + (last === first ? 0 : (time - first) / (last - first)) * Math.max(0, width - pad.left - pad.right)
     const y = (value: number): number => pad.top + (1 - (value - low) / (high - low)) * (height - pad.top - pad.bottom)
     //Each stretch without a gap is a line of its own
@@ -92,13 +94,13 @@ export function UsageLine({label, at, values, every, text, references = [], leas
     const line = (points: [number, number][]): string => points.map(([px, py], i: number) => `${i ? 'L' : 'M'}${px.toFixed(1)},${py.toFixed(1)}`).join('')
     const base: number = y(0)
     const now: number | undefined = known.at(-1)
-    const choose = (index: number | undefined): void => setPointed(index === undefined ? undefined : Math.max(0, Math.min(at.length - 1, index)))
+    const choose = (index: number | undefined): void => setPointed(index === undefined ? undefined : Math.max(start, Math.min(at.length - 1, index)))
     const follow = (event: PointerEvent<SVGSVGElement>): void => {
         const left: number = event.currentTarget.getBoundingClientRect().left
         const time: number = first + (event.clientX - left - pad.left) / Math.max(1, width - pad.left - pad.right) * (last - first)
-        let best: number = 0
+        let best: number = start
         at.forEach((one: number, i: number) => {
-            if (Math.abs(one - time) < Math.abs(at[best] - time)) best = i
+            if (i >= start && Math.abs(one - time) < Math.abs(at[best] - time)) best = i
         })
         choose(best)
     }

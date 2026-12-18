@@ -592,7 +592,7 @@ export const zh: Messages = {
         summary: (label: string, span: string, low: string, high: string, now: string) => `${label}，最近 ${span}：最低 ${low}，最高 ${high}，当前 ${now}`
     },
     pod: {
-        sort: '列标题，可按 CPU 或内存排序', name: '名称', age: '存在时长', detail: (name: string) => `容器组 ${name} 的详情`, choose: '选择容器组', page: '在独立页面中查看', events: '相关事件', allEvents: '查看全部事件', node: '所在节点', ip: '容器组 IP', phase: '状态', qos: '服务质量类', account: '服务账号', started: '启动时间', owner: '所属工作负载',
+        find: '按名称、节点或 IP 筛选', detail: (name: string) => `容器组 ${name} 的详情`, choose: '选择容器组', page: '在独立页面中查看', events: '相关事件', allEvents: '查看全部事件', node: '所在节点', ip: '容器组 IP', phase: '状态', qos: '服务质量类', account: '服务账号', started: '启动时间', owner: '所属工作负载',
         phases: {Pending: '等待中', Running: '运行中', Succeeded: '已成功', Failed: '已失败', Unknown: '未知'} as Record<string, string>, leaving: '正在终止',
         running: '运行中', waiting: '等待中', ended: '已终止', notReady: '未就绪', code: (code: number) => `退出码 ${code}`, before: '上次终止',
         containersReady: (ready: number, total: number) => `容器就绪 ${ready}/${total}`, usage: '当前用量', cpu: 'CPU', memory: '内存', settings: '容器配置', previous: '上次运行的日志',

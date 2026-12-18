@@ -593,7 +593,7 @@ export const en = {
         summary: (label: string, span: string, low: string, high: string, now: string) => `${label}, last ${span}: lowest ${low}, highest ${high}, now ${now}`
     },
     pod: {
-        sort: 'Column headings, sortable by CPU or memory', name: 'Name', age: 'Age', detail: (name: string) => `Details of pod ${name}`, choose: 'Select a pod', page: 'Open on its own page', events: 'Related events', allEvents: 'Show all events', node: 'Node', ip: 'Pod IP', phase: 'Status', qos: 'QoS class', account: 'Service account', started: 'Started', owner: 'Workload',
+        find: 'Filter by name, node or IP', detail: (name: string) => `Details of pod ${name}`, choose: 'Select a pod', page: 'Open on its own page', events: 'Related events', allEvents: 'Show all events', node: 'Node', ip: 'Pod IP', phase: 'Status', qos: 'QoS class', account: 'Service account', started: 'Started', owner: 'Workload',
         phases: {Pending: 'Pending', Running: 'Running', Succeeded: 'Succeeded', Failed: 'Failed', Unknown: 'Unknown'} as Record<string, string>, leaving: 'Terminating',
         running: 'Running', waiting: 'Waiting', ended: 'Terminated', notReady: 'Not ready', code: (code: number) => `exit code ${code}`, before: 'Last termination',
         containersReady: (ready: number, total: number) => `${ready}/${total} containers ready`, usage: 'Current usage', cpu: 'CPU', memory: 'Memory', settings: 'Configuration', previous: 'Previous run',
