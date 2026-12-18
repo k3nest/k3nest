@@ -10,7 +10,7 @@ export interface Brand {
     logo?: string
 }
 
-export const OWN_BRAND: Brand = {name: 'k3nest'}
+export const OWN_BRAND: Brand = {name: 'K3Nest'}
 
 export const BRAND_NAME: RegExp = /^(?=.*\S)[^\p{C}]{1,30}$/u
 

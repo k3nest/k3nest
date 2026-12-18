@@ -53,10 +53,10 @@ export const en = {
     },
     link: {
         title: 'Connection', live: 'Live', lost: 'Connection trouble', you: 'This browser', connected: 'Connected', allNodes: 'All ready', someNodes: 'Some nodes have problems',
-        browser: 'The connection to k3nest is lost', api: 'The API server is not available',
-        starting: 'The cluster is starting', stopping: 'k3nest is stopping, the virtual machines will shut down',
+        browser: 'The connection to K3Nest is lost', api: 'The API server is not available',
+        starting: 'The cluster is starting', stopping: 'K3Nest is stopping, the virtual machines will shut down',
         stay: 'Other pages are unavailable until the connection is restored',
-        polling: 'Every 10 s', pollingText: 'This browser cannot establish a live connection to k3nest. Data is refreshed every 10 seconds and logs cannot be followed. Possible causes: this device does not trust the certificate of k3nest, or too many pages are open.',
+        polling: 'Every 10 s', pollingText: 'This browser cannot establish a live connection to K3Nest. Data is refreshed every 10 seconds and logs cannot be followed. Possible causes: this device does not trust the certificate of K3Nest, or too many pages are open.',
         doing: {preparing: 'Preparing', files: 'Downloading the system image and k3s', network: 'Creating the node network', starting: 'Starting the virtual machines', installing: 'Installing k3s', waiting: 'Waiting for the nodes to become ready', running: 'The nodes are running, waiting for the API server'},
         until: (time: string) => `data as of ${time}`,
         trying: (span: string) => span ? `reconnecting (${span})` : 'reconnecting',
@@ -210,7 +210,7 @@ export const en = {
         act: {install: 'Installing', upgrade: 'Upgrading', rollback: 'Rolling back', uninstall: 'Uninstalling'} as Record<HelmAct, string>,
         noReleases: 'Nothing is installed with Helm', noReleasesText: 'Releases stand here once a chart is installed.', ofK3s: 'Managed by k3s', ofK3sText: 'A HelmChart object of k3s manages this release and reverts manual changes, so it cannot be upgraded, rolled back or uninstalled here.',
         noRepositories: 'No repositories', noRepositoriesText: 'Add a chart repository to browse and install its charts.', addRepository: 'Add a repository', add: 'Add', added: (name: string) => `Repository ${name} was added`, update: 'Update the indexes', updated: 'The indexes were updated',
-        repositoryName: 'Name', repositoryNameNote: 'Its charts are called by it, such as jetstack/cert-manager', url: 'Address', urlNote: 'Read from the container of k3nest. OCI registries need not be added: give the oci:// address when installing.', user: 'User name', userNote: 'For private repositories only', password: 'Password',
+        repositoryName: 'Name', repositoryNameNote: 'Its charts are called by it, such as jetstack/cert-manager', url: 'Address', urlNote: 'Read from the container of K3Nest. OCI registries need not be added: give the oci:// address when installing.', user: 'User name', userNote: 'For private repositories only', password: 'Password',
         removeRepository: (name: string) => `Remove repository ${name}`, removeRepositoryText: 'Installed releases stay as they are, but cannot be upgraded from it until it is added again.', removedRepository: (name: string) => `Repository ${name} was removed`,
         install: 'Install a chart', installOf: (name: string) => `Install ${name}`, upgrade: 'Upgrade', upgradeOf: (name: string) => `Upgrade ${name}`, installText: 'Choose a chart and its version, and set values where needed.', then: (chart: string) => `${chart} needs this chart first. Once it is installed, the form for ${chart} follows.`, needs: (chart: string, needed: string) => `${chart} needs the CustomResourceDefinitions of ${needed} in the cluster.`, needsGo: (needed: string) => `Install ${needed} first`, noIndex: 'Its index has not been read yet, so its charts cannot be used. Update the indexes.', now: (chart: string, version: string) => `Now ${chart} ${version}`,
         chartNote: 'A chart of a repository, or an oci:// address.', whichChart: (chart: string) => `A release does not say where its chart came from. Choose the repository that has ${chart}.`, newest: 'newest', appOf: (version: string) => `App version ${version}`, target: 'Where', newNamespace: (name: string) => `Namespace ${name} does not exist and is created`, willBeMade: '(is created)',
@@ -269,8 +269,8 @@ export const en = {
     connect: {
         title: 'Connect a cluster', go: 'Connect',
         text: 'Give the kubeconfig of an administrator of the cluster. Its workloads, services, storage and configuration can then be managed here; its nodes are only shown.',
-        makes: 'The service account of k3nest (kube-system/k3nest-gateway) and cluster roles and bindings whose names begin with k3nest: are created in that cluster.',
-        connected: (address: string) => `Connected to ${address}. The machines of this cluster are not managed by k3nest: only their status is shown.`
+        makes: 'The service account of K3Nest (kube-system/k3nest-gateway) and cluster roles and bindings whose names begin with k3nest: are created in that cluster.',
+        connected: (address: string) => `Connected to ${address}. The machines of this cluster are not managed by K3Nest: only their status is shown.`
     },
     credentials: {
         title: 'kubectl and others (kubeconfig)', about: 'For tools such as kubectl, Lens or k9s to connect to the cluster. Each credential can be revoked on its own.',
@@ -279,8 +279,8 @@ export const en = {
         rightOf: {administrator: 'Administrator', viewer: 'View the whole cluster', namespaceEditor: 'Edit one namespace', namespaceViewer: 'View one namespace'},
         rightNote: {administrator: 'Can do anything, including reading Secrets and deleting everything in the cluster.', viewer: 'Can view all namespaces, but not the content of Secrets.', namespaceEditor: 'Can change the workloads, services and configuration of this namespace, and read its Secrets. Where nothing is set yet, its pods get the baseline limit: no privileged containers, no directories of the node.', namespaceViewer: 'Can view this namespace, but not the content of Secrets.'},
         days: (count: number) => !count ? 'No expiry' : count === 365 ? '1 year' : count === 1 ? '1 day' : `${count} days`,
-        address: 'Address of the API server', addressWrong: 'A host name or an IPv4 address, with a port if needed', addressNote: (port: number) => `Has to be reachable for whoever uses it. The container of k3nest has to publish the port ${port}.`,
-        way: 'Connection', direct: (server: string) => `Directly to ${server}`, through: 'Through the port of the k3nest container', directNote: 'Port 6443 of this machine has to be reachable for whoever uses it.',
+        address: 'Address of the API server', addressWrong: 'A host name or an IPv4 address, with a port if needed', addressNote: (port: number) => `Has to be reachable for whoever uses it. The container of K3Nest has to publish the port ${port}.`,
+        way: 'Connection', direct: (server: string) => `Directly to ${server}`, through: 'Through the port of the K3Nest container', directNote: 'Port 6443 of this machine has to be reachable for whoever uses it.',
         made: (purpose: string) => `Credential for ${purpose}`, once: 'The kubeconfig is only available now. It cannot be obtained again after closing.', use: (command: string) => `Example: ${command}`, until: (time: string) => `Valid until ${time}`, untilRevoked: 'Valid until it is revoked',
         copy: 'Copy', copied: 'The kubeconfig has been copied', notCopied: 'It could not be copied: download the file', save: 'Download',
         revoke: 'Revoke', revokeOf: (purpose: string) => `Revoke ${purpose}`, revokeText: 'Tools that use this credential lose access to the cluster at once.', revoked: (purpose: string) => `${purpose} has been revoked`
@@ -289,7 +289,7 @@ export const en = {
         title: 'AI tools (MCP)', about: 'Lets AI tools such as Claude Code, Cursor and Trae look at the cluster and manage it over MCP. Each token stands for one account, and never may more than the account at the time. Secrets are read without their values.',
         add: 'Create token', none: 'No token yet', purposeNote: 'Such as the AI tool that uses it', account: 'Account', choose: 'Choose an account', accountNote: 'The AI tool acts as the chosen account, and stands in the audit log as this. Best is an account of its own with only the rights it needs.', used: 'Last used', never: 'Never',
         rightOf: {
-            viewer: () => 'Can view all namespaces, and change nothing.', operator: (namespaces: string) => `Can view all namespaces, change what is in ${namespaces}, and start nodes.`, administrator: () => 'Can change and delete everything in the cluster, and run commands in containers. Adding and removing nodes, users and the like are only done in the pages of k3nest.'
+            viewer: () => 'Can view all namespaces, and change nothing.', operator: (namespaces: string) => `Can view all namespaces, change what is in ${namespaces}, and start nodes.`, administrator: () => 'Can change and delete everything in the cluster, and run commands in containers. Adding and removing nodes, users and the like are only done in the pages of K3Nest.'
         } as Record<Role, (namespaces: string) => string>,
         without: 'Can view all namespaces, and start nodes. This account was given no namespace to change.', plain: 'This connection is not encrypted: others in the same network may read the token.',
         provider: 'What the AI tool reads, such as logs, manifests and the output of commands, goes to its provider, and may hold confidential information.',
@@ -297,8 +297,8 @@ export const en = {
         copySecret: 'Copy token', copyConfig: 'Copy configuration', secretCopied: 'Token copied', configCopied: 'Configuration copied', notCopied: 'It could not be copied', revokeText: 'The AI tool that uses it has no access from then on. Operations it has started, such as moving a volume, go on.'
     },
     users: {
-        about: 'Who may sign in to k3nest, and what they may do.',
-        aboutOutside: (servers: string) => `The accounts are those of the LDAP server (${servers}). k3nest only keeps their permissions: accounts and passwords are changed on that server.`,
+        about: 'Who may sign in to K3Nest, and what they may do.',
+        aboutOutside: (servers: string) => `The accounts are those of the LDAP server (${servers}). K3Nest only keeps their permissions: accounts and passwords are changed on that server.`,
         add: 'New user', create: 'Create', addOutside: 'Add a user', addGo: 'Add', added: (name: string) => `${name} has been added`, none: 'No users yet',
         nameNote: 'Letters, digits and . _ - @, beginning with a letter or a digit. It is kept in lower case and cannot be changed later', displayName: 'Display name', displayNameNote: 'Optional', password: 'First password', passwordNote: 'At least 15 characters. It has to be changed at the first sign-in.',
         find: 'Find an account', findNote: 'Type a part of the user name or of the display name. At most 20 accounts are shown', nobody: 'No account matches', allKnown: 'The accounts found have been added already. Type more of the name to find others', other: 'Choose another',
@@ -308,7 +308,7 @@ export const en = {
         changeOf: (name: string) => `Change the permissions of ${name}`, save: 'Save', changed: (name: string) => `The permissions of ${name} have been changed`, changeText: 'All sessions of this user end, and the user has to sign in again. Credentials this user has created go on working: revoke them under Credentials.',
         resetOf: (name: string) => `Reset the password of ${name}`, reset: 'Reset the password', wasReset: (name: string) => `The password of ${name} has been reset`, resetText: 'All sessions of this user end. The password has to be changed at the next sign-in.',
         removeOf: (name: string) => `Delete the user ${name}`, removed: (name: string) => `The user ${name} has been deleted`, removeText: 'The account and its permissions are deleted, and all its sessions end at once. Credentials this user has created go on working: revoke them under Credentials.',
-        leaveOf: (name: string) => `Remove the user ${name}`, leave: 'Remove', left: (name: string) => `The user ${name} has been removed`, leaveText: 'The permissions of this user in k3nest are removed, and all sessions end at once. The account on the LDAP server stays, and credentials this user has created go on working: revoke them under Credentials.'
+        leaveOf: (name: string) => `Remove the user ${name}`, leave: 'Remove', left: (name: string) => `The user ${name} has been removed`, leaveText: 'The permissions of this user in K3Nest are removed, and all sessions end at once. The account on the LDAP server stays, and credentials this user has created go on working: revoke them under Credentials.'
     },
     security: {
         title: 'Security limit of pods', titleOf: (namespace: string) => `Security limit of the pods in ${namespace}`, menu: 'What pods may use of their node',
@@ -367,14 +367,14 @@ export const en = {
         note: (subnets: string) => `An address of ${subnets} that nobody uses, outside of what the router gives out by itself. Leave it empty to use none.`,
         wrong: 'Enter an IPv4 address',
         ofNumber: (n: number) => `LAN IP of virtual machine ${n}`, twice: 'Another node has the same LAN IP',
-        missing: 'Not available: the container of k3nest is not in the local network',
-        inactive: 'Not active: the container of k3nest is not in this network',
+        missing: 'Not available: the container of K3Nest is not in the local network',
+        inactive: 'Not active: the container of K3Nest is not in this network',
         saved: (name: string, address: string) => `The LAN IP of ${name} is ${address}`, removed: (name: string) => `${name} uses no LAN IP any more`
     },
     tailnet: {
         title: 'Network for external nodes',
         status: 'State of the network',
-        intro: 'Machines on your network or in the cloud can join the cluster as external nodes. They talk to the virtual machines through a Tailscale network that your own headscale control server manages; k3nest uses neither the services nor the relays of Tailscale itself. The container joins that network as a router and offers the ranges of the virtual machines and their pods.',
+        intro: 'Machines on your network or in the cloud can join the cluster as external nodes. They talk to the virtual machines through a Tailscale network that your own headscale control server manages; K3Nest uses neither the services nor the relays of Tailscale itself. The container joins that network as a router and offers the ranges of the virtual machines and their pods.',
         state: {off: 'Not set', joining: 'Joining', on: 'Joined', failed: 'Could not join'},
         server: 'Control server', version: 'headscale version', tag: 'Tag of the members', router: 'Router', address: 'Address in the network', online: 'Online', offline: 'Offline',
         routes: 'Offered ranges', approved: 'Approved', waiting: 'Waiting for approval', relays: 'Relays', official: 'Relay of Tailscale', noRelays: 'The relays are not known yet', keyExpires: 'API key valid until',
@@ -382,13 +382,13 @@ export const en = {
         ways: {install: 'Install headscale on a host', existing: 'Connect an existing headscale'}, install: 'Install and join', installTitle: 'Install headscale',
         installText: 'Installs headscale with its relay on a host of its own with a public IP address. No domain name is needed. It needs Ubuntu 22.04 or Debian 12, or later, has to let TCP 443 and UDP 3478 through, and is not used as a node of the cluster.',
         hostNote: 'A public IP address that the container and every external machine can reach', secretNote: 'Used only for this installation, then forgotten: it is neither kept nor written down',
-        import: 'Import connection details', importNote: 'The file that another k3nest has exported', authority: 'Root certificate (optional)', authorityThere: 'root certificate set', authorityNote: 'For a control server with a self-signed certificate, in PEM form.',
-        export: 'Export connection details', exportTitle: 'Export connection details', exportText: 'Connects another k3nest to the same headscale. The file holds a new API key, which can manage the whole network: keep it safe.', exportGo: 'Create and download', exported: 'The connection details have been downloaded',
+        import: 'Import connection details', importNote: 'The file that another K3Nest has exported', authority: 'Root certificate (optional)', authorityThere: 'root certificate set', authorityNote: 'For a control server with a self-signed certificate, in PEM form.',
+        export: 'Export connection details', exportTitle: 'Export connection details', exportText: 'Connects another K3Nest to the same headscale. The file holds a new API key, which can manage the whole network: keep it safe.', exportGo: 'Create and download', exported: 'The connection details have been downloaded',
         settings: 'Settings', change: 'Change the settings',
         url: 'Address of the control server', urlNote: 'Where headscale is reached, such as https://hs.example.org',
-        name: 'Name of this k3nest in the network', nameBySelf: 'Assigned automatically', nameNote: (name: string | undefined, kept: boolean) => ['Tells apart several k3nest that share one headscale.', ...name ? [`The router is ${name}-router, and the members carry the tag tag:${name}.`] : [], kept ? 'Leave it empty to keep the present name.' : 'Leave it empty to have one assigned.'].join(' '), advanced: 'Advanced settings',
+        name: 'Name of this K3Nest in the network', nameBySelf: 'Assigned automatically', nameNote: (name: string | undefined, kept: boolean) => ['Tells apart several K3Nest that share one headscale.', ...name ? [`The router is ${name}-router, and the members carry the tag tag:${name}.`] : [], kept ? 'Leave it empty to keep the present name.' : 'Leave it empty to have one assigned.'].join(' '), advanced: 'Advanced settings',
         held: (nodes: string) => `External nodes are still in the network (${nodes}), so it cannot be changed`,
-        key: 'API key', keyNote: 'Made with headscale apikeys create on the host of headscale. It can do everything on the control server: k3nest keeps it in the container only, and never shows, logs or sends it anywhere but to the control server.',
+        key: 'API key', keyNote: 'Made with headscale apikeys create on the host of headscale. It can do everything on the control server: K3Nest keeps it in the container only, and never shows, logs or sends it anywhere but to the control server.',
         keyKept: 'Leave empty to keep the saved key',
         wrong: {url: 'An address that begins with http:// or https://', name: 'Lowercase letters, digits and hyphens, beginning with a letter, 2 to 42 characters', key: 'This is not a key'},
         test: 'Test', tested: 'Result of the test', stale: 'The settings have changed: test them again', save: 'Save and join', saved: 'Saved: the container is joining the network',
@@ -400,7 +400,7 @@ export const en = {
         needsNetwork: 'The network for external nodes is not ready: no machine can be added now.', toNetwork: 'Show the network',
         host: 'Address', hostNote: 'An IP address or host name the container reaches. It needs Ubuntu 22.04 or Debian 12, or later', port: 'SSH port',
         user: 'User', userNote: 'A user who may use sudo, or root', auth: 'Sign in with', password: 'Password', key: 'Private key', passphrase: 'Passphrase of the key', sudoPassword: 'Password for sudo',
-        sudoNote: 'Where sudo asks for a password', secretNote: 'Used only to make the access account of k3nest, then forgotten: it is neither kept nor written down',
+        sudoNote: 'Where sudo asks for a password', secretNote: 'Used only to make the access account of K3Nest, then forgotten: it is neither kept nor written down',
         name: 'Name of the node', nameNote: 'Its name in the cluster. The host name of the machine does not change',
         wrong: {host: 'An IP address or a host name', port: 'A port from 1 to 65535', user: 'This is not a user name', password: 'The password is missing', key: 'Paste a private key in PEM or OpenSSH form', name: 'Lowercase letters, digits and hyphens, and not node followed by a number', taken: 'This name is taken'},
         next: 'Next', back: 'Back', same: 'The fingerprint matches',
@@ -470,7 +470,7 @@ export const en = {
         text: (name: string) => `The cluster has stopped responding. ${name} becomes the only member of etcd, and the cluster goes on with the etcd data it has.`,
         submit: (name: string) => `Recover the cluster on ${name}`, looking: 'Checking the state of the cluster'
     },
-    activity: {anyway: (what: string) => `${what} all the same`, title: 'Activity', running: 'Running', past: 'History', none: 'No operation is running', noneText: 'Operations that take time, such as adding, removing and rebuilding nodes and moving volumes, show their progress here and are kept as history.', by: (name: string) => `by ${name}`, supervisor: 'k3nest', command: 'the k3nest command', cancel: 'Undo', steps: 'Steps', log: 'Log', noLog: 'No log', stopped: 'The operation is paused and continues only once confirmed.',
+    activity: {anyway: (what: string) => `${what} all the same`, title: 'Activity', running: 'Running', past: 'History', none: 'No operation is running', noneText: 'Operations that take time, such as adding, removing and rebuilding nodes and moving volumes, show their progress here and are kept as history.', by: (name: string) => `by ${name}`, supervisor: 'K3Nest', command: 'the K3Nest command', cancel: 'Undo', steps: 'Steps', log: 'Log', noLog: 'No log', stopped: 'The operation is paused and continues only once confirmed.',
         choice: {continue: 'Continue', retry: 'Retry', restore: 'Restore', force: 'Force', cancel: 'Undo'},
         restoreText: 'The steps completed so far are undone.', forceText: {WAIT_BUDGET: 'Ignores the PodDisruptionBudgets and deletes the pods above.', WAIT_PODS: 'Stops waiting for the pods and goes on with the next step.', WAIT_NEW_LOSSES: 'The data above is permanently lost.', WAIT_MOVE_START: 'The data on the former node is deleted for good.', other: 'Skips the wait and continues with the next steps.'}},
     settings: {
@@ -479,8 +479,8 @@ export const en = {
         brandNote: 'They stand at the top left, in the tab of the browser and on the sign-in page. That page can be seen without signing in: nothing confidential belongs here.',
         look: 'Appearance', theme: 'Theme', system: 'System', light: 'Light', dark: 'Dark', language: 'Language', transparency: 'Transparency', transparencyNote: 'Navigation bars and menus are translucent', keys: 'Single-key shortcuts',
         k3s: 'Downloads of k3s', k3sGithub: 'GitHub', k3sMirror: 'Mirror in China', k3sCustom: 'Other address', k3sUrl: 'Address', k3sUrlNote: 'It needs the same files as the releases of k3s at GitHub, at <address>/<version>/<file>.', k3sUrlWrong: 'Enter an address that begins with http:// or https://, without a name and password',
-        k3sNote: 'The files of k3s that k3nest does not have yet are downloaded from here when a node is installed, and compared with the checksums published there. A change applies to new downloads, not to one that is running.', k3sSave: 'Save', k3sSaved: 'The source of k3s is saved',
-        keysNote: 'For example / to filter and ? to list the shortcuts', about: 'About k3nest', aboutText: 'A multi-node k3s cluster in a single container', licences: 'Third-party licences', licencesCount: (count: number) => `${count} packages`, licencesMain: 'Main components', licencesAll: 'All packages', licencesSystem: 'System components', licencesSystemNote: 'The full texts are in /usr/share/doc in the container.', licencesDownloaded: 'downloaded at the first start', licencesVarious: 'various licences', licencesLost: 'The list of licences could not be loaded'
+        k3sNote: 'The files of k3s that K3Nest does not have yet are downloaded from here when a node is installed, and compared with the checksums published there. A change applies to new downloads, not to one that is running.', k3sSave: 'Save', k3sSaved: 'The source of k3s is saved',
+        keysNote: 'For example / to filter and ? to list the shortcuts', about: 'About K3Nest', aboutText: 'A multi-node k3s cluster in a single container', licences: 'Third-party licences', licencesCount: (count: number) => `${count} packages`, licencesMain: 'Main components', licencesAll: 'All packages', licencesSystem: 'System components', licencesSystemNote: 'The full texts are in /usr/share/doc in the container.', licencesDownloaded: 'downloaded at the first start', licencesVarious: 'various licences', licencesLost: 'The list of licences could not be loaded'
     },
     pages: {
         gone: 'Page not found', goneText: 'Check that the address is correct.'
@@ -570,7 +570,7 @@ export const en = {
         kinds: {Service: 'Service', HTTPRoute: 'HTTP route', GRPCRoute: 'gRPC route', TLSRoute: 'TLS route', TCPRoute: 'TCP route', UDPRoute: 'UDP route', Ingress: 'Ingress', HorizontalPodAutoscaler: 'Autoscaler', PersistentVolumeClaim: 'Volume claim'} as Record<string, string>,
         left: 'Not included', secrets: 'Secrets are not written to the file. Create them in the target namespace:', accounts: 'Service accounts and their rights are not written to the file:', given: 'The namespace, cluster IPs and node ports are not written to the file: the target cluster assigns its own.', data: 'Of a volume claim only the settings are exported, not the data on the volume.',
         go: (count: number) => `Export ${count} ${count === 1 ? 'resource' : 'resources'}`, saved: (count: number) => `${count} ${count === 1 ? 'resource' : 'resources'} exported`, lost: (names: string) => `These are referred to, but do not exist, and were not exported: ${names}`,
-        head: (namespace: string, time: string) => `Exported by k3nest from the namespace ${namespace}, ${time}`, noSecrets: (names: string) => `Secrets that are not included: ${names}`, noAccounts: (names: string) => `Service accounts that are not included: ${names}`
+        head: (namespace: string, time: string) => `Exported by K3Nest from the namespace ${namespace}, ${time}`, noSecrets: (names: string) => `Secrets that are not included: ${names}`, noAccounts: (names: string) => `Service accounts that are not included: ${names}`
     },
     images: {
         about: 'Several workloads at once', title: 'Change images', text: 'Change the images of several workloads and submit them together.', none: 'There is no workload here whose image can be changed', find: 'Filter', findHint: 'Name, container or image', picked: 'Only the selected workloads are shown.', all: 'Show all',
@@ -628,7 +628,7 @@ export const en = {
         which: 'Select a container', none: 'No container is running', noneText: 'A terminal can only be opened in a running container.'
     },
     usage: {
-        title: 'Usage over time', note: 'Recorded every 30 s and kept for 6 hours. Cleared when k3nest restarts.', none: 'No history yet', unmeasured: 'Not measured', cpu: 'CPU', memory: 'Memory', request: 'Request', limit: 'Limit', capacity: 'Capacity',
+        title: 'Usage over time', note: 'Recorded every 30 s and kept for 6 hours. Cleared when K3Nest restarts.', none: 'No history yet', unmeasured: 'Not measured', cpu: 'CPU', memory: 'Memory', request: 'Request', limit: 'Limit', capacity: 'Capacity',
         summary: (label: string, span: string, low: string, high: string, now: string) => `${label}, last ${span}: lowest ${low}, highest ${high}, now ${now}`
     },
     pod: {
@@ -659,7 +659,7 @@ export const en = {
         changed: 'The object has changed since it was read', again: 'Reload', gone: 'The object no longer exists',
         command: 'Command', args: 'Arguments', ports: 'Ports', requests: 'Requests', limits: 'Limits', environment: 'Environment', mounts: 'Mounts', from: (what: string) => `from ${what}`, pull: 'Pull policy', pod: 'Per pod'
     },
-    broken: {title: 'This part could not be shown', chunk: 'Part of the page could not be loaded. k3nest may have been updated, or the connection was lost.', again: 'Retry', reload: 'Reload the page'},
+    broken: {title: 'This part could not be shown', chunk: 'Part of the page could not be loaded. K3Nest may have been updated, or the connection was lost.', again: 'Retry', reload: 'Reload the page'},
     sign: {
         title: 'Sign in', name: 'User name', password: 'Password', go: 'Sign in', busy: 'Signing in', show: 'Show the password', hide: 'Hide the password', capsLock: 'Caps Lock is on',
         forgotten: 'Forgot your password?',
@@ -671,10 +671,10 @@ export const en = {
         broken: 'The accounts cannot be read. You can still sign in with a one-time link',
         ended: 'Your session has ended', endedText: (name: string) => `Sign in again as ${name} to continue. Signing in with another account returns to the start page.`,
         certificate: 'Does the browser warn about the certificate?',
-        certificateText: 'k3nest uses a self-signed certificate. Install and trust its root certificate on this device to remove the warning. On an iPhone, live data also requires it.',
+        certificateText: 'K3Nest uses a self-signed certificate. Install and trust its root certificate on this device to remove the warning. On an iPhone, live data also requires it.',
         certificateGet: 'Download the root certificate (ca.crt)',
         plain: 'This connection is not encrypted. Others on the same network may intercept the password.',
-        waiting: 'k3nest does not respond', waitingText: 'Retrying automatically every few seconds.'
+        waiting: 'K3Nest does not respond', waitingText: 'Retrying automatically every few seconds.'
     },
     enter: {
         title: 'One-time link', looking: 'Verifying the link', without: 'Open this page with a one-time link', withoutText: 'Run the following command on the host of the container to create one.', expires: (time: string) => `This link works once and is valid until ${time}.`,
@@ -684,14 +684,14 @@ export const en = {
     },
     password: {
         next: 'New password', again: 'Confirm new password', differ: 'The passwords do not match', rule: 'At least 15 characters. A phrase of several words is recommended', current: 'Current password',
-        change: 'Change password', changed: 'The password is changed. Your other sessions have ended', own: 'Set a new password', ownText: 'The current password was set for you, or is the first one of k3nest. Change it to continue.',
+        change: 'Change password', changed: 'The password is changed. Your other sessions have ended', own: 'Set a new password', ownText: 'The current password was set for you, or is the first one of K3Nest. Change it to continue.',
         confirm: 'Password', confirmText: 'This action requires your password.', confirmNote: 'Not required again for 10 minutes', confirmGo: 'Continue'
     },
     ends: {
         emergency: 'Emergency session', left: (span: string) => `${span} left`, end: 'End session',
         idle: (span: string) => `No recent activity: the session ends in ${span}`, stay: 'Stay signed in',
         whole: (span: string) => `The session expires in ${span}. You will need to sign in again`,
-        outdated: 'k3nest has been updated', reload: 'Reload the page'
+        outdated: 'K3Nest has been updated', reload: 'Reload the page'
     }
 }
 

@@ -258,7 +258,7 @@ export class Guard extends Component {
             if (response.destroyed) return
             if (!session) {
                 //Not read, so it must not stay on the connection as if it were the next request
-                response.writeHead(401, {'WWW-Authenticate': 'Bearer', 'Content-Type': 'application/json', Connection: 'close'}).end(JSON.stringify({error: 'unauthorized', error_description: 'A token of k3nest is needed, and this is none, or none that holds any more'}))
+                response.writeHead(401, {'WWW-Authenticate': 'Bearer', 'Content-Type': 'application/json', Connection: 'close'}).end(JSON.stringify({error: 'unauthorized', error_description: 'A token of K3Nest is needed, and this is none, or none that holds any more'}))
                 return
             }
             this.#recognised(request, session)

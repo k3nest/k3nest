@@ -90,7 +90,7 @@ export class ClusterToolController extends Controller {
     public async problems(): Promise<string> {
         const {state, since, reason} = this.api.state
         //This is when somebody needs an answer most: what k3nest knows without Kubernetes is with the tools for the nodes
-        if (state !== 'ready') return yamlOf({kubernetesApi: {state: state, since: since, ...reason ? {reason: reason.code, details: reason.raw} : {}}, next: 'Nothing can be read from Kubernetes now. list_nodes, list_operations and operation_log still answer where k3nest has nodes of its own'})
+        if (state !== 'ready') return yamlOf({kubernetesApi: {state: state, since: since, ...reason ? {reason: reason.code, details: reason.raw} : {}}, next: 'Nothing can be read from Kubernetes now. list_nodes, list_operations and operation_log still answer where K3Nest has nodes of its own'})
         const {data, missing} = await this.read({...EVERYWHERE, pods: `/api/v1/pods?${RUNNING}`, warnings: `/api/v1/events?${WARNINGS}`})
         const {total, counts, attention, namespaces}: ClusterOverview = clusterOverview(data, {now: new Date()})
         return clipped(yamlOf({

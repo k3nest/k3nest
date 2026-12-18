@@ -44,7 +44,7 @@ const REASONS: Record<string, string> = {
     VOLUMES_LEFT: '{count} volume(s) can no longer be reached from the cluster: their data stays on {node}, and their claims stay too',
     BUDGET_BLOCKS: '{count} PodDisruptionBudget(s) allow no pod to be moved now: it will be waited for',
     BUDGETS_OVERLAP: '{count} pod(s) have more than one PodDisruptionBudget: Kubernetes refuses to move them',
-    MACHINE_KEEPS: 'what k3nest installed on {node} stays there: to add the machine again, uninstall it there first',
+    MACHINE_KEEPS: 'what K3Nest installed on {node} stays there: to add the machine again, uninstall it there first',
     EXTERNAL_NO_REBUILD: '{node} is an external machine, which is not rebuilt: remove it, then add it again',
     VOLUME: '{size}, used by: {usedBy}',
     BUDGET: '{ready} ready, {needed} needed',

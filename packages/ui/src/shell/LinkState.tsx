@@ -41,7 +41,7 @@ export function Links() {
             <ol className={s.chain}>
                 <li><b>{t.link.you}</b></li>
                 <li data-state={first}><StatusMark mark={first} size={13}/><span>{link.state === 'browser' ? t.link.browser : t.link.connected}</span></li>
-                <li><b>k3nest</b></li>
+                <li><b>K3Nest</b></li>
                 <li data-state={second}><StatusMark mark={second} size={13}/><span>{link.state === 'api' ? t.link.api : link.state === 'browser' ? t.mark.unknown : t.link.connected}</span></li>
                 <li><b>Kubernetes API</b></li>
                 <li data-state={third}><StatusMark mark={third} size={13}/><span>{third === 'ok' ? t.link.allNodes : third === 'unknown' ? t.mark.unknown : t.link.someNodes}</span></li>

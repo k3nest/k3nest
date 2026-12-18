@@ -38,13 +38,13 @@ describe('The name and the mark', {timeout: 60000}, (): void => {
             return container.set(Branding, {file: file})
         }
         const branding: Branding = await open()
-        assert.deepStrictEqual(branding.brand, {name: 'k3nest'})
+        assert.deepStrictEqual(branding.brand, {name: 'K3Nest'})
         await branding.set({name: ' 我的集群 ', logo: SVG})
         assert.deepStrictEqual((await open()).brand, {name: '我的集群', logo: SVG})
         await assert.rejects(branding.set({name: 'a', logo: 'data:text/html;base64,PHN2Zz4='}), {errno: 'E_LOGO'})
         assert.strictEqual(JSON.parse(readFileSync(file, 'utf8')).name, '我的集群')
         writeFileSync(file, '{"name')
-        assert.deepStrictEqual((await open()).brand, {name: 'k3nest'})
+        assert.deepStrictEqual((await open()).brand, {name: 'K3Nest'})
     })
 
     describe('at the door', (): void => {
@@ -60,7 +60,7 @@ describe('The name and the mark', {timeout: 60000}, (): void => {
 
         it('are seen by everybody, and changed by administrators only', async (): Promise<void> => {
             const change = (browser: Browser, body: object): Promise<number> => browser.send('/api/brand', {method: 'PUT', body: body}).then(({status}): number => status)
-            assert.deepStrictEqual((await ui.browser().send('/api/brand')).body.data, {name: 'k3nest'})
+            assert.deepStrictEqual((await ui.browser().send('/api/brand')).body.data, {name: 'K3Nest'})
             assert.strictEqual(await change(ui.browser(), {name: 'mallory'}), 401)
             assert.strictEqual(await change(await ui.person('olga', 'operator'), {name: 'olga'}), 403)
             for (const body of [{}, {name: ''}, {name: '   '}, {name: 'x'.repeat(31)}, {name: 'a\nb'}, {name: 'a', logo: 'x'}]) assert.strictEqual(await change(alice, body), 400, JSON.stringify(body))
@@ -69,8 +69,8 @@ describe('The name and the mark', {timeout: 60000}, (): void => {
             assert.ok(large.length <= LOGO_LENGTH && large.length > LOGO_LENGTH - 100)
             assert.strictEqual(await change(alice, {name: '研发集群', logo: large}), 200)
             assert.deepStrictEqual((await ui.browser().send('/api/brand')).body.data, {name: '研发集群', logo: large})
-            assert.strictEqual(await change(alice, {name: 'k3nest'}), 200)
-            assert.deepStrictEqual((await ui.browser().send('/api/brand')).body.data, {name: 'k3nest'})
+            assert.strictEqual(await change(alice, {name: 'K3Nest'}), 200)
+            assert.deepStrictEqual((await ui.browser().send('/api/brand')).body.data, {name: 'K3Nest'})
         })
     })
 })

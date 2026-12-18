@@ -36,6 +36,15 @@ describe('The Chinese words', () => {
     })
 })
 
+describe('The name of the product', () => {
+    it('is K3Nest, but for what is typed or looked for as it stands', () => {
+        //The command, the service account and the names of what is made in a cluster
+        const written: RegExp = /k3nest (admin|node|operations?|status)\b|k3nest-gateway|k3nest:/g
+        const found: string[] = [...TEXTS, 'i18n/en.ts'].flatMap((file: string) => read(file).split('\n').flatMap((line: string, i: number) => /^\s*(\*|\/\*|\/\/|import)/.test(line) || !line.replace(written, '').includes('k3nest') ? [] : [`${file}:${i + 1}`]))
+        assert.deepEqual(found, [])
+    })
+})
+
 describe('The lists that one chooses from', () => {
     it('have either a selection or an action', () => {
         //With a selection React Aria gives it the click, and onAction is never called: nothing would happen

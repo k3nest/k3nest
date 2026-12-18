@@ -1,7 +1,7 @@
 {
   "name": "cli",
   "version": "0.0.1",
-  "description": "Operate the k3nest supervisor running in this container",
+  "description": "Operate the K3Nest supervisor running in this container",
   "private": true,
   "type": "module",
   "main": "build/App.js",

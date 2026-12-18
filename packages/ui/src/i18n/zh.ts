@@ -52,10 +52,10 @@ export const zh: Messages = {
     },
     link: {
         title: '连接状态', live: '实时', lost: '连接异常', you: '当前浏览器', connected: '已连接', allNodes: '全部就绪', someNodes: '部分节点异常',
-        browser: '与 k3nest 的连接已断开', api: 'API Server 不可用',
-        starting: '集群正在启动', stopping: 'k3nest 正在停止，虚拟机将随后关机',
+        browser: '与 K3Nest 的连接已断开', api: 'API Server 不可用',
+        starting: '集群正在启动', stopping: 'K3Nest 正在停止，虚拟机将随后关机',
         stay: '连接恢复前无法打开其他页面',
-        polling: '每 10 秒刷新', pollingText: '当前浏览器无法与 k3nest 建立实时连接，数据每 10 秒刷新一次，日志无法实时跟随。可能的原因：设备未信任 k3nest 的证书，或同时打开的页面过多。',
+        polling: '每 10 秒刷新', pollingText: '当前浏览器无法与 K3Nest 建立实时连接，数据每 10 秒刷新一次，日志无法实时跟随。可能的原因：设备未信任 K3Nest 的证书，或同时打开的页面过多。',
         doing: {preparing: '正在准备', files: '正在下载系统镜像和 k3s', network: '正在创建节点网络', starting: '正在启动虚拟机', installing: '正在安装 k3s', waiting: '正在等待节点就绪', running: '节点已运行，正在等待 API Server'},
         until: (time: string) => `数据截至 ${time}`,
         trying: (span: string) => span ? `正在重新连接（${span}）` : '正在重新连接',
@@ -162,7 +162,7 @@ export const zh: Messages = {
         newPolicy: '创建网络策略', open: '前往“网络”页面', untaken: '没有与之对应的入口控制器，应用路由将不会生效。', untakenNone: '集群中尚未安装入口控制器，应用路由将不会生效。'
     },
     storage: {
-        drivers: '存储驱动', driversText: '存储驱动将集群外的存储（如 NAS、文件共享）接入集群，供存储类使用。驱动的镜像通过 k3nest 容器的镜像缓存下载。',
+        drivers: '存储驱动', driversText: '存储驱动将集群外的存储（如 NAS、文件共享）接入集群，供存储类使用。驱动的镜像通过 K3Nest 容器的镜像缓存下载。',
         driverOf: {
             local: {name: '本地目录', text: '数据保存在容器组所在节点的磁盘上，只能由该节点使用。'},
             nfs: {name: 'NFS', text: '使用已有的 NFS 服务器（如 NAS），多个节点可同时读写。'},
@@ -209,7 +209,7 @@ export const zh: Messages = {
         act: {install: '正在安装', upgrade: '正在升级', rollback: '正在回滚', uninstall: '正在卸载'} as Record<HelmAct, string>,
         noReleases: '暂无已安装的 Release', noReleasesText: '通过 Helm 安装 Chart 后，将在此处显示。', ofK3s: '由 k3s 管理', ofK3sText: '该 Release 由 k3s 的 HelmChart 资源管理，手动修改会被 k3s 还原，因此不提供升级、回滚和卸载。',
         noRepositories: '尚未添加仓库', noRepositoriesText: '添加 Chart 仓库后，可以浏览并安装其中的 Chart。', addRepository: '添加仓库', add: '添加', added: (name: string) => `仓库 ${name} 已添加`, update: '更新索引', updated: '仓库索引已更新',
-        repositoryName: '仓库名称', repositoryNameNote: '用于引用其中的 Chart，例如 jetstack/cert-manager', url: '仓库地址', urlNote: 'k3nest 容器须能访问该地址。OCI 仓库无需添加，安装时直接填写 oci:// 地址。', user: '用户名', userNote: '仅私有仓库需要', password: '密码',
+        repositoryName: '仓库名称', repositoryNameNote: '用于引用其中的 Chart，例如 jetstack/cert-manager', url: '仓库地址', urlNote: 'K3Nest 容器须能访问该地址。OCI 仓库无需添加，安装时直接填写 oci:// 地址。', user: '用户名', userNote: '仅私有仓库需要', password: '密码',
         removeRepository: (name: string) => `删除仓库 ${name}`, removeRepositoryText: '已安装的 Release 不受影响，但在重新添加该仓库之前，无法从中升级。', removedRepository: (name: string) => `仓库 ${name} 已删除`,
         install: '安装 Chart', installOf: (name: string) => `安装 ${name}`, upgrade: '升级', upgradeOf: (name: string) => `升级 ${name}`, installText: '选择 Chart 及其版本，并按需设置参数值。', then: (chart: string) => `${chart} 需要先安装此 Chart。安装完成后，将继续安装 ${chart}。`, needs: (chart: string, needed: string) => `安装 ${chart} 需要集群中已有 ${needed} 提供的自定义资源定义。`, needsGo: (needed: string) => `先安装 ${needed}`, noIndex: '尚未取得索引，暂时无法使用其中的 Chart。请更新索引。', now: (chart: string, version: string) => `当前为 ${chart} ${version}`,
         chartNote: '可选择仓库中的 Chart，或填写 oci:// 地址。', whichChart: (chart: string) => `Release 不记录来源仓库，请选择 ${chart} 所在的仓库。`, newest: '最新版本', appOf: (version: string) => `应用版本 ${version}`, target: '安装位置', newNamespace: (name: string) => `命名空间 ${name} 不存在，将自动创建`, willBeMade: '（将创建）',
@@ -268,8 +268,8 @@ export const zh: Messages = {
     connect: {
         title: '连接已有集群', go: '连接',
         text: '填入该集群管理员的 kubeconfig。连接后即可在此管理其中的工作负载、Service、存储和配置；节点仅显示状态。',
-        makes: '将在该集群中创建 k3nest 使用的服务账号（kube-system/k3nest-gateway）以及名称以 k3nest: 开头的集群角色和绑定。',
-        connected: (address: string) => `已连接至 ${address}。该集群的机器不由 k3nest 管理，此处仅显示状态。`
+        makes: '将在该集群中创建 K3Nest 使用的服务账号（kube-system/k3nest-gateway）以及名称以 k3nest: 开头的集群角色和绑定。',
+        connected: (address: string) => `已连接至 ${address}。该集群的机器不由 K3Nest 管理，此处仅显示状态。`
     },
     credentials: {
         title: 'kubectl 等工具（kubeconfig）', about: '供 kubectl、Lens、k9s 等工具连接集群使用。每份凭据可单独吊销。',
@@ -278,8 +278,8 @@ export const zh: Messages = {
         rightOf: {administrator: '管理员', viewer: '查看整个集群', namespaceEditor: '编辑指定命名空间', namespaceViewer: '查看指定命名空间'},
         rightNote: {administrator: '可执行任何操作，包括查看 Secret 和删除集群中的全部资源。', viewer: '可查看所有命名空间，不含 Secret 的内容。', namespaceEditor: '可修改该命名空间中的工作负载、Service 和配置，并可查看其中的 Secret。该命名空间如尚未设置容器组安全限制，将自动设为“基线”，不允许使用特权容器或挂载节点目录。', namespaceViewer: '可查看该命名空间，不含 Secret 的内容。'},
         days: (count: number) => !count ? '长期有效' : count === 365 ? '1 年' : `${count} 天`,
-        address: 'API Server 地址', addressWrong: '须为主机名或 IPv4 地址，可附带端口', addressNote: (port: number) => `使用者须能访问该地址。启动 k3nest 容器时须发布 ${port} 端口。`,
-        way: '连接方式', direct: (server: string) => `直接连接 ${server}`, through: '经由 k3nest 容器的端口', directNote: '使用者须能访问该机器的 6443 端口。',
+        address: 'API Server 地址', addressWrong: '须为主机名或 IPv4 地址，可附带端口', addressNote: (port: number) => `使用者须能访问该地址。启动 K3Nest 容器时须发布 ${port} 端口。`,
+        way: '连接方式', direct: (server: string) => `直接连接 ${server}`, through: '经由 K3Nest 容器的端口', directNote: '使用者须能访问该机器的 6443 端口。',
         made: (purpose: string) => `${purpose} 的连接凭据`, once: 'kubeconfig 仅在此时提供，关闭后无法再次获取。', use: (command: string) => `使用示例：${command}`, until: (time: string) => `有效期至 ${time}`, untilRevoked: '长期有效，直至吊销',
         copy: '复制', copied: 'kubeconfig 已复制', notCopied: '复制失败，请下载文件', save: '下载',
         revoke: '吊销', revokeOf: (purpose: string) => `吊销 ${purpose}`, revokeText: '吊销后，使用该凭据的工具将立即无法访问集群。', revoked: (purpose: string) => `${purpose} 已吊销`
@@ -288,7 +288,7 @@ export const zh: Messages = {
         title: 'AI 工具（MCP）', about: '供 Claude Code、Cursor、Trae 等 AI 工具通过 MCP 查看和管理集群。每个令牌对应一个账号，权限不超过该账号，并随其变化。读取 Secret 时不显示其内容。',
         add: '创建令牌', none: '尚未创建令牌', purposeNote: '例如使用的 AI 工具', account: '账号', choose: '选择账号', accountNote: 'AI 工具以所选账号的身份操作，并以该账号记入审计日志。建议使用专用账号，仅授予所需权限。', used: '最近使用', never: '从未使用',
         rightOf: {
-            viewer: () => '可查看所有命名空间，不可修改。', operator: (namespaces: string) => `可查看所有命名空间，可修改 ${namespaces} 中的资源，并可启动节点。`, administrator: () => '可修改和删除集群中的全部资源，并可在容器中执行命令。添加或移除节点、管理用户等操作仅可在 k3nest 页面中执行。'
+            viewer: () => '可查看所有命名空间，不可修改。', operator: (namespaces: string) => `可查看所有命名空间，可修改 ${namespaces} 中的资源，并可启动节点。`, administrator: () => '可修改和删除集群中的全部资源，并可在容器中执行命令。添加或移除节点、管理用户等操作仅可在 K3Nest 页面中执行。'
         } as Record<Role, (namespaces: string) => string>,
         without: '可查看所有命名空间，并可启动节点。该账号尚未指定可修改的命名空间。', plain: '当前连接未加密，令牌可能被同一网络中的其他人截获。',
         provider: 'AI 工具读取的日志、资源清单和命令输出会发送至其 AI 服务商，其中可能包含敏感信息。',
@@ -296,8 +296,8 @@ export const zh: Messages = {
         copySecret: '复制令牌', copyConfig: '复制配置', secretCopied: '令牌已复制', configCopied: '配置已复制', notCopied: '复制失败，请重试', revokeText: '吊销后，使用该令牌的 AI 工具将立即无法访问集群。已启动的操作（例如迁移存储卷）将继续执行。'
     },
     users: {
-        about: '可登录 k3nest 的账号及其权限。',
-        aboutOutside: (servers: string) => `账号由 LDAP 服务器（${servers}）提供，k3nest 仅管理其权限。创建、停用账号和修改密码须在该服务器上进行。`,
+        about: '可登录 K3Nest 的账号及其权限。',
+        aboutOutside: (servers: string) => `账号由 LDAP 服务器（${servers}）提供，K3Nest 仅管理其权限。创建、停用账号和修改密码须在该服务器上进行。`,
         add: '创建用户', create: '创建', addOutside: '添加用户', addGo: '添加', added: (name: string) => `用户 ${name} 已添加`, none: '尚无用户',
         nameNote: '可包含中文、字母、数字和 . _ - @，须以中文、字母或数字开头。字母统一保存为小写，创建后无法更改。', displayName: '显示名称', displayNameNote: '可选', password: '初始密码', passwordNote: '至少 15 个字符，该用户首次登录时须修改密码',
         find: '查找账号', findNote: '输入用户名或显示名称的一部分，最多显示 20 个匹配的账号', nobody: '未找到匹配的账号', allKnown: '已找到的账号均已添加，可输入更完整的名称继续查找', other: '重新选择',
@@ -307,7 +307,7 @@ export const zh: Messages = {
         changeOf: (name: string) => `更改 ${name} 的权限`, save: '保存', changed: (name: string) => `${name} 的权限已更改`, changeText: '保存后，该用户的所有会话将结束，须重新登录，该账号的 AI 工具令牌随之适用新权限。该用户已创建的 kubeconfig 和其他账号的令牌不受影响，如需收回，请在“连接凭据”中吊销。',
         resetOf: (name: string) => `重置 ${name} 的密码`, reset: '重置密码', wasReset: (name: string) => `${name} 的密码已重置`, resetText: '重置后，该用户的所有会话将结束，下次登录时须修改密码。',
         removeOf: (name: string) => `删除用户 ${name}`, removed: (name: string) => `用户 ${name} 已删除`, removeText: '该账号及其权限将被删除，所有会话将立即结束，该账号的 AI 工具令牌随之失效。该用户已创建的 kubeconfig 和其他账号的令牌不受影响，如需收回，请在“连接凭据”中吊销。',
-        leaveOf: (name: string) => `移除用户 ${name}`, leave: '移除', left: (name: string) => `用户 ${name} 已移除`, leaveText: '该用户在 k3nest 中的权限将被移除，所有会话将立即结束，该账号的 AI 工具令牌随之失效。LDAP 服务器上的账号、该用户已创建的 kubeconfig 和其他账号的令牌不受影响，如需收回，请在“连接凭据”中吊销。'
+        leaveOf: (name: string) => `移除用户 ${name}`, leave: '移除', left: (name: string) => `用户 ${name} 已移除`, leaveText: '该用户在 K3Nest 中的权限将被移除，所有会话将立即结束，该账号的 AI 工具令牌随之失效。LDAP 服务器上的账号、该用户已创建的 kubeconfig 和其他账号的令牌不受影响，如需收回，请在“连接凭据”中吊销。'
     },
     security: {
         title: '容器组安全限制', titleOf: (namespace: string) => `${namespace} 的容器组安全限制`, menu: '限制容器组对节点的访问权限',
@@ -366,40 +366,40 @@ export const zh: Messages = {
         note: (subnets: string) => `须为 ${subnets} 中未被占用的地址，并避开路由器自动分配（DHCP）的地址范围。留空则不使用局域网 IP。`,
         wrong: '请输入 IPv4 地址',
         ofNumber: (n: number) => `第 ${n} 台虚拟机的局域网 IP`, twice: '与其他节点的局域网 IP 重复',
-        missing: '无法设置：k3nest 容器未接入局域网',
-        inactive: '未生效：k3nest 容器未接入该网段',
+        missing: '无法设置：K3Nest 容器未接入局域网',
+        inactive: '未生效：K3Nest 容器未接入该网段',
         saved: (name: string, address: string) => `${name} 的局域网 IP 已设为 ${address}`, removed: (name: string) => `${name} 不再使用局域网 IP`
     },
     tailnet: {
         title: '外部节点网络',
         status: '网络状态',
-        intro: '局域网或云上的机器可作为外部节点加入集群。外部节点与虚拟机之间通过 Tailscale 网络通信，该网络由自建的 headscale 控制服务器管理；k3nest 不使用 Tailscale 的官方服务与官方中继。k3nest 容器作为路由器加入该网络，并通告虚拟机及其容器组的网段。',
+        intro: '局域网或云上的机器可作为外部节点加入集群。外部节点与虚拟机之间通过 Tailscale 网络通信，该网络由自建的 headscale 控制服务器管理；K3Nest 不使用 Tailscale 的官方服务与官方中继。K3Nest 容器作为路由器加入该网络，并通告虚拟机及其容器组的网段。',
         state: {off: '未设置', joining: '正在加入', on: '已加入', failed: '未能加入'},
         server: '控制服务器', version: 'headscale 版本', tag: '成员标签', router: '路由器', address: '网络地址', online: '在线', offline: '离线',
         routes: '通告的网段', approved: '已批准', waiting: '待批准', relays: '中继', official: 'Tailscale 官方中继', noRelays: '尚未获取中继信息', keyExpires: 'API 密钥有效期至',
-        notHere: '当前环境未运行集群，k3nest 容器无法作为路由器。',
+        notHere: '当前环境未运行集群，K3Nest 容器无法作为路由器。',
         ways: {install: '在主机上安装 headscale', existing: '连接已有的 headscale'}, install: '安装并加入', installTitle: '安装 headscale',
         installText: '在一台具有公网 IP 的独立主机上安装 headscale 及其中继，无需域名。系统须为 Ubuntu 22.04 及以上版本或 Debian 12 及以上版本，并放行 TCP 443 和 UDP 3478 端口；该主机不作为集群节点使用。',
-        hostNote: '公网 IP，k3nest 容器和所有外部机器都须能够访问', secretNote: '仅用于本次安装，不会保存或记录',
-        import: '导入连接信息', importNote: '由另一个 k3nest 导出的文件', authority: '根证书（可选）', authorityThere: '已设置根证书', authorityNote: '控制服务器使用自签名证书时填写，PEM 格式。',
-        export: '导出连接信息', exportTitle: '导出连接信息', exportText: '用于在另一个 k3nest 中连接同一个 headscale。文件中包含新创建的 API 密钥，拥有该密钥即可管理整个网络，请妥善保管。', exportGo: '创建并下载', exported: '连接信息已下载',
+        hostNote: '公网 IP，K3Nest 容器和所有外部机器都须能够访问', secretNote: '仅用于本次安装，不会保存或记录',
+        import: '导入连接信息', importNote: '由另一个 K3Nest 导出的文件', authority: '根证书（可选）', authorityThere: '已设置根证书', authorityNote: '控制服务器使用自签名证书时填写，PEM 格式。',
+        export: '导出连接信息', exportTitle: '导出连接信息', exportText: '用于在另一个 K3Nest 中连接同一个 headscale。文件中包含新创建的 API 密钥，拥有该密钥即可管理整个网络，请妥善保管。', exportGo: '创建并下载', exported: '连接信息已下载',
         settings: '设置', change: '更改设置',
         url: '控制服务器地址', urlNote: 'headscale 的访问地址，例如 https://hs.example.org',
-        name: 'k3nest 在网络中的名称', nameBySelf: '自动分配', nameNote: (name: string | undefined, kept: boolean) => ['用于区分共用同一 headscale 的多个 k3nest。', ...name ? [`路由器名称为 ${name}-router，成员标签为 tag:${name}。`] : [], kept ? '留空则沿用当前名称。' : '留空则自动分配。'].join(''), advanced: '高级设置',
+        name: 'K3Nest 在网络中的名称', nameBySelf: '自动分配', nameNote: (name: string | undefined, kept: boolean) => ['用于区分共用同一 headscale 的多个 K3Nest。', ...name ? [`路由器名称为 ${name}-router，成员标签为 tag:${name}。`] : [], kept ? '留空则沿用当前名称。' : '留空则自动分配。'].join(''), advanced: '高级设置',
         held: (nodes: string) => `网络中仍有外部节点（${nodes}），无法更改`,
-        key: 'API 密钥', keyNote: '在 headscale 所在主机执行 headscale apikeys create 生成。该密钥拥有控制服务器的全部权限，仅保存在 k3nest 容器内，不会显示、记录或发送至控制服务器以外的地址。',
+        key: 'API 密钥', keyNote: '在 headscale 所在主机执行 headscale apikeys create 生成。该密钥拥有控制服务器的全部权限，仅保存在 K3Nest 容器内，不会显示、记录或发送至控制服务器以外的地址。',
         keyKept: '留空则沿用已保存的密钥',
         wrong: {url: '请输入以 http:// 或 https:// 开头的地址', name: '仅可包含小写字母、数字和连字符，以字母开头，2 至 42 个字符', key: '请输入有效的 API 密钥。更改控制服务器地址后须重新输入。'},
-        test: '测试', tested: '测试结果', stale: '设置已更改，请重新测试', save: '保存并加入', saved: '设置已保存，k3nest 容器正在加入网络',
-        retry: '重新加入', retried: 'k3nest 容器正在重新加入网络',
-        forget: '退出网络…', forgetTitle: '退出外部节点网络', forgetText: 'k3nest 容器将退出该网络，删除路由与防火墙规则，并删除已保存的设置和 API 密钥。', forgetSubmit: '退出网络', forgotten: 'k3nest 容器已退出外部节点网络'
+        test: '测试', tested: '测试结果', stale: '设置已更改，请重新测试', save: '保存并加入', saved: '设置已保存，K3Nest 容器正在加入网络',
+        retry: '重新加入', retried: 'K3Nest 容器正在重新加入网络',
+        forget: '退出网络…', forgetTitle: '退出外部节点网络', forgetText: 'K3Nest 容器将退出该网络，删除路由与防火墙规则，并删除已保存的设置和 API 密钥。', forgetSubmit: '退出网络', forgotten: 'K3Nest 容器已退出外部节点网络'
     },
     machine: {
         kind: '节点类型', vm: '虚拟机', external: '外部机器',
         needsNetwork: '外部节点网络尚未就绪，暂时无法添加外部机器。', toNetwork: '查看外部节点网络',
-        host: '地址', hostNote: 'k3nest 容器可访问的 IP 地址或主机名。系统须为 Ubuntu 22.04 及以上版本或 Debian 12 及以上版本。', port: 'SSH 端口',
+        host: '地址', hostNote: 'K3Nest 容器可访问的 IP 地址或主机名。系统须为 Ubuntu 22.04 及以上版本或 Debian 12 及以上版本。', port: 'SSH 端口',
         user: '用户', userNote: '可使用 sudo 的用户，或 root', auth: '登录方式', password: '密码', key: '私钥', passphrase: '私钥密码', sudoPassword: 'sudo 密码',
-        sudoNote: 'sudo 要求输入密码时填写', secretNote: '仅用于创建 k3nest 的访问账号，不会保存或记录',
+        sudoNote: 'sudo 要求输入密码时填写', secretNote: '仅用于创建 K3Nest 的访问账号，不会保存或记录',
         name: '节点名称', nameNote: '在集群中的名称。机器自身的主机名不会改变。',
         wrong: {host: '请输入 IP 地址或主机名', port: '请输入 1 至 65535 之间的端口号', user: '用户名格式不正确', password: '请输入密码', key: '请粘贴 PEM 或 OpenSSH 格式的私钥', name: '仅可包含小写字母、数字和连字符，且不能是 node 加数字', taken: '该名称已被使用'},
         next: '下一步', back: '上一步', same: '指纹一致，继续',
@@ -421,7 +421,7 @@ export const zh: Messages = {
         changes: (count: number) => `${count} 项更改尚未应用`, comma: '、', look: '查看并应用', lookNew: '查看并创建',
         applyTitle: '应用更改', createTitle: '创建集群', apply: '应用', create: '创建', back: '返回', checking: '正在检查这些更改', ordered: '更改已提交，正在依次执行',
         ranges: '集群网段', rangesShort: '集群网段', rangesFixed: '集群创建后无法更改。', rangesSaved: '网段已保存', save: '保存',
-        rangeOf: {pods: '容器组', services: 'Service', machines: '虚拟机'}, machinesNote: '由 k3nest 容器的环境变量 NET_PREFIX 指定',
+        rangeOf: {pods: '容器组', services: 'Service', machines: '虚拟机'}, machinesNote: '由 K3Nest 容器的环境变量 NET_PREFIX 指定',
         rangeWrong: (example: string, from: number, to: number) => `请输入前缀长度为 ${from} 至 ${to} 的网段，例如 ${example}`,
         typeCount: (count: string) => `有 ${count} 个节点的更改将丢失数据，请输入 ${count} 以确认`,
         step: {
@@ -469,7 +469,7 @@ export const zh: Messages = {
         text: (name: string) => `集群已停止响应。执行后，${name} 将成为 etcd 的唯一成员，集群以其现有的 etcd 数据继续运行。`,
         submit: (name: string) => `以 ${name} 恢复集群`, looking: '正在检查集群状态'
     },
-    activity: {anyway: (what: string) => `仍要${what}`, title: '操作记录', running: '正在执行', past: '历史记录', none: '当前没有正在执行的操作', noneText: '添加、移除或重建节点以及迁移存储卷等耗时操作将在此处显示进度，并保留历史记录。', by: (name: string) => `操作人：${name}`, supervisor: 'k3nest', command: 'k3nest 命令行', cancel: '撤销', steps: '步骤', log: '日志', noLog: '暂无日志', stopped: '操作已停止，请选择后续处理方式。',
+    activity: {anyway: (what: string) => `仍要${what}`, title: '操作记录', running: '正在执行', past: '历史记录', none: '当前没有正在执行的操作', noneText: '添加、移除或重建节点以及迁移存储卷等耗时操作将在此处显示进度，并保留历史记录。', by: (name: string) => `操作人：${name}`, supervisor: 'K3Nest', command: 'K3Nest 命令行', cancel: '撤销', steps: '步骤', log: '日志', noLog: '暂无日志', stopped: '操作已停止，请选择后续处理方式。',
         choice: {continue: '继续', retry: '重试', restore: '恢复原状', force: '强制继续', cancel: '取消操作'},
         restoreText: '已执行的步骤将被撤销。', forceText: {WAIT_BUDGET: '忽略干扰预算（PodDisruptionBudget），直接删除上述容器组。', WAIT_PODS: '不再等待容器组终止，直接执行后续步骤。', WAIT_NEW_LOSSES: '上述数据将永久丢失。', WAIT_MOVE_START: '原节点上的数据将被删除，且无法恢复。', other: '跳过等待，直接执行后续步骤。'}},
     settings: {
@@ -479,7 +479,7 @@ export const zh: Messages = {
         look: '外观', theme: '主题', system: '跟随系统', light: '浅色', dark: '深色', language: '语言', transparency: '透明效果', transparencyNote: '导航栏和菜单以半透明方式显示', keys: '单键快捷键',
         k3s: 'k3s 下载源', k3sGithub: 'GitHub', k3sMirror: '国内镜像站', k3sCustom: '自定义地址', k3sUrl: '下载地址', k3sUrlNote: '文件须与 k3s 在 GitHub 发布的文件相同，并位于“下载地址/版本/文件名”。', k3sUrlWrong: '请输入以 http:// 或 https:// 开头的地址，不含用户名和密码',
         k3sNote: '安装节点时，尚未缓存的 k3s 文件将从此处下载，并按该来源公布的校验值进行校验。更改仅对新的下载生效，正在进行的下载不受影响。', k3sSave: '保存', k3sSaved: 'k3s 下载源已保存',
-        keysNote: '例如按 / 筛选，按 ? 显示快捷键列表', about: '关于 k3nest', aboutText: '在单个容器中运行的多节点 k3s 集群', licences: '第三方软件许可', licencesCount: (count: number) => `共 ${count} 个软件包`, licencesMain: '主要组件', licencesAll: '全部软件包', licencesSystem: '系统组件', licencesSystemNote: '许可证全文位于容器内的 /usr/share/doc。', licencesDownloaded: '首次启动时下载', licencesVarious: '多种许可证', licencesLost: '许可证列表加载失败'
+        keysNote: '例如按 / 筛选，按 ? 显示快捷键列表', about: '关于 K3Nest', aboutText: '在单个容器中运行的多节点 k3s 集群', licences: '第三方软件许可', licencesCount: (count: number) => `共 ${count} 个软件包`, licencesMain: '主要组件', licencesAll: '全部软件包', licencesSystem: '系统组件', licencesSystemNote: '许可证全文位于容器内的 /usr/share/doc。', licencesDownloaded: '首次启动时下载', licencesVarious: '多种许可证', licencesLost: '许可证列表加载失败'
     },
     pages: {
         gone: '页面不存在', goneText: '请检查访问地址是否正确。'
@@ -569,7 +569,7 @@ export const zh: Messages = {
         kinds: {Service: 'Service', HTTPRoute: 'HTTP 路由', GRPCRoute: 'gRPC 路由', TLSRoute: 'TLS 路由', TCPRoute: 'TCP 路由', UDPRoute: 'UDP 路由', Ingress: '应用路由', HorizontalPodAutoscaler: '自动伸缩', PersistentVolumeClaim: '存储卷声明'} as Record<string, string>,
         left: '不包含的内容', secrets: 'Secret 不会写入文件，请在目标命名空间中另行创建：', accounts: '服务账号及其权限不会写入文件：', given: '命名空间、集群 IP 和节点端口不会写入文件，由目标集群重新分配。', data: '存储卷声明仅导出其设置，不包含存储卷中的数据。',
         go: (count: number) => `导出 ${count} 个资源`, saved: (count: number) => `已导出 ${count} 个资源`, lost: (names: string) => `以下资源被引用但不存在，未能导出：${names}`,
-        head: (namespace: string, time: string) => `由 k3nest 导出，原命名空间：${namespace}，时间：${time}`, noSecrets: (names: string) => `未包含的 Secret：${names}`, noAccounts: (names: string) => `未包含的服务账号：${names}`
+        head: (namespace: string, time: string) => `由 K3Nest 导出，原命名空间：${namespace}，时间：${time}`, noSecrets: (names: string) => `未包含的 Secret：${names}`, noAccounts: (names: string) => `未包含的服务账号：${names}`
     },
     images: {
         about: '同时修改多个工作负载', title: '调整镜像版本', text: '同时修改多个工作负载的镜像，确认后统一提交。', none: '该命名空间中没有可调整镜像的工作负载', find: '筛选', findHint: '名称、容器或镜像', picked: '仅显示所选的工作负载。', all: '显示全部',
@@ -627,7 +627,7 @@ export const zh: Messages = {
         which: '选择容器', none: '没有正在运行的容器', noneText: '仅能在正在运行的容器中打开终端。'
     },
     usage: {
-        title: '用量变化', note: '每 30 秒记录一次，最多保留 6 小时；k3nest 重启后，此前的记录不再保留。', none: '暂无历史数据', unmeasured: '未测得', cpu: 'CPU', memory: '内存', request: '请求', limit: '限制', capacity: '容量',
+        title: '用量变化', note: '每 30 秒记录一次，最多保留 6 小时；K3Nest 重启后，此前的记录不再保留。', none: '暂无历史数据', unmeasured: '未测得', cpu: 'CPU', memory: '内存', request: '请求', limit: '限制', capacity: '容量',
         summary: (label: string, span: string, low: string, high: string, now: string) => `${label}，最近 ${span}：最低 ${low}，最高 ${high}，当前 ${now}`
     },
     pod: {
@@ -661,7 +661,7 @@ export const zh: Messages = {
         changed: '读取后该对象已发生变化', again: '重新读取', gone: '该对象已不存在',
         command: '命令', args: '参数', ports: '端口', requests: '资源请求', limits: '资源限制', environment: '环境变量', mounts: '挂载', from: (what: string) => `来自 ${what}`, pull: '拉取策略', pod: '单个容器组'
     },
-    broken: {title: '该部分内容无法显示', chunk: '页面资源加载失败。k3nest 可能已更新，或连接已中断。', again: '重试', reload: '重新加载页面'},
+    broken: {title: '该部分内容无法显示', chunk: '页面资源加载失败。K3Nest 可能已更新，或连接已中断。', again: '重试', reload: '重新加载页面'},
     sign: {
         title: '登录', name: '用户名', password: '密码', go: '登录', busy: '正在登录', show: '显示密码', hide: '隐藏密码', capsLock: '大写锁定已开启',
         forgotten: '忘记密码？',
@@ -673,10 +673,10 @@ export const zh: Messages = {
         broken: '账号数据无法读取，仍可通过一次性链接登录',
         ended: '会话已结束', endedText: (name: string) => `请以 ${name} 重新登录，以继续当前操作。使用其他账号登录将返回首页。`,
         certificate: '浏览器提示证书不受信任？',
-        certificateText: 'k3nest 使用自签名证书。在本设备上安装并信任 k3nest 的根证书后，浏览器将不再提示。在 iPhone 上，实时数据也需要信任该证书。',
+        certificateText: 'K3Nest 使用自签名证书。在本设备上安装并信任 K3Nest 的根证书后，浏览器将不再提示。在 iPhone 上，实时数据也需要信任该证书。',
         certificateGet: '下载根证书（ca.crt）',
         plain: '当前连接未加密，密码可能被同一网络中的其他人截获。',
-        waiting: 'k3nest 无响应', waitingText: '系统将每隔数秒自动重试。'
+        waiting: 'K3Nest 无响应', waitingText: '系统将每隔数秒自动重试。'
     },
     enter: {
         title: '一次性链接', looking: '正在验证链接', without: '请通过一次性链接访问此页面', withoutText: '请在运行容器的主机上执行以下命令，生成一次性链接。', expires: (time: string) => `该链接仅可使用一次，有效期至 ${time}。`,
@@ -693,6 +693,6 @@ export const zh: Messages = {
         emergency: '应急会话', left: (span: string) => `剩余 ${span}`, end: '结束会话',
         idle: (span: string) => `长时间未操作，会话将在 ${span}后结束`, stay: '保持登录',
         whole: (span: string) => `会话将在 ${span}后到期，届时需要重新登录`,
-        outdated: 'k3nest 已更新', reload: '重新加载页面'
+        outdated: 'K3Nest 已更新', reload: '重新加载页面'
     }
 }
