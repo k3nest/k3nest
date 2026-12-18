@@ -38,7 +38,9 @@ export const OFFERED: readonly HelmRepository[] = [
     {name: 'csi-driver-smb', url: 'https://raw.githubusercontent.com/kubernetes-csi/csi-driver-smb/master/charts'},
     {name: 'longhorn', url: 'https://charts.longhorn.io'},
     //The snapshot controller and its definitions, for the add-on Volume snapshots
-    {name: 'piraeus', url: 'https://piraeus.io/helm-charts/'}
+    {name: 'piraeus', url: 'https://piraeus.io/helm-charts/'},
+    //For the add-on Usage, where a cluster k3nest connects to has no metrics-server
+    {name: 'metrics-server', url: 'https://kubernetes-sigs.github.io/metrics-server/'}
 ]
 
 /**

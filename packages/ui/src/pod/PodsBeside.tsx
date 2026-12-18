@@ -11,7 +11,7 @@ import {setQuery, useQuery} from '../lib/address'
 import {belowHere} from '../lib/room'
 import {useScreen} from '../lib/size'
 import s from '../views/WorkloadPage.module.css'
-import {PodCards} from './PodCards'
+import {PodCards, PodRows} from './PodCards'
 import {PodDetail} from './PodDetail'
 import {PodLog} from './PodLog'
 import {logOf} from './steps'
@@ -60,7 +60,8 @@ export function PodsBeside({namespace, name, owner, title, pods, objects, usage,
             <div className={s.beside}>
                 <section className={s.box} data-many={many || undefined}>
                     <h2>{title}</h2>
-                    <PodCards many={many} namespace={namespace} pods={pods} objects={objects} usage={usage} versions={versions} workload={name} chosen={beside ? chosen?.name : undefined} onChoose={beside ? (pod: string) => setQuery({pod}) : undefined}/>
+                    {beside ? <PodRows namespace={namespace} pods={pods} objects={objects} usage={usage} versions={versions} workload={name} chosen={chosen?.name} onChoose={(pod: string) => setQuery({pod})}/>
+                        : <PodCards namespace={namespace} pods={pods} objects={objects} usage={usage} versions={versions} workload={name}/>}
                 </section>
                 {children}
             </div>

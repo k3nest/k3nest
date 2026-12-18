@@ -18,6 +18,7 @@ import {helmApi} from './helm'
 import {setBrand} from './brand'
 import {connectCluster, credentialsApi} from './credentials'
 import {lanApi} from './lan'
+import {usageApi} from './usage'
 import {releasesApi} from './releases'
 import {usersApi} from './users'
 import {tailnetApi} from './tailnet'
@@ -259,6 +260,8 @@ class Live implements Source {
     public releases = releasesApi
 
     public lan = lanApi
+
+    public usage = usageApi
 
     public credentials = credentialsApi
 

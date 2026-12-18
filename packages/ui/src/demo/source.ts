@@ -1,4 +1,7 @@
 import type {NodeView, Operation, Plan, Reason, StructureChange, StructurePlan} from 'shared'
+import type {UsageHistory} from 'shared/usage'
+import type {UsageApi} from '../data/history'
+import {madeHistory, podMeasures} from './usage'
 import type {StructureApi} from '../structure/api'
 import {permissionsOf, type Permission} from 'shared/access'
 import {
@@ -184,6 +187,17 @@ class Demonstration implements Source {
     }
 
     public machines = demoMachines
+
+    /**
+     * Made up around the usage of now: the sample has no past
+     */
+    public usage: UsageApi = {
+        pods: async (namespace: string, since: number | undefined): Promise<UsageHistory> => {
+            const data: ClusterData = this.#of(namespace)
+            return madeHistory(this.#until(), podMeasures((data.podMetrics ?? []).filter(({metadata}: KubeObject) => metadata.namespace === namespace), data.pods ?? []), since)
+        },
+        nodes: async (since: number | undefined): Promise<UsageHistory> => madeHistory(this.#until(), new Map(Object.entries(this.#snapshot.load).flatMap(([name, {cpu, memory}]: [string, NodeLoad]) => cpu === undefined || memory === undefined ? [] : [[name, {cpu, memory}]])), since)
+    }
 
     public structure: StructureApi = {
         plan: async (changes: StructureChange[]): Promise<StructurePlan> => {

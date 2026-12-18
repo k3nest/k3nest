@@ -1,13 +1,14 @@
 'use client'
 
 import {useState, type ReactNode} from 'react'
-import {AppWindow, History, ScrollText, SquareTerminal, Trash2} from 'lucide-react'
+import {AppWindow, ChevronRight, History, ScrollText, SquareTerminal, Trash2} from 'lucide-react'
 import type {Reason} from 'shared'
 import {quantityOf, reasonOfWarning, type KubeObject, type Mark, type PodView} from 'shared/health'
 import {reasonOf} from '../api/http'
 import type {ListState} from '../data/list'
 import {orders, useList, useReachable, useRight} from '../data/store'
 import {useUsage, type PodUse, type Used} from '../data/usage'
+import {cx} from '../lib/cx'
 import {Link} from '../lib/Link'
 import {useScreen} from '../lib/size'
 import {useWords, type Words} from '../i18n'
@@ -20,6 +21,7 @@ import {Push} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
 import {nodeHref, podHref} from '../shell/nav'
 import {tell} from '../shell/notice'
+import {PodHistory} from './PodHistory'
 import s from './PodDetail.module.css'
 
 interface Ended {
@@ -113,19 +115,27 @@ function Usage({used, container}: { used: Used | undefined, container: Container
 /**
  * One container: how it is, what it uses, and where one goes from it. What it is made of is folded away
  */
-function ContainerCard({container, init, status, volumes, namespace, used, onLogs, onTerminal}: { container: Container, init: boolean, status: Status | undefined, volumes: Volume[], namespace: string, used: Used | undefined } & PodSteps) {
+function ContainerCard({container, init, status, volumes, namespace, used, brief, onLogs, onTerminal}: { container: Container, init: boolean, status: Status | undefined, volumes: Volume[], namespace: string, used: Used | undefined, brief: boolean } & PodSteps) {
     const {t, format} = useWords()
     const {running, waiting, terminated} = status?.state ?? {}
     const last: Ended | undefined = status?.lastState?.terminated
+    //Among many, one that is all right is a line until somebody opens it. One with a trouble is open
+    const [open, setOpen] = useState<boolean>(!brief || !status || markOf(status) !== 'ok')
     const ending = ({reason, exitCode, finishedAt}: Ended): ReactNode => <>{[reason, exitCode === undefined ? '' : t.pod.code(exitCode)].filter(Boolean).join(' · ')}{finishedAt ? <> · <Age at={finishedAt} form="ago"/></> : null}</>
+    const top: ReactNode = (
+        <>
+            {status ? <StatusMark mark={markOf(status)} size={15}/> : null}
+            <h4>{container.name}</h4>
+            {init ? <span className={s.tag}>{t.change.init}</span> : null}
+            <span className={s.state}>{running ? <>{status?.ready === false && !init ? `${t.pod.notReady} · ` : ''}{t.pod.running}{running.startedAt ? <> · <Age at={running.startedAt}/></> : null}</> : terminated ? <>{t.pod.ended} · {ending(terminated)}</> : waiting ? <>{t.pod.waiting}{waiting.reason ? ` · ${waiting.reason}` : ''}</> : null}</span>
+            {brief && !open && used ? <span className={cx(s.state, 'num')}>{t.pod.cpu} {format.cpu(used.cpu)} · {t.pod.memory} {format.bytes(used.memory)}</span> : null}
+            {brief ? <ChevronRight size={15} strokeWidth={2} className={s.turn} data-open={open || undefined} aria-hidden/> : null}
+        </>
+    )
+    if (brief && !open) return <article className={s.container} data-brief aria-label={container.name}><header><button type="button" className={cx('ctl', s.opener)} aria-expanded={false} onClick={() => setOpen(true)}>{top}</button></header></article>
     return (
         <article className={s.container} aria-label={container.name}>
-            <header>
-                {status ? <StatusMark mark={markOf(status)} size={15}/> : null}
-                <h4>{container.name}</h4>
-                {init ? <span className={s.tag}>{t.change.init}</span> : null}
-                <span className={s.state}>{running ? <>{status?.ready === false && !init ? `${t.pod.notReady} · ` : ''}{t.pod.running}{running.startedAt ? <> · <Age at={running.startedAt}/></> : null}</> : terminated ? <>{t.pod.ended} · {ending(terminated)}</> : waiting ? <>{t.pod.waiting}{waiting.reason ? ` · ${waiting.reason}` : ''}</> : null}</span>
-            </header>
+            <header>{brief ? <button type="button" className={cx('ctl', s.opener)} aria-expanded onClick={() => setOpen(false)}>{top}</button> : top}</header>
             <p className={s.image}><code>{container.image}</code></p>
             {waiting?.message ? <p className={s.message}>{waiting.message}</p> : null}
             {last || status?.restartCount ? <p className={s.last}><span className="num">{t.workload.restarts(status?.restartCount ?? 0)}</span>{last ? <span>{t.pod.before}{format.colon}{ending(last)}</span> : null}</p> : null}
@@ -200,7 +210,8 @@ export function PodDetail({object, view, owner, head, ...steps}: { object: KubeO
     const {phase = 'Unknown', podIP, hostIP, qosClass, startTime, containerStatuses = [], initContainerStatuses = []} = (object.status ?? {}) as { phase?: string, podIP?: string, hostIP?: string, qosClass?: string, startTime?: string, containerStatuses?: Status[], initContainerStatuses?: Status[] }
     const states: Status[] = [...containerStatuses, ...initContainerStatuses]
     const used: PodUse | undefined = useUsage(phase === 'Running' ? namespace : undefined).get(name)
-    const card = (container: Container, init: boolean): ReactNode => <ContainerCard key={`${init}/${container.name}`} container={container} init={init} status={states.find((each: Status) => each.name === container.name)} volumes={volumes} namespace={namespace} used={used?.containers[container.name]} {...steps}/>
+    const brief: boolean = containers.length + initContainers.length > 2
+    const card = (container: Container, init: boolean): ReactNode => <ContainerCard key={`${init}/${container.name}`} container={container} init={init} status={states.find((each: Status) => each.name === container.name)} volumes={volumes} namespace={namespace} used={used?.containers[container.name]} brief={brief} {...steps}/>
     const {size, short} = useScreen()
     const fill: boolean = size !== 'compact' && size !== 'medium' && !short
     const happened: ReactNode = <Happened namespace={namespace} name={name} fill={fill} onEvents={steps.onEvents}/>
@@ -226,6 +237,7 @@ export function PodDetail({object, view, owner, head, ...steps}: { object: KubeO
                     {qosClass ? fact(t.pod.qos, qosClass) : null}
                     {serviceAccountName ? fact(t.pod.account, <code>{serviceAccountName}</code>) : null}
                 </dl>
+                {phase === 'Running' ? <PodHistory object={object}/> : null}
                 <div className={s.containers}>{containers.map((container: Container) => card(container, false))}{initContainers.map((container: Container) => card(container, true))}</div>
             </div>
             {fill ? happened : null}

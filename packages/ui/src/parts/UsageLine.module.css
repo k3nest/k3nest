@@ -1,0 +1,83 @@
+.chart {
+    position: relative;
+    min-width: 0;
+    border-radius: var(--r-sm);
+    outline-offset: 2px;
+}
+
+.chart svg {
+    display: block;
+    overflow: visible;
+    touch-action: pan-y;
+}
+
+.grid {
+    stroke: var(--line);
+    stroke-width: 1;
+}
+
+.tick {
+    fill: var(--text-3);
+    font: var(--t-small);
+    font-variant-numeric: tabular-nums;
+}
+
+.reference {
+    stroke: var(--text-3);
+    stroke-width: 1.5;
+    stroke-dasharray: 6 4;
+}
+
+.area {
+    fill: var(--progress);
+    fill-opacity: .1;
+}
+
+.line {
+    fill: none;
+    stroke: var(--progress);
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+
+.cross {
+    stroke: var(--text-2);
+    stroke-width: 1;
+}
+
+.dot {
+    fill: var(--progress);
+    stroke: var(--surface);
+    stroke-width: 2;
+}
+
+.tip {
+    position: absolute;
+    top: -6px;
+    z-index: 1;
+    display: grid;
+    gap: 1px;
+    padding: 4px 8px;
+    border-radius: var(--r-sm);
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--line-2), 0 4px 12px rgb(0 0 0 / .12);
+    color: var(--text);
+    font: var(--t-small);
+    white-space: nowrap;
+    transform: translate(-50%, -100%);
+    pointer-events: none;
+}
+
+.tip small {
+    color: var(--text-3);
+}
+
+.chart[data-compact] .tip {
+    top: -2px;
+}
+
+.none {
+    color: var(--text-3);
+    font: var(--t-small);
+}

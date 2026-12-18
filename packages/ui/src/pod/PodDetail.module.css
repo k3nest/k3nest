@@ -362,3 +362,74 @@
 .bad {
     color: var(--bad-text);
 }
+
+/* What it used over the last hours: two lines beside each other, below each other where there is no room */
+.histories {
+    display: grid;
+    gap: 8px;
+    padding: 4px 12px 12px;
+}
+
+.histories h4 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+    font: var(--t-name);
+}
+
+.histories h4 small {
+    color: var(--text-3);
+    font: var(--t-small);
+}
+
+.histories .pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 8px 20px;
+}
+
+.history {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+}
+
+.history > small {
+    color: var(--text-2);
+    font: var(--t-small);
+}
+
+/* Among many containers, the line that opens and closes one */
+.opener {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    min-width: 0;
+    margin: -4px -6px;
+    padding: 4px 6px;
+    border-radius: var(--r-sm);
+    color: var(--text);
+    text-align: left;
+}
+
+.opener:hover {
+    background: var(--hover);
+}
+
+.opener:active {
+    background: var(--pressed);
+}
+
+.turn {
+    flex: none;
+    margin-left: auto;
+    color: var(--text-3);
+    transition: transform var(--t-control) var(--ease-spring);
+}
+
+.turn[data-open] {
+    transform: rotate(90deg);
+}

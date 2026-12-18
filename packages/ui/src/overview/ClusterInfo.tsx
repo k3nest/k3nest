@@ -39,16 +39,18 @@ export function ClusterInfo() {
     const drivers: ListState = useList({path: pathOfKind(KINDS.csiDrivers)})
     const definitions: ListState = useList({path: pathOfKind(KINDS.definitions), fieldSelector: `metadata.name=${SNAPSHOT_DEFINITION}`})
     const namespaces: ListState = useList({path: pathOfKind(KINDS.namespaces)})
+    const metrics: ListState = useList({path: '/apis/metrics.k8s.io/v1beta1/nodes', every: 60_000, rank: 3})
     const outside: boolean = !!useOutside()
     const addons: string[] | undefined = useMemo(() => {
         if (!entries.items || !drivers.items || !definitions.items) return undefined
         const present: Present = {
             ingressControllers: new Set(entries.items.map(({spec}: KubeObject) => String(spec?.controller ?? ''))),
             csiDrivers: new Set(drivers.items.map(({metadata}: KubeObject) => metadata.name)),
-            definitions: new Set(definitions.items.map(({metadata}: KubeObject) => metadata.name))
+            definitions: new Set(definitions.items.map(({metadata}: KubeObject) => metadata.name)),
+            metricsApi: !!metrics.items
         }
-        return ADDONS.filter((addon: Addon) => isThere(addon, present)).map(({id}: Addon) => id === 'traefik' || id === 'snapshots' ? t.addons.of[id].name : t.storage.driverOf[id].name)
-    }, [entries.items, drivers.items, definitions.items, t])
+        return ADDONS.filter((addon: Addon) => isThere(addon, present)).map(({id}: Addon) => id === 'traefik' || id === 'snapshots' || id === 'metrics' ? t.addons.of[id].name : t.storage.driverOf[id].name)
+    }, [entries.items, drivers.items, definitions.items, metrics.items, t])
     //It is as old as the cluster: Kubernetes makes it first
     const made: string | undefined = namespaces.items?.find(({metadata}: KubeObject) => metadata.name === 'kube-system')?.metadata.creationTimestamp
     const architectures: string[] = [...new Set(nodes.map(({architecture}: NodeView) => architecture))].filter(Boolean).sort()

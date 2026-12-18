@@ -6,10 +6,12 @@ import {askFor} from '../change/asked'
 import {scalerOf, scalerView, type ScalerView} from '../change/scaler'
 import type {ListState} from '../data/list'
 import {useList, useReachable, useRight} from '../data/store'
+import {useHistory, workloadUsage} from '../data/history'
 import {claimOf, type Claim, type PodUse, type Used} from '../data/usage'
 import {useWords} from '../i18n'
 import {PodCells} from '../parts/PodCells'
 import {Push} from '../parts/Push'
+import {LEAST, UsageLine} from '../parts/UsageLine'
 import {StatusMark} from '../parts/StatusMark'
 import s from './Strip.module.css'
 
@@ -26,6 +28,9 @@ export function Strip({workload: one, template, usage, may}: { workload: Workloa
     const found: KubeObject | undefined = scalerOf(scalers.items, one)
     const scaler: ScalerView | undefined = found && scalerView(found)
     const measured: PodUse[] = one.pods.flatMap(({name}) => usage.get(name) ?? [])
+    //Of all its pods over the last hours, also those that are gone
+    const history = useHistory(one.namespace)
+    const past = history && workloadUsage(history, one.kind, one.name)
     const use = (of: keyof Used, title: string, text: (value: number) => string): ReactNode => {
         const sum: number = measured.reduce((total: number, each: PodUse) => total + each[of], 0)
         const [request, limit] = [claimOf(template, 'requests', of), claimOf(template, 'limits', of)]
@@ -40,6 +45,7 @@ export function Strip({workload: one, template, usage, may}: { workload: Workloa
                     <>
                         <p className={s.value}><b className="num">{text(sum)}</b>{share === undefined ? null : <i className={s.share} data-high={most === limit && share >= .9 || undefined} aria-hidden><i style={{width: `${Math.min(100, Math.round(share * 100))}%`}}/></i>}</p>
                         <p className={s.sub}>{request || limit ? [say(request, t.running.request), say(limit, t.running.limit), request?.open || limit?.open ? t.running.partly : ''].filter(Boolean).join(' · ') : t.running.unset}</p>
+                        {history && past ? <UsageLine compact label={title} at={history.at} values={past[of]} every={history.every} text={text} least={LEAST[of]}/> : null}
                     </>
                 ) : <p className={s.sub}>{t.running.unknown}</p>}
             </section>

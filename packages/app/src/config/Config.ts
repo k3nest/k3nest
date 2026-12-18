@@ -11,6 +11,7 @@ import {CredentialController} from '../controllers/CredentialController.js'
 import {HealthController} from '../controllers/HealthController.js'
 import {HelmController} from '../controllers/HelmController.js'
 import {LanController} from '../controllers/LanController.js'
+import {UsageController} from '../controllers/UsageController.js'
 import {NodeController} from '../controllers/NodeController.js'
 import {OperationController} from '../controllers/OperationController.js'
 import {ReleaseController} from '../controllers/ReleaseController.js'
@@ -105,7 +106,7 @@ export function config(options: SupervisorOptions = {}): ApplicationOptions {
             }),
             ...webComponents({port: port, storage: storage, run: run, cluster: cluster, netPrefix: process.env.NET_PREFIX || '10.89.0'}, process.env),
             entrypoint: buildEntrypoints({
-                controllers: [HealthController, withNodes ? ClusterController : StatusController, ...(withNodes ? [NodeController, OperationController, TailnetController] : []), ...(cluster ? [ReleaseController, LanController] : []), ...(cluster || kube ? [HelmController, CredentialController] : []), ...webControllers],
+                controllers: [HealthController, withNodes ? ClusterController : StatusController, ...(withNodes ? [NodeController, OperationController, TailnetController] : []), ...(cluster ? [ReleaseController, LanController] : []), ...(cluster || kube ? [HelmController, CredentialController, UsageController] : []), ...webControllers],
                 httpActionGroups: REQUIREMENTS,
                 //The UI and its API. Nothing in it listens by itself: see Front
                 http: uiEntrypoint(),
@@ -122,7 +123,7 @@ export function config(options: SupervisorOptions = {}): ApplicationOptions {
             'controlToken',
             ...(cluster ? ['seedServer', 'imageCache'] : []),
             //helm offers its repositories once it is there: before anybody opens a page of it
-            ...(cluster || kube ? ['gateway', 'helm'] : []),
+            ...(cluster || kube ? ['gateway', 'helm', 'usageHistory'] : []),
             ...(cluster ? ['nodeTopics', 'nodeTerminals'] : []),
             'entrypoint',
             ...(cluster ? ['reconciler'] : [])

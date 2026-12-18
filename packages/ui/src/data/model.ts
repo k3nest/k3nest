@@ -19,6 +19,7 @@ import type {Brand} from 'shared/brand'
 import type {ReleasesApi} from '../settings/model'
 import type {TailnetApi} from '../tailnet/model'
 import type {LanApi} from '../nodes/lan'
+import type {UsageApi} from './history'
 import type {MachinesApi} from '../nodes/machines'
 import type {StructureApi} from '../structure/api'
 
@@ -341,6 +342,10 @@ export interface Source {
      * The addresses of the virtual machines in the local network, where the supervisor has any
      */
     readonly lan?: LanApi
+    /**
+     * What pods and nodes have used over the last hours, where the supervisor keeps it
+     */
+    readonly usage?: UsageApi
     /**
      * External machines, where the supervisor has nodes
      */

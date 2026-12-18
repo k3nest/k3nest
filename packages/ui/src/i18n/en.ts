@@ -183,13 +183,14 @@ export const en = {
     addons: {
         text: 'Components that can be installed in the cluster, by kind. They are installed with Helm, with values filled in for this cluster, which can be seen and changed before anything is done; they are upgraded and uninstalled in Helm.',
         textOthers: 'Components that can be installed in the cluster, and whether they are. Administrators install them.',
-        kinds: {ingress: 'Ingress controllers', storage: 'Storage drivers', snapshots: 'Volume snapshots'} as Record<'ingress' | 'storage' | 'snapshots', string>,
+        kinds: {ingress: 'Ingress controllers', storage: 'Storage drivers', snapshots: 'Volume snapshots', metrics: 'Resource metrics'} as Record<'ingress' | 'storage' | 'snapshots' | 'metrics', string>,
         kindText: {
             ingress: 'Takes HTTP and HTTPS requests from outside the cluster and passes them on as the Ingresses say.',
             storage: 'Gives storage outside the cluster, or the disks of the nodes, to persistent volume claims.',
-            snapshots: 'Takes snapshots of persistent volume claims, from which new claims can be restored. NFS and Longhorn take them, SMB and the local directory do not. A snapshot stays on the same storage as its data, and is no backup.'
-        } as Record<'ingress' | 'storage' | 'snapshots', string>,
-        of: {traefik: {name: 'Traefik', text: 'Comes with k3s, and is installed without the internet.'}, snapshots: {name: 'Snapshot controller', text: 'The definitions and the controller of volume snapshots. Snapshots stay when it is uninstalled.'}} as Record<'traefik' | 'snapshots', { name: string, text: string }>,
+            snapshots: 'Takes snapshots of persistent volume claims, from which new claims can be restored. NFS and Longhorn take them, SMB and the local directory do not. A snapshot stays on the same storage as its data, and is no backup.',
+            metrics: 'Collects the current CPU and memory usage of nodes and pods. Usage on the pages, usage over time and autoscaling on CPU or memory depend on it.'
+        } as Record<'ingress' | 'storage' | 'snapshots' | 'metrics', string>,
+        of: {traefik: {name: 'Traefik', text: 'Comes with k3s, and is installed without the internet.'}, snapshots: {name: 'Snapshot controller', text: 'The definitions and the controller of volume snapshots. Snapshots stay when it is uninstalled.'}, metrics: {name: 'metrics-server', text: 'Included in k3s. Install it here if the cluster lacks it.'}} as Record<'traefik' | 'snapshots' | 'metrics', { name: string, text: string }>,
         manage: 'Manage in Helm', manageIt: 'Manage', go: 'Install it on the page Add-ons'
     },
     snapshots: {
@@ -587,8 +588,12 @@ export const en = {
         serial: 'Serial log', serialText: 'The latest output of the serial line of this machine. It stays available when Kubernetes or the network is down, and is cleared at each start of the machine.', shellText: (user: string) => `You are signed in to the node as ${user} and can use sudo. Opening and closing a terminal is recorded in the audit log.`, start: 'Open a terminal',
         which: 'Select a container', none: 'No container is running', noneText: 'A terminal can only be opened in a running container.'
     },
+    usage: {
+        title: 'Usage over time', note: 'Recorded every 30 s and kept for 6 hours. Cleared when k3nest restarts.', none: 'No history yet', unmeasured: 'Not measured', cpu: 'CPU', memory: 'Memory', request: 'Request', limit: 'Limit', capacity: 'Capacity',
+        summary: (label: string, span: string, low: string, high: string, now: string) => `${label}, last ${span}: lowest ${low}, highest ${high}, now ${now}`
+    },
     pod: {
-        detail: (name: string) => `Details of pod ${name}`, choose: 'Select a pod', page: 'Open on its own page', events: 'Related events', allEvents: 'Show all events', node: 'Node', ip: 'Pod IP', phase: 'Status', qos: 'QoS class', account: 'Service account', started: 'Started', owner: 'Workload',
+        sort: 'Column headings, sortable by CPU or memory', name: 'Name', age: 'Age', detail: (name: string) => `Details of pod ${name}`, choose: 'Select a pod', page: 'Open on its own page', events: 'Related events', allEvents: 'Show all events', node: 'Node', ip: 'Pod IP', phase: 'Status', qos: 'QoS class', account: 'Service account', started: 'Started', owner: 'Workload',
         phases: {Pending: 'Pending', Running: 'Running', Succeeded: 'Succeeded', Failed: 'Failed', Unknown: 'Unknown'} as Record<string, string>, leaving: 'Terminating',
         running: 'Running', waiting: 'Waiting', ended: 'Terminated', notReady: 'Not ready', code: (code: number) => `exit code ${code}`, before: 'Last termination',
         containersReady: (ready: number, total: number) => `${ready}/${total} containers ready`, usage: 'Current usage', cpu: 'CPU', memory: 'Memory', settings: 'Configuration', previous: 'Previous run',

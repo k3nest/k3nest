@@ -39,12 +39,15 @@ export function AddonsPage() {
     const classes: ListState = useList({path: pathOfKind(KINDS.ingressClasses)})
     const drivers: ListState = useList({path: pathOfKind(KINDS.csiDrivers)})
     const definitions: ListState = useList({path: pathOfKind(KINDS.definitions), fieldSelector: `metadata.name=${SNAPSHOT_DEFINITION}`})
+    //Everybody may read them: whether they answer says whether something serves them
+    const metrics: ListState = useList({path: '/apis/metrics.k8s.io/v1beta1/nodes', every: 60_000, rank: 3})
     const present: Present = useMemo(() => ({
         ingressControllers: new Set((classes.items ?? []).map(({spec}: KubeObject) => String(spec?.controller ?? ''))),
         csiDrivers: new Set((drivers.items ?? []).map(({metadata}: KubeObject) => metadata.name)),
-        definitions: new Set((definitions.items ?? []).map(({metadata}: KubeObject) => metadata.name))
-    }), [classes.items, drivers.items, definitions.items])
-    const known: boolean = !!classes.items && !!drivers.items && !!definitions.items
+        definitions: new Set((definitions.items ?? []).map(({metadata}: KubeObject) => metadata.name)),
+        metricsApi: !!metrics.items
+    }), [classes.items, drivers.items, definitions.items, metrics.items])
+    const known: boolean = !!classes.items && !!drivers.items && !!definitions.items && (!!metrics.items || !!metrics.reason)
     //The other pages lead to a kind of them
     useEffect(() => {
         if (!known || !location.hash) return
@@ -55,7 +58,7 @@ export function AddonsPage() {
     const card = (addon: Addon): ReactNode => {
         const {id, chart, namespace, values} = addon
         const there: boolean = isThere(addon, present)
-        const {name, text} = id === 'traefik' || id === 'snapshots' ? t.addons.of[id] : t.storage.driverOf[id]
+        const {name, text} = id === 'traefik' || id === 'snapshots' || id === 'metrics' ? t.addons.of[id] : t.storage.driverOf[id]
         return (
             <li key={id} className={s.driver}>
                 <div><b>{name}</b><p>{text}</p></div>

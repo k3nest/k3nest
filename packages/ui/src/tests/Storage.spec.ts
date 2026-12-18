@@ -76,9 +76,10 @@ describe('snapshots', () => {
 describe('the add-ons', () => {
     it('are known to be there by a sign, whoever installed them', async () => {
         const {ADDONS, isThere} = await import('../addons/catalogue.ts')
-        const present = {ingressControllers: new Set(['traefik.io/ingress-controller']), csiDrivers: new Set(['nfs.csi.k8s.io']), definitions: new Set<string>()}
+        const present = {ingressControllers: new Set(['traefik.io/ingress-controller']), csiDrivers: new Set(['nfs.csi.k8s.io']), definitions: new Set<string>(), metricsApi: false}
         assert.deepEqual(ADDONS.filter((one) => isThere(one, present)).map(({id}) => id), ['traefik', 'nfs'])
-        assert.deepEqual(ADDONS.map(({id, kind}) => `${kind}/${id}`), ['ingress/traefik', 'storage/nfs', 'storage/smb', 'storage/longhorn', 'snapshots/snapshots'])
+        assert.deepEqual(ADDONS.filter((one) => isThere(one, {...present, metricsApi: true})).map(({id}) => id), ['traefik', 'nfs', 'metrics'])
+        assert.deepEqual(ADDONS.map(({id, kind}) => `${kind}/${id}`), ['ingress/traefik', 'storage/nfs', 'storage/smb', 'storage/longhorn', 'snapshots/snapshots', 'metrics/metrics'])
         assert.equal(ADDONS.find(({id}) => id === 'snapshots')!.values!(1), 'keepCRDs: true\n')
     })
 })

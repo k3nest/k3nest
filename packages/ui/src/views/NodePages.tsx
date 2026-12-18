@@ -38,6 +38,7 @@ import {Page} from '../shell/Page'
 import {runningHref} from '../shell/nav'
 import {TailnetPart} from '../tailnet/TailnetPart'
 import {OperationLine} from './ActivityPage'
+import {NodeHistory} from '../pod/PodHistory'
 import s from './NodePages.module.css'
 
 const NodeShell = lazy(() => import('../terminal/NodeTerminal').then(({NodeShell: view}) => ({default: view})))
@@ -146,6 +147,7 @@ function One({name}: { name: string }) {
                                 <section className={s.box}>
                                     <h2>{t.nodes.machine}</h2>
                                     {node.machine ?? node.kubernetes?.capacity ? <div className={s.bars}><UsageBars node={node} load={load}/></div> : null}
+                                    {node.kubernetes ? <NodeHistory node={node}/> : null}
                                     <dl className={s.facts}>
                                         {node.kind === 'vm' && (node.lan || networks) ? <><dt>{t.nodes.addresses.lan}</dt><dd><LanAddress node={node} networks={networks}/></dd></> : null}
                                         {addressesOf(node.kind === 'vm' ? {address: node.address} : node).map(({kind, value}: NodeAddress) => <Fragment key={kind}><dt>{t.nodes.addresses[kind]}</dt><dd><code>{value}</code></dd></Fragment>)}

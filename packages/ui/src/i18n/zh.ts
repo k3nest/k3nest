@@ -182,13 +182,14 @@ export const zh: Messages = {
     addons: {
         text: '可在集群中安装的组件，按类别列出。组件通过 Helm 安装，参数已根据本集群预先设置，安装前可查看和修改；升级和卸载在“Helm”页面进行。',
         textOthers: '集群中可安装的组件及其状态。组件由管理员安装。',
-        kinds: {ingress: '入口控制器', storage: '存储驱动', snapshots: '卷快照'} as Record<'ingress' | 'storage' | 'snapshots', string>,
+        kinds: {ingress: '入口控制器', storage: '存储驱动', snapshots: '卷快照', metrics: '资源指标'} as Record<'ingress' | 'storage' | 'snapshots' | 'metrics', string>,
         kindText: {
             ingress: '接收集群外部的 HTTP 和 HTTPS 请求，按应用路由和网关路由转发。',
             storage: '将集群外的存储或节点上的磁盘提供给存储卷声明。',
-            snapshots: '为存储卷声明创建某一时刻的快照，并可从快照恢复为新的存储卷声明。NFS 和 Longhorn 支持，SMB 和本地目录不支持。快照与原数据在同一存储上，不能代替备份。'
-        } as Record<'ingress' | 'storage' | 'snapshots', string>,
-        of: {traefik: {name: 'Traefik', text: '随 k3s 提供，安装时无需访问互联网。'}, snapshots: {name: '快照控制器', text: '卷快照的 CRD 和控制器。卸载后已有的快照保留。'}} as Record<'traefik' | 'snapshots', { name: string, text: string }>,
+            snapshots: '为存储卷声明创建某一时刻的快照，并可从快照恢复为新的存储卷声明。NFS 和 Longhorn 支持，SMB 和本地目录不支持。快照与原数据在同一存储上，不能代替备份。',
+            metrics: '收集节点和容器组当前的 CPU 和内存用量。页面上的用量、用量变化以及基于 CPU 或内存的自动伸缩均依赖于此。'
+        } as Record<'ingress' | 'storage' | 'snapshots' | 'metrics', string>,
+        of: {traefik: {name: 'Traefik', text: '随 k3s 提供，安装时无需访问互联网。'}, snapshots: {name: '快照控制器', text: '卷快照的 CRD 和控制器。卸载后已有的快照保留。'}, metrics: {name: 'metrics-server', text: 'k3s 已自带。集群中若未部署，可在此安装。'}} as Record<'traefik' | 'snapshots' | 'metrics', { name: string, text: string }>,
         manage: '在 Helm 中管理', manageIt: '管理', go: '前往“扩展组件”安装'
     },
     snapshots: {
@@ -586,8 +587,12 @@ export const zh: Messages = {
         serial: '串口日志', serialText: '该节点虚拟机串口输出的最近内容，在 Kubernetes 或网络不可用时仍可查看。每次启动虚拟机时清空。', shellText: (user: string) => `以 ${user} 用户登录节点，可使用 sudo 执行管理命令。打开和关闭终端均会记入审计日志。`, start: '打开终端',
         which: '选择容器', none: '没有正在运行的容器', noneText: '仅能在正在运行的容器中打开终端。'
     },
+    usage: {
+        title: '用量变化', note: '每 30 秒记录一次，最多保留 6 小时；k3nest 重启后，此前的记录不再保留。', none: '暂无历史数据', unmeasured: '未测得', cpu: 'CPU', memory: '内存', request: '请求', limit: '限制', capacity: '容量',
+        summary: (label: string, span: string, low: string, high: string, now: string) => `${label}，最近 ${span}：最低 ${low}，最高 ${high}，当前 ${now}`
+    },
     pod: {
-        detail: (name: string) => `容器组 ${name} 的详情`, choose: '选择容器组', page: '在独立页面中查看', events: '相关事件', allEvents: '查看全部事件', node: '所在节点', ip: '容器组 IP', phase: '状态', qos: '服务质量类', account: '服务账号', started: '启动时间', owner: '所属工作负载',
+        sort: '列标题，可按 CPU 或内存排序', name: '名称', age: '存在时长', detail: (name: string) => `容器组 ${name} 的详情`, choose: '选择容器组', page: '在独立页面中查看', events: '相关事件', allEvents: '查看全部事件', node: '所在节点', ip: '容器组 IP', phase: '状态', qos: '服务质量类', account: '服务账号', started: '启动时间', owner: '所属工作负载',
         phases: {Pending: '等待中', Running: '运行中', Succeeded: '已成功', Failed: '已失败', Unknown: '未知'} as Record<string, string>, leaving: '正在终止',
         running: '运行中', waiting: '等待中', ended: '已终止', notReady: '未就绪', code: (code: number) => `退出码 ${code}`, before: '上次终止',
         containersReady: (ready: number, total: number) => `容器就绪 ${ready}/${total}`, usage: '当前用量', cpu: 'CPU', memory: '内存', settings: '容器配置', previous: '上次运行的日志',
