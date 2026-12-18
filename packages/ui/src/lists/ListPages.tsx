@@ -18,7 +18,6 @@ import {NamespaceMenu} from '../carry/NamespaceMenu'
 import {NewWorkload} from '../create/NewWorkload'
 import {creating} from '../create/creating'
 import {NewClaim} from '../create/NewClaim'
-import {NewSnapshot, SnapshotActs} from '../storage/SnapshotWindows'
 import type {Entering} from '../edit/entries'
 import {isRouteKind} from '../edit/routes'
 import {useGatewayApi} from '../network/asking'
@@ -39,6 +38,10 @@ import {NamespacePicker} from '../shell/NamespacePicker'
 import {entryHref, objectHref, severalHref, workloadHref} from '../shell/nav'
 import {Page} from '../shell/Page'
 import {SpacePage} from '../shell/SpacePage'
+import {useGrounds} from '../storage/asking'
+import {ClaimActs} from '../storage/ClaimActs'
+import {Orphans, useClaims} from '../storage/ClaimDetail'
+import type {Grounds} from '../storage/snapshots'
 import {DataTable, type Column, type Row} from './DataTable'
 import {Events} from './Events'
 import {judgedKey, KindList, NoneFits, NotYet, type Judged} from './KindList'
@@ -201,8 +204,6 @@ function useKindOf(kinds: readonly Kind[]): Kind {
 
 const NETWORK: readonly Kind[] = [KINDS.services, KINDS.routes, KINDS.ingresses, KINDS.policies]
 const CONFIG: readonly Kind[] = [KINDS.configMaps, KINDS.secrets]
-//Snapshots where the add-on is there: without it, the list says that there is no such kind
-const STORAGE: readonly Kind[] = [KINDS.claims, KINDS.volumeSnapshots]
 
 const OF_THE_WAY: ReadonlySet<string> = new Set(['routeUntaken', 'routeKindUntaken', 'routeRefused', 'noIngressClass', 'redirectMissing'])
 
@@ -216,8 +217,7 @@ const ACTS: Partial<Record<string, (row: Row) => ReactNode>> = {
     [keyOfKind(KINDS.configMaps)]: (row: Row) => <KeepActions kind="ConfigMap" line object={objectIn(row)}/>,
     [keyOfKind(KINDS.secrets)]: (row: Row) => <KeepActions kind="Secret" line object={objectIn(row)}/>,
     [keyOfKind(KINDS.services)]: (row: Row) => <EntryActs kind="Service" line object={objectIn(row)}/>,
-    [keyOfKind(KINDS.ingresses)]: (row: Row) => <EntryActs kind="Ingress" line object={objectIn(row)}/>,
-    [keyOfKind(KINDS.volumeSnapshots)]: (row: Row) => <SnapshotActs object={objectIn(row)}/>
+    [keyOfKind(KINDS.ingresses)]: (row: Row) => <EntryActs kind="Ingress" line object={objectIn(row)}/>
 }
 
 /**
@@ -323,10 +323,28 @@ export function ConfigPage() {
     return <Frame name={t.place.config} makes={(namespace, small) => <NewKeep kind={kind} namespace={namespace} small={small}/>}>{(namespace) => <Kinds kinds={CONFIG} namespace={namespace}/>}</Frame>
 }
 
+/**
+ * The claims of a namespace, each with what its storage can do: snapshots have no list of their own (as Kuboard v3, user's wish, 2026-12-18)
+ */
+function Claims({namespace}: { namespace: string }) {
+    const judged = useJudged(useNamespace(namespace, 'kind'))
+    const grounds: Grounds | undefined = useGrounds()
+    const {items} = useClaims(namespace)
+    const takes: boolean = useKindRight(KINDS.volumeSnapshots, namespace, 'create')
+    const some: boolean = useKindActs(KINDS.claims, namespace)
+    const removes: boolean = useKindRight(KINDS.claims, namespace, 'delete')
+    const acts = useCallback((row: Row): ReactNode => <ClaimActs line object={objectIn(row)} claim={items?.find(({metadata}: KubeObject) => metadata.name === row.name)} grounds={grounds}/>, [items, grounds])
+    return (
+        <>
+            <KindList kind={KINDS.claims} namespace={namespace} judged={judged.PersistentVolumeClaim} acts={some || takes ? acts : undefined} many={3} choice={removes ? (rows: Row[], clear: () => void) => <RemoveChosen rows={rows} kind={KINDS.claims} clear={clear}/> : undefined}/>
+            <Orphans namespace={namespace} claims={items} grounds={grounds}/>
+        </>
+    )
+}
+
 export function StoragePage() {
     const {t} = useWords()
-    const {kind} = useKindOf(STORAGE)
-    return <Frame name={t.place.storage} makes={(namespace, small) => kind === 'VolumeSnapshot' ? <NewSnapshot namespace={namespace} small={small}/> : <NewClaim namespace={namespace} small={small}/>}>{(namespace) => <JudgedKinds kinds={STORAGE} namespace={namespace}/>}</Frame>
+    return <Frame name={t.place.storage} makes={(namespace, small) => <NewClaim key={namespace} namespace={namespace} small={small}/>}>{(namespace) => <Claims key={namespace} namespace={namespace}/>}</Frame>
 }
 
 /**

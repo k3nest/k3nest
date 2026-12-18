@@ -66,7 +66,7 @@ export const SPACE: readonly Place[] = [
     {...place('services', '/services/', Cable, true), children: ofKinds(['services', 'services'], ['routes', 'routes'], ['ingresses', 'ingresses'], ['policies', 'policies'])},
     place('scalers', '/scalers/', Gauge, true),
     {...place('config', '/config/', FileSliders, true), children: ofKinds(['configMaps', 'configMaps'], ['secrets', 'secrets'])},
-    {...place('storage', '/storage/', Database, true), children: ofKinds(['claims', 'claims'], ['snapshots', 'volumeSnapshots'])},
+    place('storage', '/storage/', Database, true),
     place('customs', '/customs/', Puzzle, true),
     place('events', '/events/', TriangleAlert, true)
 ]

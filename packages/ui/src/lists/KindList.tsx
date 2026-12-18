@@ -66,7 +66,7 @@ export function kindsOfService(cells: readonly unknown[], columns: readonly Tabl
  * All objects of a kind, with the columns the API has for it, whatever kind it is
  * @param namespace nothing for a kind that belongs to none
  */
-export function KindList({kind, namespace, judged, tools, acts, choice}: { kind: Kind, namespace: string | undefined, judged?: Judged, tools?: ReactNode, acts?: (row: Row) => ReactNode, choice?: (rows: Row[], clear: () => void) => ReactNode }) {
+export function KindList({kind, namespace, judged, tools, acts, many, choice}: { kind: Kind, namespace: string | undefined, judged?: Judged, tools?: ReactNode, acts?: (row: Row) => ReactNode, many?: number, choice?: (rows: Row[], clear: () => void) => ReactNode }) {
     const {t} = useWords()
     const {labelSelector, fieldSelector} = useSelecting()
     const secrets: boolean = isSecrets(kind)
@@ -88,5 +88,5 @@ export function KindList({kind, namespace, judged, tools, acts, choice}: { kind:
     if (!state.items) return <>{selectors}<div className={s.tools}>{tools}</div><NotYet state={state}/></>
     const aged: boolean = rows.some((row: Row) => row.at)
     //The gateway gives nothing of a Secret but its columns: its annotations may hold the values
-    return <>{selectors}<DataTable label={kind.kind} columns={columns} rows={rows} aged={aged} labelled={!secrets} tools={tools} acts={acts} choice={choice} empty={labelSelector || fieldSelector ? <NoneFits/> : <EmptyState icon={Inbox} title={t.lists.none(kind.kind)}><p>{kind.namespaced && namespace ? t.lists.noneText : t.lists.noneAll}</p></EmptyState>}/></>
+    return <>{selectors}<DataTable label={kind.kind} columns={columns} rows={rows} aged={aged} labelled={!secrets} tools={tools} acts={acts} many={many} choice={choice} empty={labelSelector || fieldSelector ? <NoneFits/> : <EmptyState icon={Inbox} title={t.lists.none(kind.kind)}><p>{kind.namespaced && namespace ? t.lists.noneText : t.lists.noneAll}</p></EmptyState>}/></>
 }

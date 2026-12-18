@@ -147,12 +147,12 @@
     flex-grow: 1;
 }
 
-/* The events of a pod use the rest better than what is below them */
+/* The events of a pod use the rest better than what is below them, and so do the snapshots of a claim */
 .special > [data-fill] {
     flex-grow: 1;
 }
 
-.special:has(> [data-fill]) > .box {
+.special:has(> [data-fill]) > .box:not([data-fill]) {
     flex-grow: 0;
 }
 

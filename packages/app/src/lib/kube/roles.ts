@@ -32,7 +32,13 @@ const GATEWAY_API: string = 'gateway.networking.k8s.io'
 const ROUTES: string[] = ['httproutes', 'grpcroutes', 'tlsroutes', 'tcproutes', 'udproutes']
 
 /**
- * What an operator may do in a namespace: what edit allows, and the routes. A role of its own, as edit is also bound by others, who
+ * The snapshots of claims come with an add-on, which gives the rights on them to nobody. Their classes are of the whole cluster, and for
+ * administrators
+ */
+const SNAPSHOTS: string = 'snapshot.storage.k8s.io'
+
+/**
+ * What an operator may do in a namespace: what edit allows, the routes and the snapshots. A role of its own, as edit is also bound by others, who
  * did not ask for more
  */
 export const OPERATOR: string = 'k3nest:operator'
@@ -105,6 +111,7 @@ export function roleManifests(): Manifest[] {
             {apiGroups: ['storage.k8s.io'], resources: ['storageclasses', 'volumeattachments', 'csidrivers', 'csinodes'], verbs: READ},
             {apiGroups: ['networking.k8s.io'], resources: ['ingressclasses'], verbs: READ},
             {apiGroups: [GATEWAY_API], resources: ['gatewayclasses', 'gateways', 'listenersets', 'backendtlspolicies', 'referencegrants', ...ROUTES], verbs: READ},
+            {apiGroups: [SNAPSHOTS], resources: ['volumesnapshots', 'volumesnapshotclasses'], verbs: READ},
             //The one that sends Ingresses on to HTTPS, and no other: there may be secrets in them
             {apiGroups: ['traefik.io'], resources: ['middlewares'], resourceNames: [REDIRECTOR], verbs: READ},
             {apiGroups: ['scheduling.k8s.io'], resources: ['priorityclasses'], verbs: READ},
@@ -112,6 +119,7 @@ export function roleManifests(): Manifest[] {
             {apiGroups: ['metrics.k8s.io'], resources: ['nodes', 'pods'], verbs: READ}
         ]),
         clusterRole('k3nest:routes', [{apiGroups: [GATEWAY_API], resources: ROUTES, verbs: [...READ, 'create', 'update', 'patch', 'delete', 'deletecollection']}], PART_OF_OPERATOR),
+        clusterRole('k3nest:snapshots', [{apiGroups: [SNAPSHOTS], resources: ['volumesnapshots'], verbs: [...READ, 'create', 'update', 'patch', 'delete', 'deletecollection']}], PART_OF_OPERATOR),
         gatheredRole(OPERATOR, {[`${RBAC}/aggregate-to-edit`]: 'true'}, PART_OF_OPERATOR),
         clusterBinding('k3nest:view', 'view', groups(viewer, operator)),
         clusterBinding('k3nest:cluster-reader', 'k3nest:cluster-reader', groups(viewer, operator)),

@@ -147,6 +147,14 @@ describe('A file with workloads', () => {
         assert.deepEqual([metadata.labels, spec.selector.matchLabels, spec.template.metadata.labels], [{app: 'web'}, labels, labels])
     })
 
+    it('leaves the snapshot or the claim behind whose data a claim had, but not what something else fills it with', () => {
+        const claim = (spec: object): object => cleaned(object('PersistentVolumeClaim', {accessModes: ['ReadWriteOnce'], volumeName: 'pvc-1', ...spec})).spec
+        const snapshot: object = {apiGroup: 'snapshot.storage.k8s.io', kind: 'VolumeSnapshot', name: 'db-1'}
+        assert.deepEqual(claim({dataSource: snapshot, dataSourceRef: snapshot}), {accessModes: ['ReadWriteOnce']})
+        const other: object = {apiGroup: 'example.com', kind: 'Filler', name: 'one'}
+        assert.deepEqual(claim({dataSourceRef: other}), {accessModes: ['ReadWriteOnce'], dataSourceRef: other})
+    })
+
     it('has a name with its time', () => assert.equal(nameOfFile('shop', new Date(2026, 11, 4, 9, 5)), 'shop-20261204-0905.yaml'))
 })
 

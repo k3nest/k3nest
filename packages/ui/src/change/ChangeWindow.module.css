@@ -148,6 +148,10 @@
     color: var(--text-2);
 }
 
+.away {
+    color: var(--accent-text);
+}
+
 .refused {
     display: flex;
     align-items: baseline;

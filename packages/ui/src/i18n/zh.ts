@@ -1,6 +1,8 @@
 import type {NodeRole, Role} from 'shared'
 import type {GatewayState, LayerColumn} from 'shared/health'
 import type {HelmAct, HelmStatus} from 'shared/helm'
+import type {Barrier} from '../storage/claims.ts'
+import type {SnapshotState} from '../storage/snapshots.ts'
 import type {Messages} from './en'
 
 /**
@@ -40,7 +42,7 @@ export const zh: Messages = {
         nodeList: '集群结构', tailnet: '外部节点网络',
         ingressClasses: '入口类', gateways: '网关', ports: '端口占用', drivers: '存储驱动', storageClasses: '存储类', persistentVolumes: '存储卷',
         releases: '已安装', charts: 'Chart', repositories: '仓库',
-        services: 'Service', routes: '网关路由', ingresses: '应用路由', policies: '网络策略', configMaps: 'ConfigMap', secrets: 'Secret', claims: '存储卷声明', snapshots: '卷快照'
+        services: 'Service', routes: '网关路由', ingresses: '应用路由', policies: '网络策略', configMaps: 'ConfigMap', secrets: 'Secret'
     },
     shell: {
         navigation: '导航', cluster: '集群', base: '系统', hide: '收起侧边栏', show: '展开侧边栏', account: '账号与外观', nobody: '未登录', signOut: '退出登录', skip: '跳转至主要内容',
@@ -193,12 +195,11 @@ export const zh: Messages = {
         manage: '在 Helm 中管理', manageIt: '管理', go: '前往“扩展组件”安装'
     },
     snapshots: {
-        take: '创建快照', takeGo: '创建', taken: (name: string) => `快照 ${name} 已创建`, claim: '存储卷声明',
-        missing: '尚未安装卷快照组件。', none: '该命名空间中没有可创建快照的存储卷声明。存储卷声明须已绑定，且其存储类使用 NFS 或 Longhorn 驱动。',
-        inClass: (name: string) => `使用快照类 ${name}。`, newClass: (name: string) => `该驱动尚无快照类，将同时创建快照类 ${name}。`,
+        title: '快照', name: '快照名称', take: '创建快照', takeOf: (claim: string) => `为 ${claim} 创建快照`, takeGo: '创建', taken: (name: string) => `正在创建快照 ${name}`, none: '暂无快照',
+        state: {ready: '就绪', going: '正在创建', failed: '创建失败', leaving: '正在删除'} as Record<SnapshotState, string>, of: (claim: string) => `来自 ${claim}`, orphans: '无对应存储卷声明的快照',
+        inClass: (name: string) => `使用快照类 ${name}。`, newClass: (name: string) => `所用存储驱动尚无快照类，将同时创建快照类 ${name}。`,
         restoreOf: (name: string) => `从快照 ${name} 恢复`, restoreGo: '恢复', restored: (name: string) => `存储卷声明 ${name} 已创建，数据来自快照`,
-        restoreText: (source: string) => `将创建一个新的存储卷声明，其数据为创建快照时 ${source} 中的数据。原存储卷声明不受影响。`, notReady: '快照尚未就绪，就绪后才能恢复。',
-        newName: '新存储卷声明的名称', sizeNote: (size: string) => `不小于快照的 ${size}`, wrongSize: '请输入不小于快照的容量，如 1Gi'
+        restoreText: (source: string) => `将创建一个新的存储卷声明，其数据为创建快照时 ${source} 中的数据。现有的存储卷声明不受影响。`, exact: '与快照的容量相同，不可修改。如存储类允许扩容，可在恢复后扩容。', gone: '该快照已不可用。', lost: '未找到与该快照使用同一驱动的存储类，无法恢复。'
     },
     helm: {
         parts: {releases: '已安装', charts: 'Chart', repositories: '仓库'}, release: 'Release 名称', chart: 'Chart', version: 'Chart 版本', appVersion: '应用版本', revision: '修订版本', latest: '最新版本', refresh: '刷新', updatedAt: '更新时间',
@@ -556,7 +557,13 @@ export const zh: Messages = {
         choose: '请选择需要自动伸缩的工作负载。', allHave: '该命名空间中没有可选的部署或有状态副本集，或均已启用自动伸缩。'
     },
     claim: {
-        title: '创建存储卷声明', storageClass: '存储类', usual: (name: string) => `默认（${name}）`, mode: '访问模式', modeOf: {ReadWriteOnce: '单节点读写', ReadWriteMany: '多节点读写', ReadOnlyMany: '多节点只读', ReadWriteOncePod: '单容器组读写'} as Record<string, string>,
+        create: '创建存储卷声明', title: '存储信息', storageClass: '存储类', usual: (name: string) => `默认（${name}）`, mode: '访问模式', modeOf: {ReadWriteOnce: '单节点读写', ReadWriteMany: '多节点读写', ReadOnlyMany: '多节点只读', ReadWriteOncePod: '单容器组读写'} as Record<string, string>,
+        phase: '状态', phaseOf: {Bound: '已绑定', Pending: '未绑定', Lost: '已丢失'} as Record<string, string>, leaving: '正在删除', capacity: '容量', growing: (size: string) => `正在扩容至 ${size}`, volume: '存储卷', usedBy: '使用方', from: '数据来源', empty: '无（空存储卷）', snapshot: (name: string) => `快照 ${name}`,
+        grow: '扩容', growOf: (name: string) => `扩容 ${name}`, sizeNow: (size: string) => `当前容量为 ${size}。`, sizeNext: '新容量', growNote: '扩容后无法缩小。', grown: (name: string, size: string) => `${name} 正在扩容至 ${size}`,
+        not: {
+            noClass: () => '该存储卷声明未指定存储类，或其存储类已不存在。', fixed: (name: string) => `存储类 ${name} 不允许扩容。`, driver: (name: string) => `存储类 ${name} 使用的驱动不支持快照。`, absent: () => '集群中尚未安装快照控制器。', unbound: () => '该存储卷声明未绑定存储卷。', leaving: () => '该存储卷声明正在删除，无法执行此操作。',
+            unknown: (name: string) => `集群中没有适用于存储类 ${name} 的快照类（VolumeSnapshotClass）。`, administrator: (name: string) => `集群中尚无适用于存储类 ${name} 的快照类，首个快照须由管理员创建。`
+        } as Record<Barrier, (storageClass: string) => string>,
         onlyOne: (name: string) => `存储类 ${name} 将数据保存在单个节点上，不支持多节点访问。`, noClass: '集群没有默认存储类，未指定存储类的声明将一直处于等待状态。', later: '首次被容器组使用时才会分配存储卷，在此之前处于等待状态。'
     },
     removal: {

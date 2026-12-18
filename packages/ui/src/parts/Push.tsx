@@ -16,6 +16,10 @@ export interface PushProps extends Omit<ButtonProps, 'children' | 'className'> {
     icon?: LucideIcon
     round?: boolean
     small?: boolean
+    /**
+     * It cannot be done here, and pressing it says why: a disabled button has no tip, and a phone has none at all
+     */
+    off?: boolean
     className?: string
     children?: ReactNode
     ref?: Ref<HTMLButtonElement>
@@ -35,10 +39,10 @@ const shownWhile = (Icon: LucideIcon | undefined, pending: boolean | undefined):
 /**
  * A button with words
  */
-export function Push({look = 'plain', icon, round, small, className, children, ...rest}: PushProps) {
+export function Push({look = 'plain', icon, round, small, off, className, children, ...rest}: PushProps) {
     const {Shown, turning} = shownWhile(icon, rest.isPending)
     return (
-        <Button {...rest} className={cx('ctl', s.push, className)} data-look={look} data-round={round || undefined} data-small={small || undefined}>
+        <Button {...rest} className={cx('ctl', s.push, className)} data-look={look} data-round={round || undefined} data-small={small || undefined} data-off={off || undefined}>
             {Shown ? <Shown className={cx(s.icon, turning && s.turning)} size={16} strokeWidth={1.75} aria-hidden/> : null}
             {children}
         </Button>
@@ -53,6 +57,10 @@ export interface IconPushProps extends Omit<ButtonProps, 'children' | 'className
     label: string
     keys?: string
     size?: number
+    /**
+     * As of a Push
+     */
+    off?: boolean
     className?: string
     children?: ReactNode
     ref?: Ref<HTMLButtonElement>
@@ -61,11 +69,11 @@ export interface IconPushProps extends Omit<ButtonProps, 'children' | 'className
 /**
  * A button with a picture, for what everybody knows
  */
-export function IconPush({icon, label, keys, size = 18, className, children, ...rest}: IconPushProps) {
+export function IconPush({icon, label, keys, size = 18, off, className, children, ...rest}: IconPushProps) {
     const {Shown = icon, turning} = shownWhile(icon, rest.isPending)
     return (
         <TooltipTrigger delay={500} closeDelay={0}>
-            <Button {...rest} aria-label={label} className={cx('ctl', s.only, className)}>
+            <Button {...rest} aria-label={label} className={cx('ctl', s.only, className)} data-off={off || undefined}>
                 <Shown className={turning ? s.turning : undefined} size={size} strokeWidth={1.75} aria-hidden/>
                 {children}
             </Button>

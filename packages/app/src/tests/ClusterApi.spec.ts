@@ -96,7 +96,7 @@ describe('ClusterApi', {timeout: 60000}, (): void => {
         await ready()
         assert.strictEqual(api.state.reason, undefined)
         const names = (resource: string): string[] => kube.objects.list(kube.objects.type('rbac.authorization.k8s.io', 'v1', resource)!).map(({metadata}: KubeObject): string => metadata.name)
-        assert.deepStrictEqual(names('clusterroles'), ['k3nest:cluster-reader', 'k3nest:gateway', 'k3nest:operator', 'k3nest:routes'])
+        assert.deepStrictEqual(names('clusterroles'), ['k3nest:cluster-reader', 'k3nest:gateway', 'k3nest:operator', 'k3nest:routes', 'k3nest:snapshots'])
         assert.deepStrictEqual(names('clusterrolebindings'), ['k3nest:administrators', 'k3nest:cluster-reader', 'k3nest:gateway', 'k3nest:view'])
     })
 

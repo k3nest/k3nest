@@ -123,7 +123,7 @@ const Line = memo(function Line({row, columns, spaced, aged, marked, labelled, o
 /**
  * Many things of one kind, one line each: to look through, to sort, to find one by any of its words
  */
-export function DataTable({label, columns, rows, spaced = false, aged = true, latest = false, labelled = false, bare, title, tools, acts, choice, empty}: {
+export function DataTable({label, columns, rows, spaced = false, aged = true, latest = false, labelled = false, bare, title, tools, acts, many = 2, choice, empty}: {
     label: string
     /**
      * In a panel that has a surface already: the lines go from edge to edge of it
@@ -154,6 +154,10 @@ export function DataTable({label, columns, rows, spaced = false, aged = true, la
      */
     acts?: (row: Row) => ReactNode
     /**
+     * How many buttons that are at most
+     */
+    many?: number
+    /**
      * What can be done with several at once. With it each line has a box
      * @param clear forget which were chosen, once it is done
      */
@@ -178,7 +182,7 @@ export function DataTable({label, columns, rows, spaced = false, aged = true, la
     const widths: number[] = useMemo(() => columns.map(({name}: Column, i: number) => widthOf(rows, (row: Row) => row.cells[i] ?? '', titleOf(name, t.lists.columns))), [columns, rows.length > 0, t]) // eslint-disable-line react-hooks/exhaustive-deps
     const shown: number[] = columns.flatMap(({wide}: Column, i: number) => wide && (size === 'compact' || size === 'medium' || spaced && size === 'regular') ? [] : [i])
     //The last columns say least: they go where there is no room for all
-    const needed = (): number => (choice ? 38 : 0) + (acts ? 86 : 0) + LETTER * ((aged ? 9 : 0) + (labelled ? LEAST_LABELS : 0) + (spaced ? 12 : 0) + LEAST_NAME + shown.reduce((sum: number, i: number) => sum + Math.min(widths[i], LEAST), 0)) + 14 * (shown.length + 2) + 32
+    const needed = (): number => (choice ? 38 : 0) + (acts ? 14 + 36 * many : 0) + LETTER * ((aged ? 9 : 0) + (labelled ? LEAST_LABELS : 0) + (spaced ? 12 : 0) + LEAST_NAME + shown.reduce((sum: number, i: number) => sum + Math.min(widths[i], LEAST), 0)) + 14 * (shown.length + 2) + 32
     while (!narrow && shown.length > 1 && needed() > room) shown.pop()
     const used: Column[] = useMemo(() => shown.map((i: number) => ({...columns[i], name: titleOf(columns[i].name, t.lists.columns)})), [columns, shown.join(), t]) // eslint-disable-line react-hooks/exhaustive-deps
     const found: Row[] = useMemo(() => {
@@ -197,11 +201,11 @@ export function DataTable({label, columns, rows, spaced = false, aged = true, la
         const part = (chars: number, least: number): string => `minmax(${Math.min(chars, least)}ch, ${chars}fr)`
         return [
             ...choice ? ['24px'] : [], part(Math.max(20, widthOf(rows, (row: Row) => row.name, '')) + 4, LEAST_NAME), ...spaced ? [part(widthOf(rows, (row: Row) => row.namespace ?? '', t.namespaces.title), 12)] : [],
-            ...shown.map((i: number) => part(widths[i], LEAST)), ...labelled ? [part(38, LEAST_LABELS)] : [], ...aged ? ['9ch'] : [], ...acts ? ['72px'] : []
+            ...shown.map((i: number) => part(widths[i], LEAST)), ...labelled ? [part(38, LEAST_LABELS)] : [], ...aged ? ['9ch'] : [], ...acts ? [`${36 * many}px`] : []
         ].join(' ')
         // Once for the first rows there are: the columns do not move while one reads
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [columns, spaced, labelled, rows.length > 0, shown.join(), !acts, !choice, t])
+    }, [columns, spaced, labelled, rows.length > 0, shown.join(), !acts, many, !choice, t])
     const [asked, setAsked] = useState<{ row: Row, at: Element }>()
     const onLabels = useCallback((row: Row, at: Element) => setAsked({row, at}), [])
     const most: number | undefined = labelled ? size === 'ultra' ? 3 : 2 : undefined

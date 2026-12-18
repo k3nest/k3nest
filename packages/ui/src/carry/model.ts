@@ -53,9 +53,11 @@ const SPECS: Partial<Record<string, (spec: Spec) => Spec>> = {
             })} : {}
         }
     },
-    PersistentVolumeClaim: ({volumeName, ...rest}: Spec) => {
+    //The snapshot or the claim its data came from stays here, and where it is missing a claim waits for ever
+    PersistentVolumeClaim: ({volumeName, dataSource, dataSourceRef, ...rest}: Spec) => {
         void volumeName
-        return rest
+        const source: { kind?: string } | undefined = dataSourceRef ?? dataSource
+        return source && !['VolumeSnapshot', 'PersistentVolumeClaim'].includes(source.kind ?? '') ? {...rest, ...dataSource ? {dataSource} : {}, ...dataSourceRef ? {dataSourceRef} : {}} : rest
     },
     Job: ({selector, manualSelector, ...rest}: Spec) => manualSelector ? {...rest, selector, manualSelector} : rest,
     StatefulSet: ({volumeClaimTemplates, ...rest}: Spec) => ({...rest, ...volumeClaimTemplates ? {volumeClaimTemplates: (volumeClaimTemplates as KubeObject[]).map(({status, ...claim}: KubeObject) => {

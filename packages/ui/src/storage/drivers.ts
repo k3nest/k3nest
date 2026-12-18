@@ -27,6 +27,10 @@ export interface Driver {
      * The parameters of its VolumeSnapshotClass, where it takes snapshots: SMB and local-path take none
      */
     snapshots?: Record<string, string>
+    /**
+     * A claim restored from a snapshot has to be as large as the snapshot, neither smaller nor larger
+     */
+    exact?: true
 }
 
 export const DRIVERS: readonly Driver[] = [
@@ -35,7 +39,7 @@ export const DRIVERS: readonly Driver[] = [
     //The nodes get what it needs of the system from the supervisor (iSCSI, multipathd). Its defaults are for three nodes and more,
     //and it would make its class the default beside local-path
     //Its snapshots stay beside the volume; type bak would copy them to a backup target
-    {name: 'longhorn', provisioner: 'driver.longhorn.io', chart: 'longhorn/longhorn', namespace: 'longhorn-system', values: longhornValues, snapshots: {type: 'snap'}}
+    {name: 'longhorn', provisioner: 'driver.longhorn.io', chart: 'longhorn/longhorn', namespace: 'longhorn-system', values: longhornValues, snapshots: {type: 'snap'}, exact: true}
 ]
 
 /**

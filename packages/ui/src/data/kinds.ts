@@ -93,7 +93,7 @@ const OWN: ReadonlySet<string> = new Set([
     '', 'admissionregistration.k8s.io', 'apiextensions.k8s.io', 'apiregistration.k8s.io', 'apps', 'authentication.k8s.io', 'authorization.k8s.io', 'autoscaling', 'batch', 'certificates.k8s.io', 'coordination.k8s.io',
     'discovery.k8s.io', 'events.k8s.io', 'flowcontrol.apiserver.k8s.io', 'metrics.k8s.io', 'networking.k8s.io', 'node.k8s.io', 'policy', 'rbac.authorization.k8s.io', 'resource.k8s.io', 'scheduling.k8s.io', 'storage.k8s.io',
     'storagemigration.k8s.io',
-    //Not of Kubernetes itself, but its own work, with pages here: the add-on Volume snapshots
+    //Not of Kubernetes itself, but its own work, and shown with the claims: the add-on Volume snapshots
     'snapshot.storage.k8s.io'
 ])
 

@@ -1,6 +1,8 @@
 import type {NodeRole, Role} from 'shared'
 import type {GatewayState, LayerColumn} from 'shared/health'
 import type {HelmAct, HelmStatus} from 'shared/helm'
+import type {Barrier} from '../storage/claims.ts'
+import type {SnapshotState} from '../storage/snapshots.ts'
 
 const s = (count: number, one: string, many: string = `${one}s`): string => `${count} ${count === 1 ? one : many}`
 
@@ -41,7 +43,7 @@ export const en = {
         nodeList: 'Structure', tailnet: 'Network for external nodes',
         ingressClasses: 'Ingress classes', gateways: 'Gateways', ports: 'Ports in use', drivers: 'Storage drivers', storageClasses: 'Storage classes', persistentVolumes: 'Persistent volumes',
         releases: 'Installed', charts: 'Charts', repositories: 'Repositories',
-        services: 'Services', routes: 'Gateway routes', ingresses: 'Ingresses', policies: 'Network policies', configMaps: 'ConfigMaps', secrets: 'Secrets', claims: 'Volume claims', snapshots: 'Volume snapshots'
+        services: 'Services', routes: 'Gateway routes', ingresses: 'Ingresses', policies: 'Network policies', configMaps: 'ConfigMaps', secrets: 'Secrets'
     },
     shell: {
         navigation: 'Navigation', cluster: 'Cluster', base: 'System', hide: 'Hide the sidebar', show: 'Show the sidebar', account: 'Account and appearance', nobody: 'Not signed in', signOut: 'Sign out', skip: 'Skip to content',
@@ -194,12 +196,11 @@ export const en = {
         manage: 'Manage in Helm', manageIt: 'Manage', go: 'Install it on the page Add-ons'
     },
     snapshots: {
-        take: 'Take a snapshot', takeGo: 'Take', taken: (name: string) => `Snapshot ${name} was taken`, claim: 'Persistent volume claim',
-        missing: 'The add-on Volume snapshots is not installed.', none: 'No claim of this namespace can have a snapshot: it has to be bound, and of a storage class of NFS or Longhorn.',
-        inClass: (name: string) => `It uses the snapshot class ${name}.`, newClass: (name: string) => `Its driver has no snapshot class yet: ${name} is created with it.`,
+        title: 'Snapshots', name: 'Name of the snapshot', take: 'Take a snapshot', takeOf: (claim: string) => `Take a snapshot of ${claim}`, takeGo: 'Take', taken: (name: string) => `Snapshot ${name} is being taken`, none: 'No snapshots yet',
+        state: {ready: 'Ready', going: 'Being taken', failed: 'Failed', leaving: 'Being deleted'} as Record<SnapshotState, string>, of: (claim: string) => `Of ${claim}`, orphans: 'Snapshots whose claim was deleted',
+        inClass: (name: string) => `It uses the snapshot class ${name}.`, newClass: (name: string) => `The storage driver has no snapshot class yet: ${name} is created along with the snapshot.`,
         restoreOf: (name: string) => `Restore from ${name}`, restoreGo: 'Restore', restored: (name: string) => `Claim ${name} was created from the snapshot`,
-        restoreText: (source: string) => `A new claim is created with the data ${source} had when the snapshot was taken. The claim itself stays as it is.`, notReady: 'The snapshot is not ready yet, and cannot be restored before it is.',
-        newName: 'Name of the new claim', sizeNote: (size: string) => `At least the ${size} of the snapshot`, wrongSize: 'A size at least that of the snapshot, such as 1Gi'
+        restoreText: (source: string) => `A new claim is created with the data ${source} had when the snapshot was taken. Existing claims are not affected.`, exact: 'The same as the snapshot, and cannot be changed. The claim can be expanded after restoring if its storage class allows it.', gone: 'This snapshot is no longer available.', lost: 'No storage class with the driver of this snapshot was found, so it cannot be restored.'
     },
     helm: {
         parts: {releases: 'Installed', charts: 'Charts', repositories: 'Repositories'}, release: 'Release', chart: 'Chart', version: 'Chart version', appVersion: 'App version', revision: 'Revision', latest: 'Newest version', refresh: 'Refresh', updatedAt: 'Updated',
@@ -557,7 +558,13 @@ export const en = {
         choose: 'Select the workload to scale.', allHave: 'There is no Deployment or StatefulSet without an autoscaler in this namespace.'
     },
     claim: {
-        title: 'Create a volume claim', storageClass: 'Storage class', usual: (name: string) => `Default (${name})`, mode: 'Access mode', modeOf: {ReadWriteOnce: 'One node, read and write', ReadWriteMany: 'Many nodes, read and write', ReadOnlyMany: 'Many nodes, read only', ReadWriteOncePod: 'One pod, read and write'} as Record<string, string>,
+        create: 'Create a volume claim', title: 'Storage', storageClass: 'Storage class', usual: (name: string) => `Default (${name})`, mode: 'Access mode', modeOf: {ReadWriteOnce: 'One node, read and write', ReadWriteMany: 'Many nodes, read and write', ReadOnlyMany: 'Many nodes, read only', ReadWriteOncePod: 'One pod, read and write'} as Record<string, string>,
+        phase: 'Status', phaseOf: {Bound: 'Bound', Pending: 'Pending', Lost: 'Lost'} as Record<string, string>, leaving: 'Being deleted', capacity: 'Capacity', growing: (size: string) => `Being expanded to ${size}`, volume: 'Volume', usedBy: 'Used by', from: 'Data from', empty: 'None (empty volume)', snapshot: (name: string) => `Snapshot ${name}`,
+        grow: 'Expand', growOf: (name: string) => `Expand ${name}`, sizeNow: (size: string) => `Its capacity is ${size} now.`, sizeNext: 'New capacity', growNote: 'The capacity cannot be reduced afterwards.', grown: (name: string, size: string) => `${name} is being expanded to ${size}`,
+        not: {
+            noClass: () => 'The claim names no storage class, or its class no longer exists.', fixed: (name: string) => `The storage class ${name} does not allow expansion.`, driver: (name: string) => `The driver of the storage class ${name} does not support snapshots.`, absent: () => 'The snapshot controller is not installed.', unbound: () => 'The claim is not bound to a volume.', leaving: () => 'The claim is being deleted, so this is not possible.',
+            unknown: (name: string) => `The cluster has no snapshot class (VolumeSnapshotClass) for the storage class ${name}.`, administrator: (name: string) => `The cluster has no snapshot class for the storage class ${name} yet: an administrator has to take the first snapshot.`
+        } as Record<Barrier, (storageClass: string) => string>,
         onlyOne: (name: string) => `The storage class ${name} keeps the data on one node and cannot serve several.`, noClass: 'The cluster has no default storage class: a claim that names none waits for ever.', later: 'The volume is made when a pod uses the claim for the first time. Until then it is pending.'
     },
     removal: {

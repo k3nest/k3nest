@@ -78,6 +78,14 @@
     box-shadow: none;
 }
 
+.push[data-off]:not([data-disabled]) {
+    color: var(--text-3);
+}
+
+.only[data-off] {
+    color: var(--disabled);
+}
+
 .icon {
     flex: none;
     margin-left: -2px;
