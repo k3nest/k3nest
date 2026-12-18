@@ -8,6 +8,8 @@ CLAUDE.md
 .vscode
 .DS_Store
 README.md
+README.zh-CN.md
+docs
 Dockerfile
 .dockerignore
 dist

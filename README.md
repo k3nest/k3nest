@@ -1,265 +1,344 @@
-# k3nest
+# K3Nest
 
-Run a whole multi-node k3s cluster from one container: the nodes are QEMU/KVM virtual machines, each with its own kernel,
-on a network inside the container.
+English | [简体中文](README.zh-CN.md)
 
-**Status: early development.** The container brings up a k3s cluster, keeps it across restarts and shuts it down cleanly.
-Nodes are added, removed, rebuilt, resized and given another role while it runs. The management UI is being built. There is
-no release yet.
+**Run and manage a complete Kubernetes cluster from one container.**
 
-## Layout
+K3Nest runs a multi-node cluster of [k3s](https://k3s.io), a lightweight Kubernetes distribution, inside a single Docker container. Each node is a
+QEMU/KVM virtual machine with its own kernel, and other machines in your network or in the cloud can join as nodes too. You add nodes, deploy
+applications and manage the whole cluster in the built-in web UI.
 
-| Path | Content |
+![The overview of a namespace, with sample data](docs/images/overview.en.png)
+
+## Features
+
+- **Nodes**: Add, remove, rebuild and resize virtual machines, change the role of a node, drain nodes, and join existing machines over SSH. K3Nest
+  shows what a change will do before you confirm it.
+- **Workloads**: Create and edit workloads with forms or YAML, change images and replicas, roll back, read logs and open terminals. When something
+  fails, the UI says why.
+- **Network and storage**: Manage Ingresses, Gateway API routes, certificates, storage classes, volumes and snapshots. Traefik and common storage
+  drivers can be installed in the UI.
+- **Helm**: Manage chart repositories, and install, upgrade, roll back and uninstall applications.
+- **Users and permissions**: Use the built-in accounts, or an external LDAP server such as OpenLDAP or Active Directory. Permissions are assigned by
+  role and namespace, and an audit log records who did what.
+- **Other tools**: Create kubeconfigs for `kubectl`, Lens and others, and let AI tools connect over MCP (Model Context Protocol) with the permissions
+  of an account you choose.
+- **Existing clusters**: Connect K3Nest to a Kubernetes cluster that it did not create. Each K3Nest container manages one cluster.
+
+The UI is available in English and Chinese, for desktops, tablets and phones.
+
+## Use cases
+
+- Run a real multi-node cluster on a home server, a NAS or any other host where applications run in containers.
+- Run software that depends on kernel features of the node, such as Longhorn, or rehearse node failures, draining and scaling.
+- Combine machines at home, in the office and in the cloud into one cluster, and manage the machines and their applications in one place.
+
+If all control plane nodes run on one host, the cluster goes down with that host. For high availability, spread at least three control plane nodes
+over different hosts.
+
+## Requirements
+
+| | |
 |---|---|
-| `packages/app` | The supervisor, a [lakutata](https://github.com/lakutata/lakutata) application: the main process of the container |
-| `packages/ui` | The management UI, a Next.js application served by the supervisor |
-| `packages/cli` | The `k3nest` command, which calls the supervisor running in the same container |
+| Host | Linux on x86_64 or arm64, with Docker and KVM (the device `/dev/kvm` exists) |
+| Memory | About 2.3 GiB for each node of the default size (2 GiB), plus 0.5 GiB for the host and K3Nest |
+| Disk | About 1.7 GB for the image, 0.9 GB of downloads for the first cluster, and up to 20 GiB for the image cache (adjustable). Each node needs at least 5 GiB of free space, and its disk can grow to 20 GiB by default. An SSD is recommended |
+| Network | A wired network interface, and unused IP addresses in your local network: one for K3Nest, and one for each node that other devices should reach |
 
-## Development
+## Quick start
 
-Node.js 22.13 or later, Python 3 and a C++ compiler (a dependency compiles a native module when it is installed).
+### 1. Create a network
+
+K3Nest gets its own IP address in your local network, through a Docker macvlan network. Find the network interface, the gateway and the subnet of the
+host. In the second command, replace `eth0` with the interface shown by the first one:
+
+```bash
+ip route | grep default    # default via 192.168.1.1 dev eth0: the gateway is 192.168.1.1, the interface eth0
+ip -4 addr show eth0       # inet 192.168.1.10/24: the subnet is 192.168.1.0/24
+```
+
+Create the network. Replace the subnet, the gateway and `eth0` with your own values:
+
+```bash
+docker network create -d macvlan \
+  --subnet 192.168.1.0/24 --gateway 192.168.1.1 \
+  -o parent=eth0 k3nest-lan
+```
+
+If the host already has a macvlan network for this subnet, use that one instead.
+
+### 2. Start K3Nest
+
+Choose an unused address for K3Nest, outside the range your router assigns by DHCP, and use it in place of `192.168.1.50`:
+
+```bash
+docker run -d --name k3nest --restart unless-stopped \
+  --network k3nest-lan --ip 192.168.1.50 \
+  --device /dev/kvm --device /dev/vhost-net --device /dev/net/tun \
+  --cap-add NET_ADMIN --stop-timeout 180 \
+  -v k3nest:/storage \
+  ghcr.io/k3nest/k3nest:latest
+```
+
+- `--stop-timeout 180` gives the nodes time to shut down. By default Docker waits only 10 seconds, and then cuts their power.
+- If Docker reports that `/dev/vhost-net` or `/dev/net/tun` does not exist, run `sudo modprobe vhost_net` or `sudo modprobe tun` on the host, then
+  `docker start k3nest`.
+- On a host without KVM, leave out `--device /dev/kvm` and `--device /dev/vhost-net`. The nodes then run on software emulation, which is much slower
+  and takes about 1 GiB more memory for each node.
+- To keep the data in a directory on the host, replace `k3nest:/storage` with `/path/to/directory:/storage` in this and all later commands. The directory
+  must be on a local disk, not on a network share.
+
+### 3. Sign in
+
+On another device in your local network, open `http://192.168.1.50`. The host that runs K3Nest cannot open this address itself, because of a limitation
+of macvlan.
+
+Sign in as `admin` with the password `k3nest`. You are then asked to set a new password of at least 15 characters. The first password is public, so do
+this as soon as K3Nest is running.
+
+If the page does not open on another device either, run `docker logs k3nest` to see why.
+
+### 4. Create the cluster
+
+For the first cluster, K3Nest downloads Ubuntu and k3s. If downloads from GitHub are slow where you are, first choose another source under
+**Settings → Downloads of k3s**.
+
+1. Open **Nodes → Structure** and press **Add node**. Select **Virtual machine** and the role **Control plane node**, enter an unused LAN IP such as
+   `192.168.1.51`, and press **Add to the plan**. Repeat this for more nodes, with the role **Worker node**.
+2. Press **Review and create**, check the summary, and press **Create**.
+
+The **Activity** page shows the progress. The cluster can be used once its nodes are ready.
+
+### 5. Open your applications
+
+1. Open **Network → Ingress classes** and press **Install Traefik**.
+2. Open the **Overview** of a namespace and create a workload. In the form, add a Service and an HTTP route under **Services and routes**.
+3. Create a DNS record, or an entry in the `hosts` file of your computer, that points the host name of the route to the LAN IP of any node. Then open
+   the host name in a browser. If the route has no host name, open `http://192.168.1.51`.
+
+### Trying K3Nest without a LAN address
+
+If you have no free address in your local network, publish the ports on the host instead, and open the UI on that host at `http://localhost`:
+
+```bash
+docker run -d --name k3nest \
+  -p 127.0.0.1:80:80 -p 127.0.0.1:6443:6443 \
+  --device /dev/kvm --device /dev/vhost-net --device /dev/net/tun \
+  --cap-add NET_ADMIN --stop-timeout 180 \
+  -v k3nest:/storage \
+  ghcr.io/k3nest/k3nest:latest
+```
+
+The nodes then have no LAN IPs either. To reach an application in the cluster, create a kubeconfig on the **Credentials** page and use
+`kubectl port-forward`. If port 80 is already in use, replace `-p 127.0.0.1:80:80` with `-p 127.0.0.1:8000:80 -e UI_PUBLIC_PORT=8000` and open
+`http://localhost:8000`.
+
+## Maintenance
+
+```bash
+docker stop k3nest                        # shuts all nodes down, then stops. Takes up to three minutes
+docker start k3nest
+docker logs -f k3nest                     # the log of K3Nest and the nodes
+docker exec k3nest k3nest node list       # the state of the nodes
+docker exec k3nest k3nest admin link      # a one-time link for an administrator who forgot the password
+```
+
+Never use `docker kill` or `docker rm -f` on a running K3Nest: it cuts the power of all nodes and may damage their data.
+
+### Updating
+
+Pull the new image, remove the old container, and start a new one with the same `docker run` command as before. The data stays in the volume, and the
+k3s version of the cluster does not change.
+
+```bash
+docker pull ghcr.io/k3nest/k3nest:latest
+docker stop k3nest && docker rm k3nest
+# then run your docker run command again
+```
+
+`latest` always points to the newest version. To stay on one version, use its tag instead of `latest`.
+
+### Backup and restore
+
+The Docker volume `k3nest` holds everything: the disks of the nodes, the accounts and the settings. Stop K3Nest before you back it up:
+
+```bash
+docker stop k3nest
+docker run --rm --entrypoint tar -v k3nest:/storage:ro -v "$PWD":/backup \
+  ghcr.io/k3nest/k3nest:latest -C /storage -czSf /backup/k3nest.tar.gz .
+docker start k3nest
+```
+
+To restore a backup, first unpack it into a new volume:
+
+```bash
+docker run --rm --entrypoint tar -v k3nest-restored:/storage -v "$PWD":/backup:ro \
+  ghcr.io/k3nest/k3nest:latest -C /storage -xzSf /backup/k3nest.tar.gz
+```
+
+Then start K3Nest with `-v k3nest-restored:/storage` instead of `-v k3nest:/storage`.
+
+A backup contains the keys of the cluster. Keep it safe.
+
+## Environment variables
+
+All environment variables are optional. Set them with `-e NAME=value`. To change one later, stop and remove the container, then run `docker run` again
+with the new value: the data stays in the volume. In the examples, `…` stands for the other options from the quick start.
+
+This example turns on HTTPS and gives new nodes 4 CPUs and 8 GiB of memory by default:
+
+```bash
+docker run -d --name k3nest … \
+  -e UI_TLS=self -e UI_HOSTNAMES=k3nest.example.com \
+  -e NODE_CPUS=4 -e NODE_MEM=8192 \
+  ghcr.io/k3nest/k3nest:latest
+```
+
+### Web UI
+
+| Variable | Default | Description |
+|---|---|---|
+| `UI_TLS` | `off` | Protocol of the UI. `off`: HTTP. `self`: HTTPS with a certificate issued by K3Nest. `files`: HTTPS with your own certificate |
+| `UI_TLS_CERT_FILE`, `UI_TLS_KEY_FILE` | | Paths of the certificate and the private key in the container, for `UI_TLS=files`. Changed files are loaded automatically |
+| `UI_HOSTNAMES` | | Host names and addresses at which you open the UI, separated by commas. Used for one-time links and for the certificate of `UI_TLS=self` |
+| `UI_PORT` | `80`, with HTTPS `443` | Port of the UI in the container |
+| `UI_PUBLIC_PORT` | Same as `UI_PORT` | Port of the host at which the UI is published with `-p`, if it is a different one |
+| `UI_TRUSTED_PROXIES` | | Addresses or networks of trusted reverse proxies, separated by commas |
+| `UI_SESSION_IDLE` | `1h` | Time without activity after which a session ends, such as `30m` or `12h`; `0` for no limit |
+| `UI_SESSION_MAX` | `12h` | Maximum length of a session |
+| `UI_SIGNIN_FAILURES` | `5` | Number of wrong passwords within 15 minutes after which an account cannot sign in for a while |
+| `UI_SIMPLE_PASSWORDS` | | `1` allows short and simple passwords to be set. For test environments only |
+
+### Nodes and k3s
+
+| Variable | Default | Description |
+|---|---|---|
+| `NODE_CPUS` | `2` | Default number of CPUs of a new node |
+| `NODE_MEM` | `2048` | Default memory of a new node, in MiB |
+| `NODE_DISK` | `20G` | Default disk size of a new node |
+| `GUEST_ARCH` | Same as the host | Architecture of the virtual machines: `x86_64` or `aarch64`. With KVM, it must be that of the host |
+| `SHUTDOWN_TIMEOUT` | `150` | Time the nodes have to shut down when the container stops, in seconds. Keep it at least 20 seconds below `--stop-timeout` |
+| `K3S_VERSION` | `v1.37.3+k3s1` | k3s version of a new cluster. Nodes added later get the version of the cluster |
+| `K3S_DOWNLOAD_URL` | GitHub | Base URL for k3s downloads, which are expected at `<url>/<version>/<file>`. A source chosen under **Settings** takes precedence |
+| `K3S_INSTALLER_URL` | The k3s source repository | URL of the k3s install script, `install.sh` |
+| `BASE_IMAGE_URL` | The Ubuntu website | URL of the Ubuntu image for the virtual machines |
+| `BASE_IMAGE_SUMS_URL` | The Ubuntu website | URL of the list of SHA256 checksums for that image |
+
+### Network
+
+`NET_PREFIX`, `NET_DOMAIN`, `POD_CIDR` and `SERVICE_CIDR` cannot be changed after the cluster has been created, and the ranges must not overlap.
+
+| Variable | Default | Description |
+|---|---|---|
+| `NET_PREFIX` | `10.89.0` | Prefix of the internal network: `10.89.0` stands for `10.89.0.0/24` |
+| `NET_DOMAIN` | `k3nest.internal` | Domain of the internal network |
+| `POD_CIDR` | `10.42.0.0/16` | IP address range of the pods |
+| `SERVICE_CIDR` | `10.43.0.0/16` | IP address range of the Services |
+| `API_PORT` | `6443` | Port of the Kubernetes API in the container |
+| `API_PUBLIC_PORT` | Same as `API_PORT` | Port of the host at which the Kubernetes API is published with `-p`, if it is a different one. Used in new kubeconfigs |
+
+### Image cache
+
+The nodes pull images through a cache in K3Nest, so each image is downloaded from the internet only once.
+
+| Variable | Default | Description |
+|---|---|---|
+| `IMAGE_CACHE_SIZE` | `20` | Maximum size of the cache, in GiB; `0` turns the cache off |
+| `IMAGE_CACHE_REGISTRIES` | `docker.io,registry.k8s.io,ghcr.io,quay.io` | Registries whose images are cached, separated by commas |
+
+### External LDAP server
+
+If `LDAP_URL` is set, people sign in with the accounts of your LDAP server, such as OpenLDAP or Active Directory, and the built-in accounts are not
+used. In this example, the file `/etc/k3nest/ldap-password` on the host contains the password of the bind account:
+
+```bash
+docker run -d --name k3nest … \
+  -v /etc/k3nest/ldap-password:/run/secrets/ldap-password:ro \
+  -e LDAP_URL=ldaps://ldap.example.com \
+  -e LDAP_BASE_DN=ou=people,dc=example,dc=com \
+  -e LDAP_BIND_DN=cn=k3nest,ou=services,dc=example,dc=com \
+  -e LDAP_BIND_PASSWORD_FILE=/run/secrets/ldap-password \
+  ghcr.io/k3nest/k3nest:latest
+```
+
+| Variable | Default | Description |
+|---|---|---|
+| `LDAP_URL` | | URL of the LDAP server, beginning with `ldaps://` or `ldap://`. Several URLs, separated by spaces, are tried in order |
+| `LDAP_BASE_DN` | | DN under which K3Nest looks for accounts. Required with `LDAP_URL` |
+| `LDAP_BIND_DN` | | DN of the account K3Nest uses to look for people; read access is enough. It needs a password. Without it, K3Nest searches anonymously |
+| `LDAP_BIND_PASSWORD_FILE` | | Path of a file in the container with the password of `LDAP_BIND_DN` |
+| `LDAP_BIND_PASSWORD` | | Password of `LDAP_BIND_DN`. Set either this or `LDAP_BIND_PASSWORD_FILE`, not both |
+| `LDAP_USER_ATTRIBUTE` | `sAMAccountName` or `uid` | Attribute with the name people sign in with |
+| `LDAP_USER_FILTER` | `(objectClass=person)` | Filter for the accounts that can sign in |
+| `LDAP_START_TLS` | `0` | `1` encrypts `ldap://` connections with StartTLS |
+| `LDAP_CA_FILE` | The CAs of the system | Path in the container of the CA certificate used to verify the server, in PEM format |
+
+LDAP accounts have no role at first, so nobody can sign in yet. Run `docker exec k3nest k3nest admin link`, open the link it prints, choose
+**Emergency sign-in**, and make one of the accounts an administrator under **Users and permissions**.
+
+## Docker Compose
+
+You can also start K3Nest with Docker Compose. Create the network as in step 1 of the quick start, save this file as `compose.yaml`, and run
+`docker compose up -d`:
+
+```yaml
+services:
+  k3nest:
+    image: ghcr.io/k3nest/k3nest:latest
+    container_name: k3nest
+    restart: unless-stopped
+    networks:
+      lan:
+        ipv4_address: 192.168.1.50
+    devices:
+      - /dev/kvm
+      - /dev/vhost-net
+      - /dev/net/tun
+    cap_add:
+      - NET_ADMIN
+    stop_grace_period: 180s
+    volumes:
+      - storage:/storage
+    # environment:
+    #   UI_TLS: self
+
+networks:
+  lan:
+    external: true
+    name: k3nest-lan
+
+volumes:
+  storage:
+    name: k3nest
+```
+
+## Documentation
+
+The [user guide](docs/guide.md) covers nodes and their roles, LAN IPs, external nodes, existing clusters, users and permissions, HTTPS and reverse
+proxies, LDAP, and how to connect `kubectl` and AI tools.
+
+## Building from source
+
+To build the image, you need only Git and Docker:
+
+```bash
+git clone https://github.com/k3nest/k3nest.git
+cd k3nest
+docker build -t k3nest .
+```
+
+For development you need Node.js 22.13 or later, Python 3 and a C++ compiler:
 
 ```bash
 npm install
-npm test               # build the packages and run their tests
-npm run dev            # the UI on http://localhost:8080 with hot reload, in front of the k3nest that runs on http://localhost
-                       # (another one: CLUSTER=http://<address>). What is done there is real
-npm run dev:sample     # the same in front of a sample cluster that does not exist
-npm run dev:all -w app # the same with the sign-in: it prints the user names and the password
-npm run dev:built -w app # the same with the pages as they were built (npm run build), without hot reload
-npm run docker:build   # build the image k3nest:<version>
+npm test                 # build and run the tests
+npm run dev:sample       # the UI with sample data: http://localhost:8080
+npm run dev              # the UI of the K3Nest running at http://localhost, with hot reload
 ```
 
-## Running it
-
-On a Linux host with KVM (so far verified with nested virtualization on an Apple silicon Mac, not yet on a real Linux host). The
-container gets an address of its own in your local network, and so can each of its virtual machines. Put in your own values for what is
-in angle brackets:
-
-```bash
-docker network create -d macvlan --subnet <subnet> --gateway <gateway> -o parent=<network card> k3nest-lan
-docker run -d --name k3nest -v k3nest:/storage --network k3nest-lan --ip <address of k3nest> \
-  --device /dev/kvm --device /dev/vhost-net --device /dev/net/tun --cap-add NET_ADMIN \
-  --stop-timeout 180 k3nest:0.0.1
-# On another device, http://<address of k3nest>: sign in as admin with the password k3nest, and choose a password of your own at once
-docker exec k3nest k3nest node add --role server --yes                    # or on the page Nodes: a new cluster has no node
-docker exec k3nest k3nest node list                                       # its nodes; "k3nest status" for a program
-docker stop k3nest                                                        # powers the nodes off, then exits with 0
-```
-
-- The container is for managing the cluster: the UI is on port 80, the Kubernetes API on 6443. What runs in the cluster is reached at
-  the addresses of the nodes (see Addresses in the local network). A new cluster has no ingress controller: install Traefik on the page
-  Network, which needs no internet, or any other one with Helm.
-- Take addresses that your router does not give out by itself. macvlan needs a wired card as a rule: most Wi-Fi networks refuse it.
-- The host itself does not reach the addresses in this network: that is how macvlan works. Other devices do.
-- Without a local network, to try k3nest on one machine, publish the ports instead of giving `--network` and `--ip`:
-  `-p 127.0.0.1:80:80 -p 127.0.0.1:6443:6443`. The virtual machines have no addresses outside the container then.
-- A new cluster is empty. Its nodes are the ones you add, with the role you give them: virtual machines of this host, machines
-  of your own elsewhere (see External nodes), or both. The first server makes the cluster.
-- The first node to be added downloads an Ubuntu cloud image (about 620 MB) and a k3s release with its images (about 230 MB) into
-  `/storage`. The nodes get them from there: adding or rebuilding one needs no internet.
-- A node whose installation fails or is interrupted, be it by a `docker stop`, is reported and left alone, while the others
-  go on. `k3nest node list` says why. Rebuild it, or remove it. A server that was not finished is switched on with the others
-  all the same: etcd may count it already, and then needs it to have a majority.
-- It refuses to start with `--network host`.
-- Helm begins with the chart repositories of cert-manager (`jetstack`), Prometheus (`prometheus-community`), Grafana
-  (`grafana-community`), CloudNativePG (`cnpg`), Valkey (`valkey`) and the storage drivers for NFS and SMB (`csi-driver-nfs`,
-  `csi-driver-smb`), which the page Storage installs. They are written down at the first start, and their
-  indexes are read after it, or at a later start where there was no internet. One that is removed does not come back.
-- External nodes connect to UDP 41641 of the container. Most connections are direct without that port too; it helps where both sides are
-  behind a strict NAT.
-- `--stop-timeout 180` matters: with the 10 seconds Docker gives by default, the nodes are killed before they have
-  powered off.
-- Without `/dev/kvm` the nodes run on software emulation, which is much slower.
-- The kubeconfig and everything else under `/storage/cluster` give full control of the cluster.
-
-### A cluster that exists already
-
-An empty k3nest can be connected to a cluster it did not make instead of making one: in the UI, Connect a cluster, with the
-kubeconfig of an administrator that holds its certificate or token itself. Everything about Kubernetes is then managed as in a
-cluster of k3nest; its nodes are only shown. k3nest makes a service account and a few cluster roles there. One container is for
-one cluster: to manage another one, start another container, and to stop managing one, remove the container.
-
-### Connecting other tools
-
-On the page Credentials an administrator makes a kubeconfig for `kubectl`, Lens, k9s or a build server: with the rights of an
-administrator, to view the whole cluster, or to view or edit one namespace, for a day up to a year or until it is revoked.
-k3nest shows it once and does not keep it. Each one can be revoked alone, at once. The tools speak to the API server itself. A server that is an external
-node is reached right at its own port 6443, also while k3nest is off. One that is a virtual machine is reached through the port
-6443 of the container. Where that port is published under another number, set `API_PUBLIC_PORT`.
-
-### AI tools
-
-k3nest is an MCP server: Claude Code, Cursor, Trae and other AI tools connect to `/mcp` on the port of the UI. On the page Credentials an
-administrator makes a token for one of the accounts. The tool may do what this account may at the time, changes included: what it may
-not do is refused by k3nest or by Kubernetes, and what it changes is in the audit log under the account. Give it an account of its own,
-with the role and the namespaces it needs. Its tools say what is wrong in the cluster and why, read and change Kubernetes objects, read
-logs, run commands in containers, and show the nodes, the operations and the usage of the last hours. They read Secrets without their
-values. What takes a password in the UI, such as removing a node, is only done there.
-
-```json
-{"mcpServers": {"k3nest": {"type": "http", "url": "http://<address>/mcp", "headers": {"Authorization": "Bearer <token>"}}}}
-```
-
-Without a token nothing is open. What the tool reads goes to the provider of its AI. Over plain HTTP the token can be read by others in
-the same network: see `UI_TLS`.
-
-### Nodes
-
-```bash
-docker exec k3nest k3nest node add --count 2 --memory 4096    # shows whether this host has room, and does nothing; agents,
-                                                              # or servers with --role server
-docker exec k3nest k3nest node add --count 2 --memory 4096 --yes
-docker exec k3nest k3nest node remove node2                   # shows what would move, wait or be lost
-docker exec k3nest k3nest node remove node2 --yes --lose localVolumes
-docker exec k3nest k3nest node rebuild node2 --yes            # a new disk under the same name
-docker exec k3nest k3nest node start node2                    # a node whose machine has ended
-docker exec k3nest k3nest operations                          # what is being done, and what was done
-docker exec k3nest k3nest operation <id> cancel               # or continue, force, retry, restore
-```
-
-- Without `--yes`, a command only shows its plan. What would be lost has to be named, one by one, with `--lose`.
-- Removing and rebuilding first move the pods away, with the rules of `kubectl drain`. A PodDisruptionBudget that does not
-  allow it is waited for; after five minutes the operation asks what to do.
-- Until the disk is deleted, or a server has left etcd, an operation can be taken back. When the container ends in the middle, it waits for a decision
-  after the next start; only a deletion that had begun is finished.
-- The only server of a cluster is never removed as long as there are other nodes. Add another one first, or make an agent a
-  server: the control plane moves with it. The database is etcd, also with a single server.
-- The pages use the names of Kubernetes: a server of k3s is a control plane node there, and an agent a worker node.
-- On the page Nodes the nodes stand by their role. Dragging one to the other role, adding, resizing and removing are only
-  planned there, and done in one go after you have seen what they do. They are carried out one after the other, new nodes
-  first; when one of them does not succeed, the rest waits for a decision.
-- A node that gets another role stays the same node, and its containers go on. A virtual machine that gets another size is
-  shut down and started again; its disk can only grow. While one of two servers is off, Kubernetes does not answer.
-- When more than half of the servers are lost for good, Kubernetes answers no more. The menu of a server that is left, on the
-  page Nodes, then offers to recover the cluster on it: the cluster goes on with the data of this server, and the others are
-  switched off and no longer part of it, to be rebuilt or removed. Do it only when they cannot come back.
-- The nodes are in `/storage/cluster/nodes.json`. The `NODE_` variables say what a new node is like unless you say otherwise. The
-  number of a node that was removed is not used again.
-- To start all over, stop the container and delete `/storage/nodes` and `/storage/cluster`.
-
-### Addresses in the local network
-
-Each virtual machine can have an address in the local network of the container: enter it when you add the machine, or on its page. Other
-devices then reach what runs on this node there, be it a browser or a proxy that spreads the requests over the nodes.
-
-- Every port of the node is open there: those of Services of the types `NodePort` and `LoadBalancer`, whatever they are. Closed are
-  22, 2379 to 2381, 6443, 10248 to 10260 and 8472/udp. The applications see the address of the device that asks.
-- The addresses are kept with the nodes. They work as long as the container is in the network they are of.
-
-### External nodes
-
-Machines on your network or in the cloud can join the cluster as servers or agents, also without any virtual machine. They
-reach each other and the virtual machines through a Tailscale network of your own headscale server; neither the services nor
-the relays of Tailscale itself are used.
-
-1. In the UI, under Nodes → Network for external nodes, let k3nest install headscale on a host of its own: give its public IP
-   address and a user who may use sudo (or root). It needs Debian 12 or Ubuntu 22.04 and later with systemd, and TCP 443 and UDP
-   3478 open; no domain name, no Docker, and it downloads nothing. headscale runs there with its own relay and a self-signed
-   certificate, which every machine k3nest adds is told to trust. The host is not a node, and k3nest does not come back to it.
-
-   Or connect one you have: give the address of headscale, a name for the cluster and an API key (`headscale apikeys create`),
-   with its root certificate where that is self-signed, or the file another k3nest has exported. The test changes nothing; saving makes the container a member of the network, as
-   `<name>-router`, which offers the internal network and the pods of the virtual machines. k3nest approves these routes
-   with the key.
-   Several clusters can share one headscale. Each needs ranges of its own: a cluster without a node gets free ones by itself when
-   it joins.
-2. Under Nodes → Add node → External machine, give its SSH address, a user who may use sudo (or root) and the password or
-   a private key. Compare the host key it shows with `ssh-keygen -lf` on the machine before going on. The machine is then
-   checked without changing anything: Debian 12 or Ubuntu 22.04 and later with systemd and cgroup v2, x86_64 or arm64, and
-   no Kubernetes, k3s or Tailscale on it already.
-3. k3nest makes an account `k3nest` there with a key of its own and sudo, and forgets the password. It copies k3s and
-   Tailscale from the container (the machine downloads nothing), joins it to the network, installs k3s in its role (an
-   agent with a join token of its own), approves the range of its pods, and tests that pods on both sides reach each other.
-
-Whoever administers the cluster can do anything on such a machine. Removing the node moves its pods away and unregisters it,
-in the cluster and in the network. The machine itself is not touched: k3s, Tailscale and the account stay on it, and it can
-be added again only once they are taken off there.
-
-### Options
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `NODE_CPUS`, `NODE_MEM`, `NODE_DISK` | `2`, `2048`, `20G` | The processors, the memory in MiB and the disk of a new node, unless you say otherwise |
-| `K3S_VERSION` | `v1.37.3+k3s1` | The k3s release of a new cluster. Nodes added later get the version of the server |
-| `K3S_DOWNLOAD_URL` | GitHub | Where the releases are downloaded from: `<url>/<version>/<file>`. What is chosen in the settings of the UI, where the mirror for China is offered too, comes before it |
-| `K3S_INSTALLER_URL` | the k3s sources | The address of the `install.sh` of k3s, which `K3S_DOWNLOAD_URL` does not cover |
-| `NET_PREFIX`, `NET_DOMAIN` | `10.89.0`, `k3nest.internal` | The internal network, a /24, and its domain. Fixed once there is a node |
-| `POD_CIDR`, `SERVICE_CIDR` | `10.42.0.0/16`, `10.43.0.0/16` | The addresses of the pods and of the services. Fixed once there is a node; until then they can be chosen on the page Nodes too |
-| `API_PORT` | `6443` | The port of the container forwarded to the Kubernetes API |
-| `API_PUBLIC_PORT` | as `API_PORT` | The port it is published at, for the addresses in new credentials |
-| `IMAGE_CACHE_SIZE` | `20` | The most the image cache keeps under `/storage/cache/images`, in GiB; `0` for no cache. The nodes pull through it, and from the registry itself where it is not there or cannot be reached; a supervisor that hangs makes pulls wait. It keeps only what is read without a password. It does not look at the free space of the volume, which the disks of the nodes share |
-| `IMAGE_CACHE_REGISTRIES` | `docker.io,registry.k8s.io,ghcr.io,quay.io` | The registries it stands in for. Nodes made before a change keep the list they were made with |
-| `SHUTDOWN_TIMEOUT` | `150` | How long the nodes have to power off, in seconds; keep it 20 or more under the stop timeout |
-| `UI_PORT` | `80` | The port of the management UI in the container; `443` where `UI_TLS` turns HTTPS on |
-| `UI_PUBLIC_PORT` | the same | The port of the host you published it at: `8000` with `-p 8000:80` |
-| `UI_HOSTNAMES` | | The names and addresses you open the UI at, separated by commas: `nas.lan,192.168.1.20` |
-| `UI_TLS` | `off` | `off`: HTTP. `self`: HTTPS with a certificate signed by a CA of this k3nest. `files`: HTTPS with your own, in `UI_TLS_CERT_FILE` and `UI_TLS_KEY_FILE`, read again when they change |
-| `UI_TRUSTED_PROXIES` | | The addresses or networks of reverse proxies whose `X-Forwarded-*` headers are believed |
-| `UI_SESSION_IDLE`, `UI_SESSION_MAX` | `1h`, `12h` | When a session ends: without use (`0`: never), and in any case |
-| `UI_SIGNIN_FAILURES` | `5` | The wrong passwords for an account within 15 minutes that close its form for the rest of them |
-| `UI_SIMPLE_PASSWORDS` | | `1`: accept any password, such as `12345678`. For a test environment only |
-| `GUEST_ARCH` | the host's | `x86_64` or `aarch64`; KVM needs the architecture of the host |
-
-### An LDAP server of your own
-
-With `LDAP_URL` the accounts are those of your server, such as OpenLDAP or Active Directory, instead of the built-in ones: never both.
-k3nest only reads there and checks passwords. Accounts are created, disabled and given passwords in the tool of that server; what they
-may do in k3nest is still chosen on the page Users and permissions, and an account without a role cannot sign in. A session that is open
-ends within five minutes when the account is deleted or disabled there; a changed password ends none.
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `LDAP_URL` | | `ldaps://ldap.example.com`. Several, separated by spaces, are tried in this order |
-| `LDAP_BASE_DN` | | Where the accounts are: `ou=people,dc=example,dc=com` |
-| `LDAP_BIND_DN` | | The account k3nest looks for people with; reading is enough. Without it k3nest names nobody, which many servers refuse |
-| `LDAP_BIND_PASSWORD` or `LDAP_BIND_PASSWORD_FILE` | | Its password, or a file with it. `docker inspect` shows variables to everybody who can use Docker, so the file is better |
-| `LDAP_USER_ATTRIBUTE` | `sAMAccountName` or `uid` | The attribute people sign in with |
-| `LDAP_USER_FILTER` | `(objectClass=person)` | Who can be found and sign in |
-| `LDAP_START_TLS` | `0` | `1`: turn TLS on over `ldap://` |
-| `LDAP_CA_FILE` | the usual CAs | The certificate of the CA of the server, in PEM. A certificate that cannot be verified is always refused |
-
-Nobody has a role at first: open `k3nest admin link`, sign in for an emergency, and appoint an administrator on the page Users and
-permissions. While the server does not answer nobody can sign in, but open sessions go on, and the link still works. Over `ldap://`
-without `LDAP_START_TLS` the passwords cross the network as they are.
-
-With Active Directory, `LDAP_BIND_DN` may also be `name@example.com`, and `LDAP_USER_ATTRIBUTE=userPrincipalName` lets people sign in
-that way. Use `ldaps://` or `LDAP_START_TLS=1`, as it usually takes no password without TLS. Tried with OpenLDAP and a domain controller
-of Samba, not yet with one of Microsoft.
-
-### The management UI
-
-- A new k3nest has one account, `admin` with the password `k3nest`. Everybody knows that password, so nothing works before it is
-  changed. Sign in as soon as it runs: until then anybody in the network can.
-- `k3nest admin link` prints a link that works once, within 15 minutes. It sets a new password for an administrator who has forgotten
-  it, or opens an emergency session of an hour.
-- Administrators give each user a role on the page Users and permissions. A viewer sees everything but the content of Secrets. An
-  operator can also start nodes, and change what is in the namespaces chosen for that operator, Secrets included. An
-  administrator can do everything. k3nest keeps this in `/storage/ui`, and Kubernetes enforces it: each such namespace gets a RoleBinding
-  named `k3nest:operators`.
-- A namespace that somebody may change who is no administrator gets the Pod Security level `baseline`, unless it has one: nobody can make
-  privileged pods there, or pods with directories of the node, as these are root on the node and control the whole cluster. The window
-  for the rights names the pods that do not fit, and the service accounts of the namespace that have rights in the whole cluster: who may
-  change the namespace can use those. The level is changed in the menu of the namespace.
-- The links are made with the address of the container in the local network, or with the first name in `UI_HOSTNAMES`. Where the port is
-  published under another number, name it in `UI_PUBLIC_PORT`: `-p 127.0.0.1:8000:80 -e UI_PUBLIC_PORT=8000`.
-- Over HTTP, passwords and everything on the pages cross the network as they are: fine on the machine itself and in a network
-  you trust. Use HTTPS elsewhere: a reverse proxy in front of k3nest (see `UI_TRUSTED_PROXIES`), or `UI_TLS`,
-  which opens the UI on port 443.
-- With `UI_TLS=self` the browser does not know the CA of k3nest and warns. Compare the fingerprint with the one `k3nest admin link`
-  prints, or install `https://<address>/ca.crt` on your devices: it is good for your `UI_HOSTNAMES` and for private addresses
-  only. A host name added later needs a new CA, which has to be installed again; a private address does not.
-- The name and the logo at the top left, in the tab of the browser and on the sign-in page can be changed on the page Settings.
-- The built-in accounts are in `/storage/ui/accounts.ldif`, and who did what in `/storage/audit`, for twelve months. When the accounts
-  are damaged or missing, or the file that says who may do what, `k3nest admin restore-accounts` takes their copy, which is as new as the
-  last change.
-- Give the UI a host name of its own if you use one: browsers send the cookies of a host to all its ports. The cookie alone opens nothing.
-- `UI_TRUSTED_PROXIES` names the proxies whose word is taken for who asks and whether HTTPS is used. Never name the gateway of
-  the Docker network, nor a whole network with it, while the port of the UI is published: what comes in through a published
-  port can have the address of that gateway, and anybody could then claim any address. Give the proxy a fixed address in a
-  network of its own, name only that, and do not publish the port.
-- The nodes and their pods cannot reach the UI inside the container. Where you publish its port on the host instead, k3nest closes the
-  ways it knows to that port, the gateway of Docker and the addresses in `UI_HOSTNAMES`, but not the others: there they are like any machine
-  in your network, and the sign-in has to hold.
-- What is ordered and decided about nodes is in the audit log too, with who did it. Removing a node, or rebuilding one that
-  works, asks for the password again.
+| Path | Content |
+|---|---|
+| `packages/app` | The main process of the container, built with [lakutata](https://github.com/lakutata/lakutata) |
+| `packages/ui` | The web UI, built with Next.js |
+| `packages/cli` | The `k3nest` command |
+| `packages/shared` | Types and rules that the packages share |
