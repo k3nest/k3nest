@@ -1,10 +1,11 @@
 import {createHash} from 'node:crypto'
 import {type Finding, LEFT_OUT, type NodeRole, type Operation, type Plan, type StepCode} from 'shared'
 import type {KubeObject} from 'shared/health'
-import {budgetsOf, controllerOf, hasScratchData, isReady, livesOn, sortPods, withoutRoom} from './drain.js'
+import {budgetsOf, claimsOf, controllerOf, hasScratchData, isReady, livesOn, sortPods, withoutRoom} from './drain.js'
 import {bytesOf} from './capacity.js'
 import {isLeftOut, isVm, type MachineSize, type NodeRecord} from './nodes.js'
 import {hasReached} from './operations.js'
+import {sortClaims} from './volumes.js'
 
 /**
  * What installs a node that has a place in the list
@@ -41,6 +42,10 @@ export interface RemovalFacts {
         pods: KubeObject[]
         volumes: KubeObject[]
         budgets: KubeObject[]
+        /**
+         * Where it matters what becomes of them
+         */
+        claims?: KubeObject[]
     }
     /**
      * Whether the kubelet of the node answers: without it, pods never finish ending
@@ -75,7 +80,7 @@ export function planRemoval(facts: RemovalFacts): Plan {
         return finish(kind, node.name, findings, ['powerOff', 'leaveCluster', ...end])
     }
     if (node.installation === 'pending' && !isLeftOut(node)) findings.push({code: 'JOINED_LATER', level: 'note', group: 'cluster', params: {node: node.name}})
-    findings.push(...contentOf(facts, kubernetes))
+    findings.push(...contentOf(facts, kubernetes), ...claimsLeft(facts, kubernetes))
     if (!facts.alive) findings.push({code: 'NODE_SILENT', level: 'loss', group: 'cluster', allow: 'unreachable', params: {node: node.name}})
     return finish(kind, node.name, findings, [...leaving(facts), 'powerOff', 'leaveCluster', ...end])
 }
@@ -330,8 +335,7 @@ function contentOf({node: {name}}: RemovalFacts, {nodes, pods, volumes, budgets}
     add('PODS_UNMANAGED', 'loss', 'pods', unmanaged.map(itemOf), 'unmanaged')
     const lost: KubeObject[] = volumes.filter((volume: KubeObject): boolean => livesOn(volume, name))
     const usersOf = ({spec}: KubeObject): string[] => [...new Set(pods
-        .filter((pod: KubeObject): boolean => pod.metadata.namespace === spec?.claimRef?.namespace
-            && !!(pod.spec?.volumes as { persistentVolumeClaim?: { claimName: string } }[] | undefined)?.some((volume): boolean => volume.persistentVolumeClaim?.claimName === spec?.claimRef?.name))
+        .filter((pod: KubeObject): boolean => claimsOf(pod).includes(`${spec?.claimRef?.namespace}/${spec?.claimRef?.name}`))
         .map((pod: KubeObject): string => controllerOf(pod)?.name ?? pod.metadata.name))]
     add('VOLUMES_LOST', 'loss', 'volumes', lost.map((volume: KubeObject): NonNullable<Finding['items']>[number] => ({
         name: volume.spec?.claimRef?.name ?? volume.metadata.name,
@@ -340,8 +344,7 @@ function contentOf({node: {name}}: RemovalFacts, {nodes, pods, volumes, budgets}
     })), 'localVolumes')
     add('PODS_SCRATCH', 'warning', 'pods', move.filter(hasScratchData).map(itemOf))
     const claims: Set<string> = new Set(lost.map(({spec}: KubeObject): string => `${spec?.claimRef?.namespace}/${spec?.claimRef?.name}`))
-    const tied = (pod: KubeObject): boolean => !!(pod.spec?.volumes as { persistentVolumeClaim?: { claimName: string } }[] | undefined)
-        ?.some((volume): boolean => claims.has(`${pod.metadata.namespace}/${volume.persistentVolumeClaim?.claimName}`))
+    const tied = (pod: KubeObject): boolean => claimsOf(pod).some((claim: string): boolean => claims.has(claim))
     const others: KubeObject[] = nodes.filter((other: KubeObject): boolean => other.metadata.name !== name && isReady(other) && !other.spec?.unschedulable)
     add('PODS_WITHOUT_ROOM', 'warning', 'pods', withoutRoom(move.filter((pod: KubeObject): boolean => !tied(pod)), others, pods).map(itemOf))
     const leaving: KubeObject[] = [...move, ...unmanaged]
@@ -353,6 +356,15 @@ function contentOf({node: {name}}: RemovalFacts, {nodes, pods, volumes, budgets}
         })))
     add('BUDGETS_OVERLAP', 'warning', 'pods', leaving.filter((pod: KubeObject): boolean => budgetsOf(pod, budgets).length > 1).map(itemOf))
     return findings
+}
+
+/**
+ * What becomes of the claims for volumes that go with the disk
+ */
+function claimsLeft({node: {name}}: RemovalFacts, {volumes, claims = []}: NonNullable<RemovalFacts['kubernetes']>): Finding[] {
+    const {renewed, kept} = sortClaims(claims, volumes.filter((volume: KubeObject): boolean => livesOn(volume, name)))
+    const told = (code: string, level: Finding['level'], all: KubeObject[]): Finding[] => all.length ? [{code: code, level: level, group: 'volumes', params: {node: name, count: all.length}, items: all.map(itemOf)}] : []
+    return [...told('CLAIMS_RENEWED', 'note', renewed), ...told('CLAIMS_STAY', 'warning', kept)]
 }
 
 /**

@@ -64,6 +64,13 @@ export function livesOn(volume: KubeObject, node: string): boolean {
     ].some(({operator, values}: Expression): boolean => operator === 'In' && values?.length === 1 && values[0] === node))
 }
 
+/**
+ * The claims a pod uses, each with its namespace
+ */
+export function claimsOf(pod: KubeObject): string[] {
+    return ((pod.spec?.volumes ?? []) as { persistentVolumeClaim?: { claimName: string } }[]).flatMap(({persistentVolumeClaim}): string[] => persistentVolumeClaim ? [`${pod.metadata.namespace}/${persistentVolumeClaim.claimName}`] : [])
+}
+
 interface LabelSelector {
     matchLabels?: Record<string, string>
     matchExpressions?: { key: string, operator: string, values?: string[] }[]

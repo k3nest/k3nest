@@ -23,7 +23,7 @@ import {StepException} from '../exceptions/StepException.js'
 import type {MachinePlan} from '../lib/machine.js'
 import type {NodeRecord} from '../lib/nodes.js'
 import type {Choice, StepContext} from '../lib/operations.js'
-import {budget, FakeKubernetes, localVolume, pod} from './fixtures/FakeKubernetes.js'
+import {budget, claimOf, FakeKubernetes, localVolume, pod} from './fixtures/FakeKubernetes.js'
 
 const signal: AbortSignal = new AbortController().signal
 
@@ -707,6 +707,25 @@ describe('The life of nodes', {timeout: 60000}, (): void => {
             await assert.rejects(supervisor.order('node9'), {errno: 'E_NODE_UNKNOWN'})
             assert.deepStrictEqual([supervisor.operations.of('node2'), world.calls, world.kubernetes.calls], [undefined, [], []])
             assert.strictEqual((await settled(await supervisor.order('node2'))).state, 'succeeded')
+        })
+
+        it('deletes the claims an operator has copies of elsewhere, and the pods that wait for them, and leaves the others alone', async (): Promise<void> => {
+            const waiting = (name: string, claim: string, owner?: string): KubeObject => {
+                const made: KubeObject = pod({name: name, node: '', ...owner ? {owner: owner} : {}})
+                return {...made, spec: {...made.spec, nodeName: undefined, volumes: [{persistentVolumeClaim: {claimName: claim}}]}}
+            }
+            const DB: [string, string, string] = ['postgresql.cnpg.io/v1', 'Cluster', 'db']
+            fill(waiting('db-1', 'db-1', 'Cluster/db'), waiting('alone', 'db-1'), waiting('mysql-0', 'mysql', 'StatefulSet/mysql'))
+            const [mine, copy, mysql] = [localVolume('pvc-1', 'node2', 'db-1'), localVolume('pvc-2', 'node1', 'db-2'), localVolume('pvc-3', 'node2', 'mysql')]
+            world.kubernetes.volumes.push(mine, copy, mysql)
+            world.kubernetes.claims.push(claimOf(mine, DB), claimOf(copy, DB), claimOf(mysql))
+            world.kubernetes.held.set('shop/db-1', 2)
+            const plan: Plan = await supervisor.lifecycle.planRemoval('node2', 'node.remove', signal)
+            const told = (code: string): string[] | undefined => plan.findings.find((finding: Finding): boolean => finding.code === code)?.items?.map(({name}): string => name)
+            assert.deepStrictEqual([told('VOLUMES_LOST'), told('CLAIMS_RENEWED'), told('CLAIMS_STAY')], [['db-1', 'mysql'], ['db-1'], ['mysql']])
+            assert.strictEqual((await settled(await supervisor.order('node2'))).state, 'succeeded')
+            assert.deepStrictEqual(world.kubernetes.calls.filter((call: string): boolean => /claim|volume|pod/.test(call)), ['delete claim db-1', 'delete volume pvc-1', 'delete pod db-1'])
+            assert.deepStrictEqual(world.kubernetes.volumes.map(({metadata}: KubeObject): string => metadata.name), ['pvc-2', 'pvc-3'])
         })
 
         it('looks at who has ordered it once more, at the last moment', async (): Promise<void> => {

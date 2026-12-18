@@ -7,13 +7,14 @@ import type {Finding, NodeRole, Operation, Plan, Reason, StepCode} from 'shared'
 import type {KubeObject} from 'shared/health'
 import {BusyException, CapacityException, ExternalMachineException, NoServerException, NotConfirmedException, NotNowException, OnlyServerException, PlanChangedException, RefusedException} from '../exceptions/RefusedException.js'
 import {StepException} from '../exceptions/StepException.js'
-import {sortPods} from '../lib/drain.js'
-import {ClusterDownException, type Eviction, isReadySince, type KubernetesAccess, LEASES, NODES, passwordOf} from '../lib/kubernetes.js'
+import {claimsOf, controllerOf, isFinished, livesOn, sortPods} from '../lib/drain.js'
+import {ClusterDownException, type Eviction, isReadySince, CLAIMS, type KubernetesAccess, LEASES, NODES, passwordOf, VOLUMES} from '../lib/kubernetes.js'
 import {forgetJoin} from '../lib/k3s.js'
 import {isVm, type MachineSize, type NodeRecord} from '../lib/nodes.js'
 import {isPastLimit, type OperationRecord, type Procedure, type StepContext} from '../lib/operations.js'
 import {type ChangeFacts, finish, installationSteps, planDrain, planRemoval, planResize, planRole} from '../lib/plan.js'
 import {abortable} from '../lib/signals.js'
+import {sortClaims} from '../lib/volumes.js'
 import type {BaseImages} from './BaseImages.js'
 import type {ClusterNodes} from './ClusterNodes.js'
 import type {ClusterSpec} from './ClusterSpec.js'
@@ -60,6 +61,16 @@ export interface Planned {
  * Says on a Node which operation has cordoned it
  */
 export const OPERATION_ANNOTATION: string = 'k3nest.dev/operation'
+
+/**
+ * A claim that goes with the disk of its volume, by namespace and name. The uids tell them from others that come under their names
+ */
+interface DroppedClaim {
+    claim: string
+    uid: string
+    volume: string
+    volumeUid: string
+}
 
 /**
  * What a Node had before it was cordoned, to give it back
@@ -463,7 +474,7 @@ export class NodeLifecycle extends Component {
      */
     public async planDrain(name: string, signal: AbortSignal): Promise<Plan> {
         const facts: ChangeFacts = await this.changeFacts(name, signal)
-        if (facts.kubernetes) facts.kubernetes.volumes = await this.kubernetes.list('/api/v1/persistentvolumes', signal)
+        if (facts.kubernetes) facts.kubernetes.volumes = await this.kubernetes.list(VOLUMES, signal)
         return planDrain(facts)
     }
 
@@ -643,9 +654,10 @@ export class NodeLifecycle extends Component {
         const known: boolean = !!nodes?.some(({metadata}: KubeObject): boolean => metadata.name === node.name)
         const content = known ? await Promise.all([
             list('/api/v1/pods'),
-            list('/api/v1/persistentvolumes'),
-            list('/apis/policy/v1/poddisruptionbudgets')
-        ]).catch(down) : [[], [], []]
+            list(VOLUMES),
+            list('/apis/policy/v1/poddisruptionbudgets'),
+            list(CLAIMS)
+        ]).catch(down) : [[], [], [], []]
         await this.clusterNodes.refresh(signal)
         return planRemoval({
             kind: kind,
@@ -654,7 +666,7 @@ export class NodeLifecycle extends Component {
             lastServer: lastServer,
             others: planned?.others ?? this.registry.nodes.length > 1,
             ...(busy ? {busy: busy} : {}),
-            ...(nodes && content ? {kubernetes: {nodes: nodes, pods: content[0], volumes: content[1], budgets: content[2]}} : {}),
+            ...(nodes && content ? {kubernetes: {nodes: nodes, pods: content[0], volumes: content[1], budgets: content[2], claims: content[3]}} : {}),
             alive: (!isVm(node) || this.machines.isRunning(node.name)) && !!this.clusterNodes.of(node.name)?.ready
         })
     }
@@ -929,11 +941,52 @@ export class NodeLifecycle extends Component {
     /**
      * From here on there is no way back
      */
-    protected async deleteDisk({node, operation}: StepContext): Promise<void> {
+    protected async deleteDisk(context: StepContext): Promise<void> {
+        const {node, operation} = context
         //First the list: whatever remains after a power cut is known to be unfinished
         if (operation.kind === 'node.rebuild') await this.registry.recordInstallation(node, 'pending')
         await this.machines.deleteDisk(node)
         await this.seeds.remove(node)
+        //One that never joined has none, and after the only server nobody would answer
+        if (operation.steps.some(({code}): boolean => code === 'leaveCluster')) await this.dropVolumes(context)
+    }
+
+    /**
+     * Delete the claims for volumes that were on the disk, where an operator has the same data elsewhere. Such a claim stays bound to its
+     * volume for ever: its pod waits for a node that does not come back, or, when the node is built again under its name, is sent there and
+     * finds nothing. Without it the operator makes the instance again (both seen with CloudNativePG, 2026-12-18). What is to be deleted is
+     * written down first, as a second run would find nothing to go by
+     */
+    protected async dropVolumes(context: StepContext): Promise<void> {
+        const {node: name, signal} = context
+        const ask = <T>(question: () => Promise<T>): Promise<T> => this.ask(context, question)
+        if (!context.memory.dropped) {
+            const [volumes, all] = await ask((): Promise<KubeObject[][]> => Promise.all([this.kubernetes.list(VOLUMES, signal), this.kubernetes.list(CLAIMS, signal)]))
+            const lost: KubeObject[] = volumes.filter((volume: KubeObject): boolean => livesOn(volume, name))
+            await context.remember({dropped: sortClaims(all, lost).renewed.map(({metadata, spec}: KubeObject): DroppedClaim => ({
+                claim: `${metadata.namespace}/${metadata.name}`, uid: metadata.uid!, volume: spec!.volumeName, volumeUid: lost.find((volume: KubeObject): boolean => volume.metadata.name === spec!.volumeName)!.metadata.uid!
+            }))})
+        }
+        const dropped = context.memory.dropped as DroppedClaim[]
+        const pathOf = (claim: string): string => `/api/v1/namespaces/${claim.replace('/', '/persistentvolumeclaims/')}`
+        for (const {claim, uid} of dropped) await ask((): Promise<boolean> => this.kubernetes.delete(pathOf(claim), signal, uid))
+        //A claim stays for as long as a pod that had a node is there: those of this node go within a minute or two
+        let left: DroppedClaim[] = dropped
+        for (const deadline: number = Date.now() + this.patience; left.length && Date.now() < deadline; left.length && await sleep(Math.min(this.interval, 3000), undefined, {signal: signal})) {
+            const found: (KubeObject | undefined)[] = await ask((): Promise<(KubeObject | undefined)[]> => Promise.all(left.map(({claim}: DroppedClaim): Promise<KubeObject | undefined> => this.kubernetes.get(pathOf(claim), signal))))
+            left = left.filter(({uid}: DroppedClaim, i: number): boolean => found[i]?.metadata.uid === uid)
+        }
+        if (left.length) context.log(`deleted, but something still holds them: ${left.map(({claim}: DroppedClaim): string => claim).join(', ')}`)
+        const gone: DroppedClaim[] = dropped.filter((one: DroppedClaim): boolean => !left.includes(one))
+        for (const {volume, volumeUid} of gone) await ask((): Promise<boolean> => this.kubernetes.delete(`${VOLUMES}/${volume}`, signal, volumeUid))
+        if (!gone.length) return
+        //Who made these pods makes them again, with a new claim
+        const names: ReadonlySet<string> = new Set(gone.map(({claim}: DroppedClaim): string => claim))
+        const waiting: KubeObject[] = (await ask((): Promise<KubeObject[]> => this.kubernetes.list('/api/v1/pods', signal)))
+            .filter((pod: KubeObject): boolean => !pod.spec?.nodeName && !isFinished(pod) && !!controllerOf(pod) && claimsOf(pod).some((claim: string): boolean => names.has(claim)))
+        for (const {metadata} of waiting) await ask((): Promise<boolean> => this.kubernetes.delete(`/api/v1/namespaces/${metadata.namespace}/pods/${metadata.name}`, signal, metadata.uid))
+        context.log(`deleted with the disk: ${[...names].join(', ')}`)
+        this.log.warn('%s is gone, and with it the claims for volumes on its disk that others have copies of: %s', name, [...names].join(', '))
     }
 
     protected async forget(context: StepContext): Promise<void> {

@@ -36,9 +36,13 @@ export class ApiAccess extends Component implements KubernetesAccess {
         await this.ask(signal, (client: KubeClient): Promise<unknown> => client.json({method: 'PATCH', url: `${path}?fieldManager=k3nest`, body: changes, type: 'application/merge-patch+json', signal: signal}))
     }
 
-    public async delete(path: string, signal: AbortSignal): Promise<boolean> {
+    public async delete(path: string, signal: AbortSignal, uid?: string): Promise<boolean> {
+        const options: object = {apiVersion: 'v1', kind: 'DeleteOptions', preconditions: {uid: uid}}
         return this.unlessMissing(false, async (): Promise<boolean> => {
-            await this.ask(signal, (client: KubeClient): Promise<unknown> => client.json({method: 'DELETE', url: path, signal: signal}))
+            await this.ask(signal, (client: KubeClient): Promise<unknown> => client.json({method: 'DELETE', url: path, ...uid ? {body: options} : {}, signal: signal})).catch((error: KubernetesException): void => {
+                //Another one has its name by now
+                if (!uid || error.errno !== 'K8S_Conflict') throw error
+            })
             return true
         })
     }

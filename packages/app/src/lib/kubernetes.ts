@@ -41,9 +41,12 @@ export interface KubernetesAccess {
     patch(path: string, changes: object, signal: AbortSignal): Promise<void>
 
     /**
+     * @param path
+     * @param signal
+     * @param uid only this one, and not another one that came under its name
      * @returns false when there was no such object
      */
-    delete(path: string, signal: AbortSignal): Promise<boolean>
+    delete(path: string, signal: AbortSignal, uid?: string): Promise<boolean>
 
     /**
      * Ask for a pod to be moved away, as kubectl drain does
@@ -78,6 +81,10 @@ export class ClusterDownException extends Exception {
  * The paths of the API used for the nodes
  */
 export const NODES: string = '/api/v1/nodes'
+
+export const VOLUMES: string = '/api/v1/persistentvolumes'
+
+export const CLAIMS: string = '/api/v1/persistentvolumeclaims'
 
 export const LEASES: string = '/apis/coordination.k8s.io/v1/namespaces/kube-node-lease/leases'
 

@@ -53,13 +53,27 @@ export function pod({name, namespace = 'shop', node, owner, labels = {}, claim, 
 export function localVolume(name: string, node: string, claim: string, namespace: string = 'shop'): KubeObject {
     return {
         kind: 'PersistentVolume',
-        metadata: {name: name},
+        metadata: {name: name, uid: `uid-${name}`},
         spec: {
             capacity: {storage: '64Mi'},
-            claimRef: {name: claim, namespace: namespace},
+            claimRef: {name: claim, namespace: namespace, uid: `uid-${claim}`},
             nodeAffinity: {required: {nodeSelectorTerms: [{matchExpressions: [{key: 'kubernetes.io/hostname', operator: 'In', values: [node]}]}]}},
             hostPath: {path: `/var/lib/rancher/k3s/storage/${name}`, type: 'DirectoryOrCreate'}
         },
+        status: {phase: 'Bound'}
+    }
+}
+
+/**
+ * The claim that has a volume
+ * @param owner the kind and the uid of the resource that looks after it, and its group
+ */
+export function claimOf(volume: KubeObject, owner?: [apiVersion: string, kind: string, uid: string]): KubeObject {
+    const {name, namespace, uid} = volume.spec!.claimRef as { name: string, namespace: string, uid: string }
+    return {
+        kind: 'PersistentVolumeClaim',
+        metadata: {name: name, namespace: namespace, uid: uid, ...owner ? {ownerReferences: [{apiVersion: owner[0], kind: owner[1], name: 'db', uid: owner[2], controller: true}]} : {}},
+        spec: {volumeName: volume.metadata.name, accessModes: ['ReadWriteOnce']},
         status: {phase: 'Bound'}
     }
 }
@@ -90,6 +104,15 @@ export class FakeKubernetes implements KubernetesAccess {
     public pods: KubeObject[] = []
 
     public volumes: KubeObject[] = []
+
+    public claims: KubeObject[] = []
+
+    /**
+     * How often a claim that was deleted is still there when it is looked at, by namespace and name: a pod holds it
+     */
+    public readonly held: Map<string, number> = new Map()
+
+    protected readonly dropped: Set<string> = new Set()
 
     public budgets: KubeObject[] = []
 
@@ -149,6 +172,7 @@ export class FakeKubernetes implements KubernetesAccess {
         if (resource.endsWith('/nodes')) return structuredClone([...this.nodes.values()])
         if (resource.endsWith('/leases')) return [...this.nodes.keys()].map((name: string): KubeObject => ({metadata: {name: name}, spec: {renewTime: new Date(Date.now() + 1000).toISOString()}}))
         if (resource.endsWith('/persistentvolumes')) return structuredClone(this.volumes)
+        if (resource.endsWith('/persistentvolumeclaims')) return structuredClone(this.claims)
         if (resource.endsWith('/poddisruptionbudgets')) return structuredClone(this.budgets)
         const node: string | undefined = decodeURIComponent(query).match(/spec\.nodeName=(\S+)/)?.[1]
         return structuredClone(this.pods.filter(({spec}: KubeObject): boolean => !node || spec!.nodeName === node))
@@ -157,6 +181,13 @@ export class FakeKubernetes implements KubernetesAccess {
     public async get(path: string, _signal?: AbortSignal): Promise<KubeObject | undefined> {
         this.answer()
         const name: string = path.split('/').at(-1)!
+        if (path.includes('/persistentvolumeclaims/')) {
+            const claim: string = `${path.split('/')[4]}/${name}`
+            const left: number = this.held.get(claim) ?? 0
+            if (this.dropped.has(claim) && left) this.held.set(claim, left - 1)
+            const found: KubeObject | undefined = this.claims.find(({metadata}: KubeObject): boolean => `${metadata.namespace}/${metadata.name}` === claim)
+            return this.dropped.has(claim) && !left ? undefined : structuredClone(found)
+        }
         if (path.includes('/leases/')) return this.nodes.has(name) ? {metadata: {name: name}, spec: {renewTime: new Date(Date.now() + 1000).toISOString()}} : undefined
         return structuredClone(this.nodes.get(name))
     }
@@ -181,10 +212,12 @@ export class FakeKubernetes implements KubernetesAccess {
         this.answer()
         const [, , , , namespace] = path.split('/')
         const name: string = path.split('/').at(-1)!
-        const call: string = `delete ${path.includes('/secrets/') ? 'secret' : path.includes('/pods/') ? 'pod' : 'node'}`
+        const call: string = `delete ${path.includes('/secrets/') ? 'secret' : path.includes('/pods/') ? 'pod' : path.includes('/persistentvolumeclaims/') ? 'claim' : path.includes('/persistentvolumes/') ? 'volume' : 'node'}`
         await this.hold(call, signal)
         this.calls.push(`${call} ${name}`)
         if (path.includes('/pods/')) return this.end(this.pods.find(({metadata}: KubeObject): boolean => metadata.name === name && metadata.namespace === namespace))
+        if (call === 'delete claim') return !!this.dropped.add(`${namespace}/${name}`)
+        if (call === 'delete volume') return !!(this.volumes = this.volumes.filter(({metadata}: KubeObject): boolean => metadata.name !== name))
         return path.includes('/secrets/') || this.nodes.delete(name)
     }
 
