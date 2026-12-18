@@ -44,7 +44,7 @@ const ATTEMPTS: number = 3
 
 const listOf = (namespace: string): Record<string, string> => ({
     Service: `/api/v1/namespaces/${encodeURIComponent(namespace)}/services`, PersistentVolumeClaim: `/api/v1/namespaces/${encodeURIComponent(namespace)}/persistentvolumeclaims`,
-    Ingress: `/apis/networking.k8s.io/v1/namespaces/${encodeURIComponent(namespace)}/ingresses`,
+    Ingress: `/apis/networking.k8s.io/v1/namespaces/${encodeURIComponent(namespace)}/ingresses`, Middleware: pathOfKind(KINDS.middlewares, namespace),
     ...Object.fromEntries(Object.values(ROUTES).map((kind: Kind) => [kind.kind, pathOfKind(kind, namespace)]))
 })
 
@@ -72,13 +72,15 @@ export async function open(target: Target): Promise<Bundle> {
  * @throws Conflict when somebody else has changed the same place since it was read
  */
 export async function save(namespace: string, step: SaveStep, trial: boolean): Promise<Difference[]> {
-    const beside: string | undefined = listOf(namespace)[step.kind]
+    //The Middleware of Traefik is in the namespace of Traefik
+    const beside: string | undefined = listOf((step.what === 'change' ? step.from : step.object).metadata.namespace ?? namespace)[step.kind]
     const kind = step.kind as WorkloadKind
     const list: string = beside ?? listPath({kind, namespace})
     const path: string = `${list}/${encodeURIComponent(step.name)}`
     const query: string = `?fieldManager=k3nest&fieldValidation=Strict${trial ? TRIAL : ''}`
     if (step.what === 'create') {
-        const made: KubeObject = await kubeJson<KubeObject>(`${list}${query}`, {method: 'POST', body: step.object})
+        const body: KubeObject = step.owner && !trial ? await owned(`${list}/${encodeURIComponent(step.owner)}`, step.object) : step.object
+        const made: KubeObject = await kubeJson<KubeObject>(`${list}${query}`, {method: 'POST', body})
         //Its own page is the next one, and shall not say that there is no such workload
         if (!trial && !beside) takeEverywhere(everywhere(kind), made)
         return []
@@ -88,6 +90,14 @@ export async function save(namespace: string, step: SaveStep, trial: boolean): P
         return []
     }
     return carry(path, step.from, step.to, trial)
+}
+
+/**
+ * An object that goes with another one when that is deleted. Only the API knows the uid of that, once it is made, and a trial has none
+ */
+async function owned(path: string, object: KubeObject): Promise<KubeObject> {
+    const {apiVersion, kind, metadata} = await kubeJson<KubeObject>(path)
+    return {...object, metadata: {...object.metadata, ownerReferences: [{apiVersion: apiVersion!, kind: kind!, name: metadata.name, uid: metadata.uid}]}} as KubeObject
 }
 
 /**

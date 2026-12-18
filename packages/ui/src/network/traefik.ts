@@ -10,8 +10,6 @@ import {portsOf, type OpenPort} from './ports.ts'
  * Traefik as the page Network installs and sets it, and the Gateway k3nest makes for it
  */
 
-export const TRAEFIK_CONTROLLER: string = 'traefik.io/ingress-controller'
-
 /**
  * What the window asks for. All else stands in the values, which Helm shows
  */

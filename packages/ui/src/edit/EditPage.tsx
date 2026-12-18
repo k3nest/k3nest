@@ -20,6 +20,7 @@ import {Push} from '../parts/Push'
 import {workloadHref} from '../shell/nav'
 import {tell} from '../shell/notice'
 import {Page} from '../shell/Page'
+import {useWays} from '../network/asking'
 import {useClashes} from './clash'
 import {draftFrom, problemsIn, restarts, stepsOf, type Bundle, type Draft, type SaveStep} from './model'
 import type {Problems} from './objects'
@@ -41,7 +42,8 @@ function Editor({target, bundle, onAgain}: { target: Target, bundle: Bundle, onA
     const reachable: boolean = useReachable('cluster')
     const scalers: ListState = useList(kind === 'Deployment' || kind === 'StatefulSet' ? {path: `/apis/autoscaling/v2/namespaces/${encodeURIComponent(namespace)}/horizontalpodautoscalers`} : undefined)
     const problems: Problems = useMemo(() => problemsIn(draft, before, bundle, kind), [draft, before, bundle, kind])
-    const steps: SaveStep[] = useMemo(() => stepsOf(bundle, kind, draft, before), [draft, before, bundle, kind])
+    const ways = useWays()
+    const steps: SaveStep[] = useMemo(() => stepsOf(bundle, kind, draft, before, ways), [draft, before, bundle, kind, ways])
     const changed: number = steps.reduce((sum: number, step: SaveStep) => sum + countOf(step), 0)
     const faults: string[] = Object.keys(problems)
     const change = useCallback((next: Partial<Draft>) => setDraft((was: Draft) => ({...was, ...next})), [])

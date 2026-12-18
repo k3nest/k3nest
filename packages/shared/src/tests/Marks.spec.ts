@@ -328,6 +328,12 @@ describe('the mark of an entry', (): void => {
     const route = (more: Partial<ClusterData>, target: string = 'app', port?: object): ClusterData => ({
         deployments: [deployment({wanted: 1})], pods: [ready], services: [service('app', {app: 'app'})], ingresses: [ingress('main', [{host: 'shop.example', service: target, port: port}])], ...more
     })
+    const TRAEFIK: KubeObject[] = [{metadata: {name: 'traefik', annotations: {'ingressclass.kubernetes.io/is-default-class': 'true'}}, spec: {controller: 'traefik.io/ingress-controller'}}]
+    const redirector = (namespace: string): KubeObject => ({metadata: {name: 'k3nest-redirect', namespace: namespace}})
+    const sentOn = (namespace: string): KubeObject => {
+        const made: KubeObject = ingress('main', [{host: 'shop.example', service: 'app'}])
+        return {...made, metadata: {...made.metadata, annotations: {'traefik.ingress.kubernetes.io/router.middlewares': `shop-limit@kubernetescrd, ${namespace}-k3nest-redirect@kubernetescrd`}}}
+    }
     table<ClusterData>([
         ['to a workload that serves', route({}), 'ok'],
         ['to a Service that does not exist', route({}, 'gone'), 'failed serviceMissing', {service: 'gone'}],
@@ -335,6 +341,10 @@ describe('the mark of an entry', (): void => {
         ['of a class that is not there', route({classes: []}), 'warning noIngressClass'],
         ['of a class that is there', route({classes: [{kind: 'IngressClass', metadata: {name: 'traefik', annotations: {'ingressclass.kubernetes.io/is-default-class': 'true'}}}]}), 'ok'],
         ['of no class, and none is the default', route({classes: [{kind: 'IngressClass', metadata: {name: 'traefik'}}], ingresses: [{...ingress('main', [{host: 'shop.example', service: 'app'}]), spec: {...ingress('main', [{host: 'shop.example', service: 'app'}]).spec, ingressClassName: undefined}}]}), 'warning noIngressClass'],
+        ['sent on to HTTPS by a Middleware that is there', route({classes: TRAEFIK, ingresses: [sentOn('traefik')], redirectors: [redirector('traefik')]}), 'ok'],
+        ['sent on by one that is not there', route({classes: TRAEFIK, ingresses: [sentOn('edge')], redirectors: [redirector('traefik')]}), 'failed redirectMissing', {namespace: 'edge'}],
+        ['sent on by one nobody knows of', route({classes: TRAEFIK, ingresses: [sentOn('edge')]}), 'ok'],
+        ['sent on by one that is not there, but of another controller, which does not care', route({classes: [{...TRAEFIK[0], spec: {controller: 'k8s.io/ingress-nginx'}}], ingresses: [sentOn('edge')], redirectors: []}), 'ok'],
         ['to nowhere, of a class that is not there', route({classes: []}, 'gone'), 'failed serviceMissing', {service: 'gone'}],
         ['to a Service that matches nothing', route({services: [service('app', {app: 'other'})]}), 'warning serviceMatchesNothing', {service: 'app'}],
         ['to a workload that is stopped', route({deployments: [deployment({wanted: 0})], pods: []}), 'idle stopped'],
@@ -385,6 +395,9 @@ describe('the mark of an entry', (): void => {
         assert.deepStrictEqual(entries([through({hostnames: ['a.shop.example', 'shop.example'], rules})], [gateway]), [['a.shop.example', '/', true, 'app'], ['a.shop.example', '/api', true, 'app'], ['shop.example', '/', false, 'app'], ['shop.example', '/api', false, 'app']])
         //Bound to one listener, it is not reached through the others
         assert.deepStrictEqual(entries([through({hostnames: ['own.example'], parentRefs: [{name: 'web', namespace: 'traefik', sectionName: 'http'}]})], [gateway]), [['own.example', '/', false, 'app']])
+        //One that listens on the port for HTTP only is not either
+        const doors = {...gateway, spec: {listeners: [{name: 'http', protocol: 'HTTP', port: 8000}, {name: 'own', protocol: 'HTTPS', port: 8443, hostname: 'own.example'}]}} as unknown as KubeObject
+        assert.deepStrictEqual([8000, 8443].map((port: number): unknown[] => entries([through({hostnames: ['own.example'], parentRefs: [{name: 'web', namespace: 'traefik', port: port}]})], [doors])), [[['own.example', '/', false, 'app']], [['own.example', '/', true, 'app']]])
         assert.deepStrictEqual(entries([through({hostnames: undefined})]), [['*', '/', false, 'app']])
         //In a mesh a route is for who calls a Service from within, and another object than a Gateway may take it
         assert.deepStrictEqual(entries([through({parentRefs: [{group: '', kind: 'Service', name: 'app'}]})], []), [])

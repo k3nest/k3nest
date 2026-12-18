@@ -1,4 +1,5 @@
 import {operatorsOf, ROLE_GROUPS} from 'shared/access'
+import {REDIRECTOR} from 'shared/health'
 
 /**
  * The account k3nest goes to Kubernetes with for a person. It lives where operators can never do more than read: who may
@@ -41,6 +42,10 @@ const PART_OF_OPERATOR: Record<string, string> = {'k3nest.dev/aggregate-to-opera
 interface Rule {
     apiGroups: string[]
     resources: string[]
+    /**
+     * Only those of these names. Without: all
+     */
+    resourceNames?: string[]
     verbs: readonly string[]
 }
 
@@ -100,6 +105,8 @@ export function roleManifests(): Manifest[] {
             {apiGroups: ['storage.k8s.io'], resources: ['storageclasses', 'volumeattachments', 'csidrivers', 'csinodes'], verbs: READ},
             {apiGroups: ['networking.k8s.io'], resources: ['ingressclasses'], verbs: READ},
             {apiGroups: [GATEWAY_API], resources: ['gatewayclasses', 'gateways', 'listenersets', 'backendtlspolicies', 'referencegrants', ...ROUTES], verbs: READ},
+            //The one that sends Ingresses on to HTTPS, and no other: there may be secrets in them
+            {apiGroups: ['traefik.io'], resources: ['middlewares'], resourceNames: [REDIRECTOR], verbs: READ},
             {apiGroups: ['scheduling.k8s.io'], resources: ['priorityclasses'], verbs: READ},
             {apiGroups: ['apiextensions.k8s.io'], resources: ['customresourcedefinitions'], verbs: READ},
             {apiGroups: ['metrics.k8s.io'], resources: ['nodes', 'pods'], verbs: READ}

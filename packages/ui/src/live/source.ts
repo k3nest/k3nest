@@ -1,5 +1,5 @@
 import type {NodeView, Reason} from 'shared'
-import {clusterOverview, LAYOUT_NAME, layoutOf, namespaceOverview, quantityOf, type ClusterData, type Grouping, type InstanceView, type KubeObject, type Layout, type NamespaceOverview} from 'shared/health'
+import {clusterOverview, LAYOUT_NAME, layoutOf, namespaceOverview, quantityOf, REDIRECTOR, type ClusterData, type Grouping, type InstanceView, type KubeObject, type Layout, type NamespaceOverview} from 'shared/health'
 import type {ApiState} from 'shared/live'
 import {kubeJson, reach} from '../api/http'
 import {session, type SessionState} from '../api/session'
@@ -63,7 +63,7 @@ const METRICS: ReadonlySet<string> = new Set(['podMetrics', 'nodeMetrics'])
 /**
  * Many clusters have no Gateway API, and need none
  */
-const OPTIONAL: ReadonlySet<string> = new Set([...METRICS, 'gateways', 'gatewayClasses', 'routes', 'grpcRoutes', 'tlsRoutes', 'tcpRoutes', 'udpRoutes'])
+const OPTIONAL: ReadonlySet<string> = new Set([...METRICS, 'gateways', 'gatewayClasses', 'redirectors', 'routes', 'grpcRoutes', 'tlsRoutes', 'tcpRoutes', 'udpRoutes'])
 
 type Lists = Partial<Record<keyof ClusterData | 'nodeMetrics', Kept>>
 
@@ -78,6 +78,7 @@ const CLUSTER: Record<string, ListSpec> = {
     classes: {path: '/apis/networking.k8s.io/v1/ingressclasses', project: plain},
     gateways: {path: '/apis/gateway.networking.k8s.io/v1/gateways', project: plain},
     gatewayClasses: {path: '/apis/gateway.networking.k8s.io/v1/gatewayclasses', project: plain},
+    redirectors: {path: pathOfKind(KINDS.middlewares), fieldSelector: `metadata.name=${REDIRECTOR}`, project: plain},
     layouts: {path: '/api/v1/configmaps', fieldSelector: `metadata.name=${LAYOUT_NAME}`, project: plain}
 }
 

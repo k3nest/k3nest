@@ -3,10 +3,10 @@
 import {useEffect, useMemo, useState, type ReactNode} from 'react'
 import {ChevronLeft, SearchX} from 'lucide-react'
 import type {Reason} from 'shared'
-import {gatewayView, ROUTE_KINDS, type KubeObject, type ListenerView, type NamespaceOverview, type RouteKind, type WorkloadGroup, type WorkloadKind, type WorkloadView} from 'shared/health'
+import {gatewayView, redirectsFor, ROUTE_KINDS, type KubeObject, type ListenerView, type NamespaceOverview, type RouteKind, type WorkloadGroup, type WorkloadKind, type WorkloadView} from 'shared/health'
 import {reasonOf} from '../api/http'
 import {templateOf} from '../change/orders'
-import {changesBetween, same, valueAt} from '../change/patch'
+import {changesBetween, valueAt} from '../change/patch'
 import {KIND_OF} from '../change/removal'
 import {useNamespaces, usualNamespace} from '../create/where'
 import {keyOfKind, KINDS, pathOfKind, ROUTES, type Kind} from '../data/kinds'
@@ -24,13 +24,14 @@ import {Window} from '../parts/Float'
 import {Push} from '../parts/Push'
 import {Select} from '../parts/Select'
 import {StatusMark} from '../parts/StatusMark'
-import {useGatewayClasses, useGateways, useRouteKinds, useUsualGateway} from '../network/asking'
+import {useGatewayClasses, useGateways, useRouteKinds, useUsualGateway, useWays} from '../network/asking'
 import {objectHref} from '../shell/nav'
 import {tell} from '../shell/notice'
 import {Page} from '../shell/Page'
-import {entryFrom, entryOf, hiddenInEntry, newEntry, portsFor, problemsInEntry, type Entering, type EntryDraft, type IngressEntry, type PathEntry, type ServiceEntry, type ServicePort} from './entries'
-import {IngressClass, IngressRules, IngressTls, portsOfService, ServicePorts, ServiceType, ServiceWays} from './EntryForms'
-import {RouteGateway, RouteHosts, RouteListener, RouteRules} from './RouteForms'
+import {entryFrom, hiddenInEntry, newEntry, portsFor, problemsInEntry, type Entering, type EntryDraft, type IngressEntry, type PathEntry, type ServiceEntry, type ServicePort} from './entries'
+import {IngressClass, IngressRedirect, IngressRules, IngressTls, portsOfService, ServicePorts, ServiceType, ServiceWays} from './EntryForms'
+import {RouteGateway, RouteHosts, RouteHttps, RouteListener, RouteRules} from './RouteForms'
+import {entrySteps} from './secure'
 import {emptyRoute, hasHosts, hasMatches, idOfGateway, isRouteKind, type RouteEntry} from './routes'
 import {useClashes} from './clash'
 import type {SaveStep} from './model'
@@ -92,10 +93,14 @@ const named = ({items}: ListState): string[] => (items ?? []).map(({metadata}: K
 /**
  * The form, for a new one and for one that is there
  */
-function Form({kind, namespace, namespaces, base, first: begun, carried, onKind, onAgain}: { kind: Entering, namespace: string, namespaces?: string[], base?: KubeObject, first?: RouteEntry, carried?: EntryDraft, onKind?: (kind: RouteKind, draft: EntryDraft) => void, onAgain: () => void }) {
+/**
+ * @param partner of a route: the one beside it that sends it on to HTTPS
+ */
+function Form({kind, namespace, namespaces, base, partner, first: begun, carried, onKind, onAgain}: { kind: Entering, namespace: string, namespaces?: string[], base?: KubeObject, partner?: KubeObject, first?: RouteEntry, carried?: EntryDraft, onKind?: (kind: RouteKind, draft: EntryDraft) => void, onAgain: () => void }) {
     const {t} = useWords()
     const go = useGo()
-    const [before] = useState<EntryDraft>(() => base ? entryFrom(base, kind) : newEntry(begun))
+    const ways = useWays()
+    const [before] = useState<EntryDraft>(() => base ? entryFrom(base, kind, partner) : newEntry(begun))
     const [draft, setDraft] = useState<EntryDraft>(() => carried ? asKind(before, carried) : before)
     const [tried, setTried] = useState<boolean>(false)
     const [leaving, setLeaving] = useState<boolean>(false)
@@ -109,10 +114,7 @@ function Form({kind, namespace, namespaces, base, first: begun, carried, onKind,
     const {service, ingress, route} = draft
     const own: { name: string } = kind === 'Service' ? service : kind === 'Ingress' ? ingress : route
     const name: string = base?.metadata.name ?? own.name.trim()
-    const steps: SaveStep[] = useMemo(() => {
-        const object: KubeObject = entryOf(kind, namespace, draft, before)
-        return base ? same(base, object) ? [] : [{what: 'change', kind, name, from: base, to: object}] : [{what: 'create', kind, name, object}]
-    }, [kind, namespace, draft, before, base, name])
+    const steps: SaveStep[] = useMemo(() => entrySteps(kind, namespace, draft, before, ways), [kind, namespace, draft, before, ways])
     const clashes = useClashes()
     const faults: string[] = Object.keys(problems)
     const changed: boolean = base ? steps.length > 0 : draft !== before
@@ -136,7 +138,7 @@ function Form({kind, namespace, namespaces, base, first: begun, carried, onKind,
         setTried(true)
         if (!faults.length && steps.length) setReviewing(steps)
     }
-    const hidden: string[] = base ? hiddenInEntry(base, kind) : []
+    const hidden: string[] = base ? hiddenInEntry(base, kind, partner) : []
     const first = (): PathEntry => {
         //Most have one Service, or lead to the one that was named last
         const last: PathEntry | undefined = ingress.rules.at(-1)?.paths.at(-1)
@@ -144,7 +146,7 @@ function Form({kind, namespace, namespaces, base, first: begun, carried, onKind,
     }
     const portsOf = (called: string): string[] => portsOfService(services.items ?? [], called)
     const system: number = base ? kept(base.metadata.labels) + kept(base.metadata.annotations) : 0
-    const count: number = base && steps[0]?.what === 'change' ? changesBetween(steps[0].from, steps[0].to).length : 0
+    const count: number = steps.reduce((sum: number, step: SaveStep) => sum + (step.what === 'change' ? changesBetween(step.from, step.to).length : 1), 0)
     const ofRoute = {entry: route, put: putRoute, wrong: mine}
     const firstBackend = (): { service: string, port: string } => {
         const last = route.rules.at(-1)?.backends.at(-1)
@@ -182,13 +184,11 @@ function Form({kind, namespace, namespaces, base, first: begun, carried, onKind,
                         </>
                     ) : isRouteKind(kind) ? (
                         <>
-                            <Group title={t.route.way}><RouteGateway {...ofRoute} namespace={namespace}/>{hasHosts(kind) ? <RouteHosts {...ofRoute}/> : <RouteListener {...ofRoute}/>}</Group>
+                            <Group title={t.route.way}><RouteGateway {...ofRoute} namespace={namespace}/>{hasHosts(kind) ? <RouteHosts {...ofRoute}/> : <RouteListener {...ofRoute}/>}<RouteHttps {...ofRoute} namespace={namespace} ways={ways}/></Group>
                             <Group title={hasMatches(kind) ? t.entry.rules : t.service.backends} wide note={kind === 'HTTPRoute' ? t.route.rulesNote : kind === 'GRPCRoute' ? t.route.callsNote : undefined}><RouteRules {...ofRoute} namespace={namespace} services={named(services)} first={firstBackend} portsOf={portsOf}/></Group>
                         </>
                     ) : (
                         <>
-                            <Group title={t.editor.tls}><IngressTls entry={ingress} put={putIngress} namespace={namespace}/></Group>
-                            <Group title={t.entry.rules} wide note={t.entry.rulesNote}><IngressRules entry={ingress} put={putIngress} wrong={mine} services={named(services)} first={first} portsOf={portsOf}/></Group>
                             <Group title={t.entry.other} note={t.entry.otherNote}>
                                 <div className={s.pair}>
                                     <Cell label={t.editor.services} value={draft.other.service} placeholder={t.editor.none} options={named(services)} wrong={!!mine('other') && mine('other') !== t.editor.problem.port} onChange={(to: string) => put({other: {...draft.other, service: to}})}/>
@@ -196,13 +196,15 @@ function Form({kind, namespace, namespaces, base, first: begun, carried, onKind,
                                     <Wrong>{mine('other')}</Wrong>
                                 </div>
                             </Group>
+                            <Group title={t.entry.rules} wide note={t.entry.rulesNote}><IngressRules entry={ingress} put={putIngress} wrong={mine} services={named(services)} first={first} portsOf={portsOf} namespace={namespace}/><IngressRedirect entry={ingress} put={putIngress} ways={ways}/></Group>
+                            {ingress.tls.length ? <Group title={t.editor.tlsOthers}><IngressTls entry={ingress} put={putIngress} namespace={namespace}/></Group> : null}
                         </>
                     )}
                     <Group title={t.editor.labels}><Pairs value={draft.labels} onChange={(labels: Pair[]) => put({labels})} wrong={wrong} which="labels"/></Group>
                     <Group title={t.editor.annotations}><Pairs value={draft.annotations} onChange={(annotations: Pair[]) => put({annotations})} wrong={wrong} which="annotations" system={system}/></Group>
                 </div>
             </div>
-            {reviewing ? <Review namespace={namespace} main={kind} steps={reviewing} notes={clashes(reviewing.flatMap((step: SaveStep) => step.what === 'create' ? [step.object] : step.what === 'change' ? [step.to] : []).map((object: KubeObject) => ({...object, kind})))} onBack={() => setReviewing(undefined)} onAgain={onAgain} onSaved={() => {
+            {reviewing ? <Review namespace={namespace} main={kind} steps={reviewing} notes={clashes(reviewing.flatMap((step: SaveStep) => step.what === 'create' ? [{...step.object, kind: step.kind}] : step.what === 'change' ? [{...step.to, kind: step.kind}] : []))} onBack={() => setReviewing(undefined)} onAgain={onAgain} onSaved={() => {
                 tell(base ? t.editor.saved : t.creation.made(name))
                 setDraft(before)
                 go(page)
@@ -265,6 +267,7 @@ function Opening({kind, namespace, name}: { kind: Entering, namespace: string, n
     const words: Words = useWords()
     const {t, reasons} = words
     const [object, setObject] = useState<KubeObject>()
+    const [partner, setPartner] = useState<KubeObject>()
     const [reason, setReason] = useState<Reason>()
     const [turn, setTurn] = useState<number>(0)
     const may: boolean | undefined = useAnswer(namespace, `update:${KIND[kind].group}/${KIND[kind].resource}`)
@@ -272,7 +275,13 @@ function Opening({kind, namespace, name}: { kind: Entering, namespace: string, n
         let wanted: boolean = true
         setObject(undefined)
         setReason(undefined)
-        orders().read(pathOfKind(KIND[kind], namespace, name)).then((found: KubeObject) => wanted && setObject(found), (error: unknown) => wanted && setReason(reasonOf(error)))
+        //Of an HTTPRoute, the one beside it that sends it on to HTTPS: it is changed with it
+        const beside: Promise<KubeObject | undefined> = kind === 'HTTPRoute' ? orders().read(pathOfKind(KINDS.routes, namespace)).then((all) => ((all as unknown as { items?: KubeObject[] }).items ?? []).find((one: KubeObject) => redirectsFor(one) === name)) : Promise.resolve(undefined)
+        Promise.all([orders().read(pathOfKind(KIND[kind], namespace, name)), beside]).then(([found, other]: [KubeObject, KubeObject | undefined]) => {
+            if (!wanted) return
+            setPartner(other && {apiVersion: 'gateway.networking.k8s.io/v1', kind: 'HTTPRoute', ...other})
+            setObject(found)
+        }, (error: unknown) => wanted && setReason(reasonOf(error)))
         return () => {
             wanted = false
         }
@@ -281,7 +290,7 @@ function Opening({kind, namespace, name}: { kind: Entering, namespace: string, n
     if (reason) return <Page back={back} name={name} title={null}><EmptyState icon={SearchX} title={t.object.gone}><p>{reasons.text(reason, words)}</p></EmptyState></Page>
     if (!object || may === undefined) return <Page back={back} name={name} title={null}><Waiting/></Page>
     if (!may) return <Page back={back} name={name} title={null}><EmptyState icon={SearchX} title={t.change.readOnly}><p>{t.change.readOnlyText}</p></EmptyState></Page>
-    return <Form key={`${turn}/${object.metadata.uid}`} kind={kind} namespace={namespace} base={object} onAgain={() => setTurn(turn + 1)}/>
+    return <Form key={`${turn}/${object.metadata.uid}`} kind={kind} namespace={namespace} base={object} partner={partner} onAgain={() => setTurn(turn + 1)}/>
 }
 
 /**

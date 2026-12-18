@@ -88,6 +88,11 @@ export function Review({namespace, main, steps, notes, onBack, onSaved, onAgain,
             gone = true
         }
     }, [run])
+    //The Middleware of Traefik is in the namespace of Traefik
+    const elsewhere = (step: SaveStep): string | undefined => {
+        const at: string | undefined = (step.what === 'change' ? step.from : step.object).metadata.namespace
+        return at && at !== namespace ? at : undefined
+    }
     const is = (...states: Standing['state'][]): boolean => all.some(({state}: Standing) => states.includes(state))
     const written: boolean = is('saved')
     const bad: boolean = is('refused', 'conflict')
@@ -104,7 +109,7 @@ export function Review({namespace, main, steps, notes, onBack, onSaved, onAgain,
                 <ul>
                     {all.map(({step, state, all: places, reason}: Standing) => (
                         <li key={`${step.what}/${step.kind}/${step.name}`}>
-                            <p className={s.step}><StatusMark mark={state === 'saved' ? 'ok' : state === 'refused' || state === 'conflict' ? 'failed' : state === 'trying' || state === 'saving' ? 'progress' : 'idle'} size={15} silent/><b>{t.editor.what[step.what]}</b> {step.kind} <code>{step.name}</code></p>
+                            <p className={s.step}><StatusMark mark={state === 'saved' ? 'ok' : state === 'refused' || state === 'conflict' ? 'failed' : state === 'trying' || state === 'saving' ? 'progress' : 'idle'} size={15} silent/><b>{t.editor.what[step.what]}</b> {step.kind} <code>{elsewhere(step) ? `${elsewhere(step)}/` : ''}{step.name}</code></p>
                             {state === 'conflict' ? <p className={s.wrong}>{t.editor.conflict}</p> : null}
                             {reason ? <p className={s.wrong}>{reasons.text(reason, words)}{reason.raw ? <small>{reason.raw}</small> : null}</p> : null}
                             {step.what === 'change' && places.length ? <Changes all={places.map((each: Difference) => step.kind === 'Service' && each.from === undefined && /\.nodePort$/.test(each.path) && !asksFor(step, each.to) ? {...each, to: t.editor.automatic} : each)}/> : null}

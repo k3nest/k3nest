@@ -1,12 +1,19 @@
 'use client'
 
-import {allowsFrom, gatewayView, isOpen, takesHost, takesKind, takesSecurely, type KubeObject, type ListenerView} from 'shared/health'
+import {useState} from 'react'
+import {allowsFrom, gatewayView, isOpen, takesHost, takesKind, type KubeObject, type ListenerView} from 'shared/health'
+import {useKindRight} from '../change/rights'
+import {KINDS} from '../data/kinds'
 import {useWords} from '../i18n'
 import {Link} from '../lib/Link'
 import {isOfTraefik, useDoors, useGatewayClasses, useGateways} from '../network/asking'
+import {HostWindow, securePortOf} from '../network/HostWindow'
+import {Check} from '../parts/Check'
 import {Combo} from '../parts/Combo'
 import {Select} from '../parts/Select'
+import {HOST} from './objects'
 import {Add, Cell, Drop, Pick, Table, Wrong} from './parts'
+import {gateOf, redirectingOf, securedOf, type Gate, type Redirecting, type Ways} from './secure'
 import {CALL_TYPES, hasMatches, hostsOf, idOfGateway, isNear, newMatch, newRouteRule, PATH_TYPES, type BackendEntry, type MatchEntry, type RouteEntry, type RouteRuleEntry} from './routes'
 import s from './EditPage.module.css'
 
@@ -50,7 +57,7 @@ export function RouteListener({entry: {gateway, kind, listener}, put, wrong}: Of
 }
 
 /**
- * The hosts of a route, and which of them are reached over HTTPS: the certificate is a matter of the Gateway
+ * The hosts of a route. Which of them are reached over TLS is a matter of the Gateway: see RouteHttps for HTTPS
  */
 export function RouteHosts({entry: {gateway, kind, hosts}, put, wrong}: Of) {
     const {t, format} = useWords()
@@ -59,7 +66,7 @@ export function RouteHosts({entry: {gateway, kind, hosts}, put, wrong}: Of) {
     const encrypted: boolean = kind === 'TLSRoute'
     //Those the Gateway has, for a route of this kind
     const known: string[] = one ? gatewayView(one).listeners.flatMap(({host, kinds}: ListenerView) => host && kinds.includes(kind) ? [host] : []) : []
-    const plain: string[] = one ? hostsOf(hosts).filter((host: string) => encrypted ? !takesHost(one, host, kind) : !takesSecurely(one, host)) : []
+    const plain: string[] = one && encrypted ? hostsOf(hosts).filter((host: string) => !takesHost(one, host, kind)) : []
     return (
         <>
             <div className={s.proposed}>
@@ -67,7 +74,36 @@ export function RouteHosts({entry: {gateway, kind, hosts}, put, wrong}: Of) {
                 <Combo tall label={t.editor.host} value={hosts} options={known} placeholder={encrypted ? undefined : t.editor.anyHost} onChange={(next: string) => put({hosts: next})} wrong={!!wrong('hosts')}/>
                 {wrong('hosts') ? <Wrong>{wrong('hosts')}</Wrong> : <small>{hostsOf(hosts).some((host: string) => host.startsWith('*.')) ? t.route.wildNote : t.route.hostsNote}</small>}
             </div>
-            {plain.length && !wrong('hosts') ? <p className={s.note} role="status">{(encrypted ? t.route.noTls : t.route.onlyHttp)(format.list(plain))}</p> : null}
+            {plain.length && !wrong('hosts') ? <p className={s.note} role="status">{t.route.noTls(format.list(plain))}</p> : null}
+        </>
+    )
+}
+
+/**
+ * Whether the hosts of a route are reached over HTTPS, as in Kuboard v3. The certificate is one of the Gateway, which may have it already:
+ * switched on, the window of the page Gateways adds it there at once, and switched off it stays, as other routes may use it. And whether
+ * requests over HTTP are sent on to HTTPS
+ */
+export function RouteHttps({entry, put, namespace, ways}: Omit<Of, 'wrong'> & { namespace: string, ways: Ways }) {
+    const {t, format} = useWords()
+    const {kind, gateway, hosts} = entry
+    const gate: Gate | undefined = gateOf(ways.gates, gateway)
+    const classes: readonly KubeObject[] | undefined = useGatewayClasses()
+    const doors = useDoors()
+    const may: boolean = useKindRight(KINDS.gateways, gate?.gateway.metadata.namespace, 'update')
+    const [adding, setAdding] = useState<string>()
+    if (!gate || kind !== 'HTTPRoute' && kind !== 'GRPCRoute') return null
+    const valid: boolean = hostsOf(hosts).every((host: string) => HOST.test(host))
+    const {missing, plain} = securedOf(hosts, gate)
+    const secure: boolean = !missing.length
+    const port: number | undefined = securePortOf(gate.gateway, classes, doors)
+    const named = (hosts: string[]): string => format.list(hosts.map((host: string) => host || t.network.allHosts))
+    const now: Redirecting = redirectingOf(entry, ways.gates)!
+    return (
+        <>
+            <Check label="HTTPS" value={secure} disabled={secure || !valid || !may || !port} note={secure ? t.route.httpsThere : !valid ? undefined : may && port ? t.route.httpsAdd(named(missing.slice(0, 1))) : t.route.httpsMissing(named(missing))} onChange={() => setAdding(missing[0])}/>
+            {kind === 'HTTPRoute' && secure && plain !== undefined ? <Check label={t.route.redirect} value={now.on} disabled={!now.can} note={!now.can ? t.route.redirectApart : now.on ? t.route.redirectOn : t.route.redirectOff} onChange={(redirect: boolean) => put({redirect})}/> : null}
+            {adding === undefined ? null : <HostWindow gateway={gate.gateway} port={port!} tls={false} host={adding} space={namespace} onClose={() => setAdding(undefined)}/>}
         </>
     )
 }

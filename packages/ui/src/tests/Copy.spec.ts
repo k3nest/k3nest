@@ -135,8 +135,10 @@ describe('A file with workloads', () => {
         const ingress = (name: string, to: string): KubeObject => ({metadata: {name}, spec: {rules: [{http: {paths: [{backend: {service: {name: to}}}]}}]}} as KubeObject)
         const route = (name: string, to: string): KubeObject => ({metadata: {name}, spec: {rules: [{backendRefs: [{name: to}]}]}} as KubeObject)
         const scaler = (name: string): KubeObject => ({metadata: {name}, spec: {scaleTargetRef: {kind: 'Deployment', name}}} as KubeObject)
-        const found = aroundOf([job], {services: [service('web', {app: 'web'}), service('x', {app: 'x'}), service('none', {})], ingresses: [ingress('in', 'web'), ingress('out', 'x')], routes: [route('in', 'web'), route('out', 'x')], scalers: [scaler('web'), scaler('x')]})
-        assert.deepEqual([found.services, found.ingresses, found.routes, found.scalers].map((all) => all.map(({metadata}) => metadata.name)), [['web'], ['in'], ['in'], ['web']])
+        //With the one beside a route that sends it on to HTTPS
+        const beside = (name: string): KubeObject => ({metadata: {name: `${name}-redirect`, annotations: {'k3nest.dev/redirects': name}}, spec: {rules: [{filters: [{type: 'RequestRedirect'}]}]}} as KubeObject)
+        const found = aroundOf([job], {services: [service('web', {app: 'web'}), service('x', {app: 'x'}), service('none', {})], ingresses: [ingress('in', 'web'), ingress('out', 'x')], routes: [route('in', 'web'), route('out', 'x'), beside('in'), beside('out')], scalers: [scaler('web'), scaler('x')]})
+        assert.deepEqual([found.services, found.ingresses, found.routes, found.scalers].map((all) => all.map(({metadata}) => metadata.name)), [['web'], ['in'], ['in', 'in-redirect'], ['web']])
     })
 
     it('can be made again: the pods keep every label that the selector asks for', () => {

@@ -1,13 +1,18 @@
 import {useMemo} from 'react'
 import type {NodeView} from 'shared'
-import {allowsFrom, isOpen, ROUTE_KINDS, takesKind, type KubeObject, type RouteKind} from 'shared/health'
+import {allowsFrom, isOpen, REDIRECTOR, redirectsFor, ROUTE_KINDS, takesKind, TRAEFIK_CONTROLLER, type KubeObject, type RouteKind} from 'shared/health'
+import {useKindRight} from '../change/rights'
+import {same} from '../change/patch'
+import {redirectorFor, type Gate, type Ways} from '../edit/secure'
+import {setAt} from '../edit/objects'
+import {ApiError} from '../api/http'
 import {useOutside} from '../api/session'
 import {KINDS, pathOfKind, ROUTES} from '../data/kinds'
 import type {ListState} from '../data/list'
 import {orders, useList, useNodes} from '../data/store'
 import type {HelmTarget} from '../helm/model'
 import type {EntryPorts} from '../lib/entry'
-import {doorsOf, entryPortsOf, INSTANCE, newGateway, releaseOf, TRAEFIK_CONTROLLER, type Door} from './traefik'
+import {doorsOf, entryPortsOf, INSTANCE, newGateway, releaseOf, type Door} from './traefik'
 
 /**
  * The classes of ingress controllers there are. undefined as long as it is not known
@@ -83,6 +88,71 @@ const NONE: readonly KubeObject[] = []
  * The items of a list, and none where the cluster has no such kind. undefined as long as it is not known
  */
 const orNone = ({items, reason}: ListState): readonly KubeObject[] | undefined => items ?? (reason?.code === 'K8S_NotFound' ? NONE : undefined)
+
+/**
+ * What the forms need to know of HTTPS and its redirects: the Gateways with the ports they are reached at, the classes of Ingresses, and
+ * the Middleware of Traefik. Nothing of it while it is not known
+ */
+export function useWays(): Ways {
+    const gateways: readonly KubeObject[] | undefined = useGateways()
+    const gatewayClasses: readonly KubeObject[] | undefined = useGatewayClasses()
+    const classes: readonly KubeObject[] | undefined = useIngressClasses()
+    const traefik: KubeObject | undefined = classes?.find(({spec}: KubeObject) => spec?.controller === TRAEFIK_CONTROLLER)
+    const home: string | undefined = traefik && releaseOf(traefik)?.namespace
+    const {service, workloads, known} = useInstallation(home, traefik?.metadata.labels?.[INSTANCE])
+    //Who may read it may read this one only: there may be secrets in the others
+    const redirectors: ListState = useList(home ? {path: pathOfKind(KINDS.middlewares), fieldSelector: `metadata.name=${REDIRECTOR}`} : undefined)
+    const may: boolean = useKindRight(KINDS.middlewares, home, 'create')
+    return useMemo(() => {
+        const doors: Door[] = doorsOf(service, workloads[0])
+        const gates: Gate[] | undefined = gateways && gatewayClasses && known ? gateways.map((gateway: KubeObject): Gate => ({gateway, ...isOfTraefik(gateway, gatewayClasses) ? {doors} : {}})) : undefined
+        //Without the definitions of Traefik there is none, and none can be made
+        const there: boolean | undefined = redirectors.items ? redirectors.items.some(({metadata}: KubeObject) => metadata.namespace === home) : undefined
+        const usable: boolean = !!home && known && redirectors.reason?.code !== 'K8S_NotFound'
+        return {gates, classes, ...usable ? {redirector: {namespace: home!, there, may, port: doors.find(({name}: Door) => name === 'websecure')?.outer ?? 443}} : {}}
+    }, [gateways, gatewayClasses, classes, home, service, workloads, known, redirectors.items, redirectors.reason, may])
+}
+
+const listOf = async (path: string, fieldSelector?: string): Promise<KubeObject[] | undefined> => {
+    try {
+        return await itemsOf(`${path}${fieldSelector ? `?fieldSelector=${encodeURIComponent(fieldSelector)}` : ''}`)
+    } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return undefined
+        throw error
+    }
+}
+
+/**
+ * Put the port of HTTPS where requests over HTTP are sent: into the Middleware of Traefik, made where it is missing, and into the routes
+ * beside those of the applications. After Traefik was installed, or its ports changed
+ */
+export async function settleRedirects({release, namespace}: HelmTarget): Promise<void> {
+    const [services, deployments] = await Promise.all([KINDS.services, KINDS.deployments].map((kind) => itemsOf(pathOfKind(kind, namespace))))
+    const of = (all: KubeObject[]): KubeObject[] => all.filter(({metadata}: KubeObject) => metadata.annotations?.['meta.helm.sh/release-name'] === release)
+    const doors: Door[] = doorsOf(of(services).find(({spec}: KubeObject) => spec?.type === 'LoadBalancer'), of(deployments)[0])
+    const port: number = doors.find(({name}: Door) => name === 'websecure')?.outer ?? 443
+    const {make, alter} = orders().manager!
+    const redirectors: KubeObject[] | undefined = await listOf(pathOfKind(KINDS.middlewares, namespace), `metadata.name=${REDIRECTOR}`)
+    //Without the definitions of Traefik there is nothing to do
+    if (redirectors) {
+        const wanted: KubeObject = redirectorFor(namespace, port)
+        if (!redirectors.length) await make(KINDS.middlewares, wanted)
+        else if (!same(redirectors[0].spec, wanted.spec)) await alter(KINDS.middlewares, redirectors[0], setAt(redirectors[0], ['spec'], wanted.spec))
+    }
+    const [classes, gateways, routes] = await Promise.all([listOf(pathOfKind(KINDS.gatewayClasses)), listOf(pathOfKind(KINDS.gateways)), listOf(pathOfKind(KINDS.routes))])
+    const mine: ReadonlySet<string> = new Set((classes ?? []).filter(({spec}: KubeObject) => spec?.controllerName === GATEWAY_CONTROLLER).map(({metadata}: KubeObject) => metadata.name))
+    const ours: ReadonlySet<string> = new Set((gateways ?? []).filter(({spec}: KubeObject) => mine.has(spec?.gatewayClassName)).map(({metadata}: KubeObject) => `${metadata.namespace}/${metadata.name}`))
+    for (const route of (routes ?? []).filter((one: KubeObject) => redirectsFor(one))) {
+        const {metadata, spec} = route
+        const parent = (spec?.parentRefs ?? [])[0] as { name: string, namespace?: string } | undefined
+        if (!parent || !ours.has(`${parent.namespace ?? metadata.namespace}/${parent.name}`)) continue
+        const rules = ((spec?.rules ?? []) as { filters?: { type: string, requestRedirect?: Record<string, unknown> }[] }[]).map((rule) => ({
+            ...rule, filters: rule.filters?.map((filter) => filter.type === 'RequestRedirect' ? {...filter, requestRedirect: {...filter.requestRedirect, port: port === 443 ? undefined : port}} : filter)
+        }))
+        const next: KubeObject = setAt(route, ['spec', 'rules'], JSON.parse(JSON.stringify(rules)))
+        if (!same(next.spec, spec)) await alter(KINDS.routes, route, next)
+    }
+}
 
 export const useGateways = (): readonly KubeObject[] | undefined => orNone(useList({path: pathOfKind(KINDS.gateways)}))
 

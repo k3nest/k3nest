@@ -32,10 +32,11 @@ export function Leads({leads, makeHref}: { leads: readonly Lead[], makeHref?: st
     if (!leads.length) return makeHref ? <Push small look="quiet" icon={Plus} isDisabled={!reachable} onPress={() => go(makeHref)}>{t.network.createRoute}</Push> : <span className={s.faint}>{t.network.noRoutes}</span>
     return (
         <ul className={s.leads}>
-            {(all ? leads : leads.slice(0, FEW)).map(({route: {kind, metadata}, hosts, targets}: Lead) => (
+            {(all ? leads : leads.slice(0, FEW)).map(({route: {kind, metadata}, hosts, targets, redirect}: Lead) => (
                 <li key={metadata.uid ?? `${kind}/${metadata.namespace}/${metadata.name}`}>
                     <Link href={objectHref(keyOfKind(ROUTES[kind as RouteKind]), metadata.namespace, metadata.name)} title={t.route.kinds[kind as RouteKind]}>{metadata.namespace} / {metadata.name}</Link>
                     {hosts.length ? <small>{format.list(hosts)}</small> : null}
+                    {redirect ? <><ArrowRight size={13} aria-hidden/><span>{t.network.toHttps}</span></> : null}
                     {targets.length ? <><ArrowRight size={13} aria-hidden/><span>{targets.map((one: Target, i: number) => <Fragment key={`${one.what}/${one.namespace}/${one.name}`}>{i ? t.structure.comma : null}{target(one, metadata.namespace ?? '')}</Fragment>)}</span></> : null}
                 </li>
             ))}

@@ -1,15 +1,20 @@
 'use client'
 
+import {Plus} from 'lucide-react'
 import type {KubeObject} from 'shared/health'
+import {useKindRight} from '../change/rights'
 import {KINDS} from '../data/kinds'
 import {useWords} from '../i18n'
+import {keeping} from '../keep/keeping'
 import {Link} from '../lib/Link'
 import {useIngressClasses} from '../network/asking'
 import {isUntaken} from '../network/ports'
 import {Check} from '../parts/Check'
 import {Field} from '../parts/Field'
+import {Push} from '../parts/Push'
 import {Select} from '../parts/Select'
-import {emptyPort, type IngressEntry, type PathEntry, type RuleEntry, type ServiceEntry, type ServicePort} from './entries'
+import {emptyPort, isCovered, type IngressEntry, type PathEntry, type RuleEntry, type ServiceEntry, type ServicePort, type TlsEntry} from './entries'
+import {ingressRedirectingOf, type IngressRedirecting, type Ways} from './secure'
 import {Add, Cell, Drop, Pick, Table, useNames, Wrong} from './parts'
 import s from './EditPage.module.css'
 
@@ -103,15 +108,25 @@ export const portsOfService = (services: readonly KubeObject[], name: string): s
  * @param usual the Service that is meant when none is named
  * @param first a new path
  */
-export function IngressRules({entry, put, wrong, services, usual = '', first, portsOf}: Of<IngressEntry> & { services: readonly string[], usual?: string, first: () => PathEntry, portsOf: (service: string) => string[] }) {
+export function IngressRules({entry, put, wrong, services, usual = '', first, portsOf, namespace}: Of<IngressEntry> & { services: readonly string[], usual?: string, first: () => PathEntry, portsOf: (service: string) => string[], namespace: string }) {
     const {t} = useWords()
-    const {rules} = entry
+    const {rules, tls} = entry
     const putRule = (r: number, next: Partial<RuleEntry>): void => put({rules: rules.with(r, {...rules[r], ...next})})
+    const secrets: string[] = useNames(KINDS.secrets, namespace, 'type=kubernetes.io/tls')
+    const makes: boolean = useKindRight(KINDS.secrets, namespace, 'create')
+    //Most hosts of one Ingress have one certificate, for all of them
+    const usualSecret: string = rules.findLast(({secret}: RuleEntry) => secret)?.secret ?? ''
     return (
         <>
             {rules.map((rule: RuleEntry, r: number) => (
                 <div key={r} className={s.inner}>
                     <div className={s.row}><Field label={t.editor.host} code value={rule.host} placeholder={t.editor.anyHost} onChange={(host: string) => putRule(r, {host})} wrong={wrong(`host.${r}`)}/>{rules.length > 1 ? <Drop label={t.editor.dropHost} onPress={() => put({rules: rules.toSpliced(r, 1)})}/> : null}</div>
+                    <div className={s.secured}>
+                        {rule.secret === undefined && isCovered(rule.host, tls) ? <Check label="HTTPS" value disabled note={t.editor.covered} onChange={() => undefined}/> : <Check label="HTTPS" value={rule.secret !== undefined} onChange={(on: boolean) => putRule(r, {secret: on ? usualSecret : undefined})}/>}
+                        {rule.secret === undefined ? null : <Pick label={t.editor.tlsSecret} value={rule.secret} placeholder={t.network.chooseCertificate} wrong={wrong(`secret.${r}`)} onChange={(secret: string) => putRule(r, {secret})} options={[...new Set([...secrets, ...rule.secret ? [rule.secret] : []])].map((id: string) => ({id, text: id}))}/>}
+                        {rule.secret === undefined || !makes ? null : <Push small look="quiet" icon={Plus} onPress={() => keeping.set({kind: 'Secret', namespace, form: 'tls', onMade: (secret: string) => put({rules: rules.with(r, {...rules[r], secret})})})}>{t.network.newCertificate}</Push>}
+                    </div>
+                    {rule.secret !== undefined && secrets.length === 0 && !rule.secret ? <p className={s.note}>{makes ? t.network.noCertificatesMake : t.network.noCertificates}</p> : null}
                     <Table>{rule.paths.map((path: PathEntry, p: number) => {
                         const set = (next: Partial<PathEntry>): void => putRule(r, {paths: rule.paths.with(p, {...path, ...next})})
                         const said: string | undefined = wrong(`path.${r}.${p}`)
@@ -138,19 +153,32 @@ export function IngressRules({entry, put, wrong, services, usual = '', first, po
     )
 }
 
-export function IngressTls({entry: {rules, tls}, put, namespace}: Omit<Of<IngressEntry>, 'wrong'> & { namespace: string }) {
+/**
+ * The certificates that are not for the host of one rule, such as one for all hosts of a domain. Kubernetes has them in one list
+ */
+export function IngressTls({entry: {tls}, put, namespace}: Omit<Of<IngressEntry>, 'wrong'> & { namespace: string }) {
     const {t} = useWords()
     const secrets: string[] = useNames(KINDS.secrets, namespace, 'type=kubernetes.io/tls')
     return (
         <>
-            <Table>{tls.map((each, i: number) => (
+            <Table>{tls.map((each: TlsEntry, i: number) => (
                 <div key={i} className={s.pair}>
                     <Cell label={t.editor.tlsHosts} value={each.hosts} onChange={(hosts: string) => put({tls: tls.with(i, {...each, hosts})})}/>
                     <Cell label={t.editor.tlsSecret} value={each.secret} options={secrets} onChange={(secret: string) => put({tls: tls.with(i, {...each, secret})})}/>
                     <Drop label={t.editor.dropRow(i + 1)} onPress={() => put({tls: tls.toSpliced(i, 1)})}/>
                 </div>
             ))}</Table>
-            <Add onPress={() => put({tls: [...tls, {hosts: rules.map(({host}: RuleEntry) => host.trim()).filter(Boolean).join(', '), secret: ''}]})}>{t.editor.addTls}</Add>
         </>
     )
+}
+
+/**
+ * Whether requests over HTTP are sent on to HTTPS. That is a matter of the whole Ingress, and of its controller
+ */
+export function IngressRedirect({entry, put, ways}: Omit<Of<IngressEntry>, 'wrong'> & { ways: Ways }) {
+    const {t} = useWords()
+    const now: IngressRedirecting = ingressRedirectingOf(entry, ways)
+    //Nothing to say while it has no HTTPS, or nothing is known yet
+    if (!entry.rules.some(({secret}: RuleEntry) => secret !== undefined) && !entry.tls.length || !now.can && !now.why) return null
+    return <Check label={t.route.redirect} value={now.on} disabled={!now.can} note={now.why ? t.editor.redirectWhy[now.why] : now.on ? t.route.redirectOn : t.route.redirectOff} onChange={(redirect: boolean) => put({redirect})}/>
 }

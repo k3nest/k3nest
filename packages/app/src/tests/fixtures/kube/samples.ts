@@ -17,7 +17,7 @@ const LISTS: Record<keyof ClusterData, [group: string, version: string, resource
     pods: ['', 'v1', 'pods'],
     services: ['', 'v1', 'services'],
     ingresses: ['networking.k8s.io', 'v1', 'ingresses'],
-    routes: ['gateway.networking.k8s.io', 'v1', 'httproutes'], gateways: ['gateway.networking.k8s.io', 'v1', 'gateways'], gatewayClasses: ['gateway.networking.k8s.io', 'v1', 'gatewayclasses'],
+    routes: ['gateway.networking.k8s.io', 'v1', 'httproutes'], gateways: ['gateway.networking.k8s.io', 'v1', 'gateways'], gatewayClasses: ['gateway.networking.k8s.io', 'v1', 'gatewayclasses'], redirectors: ['traefik.io', 'v1alpha1', 'middlewares'],
     grpcRoutes: ['gateway.networking.k8s.io', 'v1', 'grpcroutes'],
     tlsRoutes: ['gateway.networking.k8s.io', 'v1', 'tlsroutes'],
     tcpRoutes: ['gateway.networking.k8s.io', 'v1', 'tcproutes'],

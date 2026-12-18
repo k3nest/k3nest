@@ -2,102 +2,33 @@
 
 import {useMemo, useState, type ReactNode} from 'react'
 import {Inbox, Plus, Trash2} from 'lucide-react'
-import type {Reason} from 'shared'
-import {gatewayView, type GatewayView, type KubeObject, type ListenerView, type RouteKind, type SecretName} from 'shared/health'
-import {reasonOf} from '../api/http'
+import {gatewayView, TRAEFIK_CONTROLLER, type GatewayView, type KubeObject, type ListenerView, type RouteKind, type SecretName} from 'shared/health'
 import {useKindRight} from '../change/rights'
-import {useNamespaces} from '../create/where'
 import {keyOfKind, KINDS, pathOfKind} from '../data/kinds'
 import type {ListState} from '../data/list'
 import {orders, useList, useReachable} from '../data/store'
-import {useWords, type Words} from '../i18n'
+import {useWords} from '../i18n'
 import {useNamespaceName} from '../lib/address'
 import {Link, useGo} from '../lib/Link'
 import {DataTable, type Column, type Row} from '../lists/DataTable'
 import {NotYet} from '../lists/KindList'
 import {EmptyState} from '../overview/Empty'
-import {Field} from '../parts/Field'
 import {Window} from '../parts/Float'
 import {IconPush, Push} from '../parts/Push'
-import {Select} from '../parts/Select'
 import {StatusMark} from '../parts/StatusMark'
 import {idOfGateway} from '../edit/routes'
 import {entryHref, objectHref} from '../shell/nav'
 import {saying, tell} from '../shell/notice'
 import {ensureGateway, isOfTraefik, knows, useDoors, useGatewayApi, useRoutes, useRunning} from './asking'
+import {HostWindow, securePortOf} from './HostWindow'
 import {Leads} from './Leads'
 import {leadsOf, textOf, type Lead} from './lead'
-import {grantFor, hostProblem, isOver, releaseOf, TRAEFIK_CONTROLLER, withHost, withoutListener, type Door, type HostDraft, type HostWay} from './traefik'
+import {isOver, releaseOf, withoutListener, type Door} from './traefik'
 import s from './Network.module.css'
 
 const CLASSES: string = keyOfKind(KINDS.ingressClasses)
 
-const WAYS: readonly HostWay[] = ['https', 'terminate', 'passthrough']
-
 const idOf = ({namespace, name}: SecretName): string => `${namespace}/${name}`
-
-/**
- * HTTPS or TLS for one more host: its name, and the Secret with the certificate. One of another namespace is allowed to this Gateway with it
- * @param tls whether its controller knows TLS routes
- */
-function HostWindow({gateway, port, tls, onClose}: { gateway: KubeObject, port: number, tls: boolean, onClose: () => void }) {
-    const words: Words = useWords()
-    const {t, reasons} = words
-    const namespaces: string[] = useNamespaces(true)
-    const here: string | undefined = useNamespaceName()
-    const [chosen, setChosen] = useState<string>()
-    const space: string = chosen ?? (here && namespaces.includes(here) ? here : gateway.metadata.namespace ?? '')
-    //Only within one namespace: the names of all Secrets of the cluster at once are told to nobody. The one of the API server is for nothing else
-    const secrets: ListState = useList(space ? {path: pathOfKind(KINDS.secrets, space), table: true, fieldSelector: 'type=kubernetes.io/tls'} : undefined)
-    const names: string[] = useMemo(() => (secrets.items ?? []).map(({metadata}: KubeObject) => metadata.name).filter((name: string) => name !== 'k3s-serving').sort(), [secrets.items])
-    const [draft, setDraft] = useState<HostDraft>({host: ''})
-    const [tried, setTried] = useState<boolean>(false)
-    const [busy, setBusy] = useState<boolean>(false)
-    const [reason, setReason] = useState<Reason>()
-    const problem = hostProblem(draft, gateway, port)
-    const {way = 'https'} = draft
-    const passes: boolean = way === 'passthrough'
-    const add = async (): Promise<void> => {
-        setTried(true)
-        const {secret} = draft
-        if (problem || !secret && !passes) return
-        setBusy(true)
-        setReason(undefined)
-        const {alter, make} = orders().manager!
-        try {
-            //The one that is there already allows the same
-            if (secret && !passes && secret.namespace !== gateway.metadata.namespace) await make(KINDS.grants, grantFor(gateway, secret)).catch((error: unknown) => {
-                if (reasonOf(error).code !== 'K8S_AlreadyExists') throw error
-            })
-            await alter(KINDS.gateways, gateway, withHost(gateway, draft, port))
-            tell(t.network.hostAdded(draft.host.trim() || t.network.anyHost))
-            onClose()
-        } catch (error: unknown) {
-            setReason(reasonOf(error))
-        } finally {
-            setBusy(false)
-        }
-    }
-    return (
-        <Window open firm={busy} onClose={() => busy || onClose()} title={t.network.addHost} width={480}
-            foot={<div className={s.foot}><Push onPress={onClose}>{t.action.cancel}</Push><Push look="main" isPending={busy} onPress={() => void add()}>{t.helm.add}</Push></div>}>
-            <div className={s.form}>
-                {tls ? <Select label={t.editor.protocol} value={way} onChange={(next: string) => setDraft({...draft, way: next as HostWay})} note={t.network.wayNote[way]} options={WAYS.map((id: HostWay) => ({id, text: t.network.wayOf[id]}))}/> : null}
-                <Field label={t.editor.host} code autoFocus autoComplete="off" value={draft.host} onChange={(host: string) => setDraft({...draft, host})} note={way === 'https' ? t.network.hostNote : t.network.hostNoteTls} wrong={problem && (tried || problem === 'twice') ? t.network.hostWrong[problem] : undefined}/>
-                {passes ? null : <div className={s.pair}>
-                    <Select label={t.network.certificateIn} value={space} onChange={(next: string) => {
-                        setChosen(next)
-                        setDraft({...draft, secret: undefined})
-                    }} options={namespaces.map((id: string) => ({id, text: id}))}/>
-                    <Select label={t.network.certificate} value={draft.secret?.name ?? ''} onChange={(name: string) => setDraft({...draft, secret: {namespace: space, name}})} disabled={!names.length} note={t.network.certificateNote}
-                        wrong={tried && !draft.secret ? t.editor.problem.required : undefined} options={names.map((id: string) => ({id, text: id}))}/>
-                </div>}
-                {passes ? null : secrets.items && !names.length ? <p className={s.text} role="status">{t.network.noCertificates}</p> : secrets.reason ? <p className={s.warn} role="alert">{reasons.text(secrets.reason, words)}</p> : null}
-                {reason ? <div className={s.refused} role="alert"><StatusMark mark="failed" size={15} silent/><p>{reasons.text(reason, words)}{reason.raw ? <small>{reason.raw}</small> : null}</p></div> : null}
-            </div>
-        </Window>
-    )
-}
 
 /**
  * The words of the controller go behind ours, in the punctuation of the language
@@ -122,9 +53,7 @@ function Listeners({gateway, all, classes, doors}: { gateway: KubeObject, all: r
     const [adding, setAdding] = useState<boolean>(false)
     const [dropping, setDropping] = useState<ListenerView>()
     const [busy, setBusy] = useState<boolean>(false)
-    const portOf = (wanted: string): number | undefined => view.listeners.find(({protocol}: ListenerView) => protocol === wanted)?.port
-    //A TLS listener may have a port of its own, for another purpose
-    const secure: number | undefined = portOf('HTTPS') ?? (ours ? doors.find(({name}) => name === 'websecure')?.inner : 443) ?? portOf('TLS')
+    const secure: number | undefined = securePortOf(gateway, classes, doors)
     const here: string | undefined = useNamespaceName()
     const makes: boolean = useKindRight(KINDS.routes, here, 'create')
     const routes: readonly KubeObject[] | undefined = useRoutes()

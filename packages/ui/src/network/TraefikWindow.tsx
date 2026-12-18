@@ -22,7 +22,7 @@ import {Stepper} from '../parts/Stepper'
 import {StatusMark} from '../parts/StatusMark'
 import {objectHref} from '../shell/nav'
 import {saying, tell} from '../shell/notice'
-import {ensureGateway, useGatewayApi} from './asking'
+import {ensureGateway, settleRedirects, useGatewayApi} from './asking'
 import {HOME, installOrder, isChangedBeside, newSettings, portProblems, settingOrder, settingsOf, withPorts, type TraefikSettings} from './traefik'
 import s from './Network.module.css'
 
@@ -75,7 +75,9 @@ function Form({former, values, api, onClose, onDone}: { former?: Former, values:
     const title: string = former ? t.network.settingsOf : t.network.install
     const done = (): void => {
         //Without its Gateway Traefik works all the same: why there is none is said on its own, and the page Gateways offers to make it
-        if (draft.gateway) saying(ensureGateway(former?.target ?? HOME))
+        const target: HelmTarget = former?.target ?? HOME
+        //Where requests over HTTP are sent goes with the port of HTTPS
+        saying((draft.gateway ? ensureGateway(target) : Promise.resolve(false)).then(() => settleRedirects(target)))
         tell(former ? t.network.settingsSaved : t.network.installed)
         onClose()
         if (former) onDone?.()

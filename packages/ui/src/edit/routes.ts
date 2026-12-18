@@ -94,7 +94,15 @@ export interface RouteEntry {
      */
     hosts: string
     rules: RouteRuleEntry[]
+    /**
+     * Whether requests over HTTP are sent on to HTTPS. undefined: as it is, or as is usual for a new one
+     */
+    redirect?: boolean
     origin?: KubeObject
+    /**
+     * The route that does that, beside this one
+     */
+    partner?: KubeObject
 }
 
 export const PATH_TYPES: readonly string[] = ['PathPrefix', 'Exact', 'RegularExpression']
@@ -135,12 +143,12 @@ const isGateway = ({kind = 'Gateway'}: RawParent): boolean => kind === 'Gateway'
 
 export const idOfGateway = ({metadata}: Pick<KubeObject, 'metadata'>): string => `${metadata.namespace}/${metadata.name}`
 
-export function routeDraft(origin: KubeObject, kind: RouteKind = 'HTTPRoute'): RouteEntry {
+export function routeDraft(origin: KubeObject, kind: RouteKind = 'HTTPRoute', partner?: KubeObject): RouteEntry {
     const {parentRefs = [], hostnames = [], rules = []} = (origin.spec ?? {}) as { parentRefs?: RawParent[], hostnames?: string[], rules?: RawRule[] }
     const mine: RawParent | undefined = parentRefs.find(isGateway)
     return {
         key: origin.metadata.name, kind, name: origin.metadata.name, listener: mine?.sectionName ?? '', gateway: mine ? `${mine.namespace ?? origin.metadata.namespace}/${mine.name}` : '',
-        hosts: hostnames.join(', '), rules: rules.map((rule: RawRule) => ruleDraft(kind, rule)), origin
+        hosts: hostnames.join(', '), rules: rules.map((rule: RawRule) => ruleDraft(kind, rule)), origin, ...partner ? {partner} : {}
     }
 }
 
@@ -187,30 +195,38 @@ function ruleOf(kind: RouteKind, entry: RouteRuleEntry): RawRule {
 /**
  * The Gateway is the first one the route names. Where that is another one now, the listener it was bound to has no meaning any more
  * @param listener the one that was chosen, for the kinds that have nothing else
+ * @param port the one of the Gateway that a route with hosts is for. undefined: as it is; null: none, so that it is for all that fit
  */
-function parentsOf({gateway, kind, listener}: Pick<RouteEntry, 'gateway' | 'kind' | 'listener'>, before: RawParent[], namespace: string): RawParent[] {
+function parentsOf({gateway, kind, listener}: Pick<RouteEntry, 'gateway' | 'kind' | 'listener'>, before: RawParent[], namespace: string, port?: number | null): RawParent[] {
     const [space, name]: string[] = gateway.split('/')
     const at: number = before.findIndex(isGateway)
     const first: RawParent | undefined = before[at]
     const here: boolean = !!first && first.name === name && (first.namespace ?? namespace) === space
     const bound: string | undefined = hasHosts(kind) ? undefined : listener || undefined
-    if (here && (hasHosts(kind) || first!.sectionName === bound)) return before
-    const next: RawParent = having(first, {name, namespace: space === namespace ? undefined : space, sectionName: bound, port: undefined}) as RawParent
-    return first ? before.with(at, next) : [next, ...before]
+    if (here && port === undefined && (hasHosts(kind) || first!.sectionName === bound)) return before
+    if (here && port !== undefined && !first!.sectionName && first!.port === (port ?? undefined)) return before
+    const next: RawParent = having(first, {name, namespace: space === namespace ? undefined : space, sectionName: bound, port: port ?? undefined}) as RawParent
+    //Bound to one port, it shall not be for the others by another name of the same Gateway
+    const others: RawParent[] = typeof port === 'number' ? before.filter((one: RawParent, i: number) => i === at || !isGateway(one) || one.name !== name || (one.namespace ?? namespace) !== space) : before
+    const now: number = others.indexOf(first!)
+    return first ? others.with(now, next) : [next, ...others]
 }
 
-export function routeOf(entry: RouteEntry, namespace: string): KubeObject {
+/**
+ * @param port the port of the Gateway a route with hosts is for: see parentsOf()
+ */
+export function routeOf(entry: RouteEntry, namespace: string, port?: number | null): KubeObject {
     const {kind, name, gateway, hosts, rules, origin} = entry
     const hostnames: string[] = hasHosts(kind) ? hostsOf(hosts) : []
     const all: RawRule[] = rules.map((rule: RouteRuleEntry) => ruleOf(kind, rule))
     if (!origin) {
         return {
             apiVersion: 'gateway.networking.k8s.io/v1', kind, metadata: {name: name.trim(), namespace},
-            spec: {parentRefs: parentsOf(entry, [], namespace), ...hostnames.length ? {hostnames} : {}, rules: all}
+            spec: {parentRefs: parentsOf(entry, [], namespace, port), ...hostnames.length ? {hostnames} : {}, rules: all}
         } as unknown as KubeObject
     }
     const spec = origin.spec as { parentRefs?: RawParent[], hostnames?: string[], rules?: RawRule[] }
-    const parents: RawParent[] = gateway ? parentsOf(entry, spec.parentRefs ?? [], namespace) : spec.parentRefs ?? []
+    const parents: RawParent[] = gateway ? parentsOf(entry, spec.parentRefs ?? [], namespace, port) : spec.parentRefs ?? []
     let next: KubeObject = origin
     if (!same(parents, spec.parentRefs ?? [])) next = setAt(next, ['spec', 'parentRefs'], parents)
     if (!same(hostnames, spec.hostnames ?? [])) next = setAt(next, ['spec', 'hostnames'], hostnames.length ? hostnames : undefined)
@@ -266,15 +282,15 @@ export const emptyRoute = (kind: RouteKind = 'HTTPRoute', gateway: string = '', 
 const SHOWN: ReadonlySet<string> = new Set(['parentRefs', 'hostnames', 'rules'])
 
 /**
- * What a route has that the form does not show
+ * What a route has that the form does not show. The port of one that is sent on to HTTPS is its matter
  */
-export function hiddenInRoute({spec = {}}: KubeObject, kind: RouteKind = 'HTTPRoute'): string[] {
+export function hiddenInRoute({spec = {}}: KubeObject, kind: RouteKind = 'HTTPRoute', partner?: KubeObject): string[] {
     const shown: string = kind === 'HTTPRoute' ? 'path' : 'method'
     const {parentRefs = [], rules = []} = spec as { parentRefs?: RawParent[], rules?: RawRule[] }
     const found: string[] = Object.keys(spec as object).filter((name: string) => !SHOWN.has(name))
     if (parentRefs.length > 1) found.push('parentRefs')
     if (hasHosts(kind) && parentRefs.some(({sectionName}: RawParent) => sectionName)) found.push('parentRefs.sectionName')
-    if (parentRefs.some(({port}: RawParent) => port !== undefined)) found.push('parentRefs.port')
+    if (!partner && parentRefs.some(({port}: RawParent) => port !== undefined)) found.push('parentRefs.port')
     for (const rule of rules) {
         found.push(...Object.keys(rule).filter((name: string) => name !== 'matches' && name !== 'backendRefs').map((name: string) => `rules.${name}`))
         found.push(...(rule.matches ?? []).flatMap((match: RawMatch) => Object.keys(match).filter((name: string) => name !== shown)).map((name: string) => `rules.matches.${name}`))

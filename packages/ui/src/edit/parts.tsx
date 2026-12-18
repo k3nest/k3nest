@@ -65,7 +65,7 @@ export function Cell({label, options, placeholder = label, ...rest}: TextCellPro
     return <span className={s.cell} data-label={label}>{options ? <Combo label={label} options={options} placeholder={placeholder} {...rest}/> : <TextCell label={label} placeholder={placeholder} {...rest}/>}</span>
 }
 
-export function Pick({label, ...rest}: { label: string, value: string, options: readonly Option[], onChange: (value: string) => void, disabled?: boolean }) {
+export function Pick({label, ...rest}: { label: string, value: string, options: readonly Option[], onChange: (value: string) => void, disabled?: boolean, wrong?: string, placeholder?: string }) {
     return <span className={s.cell} data-label={label}><Select label={label} cell {...rest}/></span>
 }
 

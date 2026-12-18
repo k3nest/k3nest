@@ -288,6 +288,11 @@ export const REASONS = [
         means: 'No ingress controller takes the Ingress. Kubernetes accepts it all the same, and says nothing',
     },
     {
+        code: 'redirectMissing', of: ['entry'], marks: ['failed'],
+        params: {name: 'of the Middleware', namespace: 'where it should be'},
+        means: 'The Ingress is redirected to HTTPS by a Middleware of Traefik that is not there. Traefik answers nothing for it then, also not over HTTPS',
+    },
+    {
         code: 'routeRefused', of: ['entry'], marks: ['failed'],
         params: {cause: 'notAllowed (the Gateway does not take routes of this namespace), host (none of its listeners is for this host), listener (it has no such listener), or other'},
         means: 'The Gateway a route names does not take it',

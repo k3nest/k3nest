@@ -79,6 +79,7 @@ const SHOWN: readonly Shown[] = [
     {kind: {group: 'postgresql.cnpg.io', version: 'v1', resource: 'clusters', kind: 'Cluster', namespaced: true}, from: (data) => data.owners ?? [], cells: {Instances: ({spec}) => spec?.instances ?? 0, Ready: ({status}) => status?.readyInstances ?? 0, Status: ({status}) => status?.phase ?? '', Primary: ({status}) => status?.currentPrimary ?? ''}},
     {kind: KINDS.ingressClasses, from: (data) => data.classes ?? [], cells: {Controller: ({spec}) => spec?.controller ?? ''}},
     {kind: KINDS.policies, from: () => [], cells: {}},
+    {kind: KINDS.middlewares, from: (data) => data.redirectors ?? [], cells: {}},
     {kind: KINDS.gatewayClasses, from: (data) => data.gatewayClasses ?? [], cells: {Controller: ({spec}) => spec?.controllerName ?? ''}},
     {kind: KINDS.routes, from: (data) => data.routes ?? [], cells: {Hostnames: ({spec}) => (spec?.hostnames ?? []).join(',')}},
     {kind: KINDS.grpcRoutes, from: (data) => data.grpcRoutes ?? [], cells: {Hostnames: ({spec}) => (spec?.hostnames ?? []).join(',')}},

@@ -1,6 +1,8 @@
+import {isDefaultIngressClass} from './classes.js'
 import {allowsFrom, isThere, takesHost, takesKind, takesSecurely} from './gateways.js'
 import {byName} from './kube.js'
 import {because, type Judgement} from './reasons.js'
+import {isCutOff, REDIRECTOR, redirectorOf} from './redirects.js'
 import type {EntryView, KubeObject, Mark, RouteKind, WorkloadView} from './types.js'
 import {balancedServiceOf, replicasOf, type Replicas} from './workloads.js'
 
@@ -92,13 +94,6 @@ function judgeRoute(target: IngressBackend | undefined, backends: ReadonlyMap<st
     return judgeBackend(backend, certain)
 }
 
-const USUAL_CLASS: string = 'ingressclass.kubernetes.io/is-default-class'
-
-/**
- * Whether it is the class of an Ingress that names none
- */
-export const isDefaultIngressClass = ({metadata}: KubeObject): boolean => metadata.annotations?.[USUAL_CLASS] === 'true'
-
 /**
  * Find out whether somebody takes an Ingress. The annotation from before there were classes needs no object of that name
  * @param ingress
@@ -132,6 +127,7 @@ interface Parent {
     name: string
     namespace?: string
     sectionName?: string
+    port?: number
 }
 
 const isGateway = ({kind = 'Gateway'}: Parent): boolean => kind === 'Gateway'
@@ -215,9 +211,9 @@ function pathsOf(kind: RouteKind, matches: readonly RouteMatch[] | undefined): s
  * Whether a Gateway the route names takes its host over HTTPS
  */
 function isSecure({metadata, spec}: KubeObject, host: string, gateways: readonly KubeObject[]): boolean {
-    return ((spec?.parentRefs ?? []) as Parent[]).filter(isGateway).some(({name, namespace = metadata.namespace, sectionName}): boolean => {
+    return ((spec?.parentRefs ?? []) as Parent[]).filter(isGateway).some(({name, namespace = metadata.namespace, sectionName, port}): boolean => {
         const gateway: KubeObject | undefined = gateways.find((one: KubeObject): boolean => one.metadata.name === name && one.metadata.namespace === namespace)
-        return !!gateway && takesSecurely(gateway, host, sectionName)
+        return !!gateway && takesSecurely(gateway, host, sectionName, port)
     })
 }
 
@@ -229,10 +225,11 @@ function isSecure({metadata, spec}: KubeObject, host: string, gateways: readonly
  * @param balancers what judgeBalancer() found, by the name of the Service
  * @param certain whether all that a Service could select is loaded
  * @param classes the IngressClasses; undefined when they are not loaded
+ * @param redirectors the Middlewares that send Ingresses on to HTTPS; undefined when they are not loaded
  */
 export function entriesOf(
     {ingresses, routes = [], gateways, gatewayClasses}: { ingresses: readonly KubeObject[], routes?: readonly KubeObject[], gateways?: readonly KubeObject[], gatewayClasses?: readonly KubeObject[] },
-    backends: ReadonlyMap<string, Backend> | undefined, balancers: ReadonlyMap<string, Judgement>, certain: boolean, classes?: readonly KubeObject[]
+    backends: ReadonlyMap<string, Backend> | undefined, balancers: ReadonlyMap<string, Judgement>, certain: boolean, classes?: readonly KubeObject[], redirectors?: readonly KubeObject[]
 ): JudgedEntry[] {
     const entries: JudgedEntry[] = []
     const add = (host: string, path: string, service: string, tls: boolean, judgement: Judgement, more: { port?: number, by?: EntryView['by'] }): void => {
@@ -247,7 +244,7 @@ export function entriesOf(
     for (const ingress of ingresses) {
         const {metadata, spec} = ingress
         //What leads nowhere does so for everybody. Otherwise nothing gets there as long as nobody takes it
-        const untaken: Judgement | undefined = judgeClass(ingress, classes)
+        const untaken: Judgement | undefined = isCutOff(ingress, classes, redirectors) ? {mark: 'failed', reason: because('redirectMissing', {name: REDIRECTOR, namespace: redirectorOf(ingress)})} : judgeClass(ingress, classes)
         const judged = (route: Judgement): Judgement => untaken && route.mark !== 'failed' ? untaken : route
         const secured: { hosts?: string[] }[] = spec?.tls ?? []
         const isSecured = (host: string): boolean => secured.some(({hosts}: { hosts?: string[] }): boolean => !hosts?.length

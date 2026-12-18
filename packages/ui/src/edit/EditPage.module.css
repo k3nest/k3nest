@@ -309,6 +309,13 @@
     color: var(--text-2);
 }
 
+.secured {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 14px;
+}
+
 .ruleHead {
     display: flex;
     align-items: center;

@@ -45,6 +45,7 @@ export const KINDS = {
     tlsRoutes: kind('gateway.networking.k8s.io', 'v1', 'tlsroutes', 'TLSRoute'),
     tcpRoutes: kind('gateway.networking.k8s.io', 'v1', 'tcproutes', 'TCPRoute'),
     udpRoutes: kind('gateway.networking.k8s.io', 'v1', 'udproutes', 'UDPRoute'),
+    middlewares: kind('traefik.io', 'v1alpha1', 'middlewares', 'Middleware'),
     grants: kind('gateway.networking.k8s.io', 'v1beta1', 'referencegrants', 'ReferenceGrant'),
     scalers: kind('autoscaling', 'v2', 'horizontalpodautoscalers', 'HorizontalPodAutoscaler'),
     configMaps: kind('', 'v1', 'configmaps', 'ConfigMap'),

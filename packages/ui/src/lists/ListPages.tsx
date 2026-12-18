@@ -204,7 +204,7 @@ const CONFIG: readonly Kind[] = [KINDS.configMaps, KINDS.secrets]
 //Snapshots where the add-on is there: without it, the list says that there is no such kind
 const STORAGE: readonly Kind[] = [KINDS.claims, KINDS.volumeSnapshots]
 
-const OF_THE_WAY: ReadonlySet<string> = new Set(['routeUntaken', 'routeKindUntaken', 'routeRefused', 'noIngressClass'])
+const OF_THE_WAY: ReadonlySet<string> = new Set(['routeUntaken', 'routeKindUntaken', 'routeRefused', 'noIngressClass', 'redirectMissing'])
 
 const objectIn = ({name, namespace, uid}: Row): Pick<KubeObject, 'metadata'> => ({metadata: {name, namespace, uid}})
 

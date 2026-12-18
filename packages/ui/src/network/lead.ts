@@ -1,4 +1,4 @@
-import {routesThrough, type KubeObject, type WorkloadKind} from 'shared/health'
+import {redirectsFor, routesThrough, type KubeObject, type WorkloadKind} from 'shared/health'
 import type {RawBackend} from '../edit/routes.ts'
 import {selects} from '../edit/objects.ts'
 
@@ -18,6 +18,10 @@ export interface Lead {
      */
     hosts: string[]
     targets: Target[]
+    /**
+     * It sends requests over HTTP on to HTTPS, for another route
+     */
+    redirect?: true
 }
 
 /**
@@ -41,7 +45,7 @@ export function leadsOf(gateway: KubeObject, {name, host}: { name: string, host?
             if (!behind.length) targets.set(`${at}/${backend.name}`, {what: service ? 'service' : 'missing', namespace: at, name: backend.name})
         }
         const hosts: string[] = (spec?.hostnames ?? []) as string[]
-        return {route, hosts: hosts.length === 1 && hosts[0] === host ? [] : hosts, targets: [...targets.values()]}
+        return {route, hosts: hosts.length === 1 && hosts[0] === host ? [] : hosts, targets: [...targets.values()], ...redirectsFor(route) ? {redirect: true as const} : {}}
     }).sort((one: Lead, other: Lead) => `${one.route.metadata.namespace}/${one.route.metadata.name}`.localeCompare(`${other.route.metadata.namespace}/${other.route.metadata.name}`))
 }
 

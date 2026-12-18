@@ -1,4 +1,4 @@
-import type {KubeObject, WorkloadKind} from 'shared/health'
+import {redirectsFor, type KubeObject, type WorkloadKind} from 'shared/health'
 import {templateOf} from '../change/orders.ts'
 import {valueAt} from '../change/patch.ts'
 import {selects, setAt} from '../edit/objects.ts'
@@ -135,8 +135,11 @@ export function aroundOf(workloads: readonly KubeObject[], {services, ingresses,
     const mine: KubeObject[] = services.filter(({spec}: KubeObject) => labels.some((each: Texts | undefined) => selects(spec?.selector, each)))
     const names: ReadonlySet<string> = new Set(mine.map(({metadata}: KubeObject) => metadata.name))
     const leads = ({spec}: KubeObject): boolean => names.has(spec?.defaultBackend?.service?.name) || ((spec?.rules ?? []) as { http?: { paths?: { backend?: { service?: { name?: string } } }[] } }[]).some(({http}) => http?.paths?.some(({backend}) => names.has(backend?.service?.name ?? '')))
+    const leading: KubeObject[] = routes.filter((route: KubeObject) => routesTo(route, names))
+    //With the one beside each that sends it on to HTTPS: without it, the route answers over HTTPS only
+    const beside: KubeObject[] = routes.filter((route: KubeObject) => leading.some(({kind, metadata}: KubeObject) => kind === route.kind && metadata.name === redirectsFor(route)))
     return {
-        services: mine, ingresses: ingresses.filter(leads), routes: routes.filter((route: KubeObject) => routesTo(route, names)),
+        services: mine, ingresses: ingresses.filter(leads), routes: [...leading, ...beside],
         scalers: scalers.filter(({spec}: KubeObject) => workloads.some(({kind, metadata}: KubeObject) => kind === spec?.scaleTargetRef?.kind && metadata.name === spec?.scaleTargetRef?.name))
     }
 }

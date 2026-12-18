@@ -1,4 +1,4 @@
-import type {KubeObject} from '../health/index.js'
+import {MIDDLEWARES, refOfRedirector, type KubeObject} from '../health/index.js'
 import {
     copyOf, ending, HOUR, iso, lastStateOf, leftBehind, mark, MINUTE, notReady, podOf, preparing, restartedPod, SECOND, uidOf, unscheduled, waits, warningOf
 } from './objects.js'
@@ -427,6 +427,7 @@ export function breakEntries({now, nodes}: Site, objects: { services: KubeObject
     //Traefik has port 443 on every node
     objects.daemonSets.push(balancerOf(balanced, nodes.length, 0))
     const moved: KubeObject = ingressOf('shop', 'partners', created, [{host: 'partners.shop.example', service: 'web', port: {number: 80}}])
+    const secured: KubeObject = ingressOf('shop', 'newsletter', created, [{host: 'news.shop.example', tls: true, service: 'web', port: {number: 80}}])
     objects.ingresses.push(
         ingressOf('shop', 'campaigns', created, [
             {host: 'shop.example', path: '/summer-sale', tls: true, service: 'campaign-2026', port: {number: 80}},
@@ -435,7 +436,9 @@ export function breakEntries({now, nodes}: Site, objects: { services: KubeObject
         ]),
         ingressOf('shop', 'erp', created, [{host: 'erp.shop.example', service: 'warehouse-erp', port: {name: 'http'}}]),
         //From a cluster with another controller
-        {...moved, spec: {...moved.spec, ingressClassName: 'nginx'}}
+        {...moved, spec: {...moved.spec, ingressClassName: 'nginx'}},
+        //From one whose Traefik was in another namespace
+        {...secured, metadata: {...secured.metadata, annotations: {[MIDDLEWARES]: refOfRedirector('edge')}}}
     )
     objects.routes.push(
         routeOf('wholesale', created, 'wholesale.example', [{name: 'warehouse-erp', port: 80}], undefined, ['NoMatchingListenerHostname', 'No listener matches this hostname']),

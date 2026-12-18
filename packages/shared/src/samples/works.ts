@@ -168,7 +168,7 @@ function serviceOf(plan: Plan, site: Site, object: KubeObject): KubeObject {
     }
 }
 
-const GATEWAY: { namespace: string, name: string } = {namespace: 'kube-system', name: 'k3nest-gateway'}
+export const GATEWAY: { namespace: string, name: string } = {namespace: 'kube-system', name: 'k3nest-gateway'}
 
 const conditions = (...all: [type: string, status: string, reason: string, message?: string][]): object[] => all.map(([type, status, reason, message = '']): object => ({type: type, status: status, reason: reason, message: message}))
 

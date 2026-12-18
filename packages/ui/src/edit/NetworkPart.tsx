@@ -3,15 +3,15 @@
 import {Trash2} from 'lucide-react'
 import type {KubeObject} from 'shared/health'
 import {useWords} from '../i18n'
-import {useUsualGateway} from '../network/asking'
+import {useUsualGateway, useWays} from '../network/asking'
 import {Field} from '../parts/Field'
 import {IconPush, Push} from '../parts/Push'
 import {portsFor, type IngressEntry, type PathEntry, type ServiceEntry} from './entries'
-import {IngressClass, IngressRules, IngressTls, portsOfService, ServicePorts, ServiceType, ServiceWays} from './EntryForms'
+import {IngressClass, IngressRedirect, IngressRules, IngressTls, portsOfService, ServicePorts, ServiceType, ServiceWays} from './EntryForms'
 import {usualService, type Bundle} from './model'
 import {newKey} from './objects'
 import {Group, type PartProps} from './parts'
-import {RouteGateway, RouteHosts, RouteRules} from './RouteForms'
+import {RouteGateway, RouteHosts, RouteHttps, RouteRules} from './RouteForms'
 import {emptyRoute, hiddenInRoute, idOfGateway, newRouteRule, type RouteEntry} from './routes'
 import s from './EditPage.module.css'
 
@@ -23,6 +23,7 @@ export function NetworkPart({draft, change, wrong, namespace, name, bundle, fres
     const {t} = useWords()
     const {services, ingresses, routes, containers} = draft
     const open: KubeObject | undefined = useUsualGateway(namespace)
+    const ways = useWays()
     const ports = containers.filter(({init}) => !init).flatMap(({draft: each}) => each.ports).filter(({port}) => port.trim())
     //The first of each is called like a new workload, whose name may still change
     const usual = (i: number): string => fresh && !i ? name : ''
@@ -86,12 +87,13 @@ export function NetworkPart({draft, change, wrong, namespace, name, bundle, fres
                             const of = {entry: route, put: (next: Partial<RouteEntry>) => putRoute(key, next), wrong: (field: string) => wrong(key, field)}
                             return (
                                 <Group key={key} title={route.name || usual(n) || '—'} aside={<IconPush icon={Trash2} size={16} label={t.route.drop(route.name)} onPress={() => change({routes: routes.filter((each: RouteEntry) => each.key !== key)})}/>}>
-                                    {origin && hiddenInRoute(origin).length ? <p className={s.hidden}>{t.editor.hidden(hiddenInRoute(origin).join(', '))}</p> : null}
+                                    {origin && hiddenInRoute(origin, 'HTTPRoute', route.partner).length ? <p className={s.hidden}>{t.editor.hidden(hiddenInRoute(origin, 'HTTPRoute', route.partner).join(', '))}</p> : null}
                                     <div className={s.two}>
                                         <Field label={t.editor.name} code value={route.name} placeholder={usual(n)} isReadOnly={!!origin} onChange={(name: string) => putRoute(key, {name})} wrong={wrong(key, 'name')}/>
                                         <RouteGateway {...of} namespace={namespace}/>
                                     </div>
                                     <RouteHosts {...of}/>
+                                    <RouteHttps {...of} namespace={namespace} ways={ways}/>
                                     <RouteRules {...of} namespace={namespace} usual={first} first={firstBackend} portsOf={portsOf} services={known}/>
                                 </Group>
                             )
@@ -109,8 +111,9 @@ export function NetworkPart({draft, change, wrong, namespace, name, bundle, fres
                                 <Field label={t.editor.name} code value={ingress.name} placeholder={usual(n)} isReadOnly={!!origin} onChange={(name: string) => putIngress(key, {name})} wrong={wrong(key, 'name')}/>
                                 <IngressClass {...of}/>
                             </div>
-                            <IngressRules {...of} usual={first} first={firstPath} portsOf={portsOf} services={known}/>
-                            <div className={s.inner}><h4>{t.editor.tls}</h4><IngressTls {...of} namespace={namespace}/></div>
+                            <IngressRules {...of} usual={first} first={firstPath} portsOf={portsOf} services={known} namespace={namespace}/>
+                            {ingress.tls.length ? <div className={s.inner}><h4>{t.editor.tlsOthers}</h4><IngressTls {...of} namespace={namespace}/></div> : null}
+                            <IngressRedirect {...of} ways={ways}/>
                         </Group>
                     )
                 })}

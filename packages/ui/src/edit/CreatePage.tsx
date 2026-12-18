@@ -22,6 +22,7 @@ import {StatusMark} from '../parts/StatusMark'
 import {listOfWorkloads, workloadHref} from '../shell/nav'
 import {tell} from '../shell/notice'
 import {Page} from '../shell/Page'
+import {useWays} from '../network/asking'
 import {useClashes} from './clash'
 import {claimsOf, copyOf, type Copy, type Told} from './copy'
 import {useMissing} from './missing'
@@ -97,6 +98,7 @@ function Form({namespace, namespaces, first: given}: { namespace: string, namesp
     const typed: boolean = begun !== first.current || begun === drafts[slot]
     const missing = useMissing(namespace)
     const clashes = useClashes()
+    const ways = useWays()
     //Who looks something up on another page finds here again what was typed. In memory only: there may be passwords in it
     useEffect(() => {
         if (!typed) return
@@ -116,7 +118,7 @@ function Form({namespace, namespaces, first: given}: { namespace: string, namesp
         //From left to right, as one fills it in
         const bad: string | undefined = ['basic', 'containers', 'storage', 'advanced', 'network'].find((part: string) => faults.some((field: string) => field.startsWith(`${part}|`)))
         if (bad) return setQuery({part: bad === 'basic' ? undefined : bad})
-        setReviewing(creationOf(kind, namespace, name, begun.draft, copy?.base).filter((step: SaveStep) => !made.current.has(keyOf(step))))
+        setReviewing(creationOf(kind, namespace, name, begun.draft, copy?.base, ways).filter((step: SaveStep) => !made.current.has(keyOf(step))))
     }
     const title: string = copy ? t.copying.title(copy.source.name) : asked ? t.creation.titleOf(t.kind[asked]) : t.creation.title
     const actions: ReactNode = <><Push onPress={leave}>{t.editor.cancel}</Push><Push look="main" isDisabled={!reachable} onPress={next}>{t.create.go}</Push></>
@@ -132,7 +134,7 @@ function Form({namespace, namespaces, first: given}: { namespace: string, namesp
                     name, namespaces, fixed: !!copy || !!asked, onKind: (to: WorkloadKind) => put({kind: to}), onName: (to: string) => put({name: to}), onNamespace: (to: string) => setQuery({ns: to})
                 }}/>
             </div>
-            {reviewing ? <Review namespace={namespace} main={kind} steps={reviewing} notes={[...missing(creationOf(kind, namespace, name, begun.draft, copy?.base), kind).map(({kind: of, names}) => t.copying.missing(`${of} ${names.join(', ')}`)), ...clashes(reviewing.flatMap((step: SaveStep) => step.what === 'create' ? [step.object] : []))]} onBack={() => setReviewing(undefined)} onAgain={() => setReviewing(undefined)} onSaved={() => {
+            {reviewing ? <Review namespace={namespace} main={kind} steps={reviewing} notes={[...missing(creationOf(kind, namespace, name, begun.draft, copy?.base, ways), kind).map(({kind: of, names}) => t.copying.missing(`${of} ${names.join(', ')}`)), ...clashes(reviewing.flatMap((step: SaveStep) => step.what === 'create' ? [step.object] : []))]} onBack={() => setReviewing(undefined)} onAgain={() => setReviewing(undefined)} onSaved={() => {
                 tell(t.creation.made(name.trim()))
                 done(workloadHref(target))
             }} fresh={{onMade: (step: SaveStep) => void made.current.add(keyOf(step)), onOpen: () => done(workloadHref(target))}}/> : null}

@@ -224,6 +224,11 @@ export function brokenEntries(namespace: string, entries: readonly JudgedEntry[]
             if (!broken.has(key)) broken.set(key, {kind: by.kind, namespace: namespace, name: by.name, judgement: judgement, detail: 'class'})
             continue
         }
+        //The same for all of them: one thing is missing
+        if (by && judgement.reason?.code === 'redirectMissing') {
+            if (!broken.has('redirect')) broken.set('redirect', {kind: by.kind, namespace: namespace, name: by.name, judgement: judgement, detail: 'redirect'})
+            continue
+        }
         if (by && judgement.reason?.code === 'routeRefused') {
             broken.set(`${by.kind}/${by.name}/refused`, {kind: by.kind, namespace: namespace, name: by.name, judgement: judgement, detail: 'refused'})
             continue

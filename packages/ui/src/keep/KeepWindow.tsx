@@ -198,7 +198,11 @@ export default function KeepWindow() {
     return keep.name ? <Reading key={`${keep.kind}/${keep.namespace}/${keep.name}`} keep={keep} name={keep.name} onClose={close}/> : <New key={`${keep.kind}/${keep.form}`} keep={keep} onClose={close}/>
 }
 
-function New({keep, onClose}: { keep: Keep, onClose: () => void }) {
+/**
+ * A new one, also in a window of its own: inside another window it is one of that, as one above it would fight it for the focus on a
+ * phone (seen)
+ */
+export function New({keep, onClose}: { keep: Keep, onClose: () => void }) {
     const [first] = useState<KeepDraft>(() => newKeep(keep.form ?? 'entries'))
     return <Filling keep={keep} first={first} onClose={onClose}/>
 }

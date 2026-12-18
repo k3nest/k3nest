@@ -432,6 +432,11 @@ export interface ClusterData {
      */
     gatewayClasses?: KubeObject[]
     /**
+     * The Middlewares of Traefik that send requests on to HTTPS, those of k3nest. Not loaded, or not a kind of this cluster: nothing is said
+     * of an Ingress for the lack of one
+     */
+    redirectors?: KubeObject[]
+    /**
      * Of the namespace that is open
      */
     pods?: KubeObject[]

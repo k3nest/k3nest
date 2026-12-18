@@ -52,7 +52,25 @@ export interface RawPath {
 export interface RuleEntry {
     host: string
     paths: PathEntry[]
+    /**
+     * The Secret with the certificate of its host, empty while none is chosen. undefined: no HTTPS
+     */
+    secret?: string
     origin?: { host?: string, http?: { paths?: RawPath[] } }
+}
+
+/**
+ * An entry of spec.tls: hosts, and the Secret with their certificate
+ */
+export interface RawTls {
+    hosts?: string[]
+    secretName?: string
+}
+
+export interface TlsEntry {
+    hosts: string
+    secret: string
+    origin?: RawTls
 }
 
 export interface IngressEntry {
@@ -60,7 +78,14 @@ export interface IngressEntry {
     name: string
     className: string
     rules: RuleEntry[]
-    tls: { hosts: string, secret: string, origin?: object }[]
+    /**
+     * The certificates that are not for the host of one rule, such as one for all hosts of a domain. Those of a host stand with its rule
+     */
+    tls: TlsEntry[]
+    /**
+     * Whether requests over HTTP are sent on to HTTPS. undefined: as it is, or as is usual
+     */
+    redirect?: boolean
     origin?: KubeObject
 }
 
@@ -74,12 +99,37 @@ export function serviceDraft(origin: KubeObject): ServiceEntry {
     }
 }
 
+/**
+ * Whether an entry of spec.tls is for the hosts of rules only: then it stands with them. One without hosts is for those without a host
+ */
+const isOwned = ({hosts = []}: RawTls, rules: ReadonlySet<string>): boolean => hosts.length ? hosts.every((host: string) => rules.has(host)) : rules.has('')
+
+/**
+ * Whether one of the other certificates is for a host. One without hosts is for all
+ */
+export const isCovered = (host: string, tls: readonly TlsEntry[]): boolean => tls.some(({hosts}: TlsEntry) => {
+    const all: string[] = hostsOfTls(hosts)
+    return !all.length || all.some((one: string) => one === host.trim() || one.startsWith('*.') && host.trim().slice(host.trim().indexOf('.')) === one.slice(1))
+})
+
+const hostsOfTls = (hosts: string): string[] => hosts.split(/[\s,，]+/).filter(Boolean)
+
 export function ingressDraft(origin: KubeObject): IngressEntry {
     const {ingressClassName, rules = [], tls = []} = origin.spec ?? {}
+    const raw = rules as NonNullable<RuleEntry['origin']>[]
+    const hosts: ReadonlySet<string> = new Set(raw.map(({host}) => host ?? ''))
+    const owned: RawTls[] = (tls as RawTls[]).filter((entry: RawTls) => isOwned(entry, hosts))
+    const secretOf = (host: string): string | undefined => {
+        const found: RawTls | undefined = owned.find(({hosts: all = []}: RawTls) => all.length ? all.includes(host) : !host)
+        return found && (found.secretName ?? '')
+    }
     return {
         key: origin.metadata.name, name: origin.metadata.name, className: ingressClassName ?? '', origin,
-        rules: (rules as NonNullable<RuleEntry['origin']>[]).map((rule) => ({host: rule.host ?? '', paths: (rule.http?.paths ?? []).map(pathDraft), origin: rule})),
-        tls: (tls as { hosts?: string[], secretName?: string }[]).map((entry) => ({hosts: (entry.hosts ?? []).join(', '), secret: entry.secretName ?? '', origin: entry}))
+        rules: raw.map((rule) => {
+            const secret: string | undefined = secretOf(rule.host ?? '')
+            return {host: rule.host ?? '', paths: (rule.http?.paths ?? []).map(pathDraft), ...secret === undefined ? {} : {secret}, origin: rule}
+        }),
+        tls: (tls as RawTls[]).filter((entry: RawTls) => !owned.includes(entry)).map((entry: RawTls) => ({hosts: (entry.hosts ?? []).join(', '), secret: entry.secretName ?? '', origin: entry}))
     }
 }
 
@@ -117,6 +167,38 @@ function pathOf(entry: PathEntry): RawPath {
     return {...origin, path: path.trim() || '/', pathType: type, backend: {service: {name: service.trim(), port: typeof target === 'number' ? {number: target} : {name: target}}}}
 }
 
+const otherOf = ({hosts, secret, origin: entry}: TlsEntry): RawTls => entry && (entry.hosts ?? []).join(', ') === hosts && (entry.secretName ?? '') === secret ? entry : having(entry, {hosts: hostsOfTls(hosts), secretName: secret.trim()})!
+
+/**
+ * spec.tls as the rules and the other certificates say it. What is there stays as it is, as far as nothing was changed about it
+ */
+function certificatesOf(rules: readonly RuleEntry[], tls: readonly TlsEntry[], before: readonly RawTls[], hosts: ReadonlySet<string>): RawTls[] {
+    const left: { host: string, secret: string }[] = []
+    for (const {host, secret} of rules) if (secret !== undefined && !left.some((one) => one.host === host.trim() && one.secret === secret.trim())) left.push({host: host.trim(), secret: secret.trim()})
+    const take = (host: string, secret: string): boolean => {
+        const at: number = left.findIndex((one) => one.host === host && one.secret === secret)
+        if (at >= 0) left.splice(at, 1)
+        return at >= 0
+    }
+    const all: RawTls[] = before.flatMap((entry: RawTls): RawTls[] => {
+        if (!isOwned(entry, hosts)) {
+            const other: TlsEntry | undefined = tls.find(({origin}: TlsEntry) => origin === entry)
+            return other && (other.hosts.trim() || other.secret.trim()) ? [otherOf(other)] : []
+        }
+        const wanted: string[] = entry.hosts?.length ? entry.hosts : ['']
+        const still: string[] = wanted.filter((host: string) => take(host, entry.secretName ?? ''))
+        return still.length === wanted.length ? [entry] : still.length ? [{...entry, hosts: still}] : []
+    })
+    all.push(...tls.filter(({origin, hosts: some, secret}: TlsEntry) => !origin && (some.trim() || secret.trim())).map(otherOf))
+    for (const {host, secret} of left) {
+        //One Secret is one certificate: its hosts stand together
+        const mate: RawTls | undefined = host ? all.findLast((one: RawTls) => (one.secretName ?? '') === secret && !!one.hosts?.length) : undefined
+        if (mate) all.splice(all.indexOf(mate), 1, {...mate, hosts: [...mate.hosts!, host]})
+        else all.push({...host ? {hosts: [host]} : {}, ...secret ? {secretName: secret} : {}})
+    }
+    return all
+}
+
 export function ingressOf({name, className, rules, tls, origin}: IngressEntry, namespace: string): KubeObject {
     const before: IngressEntry | undefined = origin && ingressDraft(origin)
     const all = rules.map(({host, paths, origin: rule}: RuleEntry) => {
@@ -124,10 +206,7 @@ export function ingressOf({name, className, rules, tls, origin}: IngressEntry, n
         if (rule && (rule.host ?? '') === host && same(built, rule.http?.paths ?? [])) return rule
         return {...having(rule, {host: host.trim(), http: undefined}), http: {...rule?.http, paths: built}}
     })
-    const certificates = tls.filter(({hosts, secret}) => hosts.trim() || secret.trim()).map(({hosts, secret, origin: entry}) => {
-        const was = entry as { hosts?: string[], secretName?: string } | undefined
-        return was && (was.hosts ?? []).join(', ') === hosts && (was.secretName ?? '') === secret ? was : having(was, {hosts: hosts.split(/[\s,，]+/).filter(Boolean), secretName: secret.trim()})!
-    })
+    const certificates: RawTls[] = certificatesOf(rules, tls, (origin?.spec?.tls ?? []) as RawTls[], new Set(before?.rules.map(({host}: RuleEntry) => host) ?? []))
     if (!origin) {
         return {apiVersion: 'networking.k8s.io/v1', kind: 'Ingress', metadata: {name: name.trim(), namespace}, spec: {...className.trim() ? {ingressClassName: className.trim()} : {}, rules: all, ...certificates.length ? {tls: certificates} : {}}} as KubeObject
     }
@@ -168,8 +247,9 @@ export function judgeIngress({name, origin, rules}: IngressEntry, taken: readonl
     if (!origin && !NAME.test(name.trim())) say('name', name.trim() ? 'name' : 'required')
     else if (!origin && taken.includes(name.trim())) say('name', 'twice')
     if (!rules.length && !other) say('rules', 'required')
-    rules.forEach(({host, paths, origin: rule}: RuleEntry, r: number) => {
+    rules.forEach(({host, paths, secret, origin: rule}: RuleEntry, r: number) => {
         if (host.trim() && !HOST.test(host.trim())) say(`host.${r}`, 'host')
+        if (secret !== undefined && !secret.trim()) say(`secret.${r}`, 'required')
         //A rule without a path leads to the backend for the rest
         if (!paths.length && !rule) say(`host.${r}`, 'required')
         paths.forEach(({path, service, port, origin: was}: PathEntry, p: number) => {
@@ -229,25 +309,29 @@ const emptyIngress = (): IngressEntry => ({key: newKey(), name: '', className: '
  */
 export const newEntry = (route: RouteEntry = emptyRoute()): EntryDraft => ({service: emptyService(), ingress: emptyIngress(), route, labels: [], annotations: [], selector: [], early: false, other: {service: '', port: ''}})
 
-export function entryFrom(object: KubeObject, kind: Entering): EntryDraft {
+/**
+ * @param partner of a route: the one that sends it on to HTTPS
+ */
+export function entryFrom(object: KubeObject, kind: Entering, partner?: KubeObject): EntryDraft {
     const {selector, publishNotReadyAddresses, defaultBackend} = object.spec ?? {}
     return {
-        service: kind === 'Service' ? serviceDraft(object) : emptyService(), ingress: kind === 'Ingress' ? ingressDraft(object) : emptyIngress(), route: isRouteKind(kind) ? routeDraft(object, kind) : emptyRoute(),
+        service: kind === 'Service' ? serviceDraft(object) : emptyService(), ingress: kind === 'Ingress' ? ingressDraft(object) : emptyIngress(), route: isRouteKind(kind) ? routeDraft(object, kind, partner) : emptyRoute(),
         labels: pairsOf(object.metadata.labels), annotations: pairsOf(object.metadata.annotations),
         selector: Object.entries((selector ?? {}) as Record<string, string>).map(([name, value]) => ({name, value})), early: !!publishNotReadyAddresses,
         other: {service: defaultBackend?.service?.name ?? '', port: text(defaultBackend?.service?.port?.number ?? defaultBackend?.service?.port?.name)}
     }
 }
 
-const originOf = (kind: Entering, {service, ingress, route}: EntryDraft): KubeObject | undefined => (kind === 'Service' ? service : kind === 'Ingress' ? ingress : route).origin
+export const originOf = (kind: Entering, {service, ingress, route}: EntryDraft): KubeObject | undefined => (kind === 'Service' ? service : kind === 'Ingress' ? ingress : route).origin
 
 /**
  * The object as the draft says it: what was read with only what is different now, or a new one
  * @param before the draft of what was read
+ * @param bound of a route: the port of the Gateway it is for, see routeOf()
  */
-export function entryOf(kind: Entering, namespace: string, draft: EntryDraft, before: EntryDraft): KubeObject {
+export function entryOf(kind: Entering, namespace: string, draft: EntryDraft, before: EntryDraft, bound?: number | null): KubeObject {
     const origin: KubeObject | undefined = originOf(kind, draft)
-    let next: KubeObject = kind === 'Service' ? serviceOf(draft.service, namespace, {}) : kind === 'Ingress' ? ingressOf(draft.ingress, namespace) : routeOf(draft.route, namespace)
+    let next: KubeObject = kind === 'Service' ? serviceOf(draft.service, namespace, {}) : kind === 'Ingress' ? ingressOf(draft.ingress, namespace) : routeOf(draft.route, namespace, bound)
     const set = (path: string[], value: unknown): void => {
         next = setAt(next, path, value)
     }
@@ -314,7 +398,7 @@ const SHOWN: Record<Exclude<Entering, RouteKind>, ReadonlySet<string>> = {
 /**
  * What an object has that its page does not show
  */
-export const hiddenInEntry = (object: KubeObject, kind: Entering): string[] => isRouteKind(kind) ? hiddenInRoute(object, kind) : hiddenBeside(object, kind)
+export const hiddenInEntry = (object: KubeObject, kind: Entering, partner?: KubeObject): string[] => isRouteKind(kind) ? hiddenInRoute(object, kind, partner) : hiddenBeside(object, kind)
 
 const hiddenBeside = ({spec = {}}: KubeObject, kind: Exclude<Entering, RouteKind>): string[] => [
     ...Object.entries(spec as Record<string, unknown>).filter(([name, value]) => !SHOWN[kind].has(name) || name === 'externalTrafficPolicy' && value === 'Local' || name === 'internalTrafficPolicy' && value === 'Local').map(([name]) => name),

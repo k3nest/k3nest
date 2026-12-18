@@ -1,8 +1,9 @@
-import {DESCRIPTION, LAYER_LABEL, quantityOf, type KubeObject} from 'shared/health'
+import {DESCRIPTION, LAYER_LABEL, quantityOf, redirectsFor, type KubeObject} from 'shared/health'
 import {templateOf, type Target} from '../change/orders.ts'
 import {same, valueAt} from '../change/patch.ts'
 import {ingressDraft, ingressOf, judgeIngress, judgeService, serviceDraft, serviceOf, type IngressEntry, type PathEntry, type RawPath, type RuleEntry, type ServiceEntry} from './entries.ts'
 import {judgeRoute, routeDraft, routeOf, routesTo, type BackendEntry, type RouteEntry, type RouteRuleEntry} from './routes.ts'
+import {bindingOf, ingressSteps, routeSteps, type Ways} from './secure.ts'
 import {bare, filled, isOurs, isPort, isPortName, judgePairs, mapOf, NAME, newKey, numeric, pairsOf, QUANTITY, selects, setAt, text, VARIABLE, type Pair, type Part, type Problem, type Problems} from './objects.ts'
 import {containerOf, draftOf, having, PROBES, type ContainerDraft, type Port, type RawContainer, type RawMount, type Variable} from './container.ts'
 
@@ -208,7 +209,8 @@ export function draftFrom({workload, services, ingresses, routes}: Bundle, kind:
         },
         services: mine.map(serviceDraft),
         ingresses: ingresses.filter((ingress: KubeObject) => leadsTo(ingress, names)).map(ingressDraft),
-        routes: routes.filter((route: KubeObject) => routesTo(route, names)).map((route: KubeObject) => routeDraft(route))
+        //With the one that sends it on to HTTPS, which leads nowhere itself
+        routes: routes.filter((route: KubeObject) => routesTo(route, names)).map((route: KubeObject) => routeDraft(route, 'HTTPRoute', routes.find((other: KubeObject) => redirectsFor(other) === route.metadata.name)))
     }
 }
 
@@ -296,18 +298,24 @@ export function workloadOf(workload: KubeObject, kind: Kind, draft: Draft, befor
 /**
  * One object that saving touches
  */
-export type SaveStep = { what: 'create', kind: string, name: string, object: KubeObject } | { what: 'change', kind: string, name: string, from: KubeObject, to: KubeObject } | { what: 'remove', kind: string, name: string, object: KubeObject }
+export type SaveStep = {
+    what: 'create', kind: string, name: string, object: KubeObject
+    /**
+     * Another one of the same kind it belongs to, and goes with when that is deleted. Its uid is only known as it is made
+     */
+    owner?: string
+} | { what: 'change', kind: string, name: string, from: KubeObject, to: KubeObject } | { what: 'remove', kind: string, name: string, object: KubeObject }
 
 /**
  * Everything that has to be done for a draft, in the order in which it is done: what others need comes first, and what is
  * taken away goes last
  */
-export function stepsOf(bundle: Bundle, kind: Kind, draft: Draft, before: Draft): SaveStep[] {
+export function stepsOf(bundle: Bundle, kind: Kind, draft: Draft, before: Draft, ways: Ways = {}): SaveStep[] {
     const {workload} = bundle
     const next: KubeObject = workloadOf(workload, kind, draft, before)
     //The labels of the pods may have been changed as well: a new Service goes by those that cannot
     const selector: Record<string, string> = workload.spec?.selector?.matchLabels ?? templateIn(workload, kind).metadata?.labels ?? {}
-    return around(draft, before, workload.metadata.namespace ?? '', selector, same(workload, next) ? [] : [{what: 'change', kind, name: workload.metadata.name, from: workload, to: next}])
+    return around(draft, before, workload.metadata.namespace ?? '', selector, same(workload, next) ? [] : [{what: 'change', kind, name: workload.metadata.name, from: workload, to: next}], ways)
 }
 
 export const storageOf = (claim: KubeObject | undefined): string | undefined => claim?.spec?.resources?.requests?.storage
@@ -333,7 +341,7 @@ function claimAs({claim, size}: VolumeEntry, name: string): Pick<KubeObject, 'me
 /**
  * The steps for what a workload needs, for itself, and for what leads to it
  */
-function around(draft: Draft, before: Draft, namespace: string, selector: Record<string, string>, itself: SaveStep[]): SaveStep[] {
+function around(draft: Draft, before: Draft, namespace: string, selector: Record<string, string>, itself: SaveStep[], ways: Ways): SaveStep[] {
     const steps: SaveStep[] = []
     const change = (from: KubeObject, to: KubeObject, of: string): void => {
         if (!same(from, to)) steps.push({what: 'change', kind: of, name: from.metadata.name, from, to})
@@ -349,18 +357,16 @@ function around(draft: Draft, before: Draft, namespace: string, selector: Record
         if (service.origin) change(service.origin, object, 'Service')
         else steps.push({what: 'create', kind: 'Service', name: object.metadata.name, object})
     }
-    for (const ingress of draft.ingresses) {
-        const object: KubeObject = ingressOf(ingress, namespace)
-        if (ingress.origin) change(ingress.origin, object, 'Ingress')
-        else steps.push({what: 'create', kind: 'Ingress', name: object.metadata.name, object})
-    }
-    for (const route of draft.routes) {
-        const object: KubeObject = routeOf(route, namespace)
-        if (route.origin) change(route.origin, object, 'HTTPRoute')
-        else steps.push({what: 'create', kind: 'HTTPRoute', name: object.metadata.name, object})
-    }
-    const gone = (kindName: string, all: { key: string, origin?: KubeObject }[], now: { key: string }[]): void => {
-        for (const {key, origin} of all) if (origin && !now.some((each) => each.key === key)) steps.push({what: 'remove', kind: kindName, name: origin.metadata.name, object: origin})
+    //The Middleware of all of them is made once
+    const ingresses: SaveStep[] = draft.ingresses.flatMap((ingress: IngressEntry) => ingressSteps(ingress, ingressOf(ingress, namespace), ways))
+    steps.push(...ingresses.filter((step: SaveStep, i: number) => step.kind !== 'Middleware' || ingresses.findIndex((one: SaveStep) => one.kind === 'Middleware') === i))
+    for (const route of draft.routes) steps.push(...routeSteps(route, routeOf(route, namespace, bindingOf(route, ways.gates)), ways.gates))
+    const gone = (kindName: string, all: { key: string, origin?: KubeObject, partner?: KubeObject }[], now: { key: string }[]): void => {
+        for (const {key, origin, partner} of all) if (origin && !now.some((each) => each.key === key)) {
+            //Kubernetes would take it along, but not one that was made before it knew whose it is
+            if (partner) steps.push({what: 'remove', kind: kindName, name: partner.metadata.name, object: partner})
+            steps.push({what: 'remove', kind: kindName, name: origin.metadata.name, object: origin})
+        }
     }
     gone('HTTPRoute', before.routes, draft.routes)
     gone('Ingress', before.ingresses, draft.ingresses)
@@ -481,7 +487,7 @@ function named(workload: KubeObject, kind: Kind, name: string): KubeObject {
  * Everything that has to be made for a new workload, in the order in which it is made
  * @param base what it is made after, when it is a copy: what the form does not know stays as it is there
  */
-export function creationOf(kind: Kind, namespace: string, name: string, typed: Draft, base?: KubeObject): SaveStep[] {
+export function creationOf(kind: Kind, namespace: string, name: string, typed: Draft, base?: KubeObject, ways: Ways = {}): SaveStep[] {
     const empty: Bundle = base ? {workload: {...base, metadata: {...base.metadata, namespace}}, services: [], ingresses: [], routes: []} : emptyOf(kind, namespace)
     const before: Draft = fitted(draftFrom(empty, kind), kind)
     const draft: Draft = completed(fitted(typed, kind), name)
@@ -497,7 +503,7 @@ export function creationOf(kind: Kind, namespace: string, name: string, typed: D
         const headless: ServiceEntry | undefined = draft.services.find((service: ServiceEntry) => service.headless)
         workload = setAt(setAt(workload, ['spec', 'volumeClaimTemplates'], claims.length ? claims : undefined), ['spec', 'serviceName'], headless?.name.trim())
     }
-    return around(draft, before, namespace, own, [{what: 'create', kind, name: name.trim(), object: workload}])
+    return around(draft, before, namespace, own, [{what: 'create', kind, name: name.trim(), object: workload}], ways)
 }
 
 /**

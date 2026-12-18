@@ -1,9 +1,9 @@
-import {DESCRIPTION, LAYER_LABEL, type ClusterData, type KubeObject} from '../health/index.js'
+import {DESCRIPTION, LAYER_LABEL, REDIRECTOR, type ClusterData, type KubeObject} from '../health/index.js'
 import {OTHERS, shopPlans, type Plan} from './catalogue.js'
 import {DAY, iso, leftBehind, metricsOf, MINUTE, podOf, restartedPod, SECOND, uidOf} from './objects.js'
 import {nodeOf, type NodeState} from './nodes.js'
 import {breakEntries, loseNode, SHOP_SCENES, TWISTS, type Twist, type TwistName} from './scenes.js'
-import {gatewayOf, routeOf, balancerOf, metricsIn, settled, workOf, type Site, type Work} from './works.js'
+import {GATEWAY, gatewayOf, routeOf, balancerOf, metricsIn, settled, workOf, type Site, type Work} from './works.js'
 
 export {advanceSample} from './live.js'
 export {changeSample, versionOf, versionsOf} from './change.js'
@@ -125,6 +125,7 @@ export function sampleCluster(options: SampleOptions): ClusterData {
         gateways: [gatewayOf(iso(now - 30 * DAY))],
         gatewayClasses: [{metadata: {name: 'traefik', uid: uidOf('GatewayClass/traefik'), creationTimestamp: iso(now - 30 * DAY)}, spec: {controllerName: 'traefik.io/gateway-controller'}}],
         classes: [{metadata: {name: 'traefik', uid: uidOf('IngressClass/traefik'), creationTimestamp: iso(now - 412 * DAY), annotations: {'ingressclass.kubernetes.io/is-default-class': 'true'}}, spec: {controller: 'traefik.io/ingress-controller'}}],
+        redirectors: [{metadata: {name: REDIRECTOR, namespace: GATEWAY.namespace, uid: uidOf(`Middleware/${REDIRECTOR}`), creationTimestamp: iso(now - 30 * DAY)}, spec: {redirectRegex: {}}}],
         nodes: states.map(([name, state]: [string, NodeState]): KubeObject => nodeOf(name, state, now, size, state === 'lost' && scene === 'lostNode' ? now - LOST : undefined))
     }
     if (open === null) return data

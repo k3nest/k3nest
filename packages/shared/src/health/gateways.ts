@@ -165,9 +165,10 @@ const isFor = (listener: string | undefined, host: string): boolean => !listener
  * @param gateway
  * @param host
  * @param section the one listener that counts; without: all of them
+ * @param at the port of those that count, inside the controller
  */
-export const takesSecurely = ({spec}: KubeObject, host: string, section?: string): boolean =>
-    ((spec?.listeners ?? []) as Listener[]).some(({name, protocol, hostname}: Listener): boolean => protocol === 'HTTPS' && (!section || name === section) && isFor(hostname, host))
+export const takesSecurely = ({spec}: KubeObject, host: string, section?: string, at?: number): boolean =>
+    ((spec?.listeners ?? []) as Listener[]).some(({name, port, protocol, hostname}: Listener): boolean => protocol === 'HTTPS' && (!section || name === section) && (!at || port === at) && isFor(hostname, host))
 
 /**
  * Whether a Gateway has a listener for routes of a kind
