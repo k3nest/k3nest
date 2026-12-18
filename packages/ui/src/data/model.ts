@@ -243,6 +243,14 @@ export interface Creator {
 /**
  * Where the pages get their data and leave their orders. The demonstration has one of its own
  */
+export interface VolumesApi {
+    planMove(namespace: string, claim: string, to: string, signal?: AbortSignal): Promise<Plan>
+    /**
+     * @param plan the hash of the one that was shown
+     */
+    move(namespace: string, claim: string, to: string, plan: string): Promise<void>
+}
+
 export interface Source {
     subscribe(listener: () => void): () => void
     snapshot(): Snapshot
@@ -283,6 +291,10 @@ export interface Source {
      */
     planDrain?(node: string): Promise<Plan>
     drainNode?(node: string, plan: string, allow: string[], confirm: string): Promise<void>
+    /**
+     * Move the data of a claim to another node, where it is on the disk of one. Not there where k3nest has no nodes
+     */
+    volumes?: VolumesApi
     startNode(node: string): Promise<void>
     /**
      * Answer an operation: it was interrupted, has failed, waits for something, or shall be cancelled

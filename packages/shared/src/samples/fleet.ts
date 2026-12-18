@@ -38,7 +38,8 @@ const TAKES: Record<StepCode, number> = {
     k3sFiles: 5000, prepare: 1200, start: 2500, reach: 9000, copy: 6000, waitServer: 0, install: 14000, waitReady: 7000, sync: 1500,
     cordon: 800, drain: 12000, powerOff: 5000, leaveCluster: 1500, deleteDisk: 2200, forget: 500,
     access: 2000, tailnet: 4000, podTest: 8000, leaveTailnet: 1500,
-    leaveEtcd: 1500, switchRole: 6000, resize: 800, stopServers: 5000, resetEtcd: 11000, hostCopy: 6000, hostInstall: 4000, hostJoin: 5000
+    leaveEtcd: 1500, switchRole: 6000, resize: 800, stopServers: 5000, resetEtcd: 11000, hostCopy: 6000, hostInstall: 4000, hostJoin: 5000,
+    holdVolume: 500, stopWorkloads: 3000, newVolume: 2500, copyVolume: 9000, compareVolume: 4000, bindVolume: 1500, startWorkloads: 5000, releaseVolume: 1500
 }
 
 const INSTALL: StepCode[] = ['prepare', 'start', 'reach', 'copy', 'install', 'waitReady', 'sync']

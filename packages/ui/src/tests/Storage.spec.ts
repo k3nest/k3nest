@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {describe, it} from 'node:test'
 import type {KubeObject} from 'shared/health'
 import {changesBetween} from '../change/patch.ts'
-import {growthOf, grownClaim} from '../storage/claims.ts'
+import {growthOf, grownClaim, homeOf, moveOf} from '../storage/claims.ts'
 import {classObjects, classProblems, DRIVERS, isDefaultStorageClass, newClass, withDefault, type ClassDraft, type Driver, type DriverName} from '../storage/drivers.ts'
 import {orphansOf, restorationOf, restoredClaim, restoredName, snapshotClassFor, snapshotsOf, snapshotWay, stateOf, type Grounds} from '../storage/snapshots.ts'
 
@@ -136,6 +136,19 @@ describe('snapshots', () => {
         assert.equal(orphansOf([{metadata: {name: 'x'}, spec: {source: {volumeSnapshotContentName: 'y'}}}], [claimOf('nas', '1Gi')]).length, 1)
         assert.equal(stateOf({...all[0], metadata: {...all[0].metadata, deletionTimestamp: '2026-12-18T10:00:00Z'}}).state, 'leaving')
         assert.deepEqual([stateOf(all[0]), stateOf({metadata: {name: 'x'}}), stateOf({metadata: {name: 'x'}, status: {readyToUse: false, error: {message: 'no space'}}})], [{state: 'ready'}, {state: 'going'}, {state: 'failed', message: 'no space'}])
+    })
+
+    it('a claim can be moved where its volume is on the disk of one node, and there is another', () => {
+        const why = (claim: KubeObject, others: number = 1, moving: boolean = false): string | undefined => moveOf(claim, storageClasses, others, moving)?.not
+        assert.equal(why(claimOf('local-path', '1Gi')), undefined)
+        assert.equal(why(claimOf('nas', '1Gi')), 'shared')
+        assert.equal(why(claimOf('longhorn', '1Gi')), 'shared')
+        assert.equal(why(claimOf('local-path', '1Gi'), 0), 'alone')
+        assert.equal(why(claimOf('local-path', '1Gi', {status: {phase: 'Pending'}})), 'unbound')
+        assert.equal(why(claimOf('local-path', '1Gi', {metadata: {name: 'db', deletionTimestamp: '2026-12-18T08:00:00Z'}})), 'leaving')
+        assert.equal(why(claimOf('local-path', '1Gi'), 1, true), 'moving')
+        const on = (...values: string[]): KubeObject => ({metadata: {name: 'pvc-1'}, spec: {nodeAffinity: {required: {nodeSelectorTerms: [{matchExpressions: [{key: 'kubernetes.io/hostname', operator: 'In', values}]}]}}}})
+        assert.deepEqual([homeOf(on('node3')), homeOf(on('node3', 'node4')), homeOf({metadata: {name: 'x'}, spec: {nfs: {}}})], ['node3', undefined, undefined])
     })
 
     it('a claim grows where its class lets it, from what it asks for or has', () => {

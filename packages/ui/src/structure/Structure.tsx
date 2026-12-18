@@ -265,7 +265,7 @@ export function Structure() {
     }), [change, nodes])
     const propsOf = useCallback((node: NodeView): Omit<NodeProps, 'onRemove' | 'onRebuild' | 'onRecover' | 'onDrain' | 'onMarks'> => ({
         node, leaving: lingering.gone.has(node.name), state: states.get(node.name) ?? stateOf(node, undefined), load: load[node.name], fresh: !!before.current && !before.current.has(node.name),
-        operation: operations.find((each: Operation) => each.id === node.operation) ?? (node.installation === 'failed' ? operations.find((each: Operation) => each.node === node.name && each.state === 'failed') : undefined)
+        operation: operations.find((each: Operation) => each.id === node.operation && each.kind !== 'volume.move') ?? (node.installation === 'failed' ? operations.find((each: Operation) => each.node === node.name && each.state === 'failed') : undefined)
     }), [lingering, states, load, operations])
     const {servers, nodes: left} = outcomeOf(changesOf(drafts), nodes)
     const busy: string[] = busyOf(drafts, nodes)

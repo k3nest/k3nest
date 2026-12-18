@@ -394,6 +394,9 @@ class Supervisor {
             public load = async (): Promise<void> => void (world.outside && registryOf().connected())
         })
         await container.registerNamed('recovery', ClusterRecovery, {patience: 30000, returnTimeout: 500, interval: 5})
+        //Nobody moves a volume here
+        await container.registerNamed('volumeMoves', class extends Component {
+        })
         this.structure = await container.get<Structure>('structure')
         this.registry = await container.get<NodeRegistry>('registry')
         this.operations = await container.get<Operations>('operations')

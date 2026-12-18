@@ -18,6 +18,7 @@ export type Permission =
     | 'nodes.remove'
     | 'nodes.change'
     | 'nodes.console'
+    | 'volumes.move'
     | 'operations.decide'
     | 'cluster.credentials'
     | 'cluster.upgrade'
@@ -57,6 +58,8 @@ export const PERMISSIONS: Readonly<Record<Permission, PermissionRule>> = {
     'nodes.remove': {roles: ADMINISTRATORS, fresh: 'always'},
     //Another role or another size: the node goes off, or leaves the control plane. Going on with one server: the others leave it
     'nodes.change': {roles: ADMINISTRATORS, fresh: 'always'},
+    //What uses the claim is stopped, and k3nest copies as root from one node to the other. The old data goes only after the new is in use
+    'volumes.move': {roles: ADMINISTRATORS, fresh: 'never'},
     //No password once more (the user's decision, 2026-12-15): who opens a shell is in the audit log
     'nodes.console': {roles: ADMINISTRATORS, fresh: 'never'},
     //The action looks at the kind of the operation: who may give the order may decide about it
@@ -85,6 +88,7 @@ const ORDERS: Readonly<Record<OperationKind, Permission>> = {
     'node.role': 'nodes.change',
     'node.resize': 'nodes.change',
     'node.drain': 'nodes.change',
+    'volume.move': 'volumes.move',
     'cluster.recover': 'nodes.change',
     'headscale.install': 'settings.network'
 }

@@ -54,6 +54,7 @@ const REASONS: Record<string, string> = {
     WAIT_API: 'waits for the Kubernetes API, which does not answer',
     WAIT_BUDGET: 'waits: the PodDisruptionBudgets do not allow these pods to be moved: {pods}. "force" deletes them all the same',
     WAIT_PODS: 'waits: these pods have not ended yet: {pods}. "force" leaves them behind, to end with the node',
+    WAIT_MOVE_START: 'waits: the data is on the new node, but these are not ready: {names}. "force" deletes the data on the former node',
     WAIT_NEW_LOSSES: 'waits: this would be lost too, and was not in the plan: {losses}. "force" accepts it',
     //What went wrong
     E_INTERRUPTED: 'it was interrupted by the end of the supervisor',
@@ -73,7 +74,8 @@ export const KINDS: Record<OperationKind, string> = {
     'node.drain': 'drain',
     'node.start': 'start',
     'cluster.recover': 'recover the cluster on this server',
-    'headscale.install': 'install headscale'
+    'headscale.install': 'install headscale',
+    'volume.move': 'move a volume'
 }
 
 export const STEPS: Record<StepCode, string> = {
@@ -103,7 +105,15 @@ export const STEPS: Record<StepCode, string> = {
     resetEtcd: 'reset the members of etcd',
     hostCopy: 'copy headscale',
     hostInstall: 'install headscale',
-    hostJoin: 'join the network'
+    hostJoin: 'join the network',
+    holdVolume: 'keep the old volume',
+    stopWorkloads: 'stop the workloads',
+    newVolume: 'make the new volume',
+    copyVolume: 'copy the data',
+    compareVolume: 'compare the data',
+    bindVolume: 'bind the new volume',
+    startWorkloads: 'start the workloads',
+    releaseVolume: 'delete the old volume'
 }
 
 export const STATES: Record<OperationState, string> = {

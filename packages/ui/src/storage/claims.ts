@@ -1,12 +1,14 @@
 import {quantityOf, type KubeObject} from 'shared/health'
+import {LOCAL_PATH} from './drivers.ts'
 
 /**
  * Why something cannot be done with a claim, as the pages say it
  * noClass: it has no storage class that is there. fixed: its class does not let it grow. driver: its driver takes no snapshots.
  * absent: the add-on for snapshots is not there. unbound: it has no volume yet. leaving: it is being deleted. unknown: nothing in the cluster says how its driver takes
- * snapshots. administrator: somebody who may has to take the first one
+ * snapshots. administrator: somebody who may has to take the first one.
+ * shared: its volume is not on the disk of one node. alone: there is no other node. moving: it is being moved already
  */
-export type Barrier = 'noClass' | 'fixed' | 'driver' | 'absent' | 'unbound' | 'leaving' | 'unknown' | 'administrator'
+export type Barrier = 'noClass' | 'fixed' | 'driver' | 'absent' | 'unbound' | 'leaving' | 'unknown' | 'administrator' | 'shared' | 'alone' | 'moving'
 
 export interface Refusal {
     not: Barrier
@@ -60,4 +62,28 @@ export function growthOf(claim: KubeObject, classes: readonly KubeObject[]): { l
 export function grownClaim(claim: KubeObject, size: number): KubeObject {
     const resources = claim.spec?.resources as { requests?: object } | undefined
     return {...claim, spec: {...claim.spec, resources: {...resources, requests: {...resources?.requests, storage: `${size}Gi`}}}} as KubeObject
+}
+
+/**
+ * Whether the data of a claim can be moved to another node. What speaks against a certain node only the plan knows
+ * @param claim
+ * @param classes
+ * @param others how many other nodes there are
+ * @param moving whether that is being done
+ */
+export function moveOf(claim: KubeObject, classes: readonly KubeObject[], others: number, moving: boolean): Refusal | undefined {
+    if (moving) return {not: 'moving'}
+    if (isLeaving(claim)) return {not: 'leaving'}
+    if (!isBound(claim)) return {not: 'unbound'}
+    if (provisionerOf(claim, classes) !== LOCAL_PATH) return {not: 'shared'}
+    return others ? undefined : {not: 'alone'}
+}
+
+/**
+ * The node whose disk a volume is on, where it is on one only
+ */
+export function homeOf({spec}: KubeObject): string | undefined {
+    const terms = spec?.nodeAffinity?.required?.nodeSelectorTerms as { matchExpressions?: { key: string, values?: string[] }[] }[] | undefined
+    const values: string[] | undefined = terms?.length === 1 ? terms[0].matchExpressions?.find(({key}) => key === 'kubernetes.io/hostname')?.values : undefined
+    return values?.length === 1 ? values[0] : undefined
 }

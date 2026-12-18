@@ -36,6 +36,11 @@ export interface KubernetesAccess {
     get(path: string, signal: AbortSignal): Promise<KubeObject | undefined>
 
     /**
+     * @param path of the list it goes into
+     */
+    create(path: string, object: object, signal: AbortSignal): Promise<KubeObject>
+
+    /**
      * Change an object with a merge patch: null removes a key
      */
     patch(path: string, changes: object, signal: AbortSignal): Promise<void>

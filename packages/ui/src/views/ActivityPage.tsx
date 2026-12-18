@@ -1,7 +1,6 @@
 'use client'
 
 import {useState, type ReactNode} from 'react'
-import {Link} from '../lib/Link'
 import {Activity} from 'lucide-react'
 import type {Operation} from 'shared'
 import type {Mark} from 'shared/health'
@@ -14,10 +13,10 @@ import {OperationLog} from '../nodes/OperationLog'
 import {isAsking, isOver} from '../nodes/state'
 import {Progress} from '../nodes/NodeCard'
 import {EmptyState} from '../overview/Empty'
-import {BuildTrack, Elapsed, StepList} from '../parts/BuildTrack'
+import {BuildBar, BuildSteps, Elapsed, StepList} from '../parts/BuildTrack'
 import {Push} from '../parts/Push'
+import {Subject} from '../nodes/Subject'
 import {StatusMark} from '../parts/StatusMark'
-import {nodeHref} from '../shell/nav'
 import {Page} from '../shell/Page'
 import s from './ActivityPage.module.css'
 
@@ -38,11 +37,11 @@ export function OperationLine({operation, chosen, onChoose}: { operation: Operat
         <li className={s.line} data-chosen={chosen || undefined} data-choice={!!onChoose || undefined}>
             <div className={s.head}>
                 <StatusMark mark={isAsking(operation) && operation.state !== 'failed' ? 'warning' : MARK_OF_OPERATION[operation.state]} size={16}/>
-                <span className={s.what}>{onChoose ? <button type="button" className={s.choose} aria-pressed={!!chosen} onClick={onChoose}>{t.operation[operation.kind]}</button> : <b>{t.operation[operation.kind]}</b>}{operation.node ? <Link href={nodeHref(operation.node)}>{operation.node}</Link> : null}</span>
+                <span className={s.what}>{onChoose ? <button type="button" className={s.choose} aria-pressed={!!chosen} onClick={onChoose}>{t.operation[operation.kind]}</button> : <b>{t.operation[operation.kind]}</b>}<Subject operation={operation}/></span>
                 <span className={cx(s.who, 'num')}>{t.activity.by(by.kind === 'user' ? by.name : by.kind === 'command' ? t.activity.command : t.activity.supervisor)} · {format.moment(operation.createdAt)}</span>
             </div>
             {operation.error && over ? <p className={s.error}>{reasons.text(operation.error, words)}</p> : null}
-            {over ? null : <BuildTrack operation={operation}/>}
+            {over ? null : onChoose ? <BuildBar operation={operation}/> : <BuildSteps operation={operation}/>}
             <div className={s.foot}>
                 <span className="num"><Elapsed operation={operation}/></span>
                 <Progress operation={operation}/>
@@ -79,7 +78,7 @@ export function ActivityPage() {
                 </div>
                 {chosen ? (
                     <section className={s.detail} key={chosen.id} aria-label={t.operation[chosen.kind]}>
-                        <h2>{t.operation[chosen.kind]}{chosen.node ? <Link href={nodeHref(chosen.node)}>{chosen.node}</Link> : null}</h2>
+                        <h2>{t.operation[chosen.kind]}<Subject operation={chosen}/></h2>
                         <div className={s.parts}>
                             <div><h3>{t.activity.steps}</h3><StepList operation={chosen}/></div>
                             <div><h3>{t.activity.log}</h3><OperationLog id={chosen.id} over={isOver(chosen)}/></div>

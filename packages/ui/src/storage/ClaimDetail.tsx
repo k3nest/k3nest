@@ -2,6 +2,7 @@
 
 import {useMemo, useState, type ReactNode} from 'react'
 import {Camera, RotateCcw, Trash2} from 'lucide-react'
+import type {Operation} from 'shared'
 import {quantityOf, type ClaimView, type KubeObject, type NamespaceOverview} from 'shared/health'
 import {removing} from '../change/removing'
 import {useKindRight} from '../change/rights'
@@ -13,12 +14,15 @@ import {useWords, type Words} from '../i18n'
 import {Link} from '../lib/Link'
 import {NotYet} from '../lists/KindList'
 import o from '../lists/ObjectPage.module.css'
+import {Decide} from '../nodes/Decide'
+import {Progress} from '../nodes/NodeCard'
 import {Age} from '../parts/Age'
+import {BuildSteps, Elapsed} from '../parts/BuildTrack'
 import {IconPush, Push} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
 import {objectHref} from '../shell/nav'
 import {useGrounds, useSnapshots} from './asking'
-import {ClaimActs, Hindered, TakeWindow} from './ClaimActs'
+import {ClaimActs, Hindered, TakeWindow, useMoving} from './ClaimActs'
 import {classOfClaim, isLeaving, isRefused, sizesOf, type Barrier} from './claims'
 import {MARK_OF, orphansOf, restoreSizeOf, snapshotsOf, snapshotWay, sourceOf, stateOf, type Grounds} from './snapshots'
 import s from './Storage.module.css'
@@ -118,8 +122,10 @@ export function ClaimDetail({object}: { object: KubeObject }) {
         ...source?.kind === 'VolumeSnapshot' && source.name ? [[t.claim.from, t.claim.snapshot(source.name)] as [string, ReactNode]] : [],
         ...view?.usedBy.length ? [[t.claim.usedBy, format.list(view.usedBy)] as [string, ReactNode]] : []
     ]
+    const moving: Operation | undefined = useMoving(namespace, name)
     return (
         <>
+            {moving ? <section className={o.box}><h2>{t.operation[moving.kind]}<span className="num"><Elapsed operation={moving}/></span></h2><BuildSteps operation={moving}/><p className={s.progress}><Progress operation={moving}/></p><Decide operation={moving}/></section> : null}
             <section className={o.box}><h2>{t.claim.title}</h2><dl className={o.facts}>{facts.map(([title, value]) => <div key={title} className={s.fact}><dt>{title}</dt><dd>{value}</dd></div>)}</dl></section>
             <Snapshots claim={object} grounds={grounds}/>
         </>

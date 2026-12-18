@@ -299,7 +299,8 @@ export const zh: Messages = {
     segment: {
         files: '下载 k3s', prepare: '准备虚拟机', power: '开机', copy: '传输文件', wait: '等待控制平面节点', install: '安装', ready: '等待就绪',
         move: '驱逐容器组', off: '关机', leave: '移出集群', erase: '删除磁盘',
-        access: '创建访问账号', tailnet: '加入网络', test: '容器组互通测试', leaveTailnet: '退出网络', etcd: '退出 etcd', role: '更改角色', resize: '调整资源', servers: '停止其他控制平面节点', reset: '重置 etcd 成员', hostCopy: '传输 headscale', hostInstall: '安装 headscale', hostJoin: '加入网络'
+        access: '创建访问账号', tailnet: '加入网络', test: '容器组互通测试', leaveTailnet: '退出网络', etcd: '退出 etcd', role: '更改角色', resize: '调整资源', servers: '停止其他控制平面节点', reset: '重置 etcd 成员', hostCopy: '传输 headscale', hostInstall: '安装 headscale', hostJoin: '加入网络',
+        stopWork: '停止工作负载', newVolume: '创建新存储卷', copyData: '复制数据', compare: '校验数据', bind: '绑定新存储卷', startWork: '启动工作负载', release: '删除原存储卷'
     },
     track: {
         limit: '该步骤开始后，操作无法取消',
@@ -307,13 +308,13 @@ export const zh: Messages = {
         label: (name: string, at: number, of: number) => `第 ${at} 步，共 ${of} 步：${name}`
     },
     operation: {
-        'node.add': '添加节点', 'node.join': '添加外部节点', 'node.remove': '移除节点', 'node.rebuild': '重建节点', 'node.role': '更改角色', 'node.resize': '调整资源', 'node.start': '启动节点', 'node.drain': '排空节点', 'cluster.recover': '恢复集群', 'headscale.install': '安装 headscale'
+        'node.add': '添加节点', 'node.join': '添加外部节点', 'node.remove': '移除节点', 'node.rebuild': '重建节点', 'node.role': '更改角色', 'node.resize': '调整资源', 'node.start': '启动节点', 'node.drain': '排空节点', 'cluster.recover': '恢复集群', 'headscale.install': '安装 headscale', 'volume.move': '迁移存储卷'
     },
     operationDone: {
-        'node.add': '已就绪', 'node.join': '已加入集群', 'node.remove': '已移除', 'node.rebuild': '已重建', 'node.role': '角色已更改', 'node.resize': '资源已调整', 'node.start': '已启动', 'node.drain': '已排空', 'cluster.recover': '集群已恢复', 'headscale.install': 'headscale 已安装'
+        'node.add': '已就绪', 'node.join': '已加入集群', 'node.remove': '已移除', 'node.rebuild': '已重建', 'node.role': '角色已更改', 'node.resize': '资源已调整', 'node.start': '已启动', 'node.drain': '已排空', 'cluster.recover': '集群已恢复', 'headscale.install': 'headscale 已安装', 'volume.move': '存储卷已迁移'
     },
     operationFailed: {
-        'node.add': '添加失败', 'node.join': '添加失败', 'node.remove': '移除失败', 'node.rebuild': '重建失败', 'node.role': '角色更改失败', 'node.resize': '资源调整失败', 'node.start': '启动失败', 'node.drain': '排空失败', 'cluster.recover': '集群恢复失败', 'headscale.install': 'headscale 安装失败'
+        'node.add': '添加失败', 'node.join': '添加失败', 'node.remove': '移除失败', 'node.rebuild': '重建失败', 'node.role': '角色更改失败', 'node.resize': '资源调整失败', 'node.start': '启动失败', 'node.drain': '排空失败', 'cluster.recover': '集群恢复失败', 'headscale.install': 'headscale 安装失败', 'volume.move': '迁移失败'
     },
     operationState: {queued: '排队中', running: '执行中', waiting: '等待确认', interrupted: '已中断', cancelling: '正在取消', succeeded: '已完成', failed: '失败', cancelled: '已取消'},
     nodes: {
@@ -439,9 +440,9 @@ export const zh: Messages = {
         text: (name: string) => `集群已停止响应。执行后，${name} 将成为 etcd 的唯一成员，集群以其现有的 etcd 数据继续运行。`,
         submit: (name: string) => `以 ${name} 恢复集群`, looking: '正在检查集群状态'
     },
-    activity: {anyway: (what: string) => `仍要${what}`, title: '操作记录', running: '正在执行', past: '历史记录', none: '当前没有正在执行的操作', noneText: '添加、移除、重建和启动节点等耗时操作将在此处显示进度，并保留历史记录。', by: (name: string) => `操作人：${name}`, supervisor: 'k3nest', command: 'k3nest 命令行', cancel: '撤销', steps: '步骤', log: '日志', noLog: '暂无日志', stopped: '操作已停止，请选择后续处理方式。',
+    activity: {anyway: (what: string) => `仍要${what}`, title: '操作记录', running: '正在执行', past: '历史记录', none: '当前没有正在执行的操作', noneText: '添加、移除或重建节点以及迁移存储卷等耗时操作将在此处显示进度，并保留历史记录。', by: (name: string) => `操作人：${name}`, supervisor: 'k3nest', command: 'k3nest 命令行', cancel: '撤销', steps: '步骤', log: '日志', noLog: '暂无日志', stopped: '操作已停止，请选择后续处理方式。',
         choice: {continue: '继续', retry: '重试', restore: '恢复原状', force: '强制继续', cancel: '取消操作'},
-        restoreText: '已执行的步骤将被撤销。', forceText: {WAIT_BUDGET: '忽略干扰预算（PodDisruptionBudget），直接删除上述容器组。', WAIT_PODS: '不再等待容器组终止，直接执行后续步骤。', WAIT_NEW_LOSSES: '上述数据将永久丢失。', other: '跳过等待，直接执行后续步骤。'}},
+        restoreText: '已执行的步骤将被撤销。', forceText: {WAIT_BUDGET: '忽略干扰预算（PodDisruptionBudget），直接删除上述容器组。', WAIT_PODS: '不再等待容器组终止，直接执行后续步骤。', WAIT_NEW_LOSSES: '上述数据将永久丢失。', WAIT_MOVE_START: '原节点上的数据将被删除，且无法恢复。', other: '跳过等待，直接执行后续步骤。'}},
     settings: {
         brand: '名称和标志', brandName: '名称', brandNameWrong: '须为 1 至 30 个字符', brandLogo: '标志', brandChoose: '选择图片', brandUsual: '恢复默认', brandSaved: '名称和标志已保存',
         brandLogoNote: '支持 PNG、JPEG、WebP 和 SVG，建议使用正方形图片。较大的 PNG、JPEG 和 WebP 图片将自动缩小，SVG 文件不得超过 130 KiB。',
@@ -561,8 +562,9 @@ export const zh: Messages = {
         create: '创建存储卷声明', title: '存储信息', storageClass: '存储类', usual: (name: string) => `默认（${name}）`, mode: '访问模式', modeOf: {ReadWriteOnce: '单节点读写', ReadWriteMany: '多节点读写', ReadOnlyMany: '多节点只读', ReadWriteOncePod: '单容器组读写'} as Record<string, string>,
         phase: '状态', phaseOf: {Bound: '已绑定', Pending: '未绑定', Lost: '已丢失'} as Record<string, string>, leaving: '正在删除', capacity: '容量', growing: (size: string) => `正在扩容至 ${size}`, volume: '存储卷', usedBy: '使用方', from: '数据来源', empty: '无（空存储卷）', snapshot: (name: string) => `快照 ${name}`,
         grow: '扩容', growOf: (name: string) => `扩容 ${name}`, sizeNow: (size: string) => `当前容量为 ${size}。`, sizeNext: '新容量', growNote: '扩容后无法缩小。', grown: (name: string, size: string) => `${name} 正在扩容至 ${size}`,
+        move: '迁移', moveOf: (name: string) => `迁移 ${name}`, moveText: '将存储卷中的数据复制到目标节点。工作负载在目标节点上就绪后，原节点上的数据将被删除。', at: '当前节点', moveTo: '目标节点', moveChoose: '选择节点', moveLooking: '正在检查', moveGo: '开始迁移', moving: (name: string, node: string) => `正在将 ${name} 迁移至 ${node}`,
         not: {
-            noClass: () => '该存储卷声明未指定存储类，或其存储类已不存在。', fixed: (name: string) => `存储类 ${name} 不允许扩容。`, driver: (name: string) => `存储类 ${name} 使用的驱动不支持快照。`, absent: () => '集群中尚未安装快照控制器。', unbound: () => '该存储卷声明未绑定存储卷。', leaving: () => '该存储卷声明正在删除，无法执行此操作。',
+            noClass: () => '该存储卷声明未指定存储类，或其存储类已不存在。', fixed: (name: string) => `存储类 ${name} 不允许扩容。`, driver: (name: string) => `存储类 ${name} 使用的驱动不支持快照。`, absent: () => '集群中尚未安装快照控制器。', unbound: () => '该存储卷声明未绑定存储卷。', leaving: () => '该存储卷声明正在删除，无法执行此操作。', shared: () => '仅支持迁移本地目录（local-path）类型的存储卷。', alone: () => '集群中没有其他可用的节点。', moving: () => '该存储卷声明正在迁移。',
             unknown: (name: string) => `集群中没有适用于存储类 ${name} 的快照类（VolumeSnapshotClass）。`, administrator: (name: string) => `集群中尚无适用于存储类 ${name} 的快照类，首个快照须由管理员创建。`
         } as Record<Barrier, (storageClass: string) => string>,
         onlyOne: (name: string) => `存储类 ${name} 将数据保存在单个节点上，不支持多节点访问。`, noClass: '集群没有默认存储类，未指定存储类的声明将一直处于等待状态。', later: '首次被容器组使用时才会分配存储卷，在此之前处于等待状态。'

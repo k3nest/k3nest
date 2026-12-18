@@ -192,6 +192,13 @@ export class FakeKubernetes implements KubernetesAccess {
         return structuredClone(this.nodes.get(name))
     }
 
+    /**
+     * Nothing in the life of nodes makes an object
+     */
+    public async create(path: string): Promise<KubeObject> {
+        throw new Error(`nothing is made at ${path} here`)
+    }
+
     public async patch(path: string, changes: object, signal?: AbortSignal): Promise<void> {
         this.answer()
         await this.hold('patch', signal)

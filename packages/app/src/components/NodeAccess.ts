@@ -1,7 +1,7 @@
 import {Component, DTO, type ILogger} from 'lakutata'
 import {Configurable, Inject} from 'lakutata/decorator/di'
 import {readFile, writeFile} from 'node:fs/promises'
-import type {Readable} from 'node:stream'
+import {PassThrough, type Readable} from 'node:stream'
 import {setTimeout as sleep} from 'node:timers/promises'
 import ssh2, {type Client, type ClientChannel, type ServerHostKeyAlgorithm} from 'ssh2'
 import {CommandFailedException} from '../exceptions/CommandFailedException.js'
@@ -69,6 +69,17 @@ export interface OnceSession {
     run(command: string, options?: NodeCommandOptions): Promise<string>
 
     close(): void
+}
+
+/**
+ * What a command in a node writes
+ */
+export interface NodeOutput {
+    output: Readable
+    /**
+     * Settles when the command has ended: what it wrote is only all there is when it ended well
+     */
+    ended: Promise<void>
 }
 
 /**
@@ -335,6 +346,69 @@ export class NodeAccess extends Component {
      */
     public async runAsRoot(name: string, lines: string[], options: NodeCommandOptions = {}): Promise<string> {
         return this.run(name, asRoot(lines), options)
+    }
+
+    /**
+     * Run a command as root whose output is too much to be held: it comes as a stream, no faster than it is read
+     * @param name
+     * @param lines as of runAsRoot
+     * @param signal
+     */
+    public async readAsRoot(name: string, lines: string[], signal: AbortSignal): Promise<NodeOutput> {
+        return this.read(name, asRoot(lines), signal)
+    }
+
+    protected async read(name: string, command: string, signal: AbortSignal): Promise<NodeOutput> {
+        const running = (): number => this.#sessions.get(name) ?? 0
+        while (running() >= SESSIONS) await sleep(100, undefined, {signal: signal})
+        this.#sessions.set(name, running() + 1)
+        const leave = (): void => void this.#sessions.set(name, running() - 1)
+        try {
+            const client: Client = await this.connect(name)
+            return await new Promise<NodeOutput>((resolve: (output: NodeOutput) => void, reject: (error: Error) => void): void => {
+                const failed = (reason: string): CommandFailedException => {
+                    const failure: CommandFailedException = new CommandFailedException('{node}: {command} failed: {reason}', {node: name, command: command, reason: reason})
+                    failure.reason = reason
+                    return failure
+                }
+                client.exec(command, (error: Error | undefined, channel: ClientChannel): void => {
+                    if (error) return reject(failed(error.message))
+                    let errors: string = ''
+                    let status: number | string | undefined
+                    const output: PassThrough = new PassThrough()
+                    let giveUp: (reason: unknown) => void = (): void => undefined
+                    //What nobody reads any more would keep the channel from ever saying that it is closed
+                    const abort = (): void => {
+                        channel.unpipe(output)
+                        channel.resume()
+                        channel.close()
+                        output.destroy()
+                        giveUp(signal.reason)
+                    }
+                    signal.addEventListener('abort', abort, {once: true})
+                    channel.stderr.setEncoding('utf8').on('data', (data: string): void => void (errors = (errors + data).slice(-4000)))
+                    channel.on('exit', (code: number | null, signalName?: string): void => void (status = code ?? signalName))
+                    channel.on('error', (): void => undefined)
+                    const ended: Promise<void> = new Promise<void>((done: () => void, fail: (reason: unknown) => void): void => {
+                        giveUp = fail
+                        channel.on('close', (): void => {
+                            signal.removeEventListener('abort', abort)
+                            leave()
+                            if (status === 0) done()
+                            else fail(failed(status === undefined ? 'the connection was lost' : errors.trim() || `exit status ${status}`))
+                        })
+                    })
+                    //Whoever reads may have given up before
+                    ended.catch((): void => undefined)
+                    channel.end()
+                    if (signal.aborted) abort()
+                    resolve({output: channel.pipe(output), ended: ended})
+                })
+            })
+        } catch (error) {
+            leave()
+            throw error
+        }
     }
 
     protected async execute(name: string, command: string, options: NodeCommandOptions): Promise<string> {

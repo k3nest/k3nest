@@ -4,6 +4,7 @@ import type {ReactNode} from 'react'
 import type {Operation} from 'shared'
 import {cx} from '../lib/cx'
 import {useClock} from '../lib/clock'
+import {roomy, useScreen} from '../lib/size'
 import {useWords} from '../i18n'
 import type {Messages} from '../i18n'
 import {segmentsOf, type Segment} from '../nodes/state'
@@ -54,6 +55,13 @@ export function BuildBar({operation, closed, bare, children}: { operation: Opera
             {bare ? null : <p className={s.says}>{now && !closed ? <b className="num">{t.track.step(at + 1, segments.length, segmentName(now, t))}</b> : null}{children}</p>}
         </div>
     )
+}
+
+/**
+ * The line with the names of its steps, or where there is no room for them the one piece with the name of the step that runs
+ */
+export function BuildSteps({operation}: { operation: Operation }) {
+    return roomy(useScreen()) ? <BuildTrack operation={operation}/> : <BuildBar operation={operation}/>
 }
 
 /**

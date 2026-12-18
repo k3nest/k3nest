@@ -15,8 +15,8 @@ import {Link} from '../lib/Link'
 import {hrefOfObject} from '../lists/Events'
 import {plain} from '../live/project'
 import {Age} from '../parts/Age'
+import {Subject} from '../nodes/Subject'
 import {StatusMark} from '../parts/StatusMark'
-import {nodeHref} from '../shell/nav'
 import {MARK_OF_OPERATION} from '../views/ActivityPage'
 import {versionsOf, warned, type Warned} from './cluster'
 import s from './ClusterView.module.css'
@@ -119,7 +119,7 @@ export function LatestOperations() {
                 {latest.map((one: Operation) => (
                     <li key={one.id} className={s.event}>
                         <StatusMark mark={MARK_OF_OPERATION[one.state]} size={13}/>
-                        <span><b>{t.operation[one.kind]}</b>{one.node ? <Link href={nodeHref(one.node)}>{one.node}</Link> : null}</span>
+                        <span><b>{t.operation[one.kind]}</b><Subject operation={one}/></span>
                         <Age at={one.createdAt} form="ago"/>
                     </li>
                 ))}

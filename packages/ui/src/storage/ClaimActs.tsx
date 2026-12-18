@@ -1,8 +1,8 @@
 'use client'
 
 import {useState, type ReactNode} from 'react'
-import {Camera, Scaling} from 'lucide-react'
-import type {Reason} from 'shared'
+import {ArrowRightLeft, Camera, Scaling, type LucideIcon} from 'lucide-react'
+import type {NodeView, Operation, Reason} from 'shared'
 import {quantityOf, type KubeObject} from 'shared/health'
 import {addonsHref} from '../addons/catalogue'
 import {reasonOf} from '../api/http'
@@ -10,7 +10,7 @@ import s from '../change/ChangeWindow.module.css'
 import {Conflict} from '../change/orders'
 import {useKindRight} from '../change/rights'
 import {keyOfKind, KINDS} from '../data/kinds'
-import {orders, useReachable} from '../data/store'
+import {orders, useNodes, useOperations, usePermission, useReachable} from '../data/store'
 import {useWords, type Words} from '../i18n'
 import {Link, useGo} from '../lib/Link'
 import {roomy, useScreen} from '../lib/size'
@@ -22,7 +22,9 @@ import {StatusMark} from '../parts/StatusMark'
 import {Stepper} from '../parts/Stepper'
 import {objectHref} from '../shell/nav'
 import {tell} from '../shell/notice'
-import {classOfClaim, grownClaim, growthOf, isRefused, sizesOf, type Barrier, type Refusal} from './claims'
+import {isOver} from '../nodes/state'
+import {classOfClaim, grownClaim, growthOf, isRefused, moveOf, sizesOf, type Barrier, type Refusal} from './claims'
+import {MoveWindow} from './MoveWindow'
 import {isName, snapshotName, snapshotOf, snapshotWay, type Grounds} from './snapshots'
 
 /**
@@ -129,6 +131,15 @@ function GrowWindow({claim: now, least: first, onClose}: { claim: KubeObject, le
 }
 
 /**
+ * The operation that moves a claim now, or waits for somebody to decide about it
+ */
+export function useMoving(namespace: string | undefined, name: string): Operation | undefined {
+    return useOperations().find((operation: Operation) => operation.claim?.name === name && operation.claim.namespace === namespace && !isOver(operation))
+}
+
+type What = 'snapshot' | 'grow' | 'move'
+
+/**
  * What can be done with a claim, in its line of the list and on its page. What its storage cannot do is shown as such, and says why when
  * it is pressed (as Kuboard v3 shows it, user's wish, 2026-12-18)
  * @param claim nothing: not read yet
@@ -141,12 +152,17 @@ export function ClaimActs({object, claim, grounds, line, onRemoved}: { object: P
     const grows: boolean = useKindRight(KINDS.claims, namespace, 'update')
     const reachable: boolean = useReachable('cluster')
     const small: boolean = !roomy(useScreen())
-    const [open, setOpen] = useState<'snapshot' | 'grow'>()
+    const moves: boolean = usePermission('volumes.move') && !!orders().volumes
+    const nodes: NodeView[] = useNodes()
+    const moving: boolean = !!useMoving(namespace, name)
+    const [open, setOpen] = useState<What>()
     const close = (): void => setOpen(undefined)
+    const toPage = (): void => go(objectHref(keyOfKind(KINDS.claims), namespace, name))
     const ready: boolean = !!claim && !!grounds
     const way: ReturnType<typeof snapshotWay> | undefined = claim && grounds && snapshotWay(claim, grounds)
     const growth: { least: number } | Refusal | undefined = claim && grounds && growthOf(claim, grounds.storageClasses)
-    const button = (what: 'snapshot' | 'grow', icon: typeof Camera, text: string, label: string, off: boolean): ReactNode => line
+    const move: Refusal | undefined = claim && grounds && moveOf(claim, grounds.storageClasses, nodes.filter(({installation}: NodeView) => installation === 'installed').length - 1, moving)
+    const button = (what: What, icon: LucideIcon, text: string, label: string, off: boolean): ReactNode => line
         ? <IconPush icon={icon} size={15} label={label} off={off} isDisabled={!reachable || !ready} onPress={() => setOpen(what)}/>
         : small ? <IconPush icon={icon} size={19} label={label} off={off} isDisabled={!reachable || !ready} onPress={() => setOpen(what)}/>
             : <Push icon={icon} off={off} isDisabled={!reachable || !ready} onPress={() => setOpen(what)}>{text}</Push>
@@ -154,10 +170,12 @@ export function ClaimActs({object, claim, grounds, line, onRemoved}: { object: P
         <>
             {line && takes ? button('snapshot', Camera, t.snapshots.take, t.snapshots.takeOf(name), !!way && isRefused(way)) : null}
             {grows ? button('grow', Scaling, t.claim.grow, t.claim.growOf(name), !!growth && isRefused(growth)) : null}
+            {moves ? button('move', ArrowRightLeft, t.claim.move, t.claim.moveOf(name), !!move) : null}
             <ObjectActs kind={KINDS.claims} object={object} line={line} onRemoved={onRemoved}/>
-            {!open || !claim || !way || !growth ? null : open === 'snapshot' ? isRefused(way) ? <HinderedWindow title={t.snapshots.takeOf(name)} claim={claim} not={way.not} onClose={close}/>
+            {open === 'move' && claim ? move ? <HinderedWindow title={t.claim.moveOf(name)} claim={claim} not={move.not} onClose={close}/> : <MoveWindow claim={claim} onClose={close} onOrdered={line ? toPage : undefined}/> : null}
+            {!open || open === 'move' || !claim || !way || !growth ? null : open === 'snapshot' ? isRefused(way) ? <HinderedWindow title={t.snapshots.takeOf(name)} claim={claim} not={way.not} onClose={close}/>
                 //Its page is where one sees what becomes of it
-                : <TakeWindow claim={claim} way={way} onClose={close} onTaken={() => go(objectHref(keyOfKind(KINDS.claims), namespace, name))}/>
+                : <TakeWindow claim={claim} way={way} onClose={close} onTaken={toPage}/>
                 : isRefused(growth) ? <HinderedWindow title={t.claim.growOf(name)} claim={claim} not={growth.not} onClose={close}/> : <GrowWindow claim={claim} least={growth.least} onClose={close}/>}
         </>
     )

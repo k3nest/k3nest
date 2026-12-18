@@ -11,7 +11,7 @@ import {useKindActs, useKindRight} from '../change/rights'
 import {KINDS, keyOfKind, pathOfKind, ROUTES, type Kind} from '../data/kinds'
 import type {ListState} from '../data/list'
 import type {Trouble} from '../data/model'
-import {orders, useList, useNamespace, useReachable, useTrouble} from '../data/store'
+import {orders, useList, useNamespace, usePermission, useReachable, useTrouble} from '../data/store'
 import {setQuery, useNamespaceName, useQuery} from '../lib/address'
 import {cx} from '../lib/cx'
 import {NamespaceMenu} from '../carry/NamespaceMenu'
@@ -331,12 +331,13 @@ function Claims({namespace}: { namespace: string }) {
     const grounds: Grounds | undefined = useGrounds()
     const {items} = useClaims(namespace)
     const takes: boolean = useKindRight(KINDS.volumeSnapshots, namespace, 'create')
+    const moves: boolean = usePermission('volumes.move') && !!orders().volumes
     const some: boolean = useKindActs(KINDS.claims, namespace)
     const removes: boolean = useKindRight(KINDS.claims, namespace, 'delete')
     const acts = useCallback((row: Row): ReactNode => <ClaimActs line object={objectIn(row)} claim={items?.find(({metadata}: KubeObject) => metadata.name === row.name)} grounds={grounds}/>, [items, grounds])
     return (
         <>
-            <KindList kind={KINDS.claims} namespace={namespace} judged={judged.PersistentVolumeClaim} acts={some || takes ? acts : undefined} many={3} choice={removes ? (rows: Row[], clear: () => void) => <RemoveChosen rows={rows} kind={KINDS.claims} clear={clear}/> : undefined}/>
+            <KindList kind={KINDS.claims} namespace={namespace} judged={judged.PersistentVolumeClaim} acts={some || takes || moves ? acts : undefined} many={moves ? 4 : 3} choice={removes ? (rows: Row[], clear: () => void) => <RemoveChosen rows={rows} kind={KINDS.claims} clear={clear}/> : undefined}/>
             <Orphans namespace={namespace} claims={items} grounds={grounds}/>
         </>
     )

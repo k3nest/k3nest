@@ -23,6 +23,7 @@ import type {ClusterApi} from './ClusterApi.js'
 import type {Network} from './Network.js'
 import type {Tailnet} from './Tailnet.js'
 import type {TailnetRouter} from './TailnetRouter.js'
+import type {VolumeMoves} from './VolumeMoves.js'
 import type {NodeLifecycle} from './NodeLifecycle.js'
 import type {NodeRegistry} from './NodeRegistry.js'
 import type {Operations} from './Operations.js'
@@ -108,6 +109,12 @@ export class Reconciler extends Component {
      */
     @Inject('recovery')
     protected readonly recovery: ClusterRecovery
+
+    /**
+     * There before the operations of before go on
+     */
+    @Inject('volumeMoves')
+    protected readonly volumeMoves: VolumeMoves
 
     /**
      * Made here too

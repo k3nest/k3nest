@@ -22,6 +22,7 @@ import {usageApi} from './usage'
 import {releasesApi} from './releases'
 import {usersApi} from './users'
 import {tailnetApi} from './tailnet'
+import {volumesApi} from './volumes'
 import {machinesApi} from './machines'
 import {structureApi} from './structure'
 import {saveLayout} from './layouts'
@@ -256,6 +257,8 @@ class Live implements Source {
     public helm = helmApi
 
     public tailnet = tailnetApi
+
+    public volumes = volumesApi
 
     public releases = releasesApi
 

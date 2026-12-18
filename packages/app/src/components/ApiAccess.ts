@@ -32,6 +32,10 @@ export class ApiAccess extends Component implements KubernetesAccess {
         return this.unlessMissing(undefined, (): Promise<KubeObject> => this.ask(signal, (client: KubeClient): Promise<KubeObject> => client.json<KubeObject>({url: path, signal: signal})))
     }
 
+    public async create(path: string, object: object, signal: AbortSignal): Promise<KubeObject> {
+        return this.ask(signal, (client: KubeClient): Promise<KubeObject> => client.json<KubeObject>({method: 'POST', url: `${path}?fieldManager=k3nest`, body: object, signal: signal}))
+    }
+
     public async patch(path: string, changes: object, signal: AbortSignal): Promise<void> {
         await this.ask(signal, (client: KubeClient): Promise<unknown> => client.json({method: 'PATCH', url: `${path}?fieldManager=k3nest`, body: changes, type: 'application/merge-patch+json', signal: signal}))
     }

@@ -11,9 +11,9 @@ const room = (available: string | number | undefined, promised: string | number 
 
 const gib = (value: string | number | undefined): string => `${value ?? '?'} GiB`
 
-const KINDS_EN: Record<string, string> = {'node.add': 'being added', 'node.join': 'being added', 'node.remove': 'being removed', 'node.rebuild': 'being rebuilt', 'node.role': 'its role is being changed', 'node.resize': 'its size is being changed', 'node.start': 'being started', 'node.drain': 'being drained', 'cluster.recover': 'the cluster is being recovered', 'headscale.install': 'headscale is being installed'}
+const KINDS_EN: Record<string, string> = {'node.add': 'being added', 'node.join': 'being added', 'node.remove': 'being removed', 'node.rebuild': 'being rebuilt', 'node.role': 'its role is being changed', 'node.resize': 'its size is being changed', 'node.start': 'being started', 'node.drain': 'being drained', 'cluster.recover': 'the cluster is being recovered', 'headscale.install': 'headscale is being installed', 'volume.move': 'a volume being moved'}
 
-const KINDS_ZH: Record<string, string> = {'node.add': '添加', 'node.join': '添加', 'node.remove': '移除', 'node.rebuild': '重建', 'node.role': '更改角色', 'node.resize': '调整资源', 'node.start': '启动', 'node.drain': '排空', 'cluster.recover': '恢复集群', 'headscale.install': '安装 headscale'}
+const KINDS_ZH: Record<string, string> = {'node.add': '添加', 'node.join': '添加', 'node.remove': '移除', 'node.rebuild': '重建', 'node.role': '更改角色', 'node.resize': '调整资源', 'node.start': '启动', 'node.drain': '排空', 'cluster.recover': '恢复集群', 'headscale.install': '安装 headscale', 'volume.move': '迁移存储卷'}
 
 /**
  * Why a kubeconfig cannot be used
@@ -89,9 +89,28 @@ export const NODE_REASONS_EN = {
     PODS_WITHOUT_ROOM: ({count}) => `${count} pods fit on no other node and will wait`,
     VOLUMES_WAIT: ({count}) => `${count} local ${Number(count) === 1 ? 'volume stays' : 'volumes stay'} on this node. Pods that use ${Number(count) === 1 ? 'it' : 'them'} wait until scheduling is resumed`,
     VOLUMES_LOST: ({count}) => `${count} local ${Number(count) === 1 ? 'volume is' : 'volumes are'} lost for good, with the data on them`,
+    MOVE_UNBOUND: () => 'The claim is not bound to a volume',
+    MOVE_NOT_LOCAL: () => 'Only volumes of the type local-path on a node of this cluster can be moved',
+    MOVE_SAME_NODE: ({node}) => `The data is on ${node} already`,
+    MOVE_OTHER_PODS: ({names}) => `These pods belong to no Deployment or StatefulSet, and cannot be stopped and started again: ${names}`,
+    MOVE_OPERATED: ({names}) => `An operator manages these workloads and would start them again: ${names}`,
+    MOVE_DROPS_CLAIMS: ({names}) => `These StatefulSets delete their claims when they are scaled down: ${names}. Set persistentVolumeClaimRetentionPolicy.whenScaled to Retain first`,
+    MOVE_CANNOT_RUN: ({node}) => `The node selector of the pods or a taint does not let them run on ${node}`,
+    MOVE_NO_ROOM: ({node, bytes, free}, format) => `${node} has too little space: ${format.bytes(Number(bytes))} needed, ${format.bytes(Number(free))} available after keeping a tenth of the disk free`,
+    MOVE_ARCHITECTURE: ({node, from, to}) => `${node} is ${to}, and the current node ${from}. Databases such as PostgreSQL may not be able to use their files on another architecture`,
+    MOVE_STOPS: ({names}) => `These workloads are stopped until the data is copied and compared, then started again: ${names}`,
+    MOVE_SIZE: ({bytes}, format) => `Data to copy: ${format.bytes(Number(bytes))}`,
+    MOVE_SIZE_UNKNOWN: () => 'The amount of data or the free space on the target node could not be found out, so there may not be enough room',
+    MOVE_TIED: ({names, from}) => `The pods also use other local volumes on ${from}, of these claims: ${names}. With only one of them moved, they could not run on either node`,
+    E_MOVE_WRITTEN: () => 'Something has written to the volume since it was copied. The claim has its former volume again. “Retry” copies the data once more',
+    E_MOVE_CHANGED: () => 'The claim or what uses it has changed since this was ordered',
+    E_MOVE_STILL_USED: () => 'Pods still use the claim',
+    E_MOVE_VOLUME: () => 'The new volume could not be made or bound',
+    E_MOVE_DIFFERENT: () => 'The copy is not the same as the original',
+    WAIT_MOVE_START: ({names}) => `The data is on the target node, but these workloads are not ready yet: ${names}. “Retry” waits again, “Force” deletes the data on the former node`,
     CLAIMS_RENEWED: ({count}) => `${count} ${Number(count) === 1 ? 'claim of an operator is' : 'claims of an operator are'} deleted too, as the same resource still has other volumes: the operator can then make the instances again`,
-    CLAIMS_STAY: ({count}) => `${count} ${Number(count) === 1 ? 'claim stays, and pods that use it' : 'claims stay, and pods that use them'} cannot start. To start again with an empty volume, delete the claim and the pod`,
-    VOLUMES_LEFT: ({count}) => `${count} local ${Number(count) === 1 ? 'volume' : 'volumes'} can no longer be reached from the cluster. The data stays on the machine. Their claims are not deleted, and pods that use them cannot start`,
+    CLAIMS_STAY: ({count}) => `${count} ${Number(count) === 1 ? 'claim stays, and pods that use it' : 'claims stay, and pods that use them'} cannot start. To keep the data, you can move the volume to another node first, under Volume claims. To start again with an empty volume, delete the claim and the pod`,
+    VOLUMES_LEFT: ({count}) => `${count} local ${Number(count) === 1 ? 'volume' : 'volumes'} can no longer be reached from the cluster. The data stays on the machine. Their claims are not deleted, and pods that use them cannot start. To go on using the data, you can move the volumes to another node first, under Volume claims`,
     VOLUME: ({size, usedBy}) => `${size}${usedBy ? `, used by ${usedBy}` : ''}`,
     BUDGET_BLOCKS: ({count}) => `${count} disruption budgets do not allow it now`,
     BUDGET: ({ready, needed}) => `${ready} ready, at least ${needed} needed`,
@@ -282,9 +301,28 @@ export const NODE_REASONS_ZH: Record<keyof typeof NODE_REASONS_EN, Say> = {
     PODS_WITHOUT_ROOM: ({count}) => `${count} 个容器组无法调度到其他节点，将处于等待状态`,
     VOLUMES_WAIT: ({count}) => `${count} 个本地存储卷保留在该节点上，使用这些存储卷的容器组将处于等待状态，直至该节点恢复调度`,
     VOLUMES_LOST: ({count}) => `${count} 个本地存储卷及其中的数据将永久丢失`,
+    MOVE_UNBOUND: () => '该存储卷声明未绑定存储卷',
+    MOVE_NOT_LOCAL: () => '仅支持迁移本集群节点上的本地目录（local-path）存储卷',
+    MOVE_SAME_NODE: ({node}) => `数据已在 ${node} 上`,
+    MOVE_OTHER_PODS: ({names}) => `以下容器组不由部署或有状态副本集管理，无法自动停止和启动：${names}`,
+    MOVE_OPERATED: ({names}) => `以下工作负载由 Operator 管理，停止后将被其重新启动：${names}`,
+    MOVE_DROPS_CLAIMS: ({names}) => `以下有状态副本集在缩容时会删除存储卷声明：${names}。请先将其 persistentVolumeClaimRetentionPolicy.whenScaled 设为 Retain。`,
+    MOVE_CANNOT_RUN: ({node}) => `受节点选择或污点限制，使用该声明的容器组无法在 ${node} 上运行`,
+    MOVE_NO_ROOM: ({node, bytes, free}, format) => `${node} 的可用空间不足：需要 ${format.bytes(Number(bytes))}，可用 ${format.bytes(Number(free))}（已扣除预留的 10% 磁盘空间）`,
+    MOVE_ARCHITECTURE: ({node, from, to}) => `${node} 的架构为 ${to}，当前节点为 ${from}。PostgreSQL 等数据库的数据文件可能无法在不同架构的节点上使用。`,
+    MOVE_STOPS: ({names}) => `以下工作负载将停止运行，待数据复制并校验完成后自动启动：${names}`,
+    MOVE_SIZE: ({bytes}, format) => `需复制的数据：${format.bytes(Number(bytes))}`,
+    MOVE_SIZE_UNKNOWN: () => '未能获取数据量或目标节点的可用空间，无法确认空间是否足够',
+    MOVE_TIED: ({names, from}) => `使用该声明的容器组还使用 ${from} 上的其他本地存储卷，对应的存储卷声明为：${names}。仅迁移其中一个，容器组将无法启动。`,
+    E_MOVE_WRITTEN: () => '复制完成后，原存储卷中又有数据写入。存储卷声明已重新绑定原存储卷，选择“重试”将重新复制数据。',
+    E_MOVE_CHANGED: () => '该存储卷声明或其使用方已发生变化',
+    E_MOVE_STILL_USED: () => '仍有容器组在使用该存储卷声明',
+    E_MOVE_VOLUME: () => '新存储卷创建或绑定失败',
+    E_MOVE_DIFFERENT: () => '复制后的数据与原数据不一致',
+    WAIT_MOVE_START: ({names}) => `数据已复制到目标节点，但以下工作负载尚未就绪：${names}。“重试”将继续等待，“强制继续”将删除原节点上的数据。`,
     CLAIMS_RENEWED: ({count}) => `${count} 个存储卷声明由 Operator 管理，且同一资源仍有其他可用的存储卷。这些声明将一并删除，以便 Operator 重新创建实例。`,
-    CLAIMS_STAY: ({count}) => `${count} 个存储卷声明将保留，使用这些声明的容器组将无法启动。如需以空存储卷重新启动，须手动删除声明和容器组。`,
-    VOLUMES_LEFT: ({count}) => `${count} 个本地存储卷将无法再从集群访问，其中的数据仍保留在该机器上。对应的存储卷声明不会删除，使用这些声明的容器组将无法启动。`,
+    CLAIMS_STAY: ({count}) => `${count} 个存储卷声明将保留，使用这些声明的容器组将无法启动。如需保留数据，可先在“存储卷声明”中将其迁移至其他节点；如需改用空存储卷，须手动删除声明和容器组。`,
+    VOLUMES_LEFT: ({count}) => `${count} 个本地存储卷将无法再从集群访问，其中的数据仍保留在该机器上。对应的存储卷声明不会删除，使用这些声明的容器组将无法启动。如需继续使用数据，可先在“存储卷声明”中将其迁移至其他节点。`,
     VOLUME: ({size, usedBy}) => `${size}${usedBy ? ` · 由 ${usedBy} 使用` : ''}`,
     BUDGET_BLOCKS: ({count}) => `${count} 个干扰预算（PodDisruptionBudget）当前不允许驱逐容器组`,
     BUDGET: ({ready, needed}) => `已就绪 ${ready} 个，至少需要 ${needed} 个`,

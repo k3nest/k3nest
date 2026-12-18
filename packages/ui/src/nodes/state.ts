@@ -24,6 +24,8 @@ const WORDS: Partial<Record<OperationKind, NodeWord>> = {'node.remove': 'leaving
  * @param starting whether the virtual machines were just switched on
  */
 export function stateOf(node: NodeView, operation: Operation | undefined, said?: Attention, starting: boolean = false): NodeState {
+    //The node itself goes on as it is while a volume is copied from it or to it
+    if (operation?.kind === 'volume.move') operation = undefined
     if (operation && (operation.state === 'running' || operation.state === 'queued' || operation.state === 'cancelling')) {
         return {mark: 'progress', word: WORDS[operation.kind] ?? 'working'}
     }
@@ -49,6 +51,7 @@ export function stateOf(node: NodeView, operation: Operation | undefined, said?:
 
 export type SegmentCode = 'files' | 'prepare' | 'power' | 'copy' | 'wait' | 'install' | 'ready' | 'move' | 'off' | 'leave' | 'erase'
     | 'access' | 'tailnet' | 'test' | 'leaveTailnet' | 'etcd' | 'role' | 'resize' | 'servers' | 'reset' | 'hostCopy' | 'hostInstall' | 'hostJoin'
+    | 'stopWork' | 'newVolume' | 'copyData' | 'compare' | 'bind' | 'startWork' | 'release'
 
 const SEGMENTS: Record<StepCode, SegmentCode> = {
     k3sFiles: 'files',
@@ -57,7 +60,8 @@ const SEGMENTS: Record<StepCode, SegmentCode> = {
     access: 'access', tailnet: 'tailnet', podTest: 'test', leaveTailnet: 'leaveTailnet',
     leaveEtcd: 'etcd', switchRole: 'role', resize: 'resize',
     stopServers: 'servers', resetEtcd: 'reset',
-    hostCopy: 'hostCopy', hostInstall: 'hostInstall', hostJoin: 'hostJoin'
+    hostCopy: 'hostCopy', hostInstall: 'hostInstall', hostJoin: 'hostJoin',
+    holdVolume: 'stopWork', stopWorkloads: 'stopWork', newVolume: 'newVolume', copyVolume: 'copyData', compareVolume: 'compare', bindVolume: 'bind', startWorkloads: 'startWork', releaseVolume: 'release'
 }
 
 export interface Segment {

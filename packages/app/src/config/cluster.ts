@@ -31,6 +31,7 @@ import {Structure} from '../components/Structure.js'
 import {ClusterRecovery} from '../components/ClusterRecovery.js'
 import {OutsideConnection} from '../components/OutsideConnection.js'
 import {TailnetRouter} from '../components/TailnetRouter.js'
+import {VolumeMoves} from '../components/VolumeMoves.js'
 import {BRIDGE, RUN_DIRECTORY} from '../lib/constants.js'
 import {NodeTerminals} from '../web/NodeTerminals.js'
 import {NodeTopics} from '../web/NodeTopics.js'
@@ -108,6 +109,7 @@ export function clusterComponents(env: Environment, ownPorts: { UI_PORT: number,
         headscaleHost: {class: HeadscaleHost},
         structure: {class: Structure},
         recovery: {class: ClusterRecovery},
+        volumeMoves: {class: VolumeMoves},
         outsideConnection: {class: OutsideConnection},
         //Not an adapter of the entrypoint: every HTTP adapter serves all the HTTP actions, so the bridge would serve the
         //API of the UI to the guests and their pods

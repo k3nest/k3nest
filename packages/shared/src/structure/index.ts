@@ -118,9 +118,9 @@ export const SERVICE_RANGE: RegExp = range(12, 24)
 
 /**
  * The steps after which there is no way back: a server has left etcd, a disk is deleted, a node is unregistered where there is
- * no disk to delete, a role is changed, a server has forgotten the others
+ * no disk to delete, a role is changed, a server has forgotten the others, a claim has another volume
  */
-const LIMITS: readonly StepCode[] = ['leaveEtcd', 'deleteDisk', 'leaveCluster', 'switchRole', 'resetEtcd']
+const LIMITS: readonly StepCode[] = ['leaveEtcd', 'deleteDisk', 'leaveCluster', 'switchRole', 'resetEtcd', 'bindVolume']
 
 /**
  * From which of its steps on an operation cannot be taken back; undefined when it always can

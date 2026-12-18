@@ -34,6 +34,11 @@
     flex-basis: 100%;
 }
 
+/* Without a surface of its own, its words stand where the lines above begin */
+.buttons > [data-look="quiet"]:first-child {
+    margin-left: -10px;
+}
+
 .decide pre {
     max-height: 160px;
     margin: 6px 0 0;

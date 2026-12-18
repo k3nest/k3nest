@@ -11,6 +11,7 @@ import {useWords} from '../i18n'
 import {isOver} from '../nodes/state'
 import {BuildBar} from '../parts/BuildTrack'
 import {StatusMark} from '../parts/StatusMark'
+import {subjectOf} from '../nodes/Subject'
 import {useDoing} from './Navigation'
 import s from './Capsule.module.css'
 
@@ -54,7 +55,7 @@ export function Capsule({form, solid}: { form: 'corner' | 'middle' | 'bar', soli
         <Link href="/activity/" className={cx('glass', s.capsule)} data-form={form} data-solid={solid || undefined} aria-label={t.shell.operation}
             onClick={() => first.state === 'failed' && setSeen((before: ReadonlySet<string>) => new Set([...before, first.id]))}>
             <StatusMark mark={mark} size={16}/>
-            <span className={s.words}><b>{first.node ?? ''}</b><span>{first.state === 'succeeded' ? t.operationDone[first.kind] : first.state === 'failed' ? t.operationFailed[first.kind] : doing(first)}</span></span>
+            <span className={s.words}><b>{subjectOf(first)}</b><span>{first.state === 'succeeded' ? t.operationDone[first.kind] : first.state === 'failed' ? t.operationFailed[first.kind] : doing(first)}</span></span>
             <span className={s.steps} aria-hidden><BuildBar operation={first} bare closed={first.state === 'succeeded'}/></span>
             <Time operation={first}/>
             {open.length > 1 ? <span className={cx(s.more, 'num')}>+{open.length - 1}</span> : null}

@@ -37,6 +37,7 @@ const HELD: string = 'WAIT_BEFORE'
 export interface OperationOrder {
     kind: OperationKind
     node?: string
+    claim?: Operation['claim']
     by: Operation['by']
     /**
      * All of them, from the start
@@ -147,7 +148,7 @@ export class Operations extends Component {
      * @param node
      */
     public of(node: string): Operation | undefined {
-        return this.all.find((operation: Operation): boolean => operation.node === node && isOpen(operation))
+        return this.all.find((operation: Operation): boolean => (operation.node === node || operation.claim?.to === node) && isOpen(operation))
     }
 
     /**
@@ -237,11 +238,12 @@ export class Operations extends Component {
      */
     public async start(order: OperationOrder): Promise<Operation> {
         if (this.#stop.signal.aborted) throw new NotNowException('The supervisor is stopping')
-        if (order.node) this.checkFree(order.node)
+        for (const node of [order.node, order.claim?.to]) if (node) this.checkFree(node)
         const operation: Operation = {
             id: newId(),
             kind: order.kind,
             ...(order.node ? {node: order.node} : {}),
+            ...(order.claim ? {claim: order.claim} : {}),
             by: order.by,
             state: 'queued',
             steps: order.steps.map((code: StepCode): OperationStep => ({code: code, state: 'pending', ...(code === limitOf(order.steps) ? {limit: true} : {})})),
@@ -338,7 +340,7 @@ export class Operations extends Component {
      * @param error why
      */
     public async giveUp(node: string, error: Reason): Promise<void> {
-        const entry: Running | undefined = [...this.#entries.values()].find(({record}: Running): boolean => record.operation.node === node && isOpen(record.operation))
+        const entry: Running | undefined = [...this.#entries.values()].find(({record}: Running): boolean => (record.operation.node === node || record.operation.claim?.to === node) && isOpen(record.operation))
         if (!entry) return
         const {operation} = entry.record
         //One that was about to start does not

@@ -95,7 +95,7 @@ export interface NodeView {
 
 // ------------------------------------------------------------------------------------------------------- operations
 
-export type OperationKind = 'node.add' | 'node.join' | 'node.remove' | 'node.rebuild' | 'node.role' | 'node.resize' | 'node.start' | 'node.drain' | 'cluster.recover' | 'headscale.install'
+export type OperationKind = 'node.add' | 'node.join' | 'node.remove' | 'node.rebuild' | 'node.role' | 'node.resize' | 'node.start' | 'node.drain' | 'cluster.recover' | 'headscale.install' | 'volume.move'
 
 export type OperationState = 'queued' | 'running' | 'waiting' | 'interrupted' | 'cancelling' | 'succeeded' | 'failed' | 'cancelled'
 
@@ -111,6 +111,7 @@ export type StepCode =
     | 'leaveEtcd' | 'switchRole' | 'resize'
     | 'stopServers' | 'resetEtcd'
     | 'hostCopy' | 'hostInstall' | 'hostJoin'
+    | 'holdVolume' | 'stopWorkloads' | 'newVolume' | 'copyVolume' | 'compareVolume' | 'bindVolume' | 'startWorkloads' | 'releaseVolume'
 
 export interface OperationStep {
     code: StepCode
@@ -131,6 +132,10 @@ export interface Operation {
     id: string
     kind: OperationKind
     node?: string
+    /**
+     * The claim it is about, and the node its data goes to. The node above is the one that has it
+     */
+    claim?: { namespace: string, name: string, to: string }
     by: { kind: 'user', name: string } | { kind: 'command' } | { kind: 'supervisor' }
     state: OperationState
     steps: OperationStep[]

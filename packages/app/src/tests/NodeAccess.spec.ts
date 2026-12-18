@@ -11,13 +11,17 @@ import {Readable} from 'node:stream'
 import {setTimeout as sleep} from 'node:timers/promises'
 import ssh2, {type Connection, type ServerChannel} from 'ssh2'
 import {ClusterSpec} from '../components/ClusterSpec.js'
-import {type AccessTarget, NodeAccess} from '../components/NodeAccess.js'
+import {type AccessTarget, NodeAccess, type NodeOutput} from '../components/NodeAccess.js'
 
 /**
  * The access to nodes that are on this machine
  */
 class LocalNodeAccess extends NodeAccess {
     public changes: Partial<AccessTarget> = {}
+
+    public reading(name: string, command: string, signal: AbortSignal): Promise<NodeOutput> {
+        return this.read(name, command, signal)
+    }
 
     protected target(name: string): AccessTarget {
         return {...super.target(name), addresses: [{host: '127.0.0.1', port: this.port}], ...this.changes}
@@ -71,7 +75,9 @@ describe('NodeAccess', {timeout: 60000}, (): void => {
                     const child = spawn('sh', ['-c', command])
                     mostRunning = Math.max(mostRunning, ++running)
                     channel.on('error', (): void => undefined).pipe(child.stdin.on('error', (): void => undefined))
-                    child.stdout.on('data', (data: Buffer): unknown => channel.write(data))
+                    //No faster than it is read
+                    child.stdout.pipe(channel, {end: false})
+                    channel.on('close', (): unknown => child.kill())
                     child.stderr.on('data', (data: Buffer): unknown => channel.stderr.write(data))
                     child.on('close', (code: number | null): void => {
                         running--
@@ -157,6 +163,32 @@ describe('NodeAccess', {timeout: 60000}, (): void => {
         assert.strictEqual(await guest.run('node1', 'cat', {input: Readable.from(slow()), timeout: 300}), 'xxxxx')
         const stuck: Readable = new Readable({read: (): void => undefined})
         await assert.rejects(guest.run('node1', 'cat', {input: stuck, timeout: 200}), /nothing moved for 0.2 s/)
+    })
+
+    it('gives the output of a command as a stream, and says whether that was all', async (): Promise<void> => {
+        const signal: AbortSignal = new AbortController().signal
+        const all = async ({output, ended}: NodeOutput): Promise<number> => {
+            let size: number = 0
+            for await (const part of output) size += (part as Buffer).length
+            await ended
+            return size
+        }
+        assert.strictEqual(await all(await guest.reading('node1', 'head -c 20000000 /dev/zero', signal)), 20000000)
+        await assert.rejects(all(await guest.reading('node1', 'head -c 1000 /dev/zero; echo no space left >&2; exit 2', signal)), /no space left/)
+    })
+
+    it('ends a stream that nobody reads any more, and leaves room for other commands', async (): Promise<void> => {
+        for (let i: number = 0; i < 12; i++) {
+            const stop: AbortController = new AbortController()
+            const {output, ended} = await guest.reading('node1', 'cat /dev/zero', stop.signal)
+            //Its windows are full by then
+            await new Promise((resolve: (value: unknown) => void): unknown => output.once('data', resolve))
+            output.pause()
+            await sleep(30)
+            stop.abort(new Error('enough'))
+            await assert.rejects(ended, /enough/)
+        }
+        assert.strictEqual(await guest.run('node1', 'echo still here', {timeout: 5000}), 'still here\n')
     })
 
     it('tries the addresses of a node in order', async (): Promise<void> => {

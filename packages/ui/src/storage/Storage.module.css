@@ -185,3 +185,8 @@
 .long {
     overflow-wrap: anywhere;
 }
+
+.progress {
+    margin-top: 6px;
+    color: var(--text-2);
+}

@@ -64,11 +64,17 @@ export function livesOn(volume: KubeObject, node: string): boolean {
     ].some(({operator, values}: Expression): boolean => operator === 'In' && values?.length === 1 && values[0] === node))
 }
 
+interface PodVolume {
+    name: string
+    persistentVolumeClaim?: { claimName: string }
+    ephemeral?: object
+}
+
 /**
- * The claims a pod uses, each with its namespace
+ * The claims a pod uses, each with its namespace. One that is made for the pod alone has the names of both
  */
-export function claimsOf(pod: KubeObject): string[] {
-    return ((pod.spec?.volumes ?? []) as { persistentVolumeClaim?: { claimName: string } }[]).flatMap(({persistentVolumeClaim}): string[] => persistentVolumeClaim ? [`${pod.metadata.namespace}/${persistentVolumeClaim.claimName}`] : [])
+export function claimsOf({metadata: {name: pod, namespace}, spec}: KubeObject): string[] {
+    return ((spec?.volumes ?? []) as PodVolume[]).flatMap(({name, persistentVolumeClaim, ephemeral}: PodVolume): string[] => persistentVolumeClaim ? [`${namespace}/${persistentVolumeClaim.claimName}`] : ephemeral ? [`${namespace}/${pod}-${name}`] : [])
 }
 
 interface LabelSelector {
@@ -139,12 +145,32 @@ interface Taint {
     effect: string
 }
 
+interface NodeExpression {
+    key: string
+    operator: string
+    values?: string[]
+}
+
 /**
- * Whether a pod may run on a node, for its labels and its taints. The rules of affinity are not looked at
+ * Whether a node fits what a pod demands of it. What it only prefers does not count
  */
-function mayRunOn(pod: KubeObject, node: KubeObject): boolean {
+function fitsAffinity(pod: KubeObject, {metadata: {name, labels = {}}}: KubeObject): boolean {
+    const terms = pod.spec?.affinity?.nodeAffinity?.requiredDuringSchedulingIgnoredDuringExecution?.nodeSelectorTerms as { matchExpressions?: NodeExpression[], matchFields?: NodeExpression[] }[] | undefined
+    const fits = ({operator, values = []}: NodeExpression, value: string | undefined): boolean => operator === 'In' ? value !== undefined && values.includes(value)
+        : operator === 'NotIn' ? value === undefined || !values.includes(value)
+            : operator === 'Exists' ? value !== undefined : operator === 'DoesNotExist' ? value === undefined
+                : value !== undefined && (operator === 'Gt' ? Number(value) > Number(values[0]) : Number(value) < Number(values[0]))
+    //One term is enough, all of a term have to fit
+    return !terms?.length || terms.some(({matchExpressions = [], matchFields = []}): boolean => matchExpressions.length + matchFields.length > 0
+        && matchExpressions.every((one: NodeExpression): boolean => fits(one, labels[one.key])) && matchFields.every((one: NodeExpression): boolean => fits(one, name)))
+}
+
+/**
+ * Whether a pod may run on a node, for the labels and the taints of that. The rules of affinity between pods are not looked at
+ */
+export function mayRunOn(pod: KubeObject, node: KubeObject): boolean {
     const tolerations = (pod.spec?.tolerations ?? []) as { key?: string, operator?: string, value?: string, effect?: string }[]
-    return Object.entries((pod.spec?.nodeSelector ?? {}) as Record<string, string>).every(([key, value]): boolean => node.metadata.labels?.[key] === value)
+    return Object.entries((pod.spec?.nodeSelector ?? {}) as Record<string, string>).every(([key, value]): boolean => node.metadata.labels?.[key] === value) && fitsAffinity(pod, node)
         && ((node.spec?.taints ?? []) as Taint[]).filter(({effect}: Taint): boolean => effect !== 'PreferNoSchedule').every((taint: Taint): boolean => tolerations.some((toleration): boolean =>
             (!toleration.effect || toleration.effect === taint.effect) && (!toleration.key || toleration.key === taint.key)
             && (toleration.operator === 'Exists' || (toleration.value ?? '') === (taint.value ?? ''))))
