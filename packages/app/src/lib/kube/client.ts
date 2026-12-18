@@ -2,6 +2,7 @@ import http, {type IncomingHttpHeaders, type IncomingMessage} from 'node:http'
 import https from 'node:https'
 import type {Socket} from 'node:net'
 import {type Duplex, Readable} from 'node:stream'
+import {WebSocket} from 'ws'
 import {goJson, type KubeStatus} from 'shared/live'
 import {GatewayException} from '../../exceptions/GatewayException.js'
 import {KubeException} from '../../exceptions/KubeException.js'
@@ -172,6 +173,19 @@ class Connections {
     }
 
     /**
+     * Open a WebSocket whose messages are read here
+     * @param url
+     * @param identity
+     * @param protocol
+     * @param longest a message may be, in bytes
+     */
+    public webSocket(url: string, identity: Record<string, string | string[]>, protocol: string, longest: number): WebSocket {
+        return new WebSocket(`wss://${this.endpoint.host}:${this.endpoint.port}${url}`, protocol, {
+            agent: this.#agent, headers: identity as Record<string, string>, perMessageDeflate: false, maxPayload: longest, handshakeTimeout: this.endpoint.connectTimeout + this.endpoint.answerTimeout
+        })
+    }
+
+    /**
      * Break every connection, also those in use
      */
     public destroy(): void {
@@ -226,7 +240,7 @@ class Connections {
 /**
  * The errors of Kubernetes have this form; what stands between may answer with something else
  */
-function statusOf(code: number, content: string): KubeStatus {
+export function statusOf(code: number, content: string): KubeStatus {
     try {
         const status: KubeStatus = JSON.parse(content)
         if (status?.kind === 'Status') return {...status, code: status.code ?? code}
@@ -314,6 +328,16 @@ export class KubeClient {
      */
     public upgrade(request: KubeRequest): Promise<KubeUpgrade | IncomingMessage> {
         return this.#connections.upgrade(request, this.#identity())
+    }
+
+    /**
+     * Open a WebSocket whose messages are read here, not passed on
+     * @param url
+     * @param protocol
+     * @param longest a message may be, in bytes
+     */
+    public webSocket(url: string, protocol: string, longest: number): WebSocket {
+        return this.#connections.webSocket(url, this.#identity(), protocol, longest)
     }
 
     /**

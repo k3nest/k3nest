@@ -3,6 +3,7 @@ import {Configurable, Inject} from 'lakutata/decorator/di'
 import type {IncomingMessage, ServerResponse} from 'node:http'
 import type {BlockList} from 'node:net'
 import {KEY_HEADER, PERMISSIONS, POLLING_HEADER} from 'shared/access'
+import type {AccessTokens} from '../components/AccessTokens.js'
 import type {Audit} from '../components/Audit.js'
 import type {Sessions} from '../components/Sessions.js'
 import type {Tickets} from '../components/Tickets.js'
@@ -27,6 +28,11 @@ const PUBLIC_BODY: number = 16 * 1024
  * How long nothing may move on a connection whose request has passed the door
  */
 const PATIENCE: number = 120000
+
+/**
+ * How long a call has to end once its token opens nothing any more
+ */
+const ENDING: number = 2000
 
 const WITH_TICKET: RegExp = /^\/api\/(channel|download)\/([\w-]{1,100})$/
 
@@ -70,6 +76,9 @@ export class Guard extends Component {
 
     @Inject('audit')
     protected readonly audit: Audit
+
+    @Inject('accessTokens')
+    protected readonly tokens: AccessTokens
 
     /**
      * The reverse proxies whose headers are believed: addresses and networks
@@ -237,6 +246,35 @@ export class Guard extends Component {
     }
 
     /**
+     * Let the program of an AI through, which comes with a token and no browser. The token opens nothing else: the pages and their API take
+     * a session
+     * @param request
+     * @param response
+     * @param next
+     */
+    public async handleProgram(request: IncomingMessage, response: ServerResponse, next: () => void): Promise<void> {
+        try {
+            const session: Session | undefined = await this.tokens.sessionOf(request.headers.authorization)
+            if (response.destroyed) return
+            if (!session) {
+                //Not read, so it must not stay on the connection as if it were the next request
+                response.writeHead(401, {'WWW-Authenticate': 'Bearer', 'Content-Type': 'application/json', Connection: 'close'}).end(JSON.stringify({error: 'unauthorized', error_description: 'A token of k3nest is needed, and this is none, or none that holds any more'}))
+                return
+            }
+            this.#recognised(request, session)
+            this.admit(request, response, session)
+            request.socket.setTimeout(PATIENCE)
+            //What is called ends by itself and says so. A stream that only listens would stay open
+            const end = (): void => void setTimeout((): void => void (response.writableEnded || response.destroy()), ENDING).unref()
+            session.signal.addEventListener('abort', end)
+            response.once('close', (): void => session.signal.removeEventListener('abort', end))
+            next()
+        } catch (error) {
+            refuse(response, error, this.log)
+        }
+    }
+
+    /**
      * Close the connection of a stranger whose body takes too long: while it waits, it has a place at the door
      * @param request
      * @param response
@@ -265,12 +303,13 @@ export class Guard extends Component {
      * password again, is nothing to note
      * @param error
      * @param request
+     * @param tool what the program of an AI asked for: the path is the same for all
      */
-    public refused(error: unknown, request: IncomingMessage): void {
+    public refused(error: unknown, request: IncomingMessage, tool?: string): void {
         if (!(error instanceof AccessException) || !['E_FORBIDDEN', 'E_ORIGIN', 'E_PROXY'].includes(error.errno)) return
         //The path of a ticket is a secret
         const path: string = WITH_TICKET.test(pathOf(request)) ? '/api/channel' : pathOf(request)
-        this.audit.record({action: 'request', result: 'refused', reason: error.errno, session: this.sessionOf(request), address: this.peer(request).address, target: `${request.method} ${path}`})
+        this.audit.record({action: 'request', result: 'refused', reason: error.errno, session: this.sessionOf(request), address: this.peer(request).address, target: tool ? `${path} ${tool}` : `${request.method} ${path}`})
     }
 
     protected admit(request: IncomingMessage, response: ServerResponse, session: Session): void {

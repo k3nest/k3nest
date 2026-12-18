@@ -1,4 +1,5 @@
 import type {ApplicationOptions} from 'lakutata'
+import {AccessTokens} from '../components/AccessTokens.js'
 import {Accounts} from '../components/Accounts.js'
 import {Audit} from '../components/Audit.js'
 import {Branding} from '../components/Branding.js'
@@ -159,6 +160,8 @@ export function webComponents(options: WebOptions, env: Environment): NonNullabl
             ? {class: OutsideAccounts, ...outsideOptions(env)}
             : {class: Accounts, file: `${options.storage}/ui/accounts.ldif`, socket: `${options.run}/accounts.sock`, simplePasswords: env.UI_SIMPLE_PASSWORDS === '1'},
         sessions: {class: Sessions, ...given({idle: duration('UI_SESSION_IDLE', env.UI_SESSION_IDLE), length: duration('UI_SESSION_MAX', env.UI_SESSION_MAX)})},
+        //Of the accounts of one directory, like the rights
+        accessTokens: {class: AccessTokens, file: `${options.storage}/ui/${env.LDAP_URL ? 'tokens-ldap' : 'tokens'}.json`},
         tickets: {class: Tickets},
         branding: {class: Branding, file: `${options.storage}/ui/brand.json`},
         signIn: {class: SignIn, ...given({failures: env.UI_SIGNIN_FAILURES ? Number(env.UI_SIGNIN_FAILURES) : undefined})},

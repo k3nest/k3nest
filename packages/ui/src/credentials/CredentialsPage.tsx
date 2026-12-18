@@ -1,7 +1,7 @@
 'use client'
 
 import {useCallback, useEffect, useMemo, useState, type ReactNode} from 'react'
-import {Copy, Download, KeyRound, Plus, Trash2} from 'lucide-react'
+import {Copy, Download, Plus, Trash2} from 'lucide-react'
 import type {NodeView, Reason} from 'shared'
 import {API_ADDRESS, type Credential, CREDENTIAL_DAYS, CREDENTIAL_PURPOSE, CREDENTIAL_RIGHTS, type CredentialRight, type CredentialsView, isOfNamespace, type NewCredential, SYSTEM_NAMESPACES} from 'shared/credentials'
 import type {KubeObject} from 'shared/health'
@@ -13,7 +13,6 @@ import {useWords} from '../i18n'
 import {useNamespaceName} from '../lib/address'
 import {copyText} from '../lib/copy'
 import {DataTable, type Column, type Row} from '../lists/DataTable'
-import {EmptyState} from '../overview/Empty'
 import {Field} from '../parts/Field'
 import {Window} from '../parts/Float'
 import {IconPush, Push} from '../parts/Push'
@@ -23,6 +22,7 @@ import {Refused} from '../session/Card'
 import {Refusal, useAgain} from '../session/again'
 import {Page} from '../shell/Page'
 import {tell} from '../shell/notice'
+import {Tokens} from './Tokens'
 import {waysOf, type Way} from './ways'
 import p from '../network/Network.module.css'
 import w from '../structure/Structure.module.css'
@@ -155,16 +155,15 @@ export function CredentialsPage() {
         }
     }), [view, t, format])
     const acts = (row: Row): ReactNode => <IconPush icon={Trash2} size={15} label={t.credentials.revokeOf(row.name)} onPress={() => setRevoking(view?.credentials.find(({id}: Credential) => id === row.key))}/>
-    const add: ReactNode = view ? <Push look="main" icon={Plus} onPress={() => setMaking(true)}>{t.credentials.add}</Push> : null
     return (
-        <Page name={t.place.credentials} actions={view?.credentials.length ? add : null}>
+        <Page name={t.place.credentials}>
             <div className={p.page}>
                 <section className={p.part}>
+                    <div className={p.head}><h2>{t.credentials.title}</h2>{view ? <Push icon={Plus} onPress={() => setMaking(true)}>{t.credentials.add}</Push> : null}</div>
                     <p>{t.credentials.about}</p>
-                    {view ? view.credentials.length ? <DataTable label={t.place.credentials} columns={columns} rows={rows} acts={acts} title={t.credentials.purpose} empty={null}/> : (
-                        <div className={p.none}><EmptyState icon={KeyRound} title={t.credentials.none}><p>{t.credentials.noneText}</p>{add}</EmptyState></div>
-                    ) : reason ? <Refused reason={reason}/> : <p role="status">{t.lists.reading}</p>}
+                    {view ? <DataTable label={t.credentials.title} columns={columns} rows={rows} acts={acts} title={t.credentials.purpose} empty={t.credentials.none}/> : reason ? <Refused reason={reason}/> : <p role="status">{t.lists.reading}</p>}
                 </section>
+                <Tokens/>
             </div>
             {making && view ? <Making view={view} onClose={(made: boolean) => {
                 setMaking(false)

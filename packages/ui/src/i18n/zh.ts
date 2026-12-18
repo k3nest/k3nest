@@ -272,8 +272,8 @@ export const zh: Messages = {
         connected: (address: string) => `已连接至 ${address}。该集群的机器不由 k3nest 管理，此处仅显示状态。`
     },
     credentials: {
-        about: '供 kubectl、Lens、k9s 等工具连接集群使用。每份凭据可单独吊销。',
-        add: '创建凭据', create: '创建', none: '尚未创建连接凭据', noneText: '创建后可获得一份 kubeconfig 文件。',
+        title: 'kubectl 等工具（kubeconfig）', about: '供 kubectl、Lens、k9s 等工具连接集群使用。每份凭据可单独吊销。',
+        add: '创建凭据', create: '创建', none: '尚未创建凭据',
         purpose: '用途', purposeNote: '例如使用者或使用的工具', right: '权限', length: '有效期', by: '创建人', ends: '到期时间', over: '已过期', everywhere: '整个集群',
         rightOf: {administrator: '管理员', viewer: '查看整个集群', namespaceEditor: '编辑指定命名空间', namespaceViewer: '查看指定命名空间'},
         rightNote: {administrator: '可执行任何操作，包括查看 Secret 和删除集群中的全部资源。', viewer: '可查看所有命名空间，不含 Secret 的内容。', namespaceEditor: '可修改该命名空间中的工作负载、Service 和配置，并可查看其中的 Secret。该命名空间如尚未设置容器组安全限制，将自动设为“基线”，不允许使用特权容器或挂载节点目录。', namespaceViewer: '可查看该命名空间，不含 Secret 的内容。'},
@@ -284,6 +284,17 @@ export const zh: Messages = {
         copy: '复制', copied: 'kubeconfig 已复制', notCopied: '复制失败，请下载文件', save: '下载',
         revoke: '吊销', revokeOf: (purpose: string) => `吊销 ${purpose}`, revokeText: '吊销后，使用该凭据的工具将立即无法访问集群。', revoked: (purpose: string) => `${purpose} 已吊销`
     },
+    tokens: {
+        title: 'AI 工具（MCP）', about: '供 Claude Code、Cursor、Trae 等 AI 工具通过 MCP 查看和管理集群。每个令牌对应一个账号，权限不超过该账号，并随其变化。读取 Secret 时不显示其内容。',
+        add: '创建令牌', none: '尚未创建令牌', purposeNote: '例如使用的 AI 工具', account: '账号', choose: '选择账号', accountNote: 'AI 工具以所选账号的身份操作，并以该账号记入审计日志。建议使用专用账号，仅授予所需权限。', used: '最近使用', never: '从未使用',
+        rightOf: {
+            viewer: () => '可查看所有命名空间，不可修改。', operator: (namespaces: string) => `可查看所有命名空间，可修改 ${namespaces} 中的资源，并可启动节点。`, administrator: () => '可修改和删除集群中的全部资源，并可在容器中执行命令。添加或移除节点、管理用户等操作仅可在 k3nest 页面中执行。'
+        } as Record<Role, (namespaces: string) => string>,
+        without: '可查看所有命名空间，并可启动节点。该账号尚未指定可修改的命名空间。', plain: '当前连接未加密，令牌可能被同一网络中的其他人截获。',
+        provider: 'AI 工具读取的日志、资源清单和命令输出会发送至其 AI 服务商，其中可能包含敏感信息。',
+        made: (purpose: string) => `${purpose} 的令牌`, once: '令牌仅在此时提供，关闭后无法再次获取。', use: (address: string) => `通过“复制配置”获取 JSON 配置（已包含令牌），并添加到 AI 工具的 MCP 设置中，请勿提交到代码仓库。连接地址为 ${address}，AI 工具须能访问该地址。`,
+        copySecret: '复制令牌', copyConfig: '复制配置', secretCopied: '令牌已复制', configCopied: '配置已复制', notCopied: '复制失败，请重试', revokeText: '吊销后，使用该令牌的 AI 工具将立即无法访问集群。已启动的操作（例如迁移存储卷）将继续执行。'
+    },
     users: {
         about: '可登录 k3nest 的账号及其权限。',
         aboutOutside: (servers: string) => `账号由 LDAP 服务器（${servers}）提供，k3nest 仅管理其权限。创建、停用账号和修改密码须在该服务器上进行。`,
@@ -293,10 +304,10 @@ export const zh: Messages = {
         role: '角色', namespaces: '可修改的命名空间', everywhere: '全部', nowhere: '未指定', self: '当前账号', without: '未分配权限', gone: '该命名空间不存在', noNamespaces: '没有可供选择的命名空间', unreadable: '当前无法读取集群的命名空间',
         roleNote: {viewer: '可查看所有命名空间，不含 Secret 的内容。', operator: '可查看所有命名空间，但仅可查看指定命名空间中的 Secret 内容；可修改指定的命名空间，并可启动节点和查看节点日志。', administrator: '可执行任何操作，包括管理节点和用户。'} as Record<Role, string>,
         namespacesNote: '可修改所选命名空间中的工作负载、Service、配置和存储卷声明等资源，并可查看和修改其中的 Secret。所选命名空间如尚未设置容器组安全限制，将自动设为“基线”，不允许使用特权容器或挂载节点目录。',
-        changeOf: (name: string) => `更改 ${name} 的权限`, save: '保存', changed: (name: string) => `${name} 的权限已更改`, changeText: '保存后，该用户的所有会话将结束，须重新登录。该用户已创建的连接凭据不受影响，如需收回，请在“连接凭据”中吊销。',
+        changeOf: (name: string) => `更改 ${name} 的权限`, save: '保存', changed: (name: string) => `${name} 的权限已更改`, changeText: '保存后，该用户的所有会话将结束，须重新登录，该账号的 AI 工具令牌随之适用新权限。该用户已创建的 kubeconfig 和其他账号的令牌不受影响，如需收回，请在“连接凭据”中吊销。',
         resetOf: (name: string) => `重置 ${name} 的密码`, reset: '重置密码', wasReset: (name: string) => `${name} 的密码已重置`, resetText: '重置后，该用户的所有会话将结束，下次登录时须修改密码。',
-        removeOf: (name: string) => `删除用户 ${name}`, removed: (name: string) => `用户 ${name} 已删除`, removeText: '该账号及其权限将被删除，所有会话将立即结束。该用户已创建的连接凭据不受影响，如需收回，请在“连接凭据”中吊销。',
-        leaveOf: (name: string) => `移除用户 ${name}`, leave: '移除', left: (name: string) => `用户 ${name} 已移除`, leaveText: '该用户在 k3nest 中的权限将被移除，所有会话将立即结束。LDAP 服务器上的账号和该用户已创建的连接凭据不受影响，如需收回凭据，请在“连接凭据”中吊销。'
+        removeOf: (name: string) => `删除用户 ${name}`, removed: (name: string) => `用户 ${name} 已删除`, removeText: '该账号及其权限将被删除，所有会话将立即结束，该账号的 AI 工具令牌随之失效。该用户已创建的 kubeconfig 和其他账号的令牌不受影响，如需收回，请在“连接凭据”中吊销。',
+        leaveOf: (name: string) => `移除用户 ${name}`, leave: '移除', left: (name: string) => `用户 ${name} 已移除`, leaveText: '该用户在 k3nest 中的权限将被移除，所有会话将立即结束，该账号的 AI 工具令牌随之失效。LDAP 服务器上的账号、该用户已创建的 kubeconfig 和其他账号的令牌不受影响，如需收回，请在“连接凭据”中吊销。'
     },
     security: {
         title: '容器组安全限制', titleOf: (namespace: string) => `${namespace} 的容器组安全限制`, menu: '限制容器组对节点的访问权限',

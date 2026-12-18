@@ -10,6 +10,7 @@ const REFUSALS: Readonly<Record<AccessCode, [status: number, message: string]>> 
     E_CREDENTIALS: [403, 'Wrong user name or password'],
     E_FORBIDDEN: [403, 'Your role does not allow this'],
     E_CONFIRM: [403, 'Type your password again'],
+    E_PAGES_ONLY: [403, 'This takes the password of a person, and is only done in the pages of k3nest'],
     E_PASSWORD_CHANGE: [403, 'Change your password first'],
     E_ORIGIN: [403, 'The request comes from another site'],
     E_PROXY: [403, 'The page was opened over HTTPS, and k3nest was asked over HTTP. The reverse proxy between them has to send X-Forwarded-Proto, and UI_TRUSTED_PROXIES has to name its address'],

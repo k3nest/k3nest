@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@lakutata/ldap-engine": "3.3.2",
+    "@lakutata/mcp": "^3.3.2",
     "@lakutata/netif": "^3.3.0",
     "express": "^5.2.1",
     "lakutata": "^3.3.0",

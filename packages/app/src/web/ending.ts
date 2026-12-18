@@ -22,3 +22,19 @@ export function endingWith({signal}: Session, stream: ServerResponse | Duplex): 
     if (stream.closed) gone()
     return ending.signal
 }
+
+/**
+ * The same for a call of a program: aborted when its session ends, such as when its token is revoked, or when it is called off. What is
+ * returned has to be let go of when the call is over
+ * @param session
+ * @param signal of the call
+ */
+export function endingOf({signal: session}: Session, signal: AbortSignal): { signal: AbortSignal, release: () => void } {
+    const ending: AbortController = new AbortController()
+    const end = (): void => ending.abort((session.aborted ? session : signal).reason)
+    for (const each of [session, signal]) each.addEventListener('abort', end)
+    if (session.aborted || signal.aborted) end()
+    return {signal: ending.signal, release: (): void => {
+        for (const each of [session, signal]) each.removeEventListener('abort', end)
+    }}
+}

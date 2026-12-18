@@ -88,6 +88,22 @@ k3nest shows it once and does not keep it. Each one can be revoked alone, at onc
 node is reached right at its own port 6443, also while k3nest is off. One that is a virtual machine is reached through the port
 6443 of the container. Where that port is published under another number, set `API_PUBLIC_PORT`.
 
+### AI tools
+
+k3nest is an MCP server: Claude Code, Cursor, Trae and other AI tools connect to `/mcp` on the port of the UI. On the page Credentials an
+administrator makes a token for one of the accounts. The tool may do what this account may at the time, changes included: what it may
+not do is refused by k3nest or by Kubernetes, and what it changes is in the audit log under the account. Give it an account of its own,
+with the role and the namespaces it needs. Its tools say what is wrong in the cluster and why, read and change Kubernetes objects, read
+logs, run commands in containers, and show the nodes, the operations and the usage of the last hours. They read Secrets without their
+values. What takes a password in the UI, such as removing a node, is only done there.
+
+```json
+{"mcpServers": {"k3nest": {"type": "http", "url": "http://<address>/mcp", "headers": {"Authorization": "Bearer <token>"}}}}
+```
+
+Without a token nothing is open. What the tool reads goes to the provider of its AI. Over plain HTTP the token can be read by others in
+the same network: see `UI_TLS`.
+
 ### Nodes
 
 ```bash

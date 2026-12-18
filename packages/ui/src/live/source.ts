@@ -20,6 +20,7 @@ import {connectCluster, credentialsApi} from './credentials'
 import {lanApi} from './lan'
 import {usageApi} from './usage'
 import {releasesApi} from './releases'
+import {tokensApi} from './tokens'
 import {usersApi} from './users'
 import {tailnetApi} from './tailnet'
 import {volumesApi} from './volumes'
@@ -267,6 +268,8 @@ class Live implements Source {
     public usage = usageApi
 
     public credentials = credentialsApi
+
+    public tokens = tokensApi
 
     public users = usersApi
 

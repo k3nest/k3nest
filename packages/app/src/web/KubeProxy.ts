@@ -158,22 +158,34 @@ export class KubeProxy extends Component implements RawRoute {
      * @param result the status of the answer, 0 without one
      */
     protected async remember(call: KubeCall, session: Session, result: number): Promise<void> {
-        const reads: boolean = call.method === 'GET'
-        if ((reads && call.secrets !== 'one') || (!reads && QUESTIONS.includes(call.resource?.group ?? ''))) return
-        const entry: KubeAuditEntry = {
-            session: session,
-            action: reads ? 'kube.secret.read' : 'kube.write',
-            target: call.path,
-            result: result,
-            //A dry run writes nothing, but its answer shows the object
-            params: {...(reads ? {} : {method: call.method}), ...(call.query.has('dryRun') ? {dryRun: 'All'} : {})}
-        }
+        const entry: KubeAuditEntry | undefined = entryOf(call, session, result)
+        if (!entry) return
         if (!call.ofSecrets || result < 200 || result >= 300) return this.audit.record(entry)
         await this.audit.confirm(entry).catch((error: Error): never => {
             complain(this.log, 'The audit log cannot be written, so a Secret is not shown: %s', error.message)
-            if (reads) throw new GatewayException('E_AUDIT', 'The audit log cannot be written')
+            if (call.method === 'GET') throw new GatewayException('E_AUDIT', 'The audit log cannot be written')
             throw new GatewayException('E_AUDIT', 'It was done, but is not shown, as the audit log cannot be written', {done: 1})
         })
+    }
+}
+
+/**
+ * What is written down of a request: a change, or somebody who looks at a Secret
+ * @param call
+ * @param session
+ * @param result the status of the answer, 0 without one
+ * @returns undefined for what is not worth an entry
+ */
+export function entryOf(call: KubeCall, session: Session, result: number): KubeAuditEntry | undefined {
+    const reads: boolean = call.method === 'GET'
+    if ((reads && call.secrets !== 'one') || (!reads && QUESTIONS.includes(call.resource?.group ?? ''))) return undefined
+    return {
+        session: session,
+        action: reads ? 'kube.secret.read' : 'kube.write',
+        target: call.path,
+        result: result,
+        //A dry run writes nothing, but its answer shows the object
+        params: {...(reads ? {} : {method: call.method}), ...(call.query.has('dryRun') ? {dryRun: 'All'} : {})}
     }
 }
 

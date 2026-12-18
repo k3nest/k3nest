@@ -7,21 +7,26 @@ import {ControlToken} from '../components/ControlToken.js'
 import {Shutdown} from '../components/Shutdown.js'
 import {Tailnet} from '../components/Tailnet.js'
 import {ClusterController} from '../controllers/ClusterController.js'
+import {ClusterToolController} from '../controllers/ClusterToolController.js'
 import {CredentialController} from '../controllers/CredentialController.js'
 import {HealthController} from '../controllers/HealthController.js'
 import {HelmController} from '../controllers/HelmController.js'
+import {KubeToolController} from '../controllers/KubeToolController.js'
 import {LanController} from '../controllers/LanController.js'
 import {UsageController} from '../controllers/UsageController.js'
 import {VolumeController} from '../controllers/VolumeController.js'
 import {NodeController} from '../controllers/NodeController.js'
+import {NodeToolController} from '../controllers/NodeToolController.js'
 import {OperationController} from '../controllers/OperationController.js'
 import {ReleaseController} from '../controllers/ReleaseController.js'
 import {StatusController} from '../controllers/StatusController.js'
 import {TailnetController} from '../controllers/TailnetController.js'
+import {TokenController} from '../controllers/TokenController.js'
 import {RUN_DIRECTORY} from '../lib/constants.js'
 import {ControlGuard} from '../middlewares/ControlGuard.js'
 import {REQUIREMENTS} from '../web/access.js'
 import {uiEntrypoint} from '../web/entrypoint.js'
+import {mcpEntrypoint} from '../web/mcp.js'
 import {clusterComponents} from './cluster.js'
 import {gatewayComponents, type KubeLocation} from './gateway.js'
 import {uiPort, webComponents, webControllers} from './web.js'
@@ -89,6 +94,8 @@ export function config(options: SupervisorOptions = {}): ApplicationOptions {
         nodes
     } = options
     const withNodes: boolean = cluster || !!nodes
+    //The programs of an AI come for the cluster
+    const programs = cluster || kube ? mcpEntrypoint() : undefined
     return {
         id: 'k3nest',
         name: 'k3nest',
@@ -107,10 +114,11 @@ export function config(options: SupervisorOptions = {}): ApplicationOptions {
             }),
             ...webComponents({port: port, storage: storage, run: run, cluster: cluster, netPrefix: process.env.NET_PREFIX || '10.89.0'}, process.env),
             entrypoint: buildEntrypoints({
-                controllers: [HealthController, withNodes ? ClusterController : StatusController, ...(withNodes ? [NodeController, OperationController, TailnetController] : []), ...(cluster ? [ReleaseController, LanController, VolumeController] : []), ...(cluster || kube ? [HelmController, CredentialController, UsageController] : []), ...webControllers],
+                controllers: [HealthController, withNodes ? ClusterController : StatusController, ...(withNodes ? [NodeController, OperationController, TailnetController, ...programs ? [NodeToolController] : []] : []), ...(cluster ? [ReleaseController, LanController, VolumeController] : []), ...(cluster || kube ? [HelmController, CredentialController, UsageController, TokenController, KubeToolController, ClusterToolController] : []), ...webControllers],
                 httpActionGroups: REQUIREMENTS,
                 //The UI and its API. Nothing in it listens by itself: see Front
-                http: uiEntrypoint(),
+                http: uiEntrypoint(programs?.handler),
+                ...programs ? {mcp: programs} : {},
                 //The control channel, for the k3nest command inside the container
                 service: httpServiceEntrypoint({host: '127.0.0.1', port: controlPort, middlewares: [ControlGuard]})
             })

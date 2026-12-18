@@ -13,7 +13,7 @@ const lock = JSON.parse(readFileSync(path.join(root, 'package-lock.json'), 'utf8
 /**
  * What people know, at the top. The framework k3nest is built on comes first
  */
-const MAIN = ['lakutata', '@lakutata/ldap-engine', '@lakutata/netif', 'express', 'ssh2', 'ws', 'commander', 'next', 'react', 'react-aria-components', '@codemirror/view', 'lucide-react', 'yaml']
+const MAIN = ['lakutata', '@lakutata/ldap-engine', '@lakutata/mcp', '@lakutata/netif', 'express', 'ssh2', 'ws', 'commander', 'next', 'react', 'react-aria-components', '@codemirror/view', 'lucide-react', 'yaml']
 
 /**
  * Programs in the image, as Debian names their licences in /usr/share/doc/<package>/copyright, and what the first start

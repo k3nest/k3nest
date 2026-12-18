@@ -273,8 +273,8 @@ export const en = {
         connected: (address: string) => `Connected to ${address}. The machines of this cluster are not managed by k3nest: only their status is shown.`
     },
     credentials: {
-        about: 'For tools such as kubectl, Lens or k9s to connect to the cluster. Each credential can be revoked on its own.',
-        add: 'New credential', create: 'Create', none: 'No credentials yet', noneText: 'Creating one gives a kubeconfig file.',
+        title: 'kubectl and others (kubeconfig)', about: 'For tools such as kubectl, Lens or k9s to connect to the cluster. Each credential can be revoked on its own.',
+        add: 'New credential', create: 'Create', none: 'No credentials yet',
         purpose: 'Purpose', purposeNote: 'Such as who or which tool uses it', right: 'Permission', length: 'Valid for', by: 'Created by', ends: 'Expires', over: 'Expired', everywhere: 'Whole cluster',
         rightOf: {administrator: 'Administrator', viewer: 'View the whole cluster', namespaceEditor: 'Edit one namespace', namespaceViewer: 'View one namespace'},
         rightNote: {administrator: 'Can do anything, including reading Secrets and deleting everything in the cluster.', viewer: 'Can view all namespaces, but not the content of Secrets.', namespaceEditor: 'Can change the workloads, services and configuration of this namespace, and read its Secrets. Where nothing is set yet, its pods get the baseline limit: no privileged containers, no directories of the node.', namespaceViewer: 'Can view this namespace, but not the content of Secrets.'},
@@ -284,6 +284,17 @@ export const en = {
         made: (purpose: string) => `Credential for ${purpose}`, once: 'The kubeconfig is only available now. It cannot be obtained again after closing.', use: (command: string) => `Example: ${command}`, until: (time: string) => `Valid until ${time}`, untilRevoked: 'Valid until it is revoked',
         copy: 'Copy', copied: 'The kubeconfig has been copied', notCopied: 'It could not be copied: download the file', save: 'Download',
         revoke: 'Revoke', revokeOf: (purpose: string) => `Revoke ${purpose}`, revokeText: 'Tools that use this credential lose access to the cluster at once.', revoked: (purpose: string) => `${purpose} has been revoked`
+    },
+    tokens: {
+        title: 'AI tools (MCP)', about: 'Lets AI tools such as Claude Code, Cursor and Trae look at the cluster and manage it over MCP. Each token stands for one account, and never may more than the account at the time. Secrets are read without their values.',
+        add: 'Create token', none: 'No token yet', purposeNote: 'Such as the AI tool that uses it', account: 'Account', choose: 'Choose an account', accountNote: 'The AI tool acts as the chosen account, and stands in the audit log as this. Best is an account of its own with only the rights it needs.', used: 'Last used', never: 'Never',
+        rightOf: {
+            viewer: () => 'Can view all namespaces, and change nothing.', operator: (namespaces: string) => `Can view all namespaces, change what is in ${namespaces}, and start nodes.`, administrator: () => 'Can change and delete everything in the cluster, and run commands in containers. Adding and removing nodes, users and the like are only done in the pages of k3nest.'
+        } as Record<Role, (namespaces: string) => string>,
+        without: 'Can view all namespaces, and start nodes. This account was given no namespace to change.', plain: 'This connection is not encrypted: others in the same network may read the token.',
+        provider: 'What the AI tool reads, such as logs, manifests and the output of commands, goes to its provider, and may hold confidential information.',
+        made: (purpose: string) => `The token of ${purpose}`, once: 'The token is shown only now. It cannot be had again once this is closed.', use: (address: string) => `“Copy configuration” gives JSON with the token in it. Add it to the MCP settings of the AI tool, and do not commit it to a repository. The address is ${address}, which the AI tool has to reach.`,
+        copySecret: 'Copy token', copyConfig: 'Copy configuration', secretCopied: 'Token copied', configCopied: 'Configuration copied', notCopied: 'It could not be copied', revokeText: 'The AI tool that uses it has no access from then on. Operations it has started, such as moving a volume, go on.'
     },
     users: {
         about: 'Who may sign in to k3nest, and what they may do.',

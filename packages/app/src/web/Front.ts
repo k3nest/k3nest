@@ -5,6 +5,7 @@ import {createServer as createHTTPServer, type IncomingMessage, type Server as H
 import {type AddressInfo, type BlockList, createServer, type Server, type Socket} from 'node:net'
 import {createServer as createTLSServer, type Server as TLSServer, type TLSSocket} from 'node:tls'
 import type {SessionView} from 'shared/access'
+import {MCP_PATH} from 'shared/tokens'
 import type {Certificates} from '../components/Certificates.js'
 import type {Tickets} from '../components/Tickets.js'
 import {Allowance} from '../lib/allowance.js'
@@ -187,8 +188,9 @@ export class Front extends Component implements IInterfaceListener {
      * compresses its own answers
      * @param app
      * @param server
+     * @param programs what answers the programs of an AI, where there is something for them
      */
-    public async install(app: Express, server: HTTPServer): Promise<void> {
+    public async install(app: Express, server: HTTPServer, programs?: (request: IncomingMessage, response: ServerResponse) => void): Promise<void> {
         app.disable('x-powered-by')
         server.timeout = this.stalled
         this.guard.onRecognised((request: IncomingMessage, {identity}: Session): void => {
@@ -203,6 +205,10 @@ export class Front extends Component implements IInterfaceListener {
         app.use('/api', (request: Request, response: Response, next: NextFunction): void => {
             response.set('Cache-Control', 'no-store')
             void this.guard.handle(request, response, next)
+        })
+        if (programs) app.all(MCP_PATH, (request: Request, response: Response): void => {
+            response.set('Cache-Control', 'no-store')
+            void this.guard.handleProgram(request, response, (): void => programs(request, response))
         })
         app.get('/ca.crt', (_request: Request, response: Response, next: NextFunction): void => {
             const {authority} = this.certificates

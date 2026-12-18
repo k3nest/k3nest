@@ -307,6 +307,8 @@ export type AccessCode =
     | 'E_FORBIDDEN'
     /** 403: ask for the password, POST it to /api/session/confirm, then repeat */
     | 'E_CONFIRM'
+    /** 403: a program with a token cannot type a password */
+    | 'E_PAGES_ONLY'
     /** 403: the password has to be changed first */
     | 'E_PASSWORD_CHANGE'
     /** 403: the request comes from a page of another origin */

@@ -20,6 +20,7 @@ import {demoLogs} from './logs'
 import {onSetting, setting, type Setting} from './setting'
 import {demoHelm} from './helm'
 import type {CredentialsApi} from '../live/credentials'
+import type {TokensApi} from '../live/tokens'
 import type {UsersApi} from '../live/users'
 import {demoTailnet} from './tailnet'
 import {demoMachines} from './machines'
@@ -169,6 +170,12 @@ class Demonstration implements Source {
 
     public credentials: CredentialsApi = {
         all: () => Promise.resolve({port: 6443, credentials: [{id: '0123456789', purpose: 'CI', right: 'namespaceEditor', namespace: 'shop', by: 'alice', createdAt: new Date(Date.now() - 864e5).toISOString(), expiresAt: new Date(Date.now() + 29 * 864e5).toISOString()}]}),
+        make: () => Promise.reject(new ApiError({code: 'E_REFUSED'}, 409)),
+        revoke: () => Promise.reject(new ApiError({code: 'E_REFUSED'}, 409))
+    }
+
+    public tokens: TokensApi = {
+        all: () => Promise.resolve([{id: '0123456789', purpose: 'Claude Code', account: {name: 'assistant', displayName: 'assistant'}, role: 'operator', by: 'alice', createdAt: new Date(Date.now() - 2 * 864e5).toISOString(), usedAt: new Date(Date.now() - 36e5).toISOString()}]),
         make: () => Promise.reject(new ApiError({code: 'E_REFUSED'}, 409)),
         revoke: () => Promise.reject(new ApiError({code: 'E_REFUSED'}, 409))
     }

@@ -1,4 +1,5 @@
-import {Controller, type HTTPContext, Result, type StatusResult} from 'lakutata/com/entrypoint'
+import {MCPTool} from '@lakutata/mcp'
+import {Controller, Result, type StatusResult} from 'lakutata/com/entrypoint'
 import {POST, Prefix} from 'lakutata/decorator/ctrl'
 import {Inject} from 'lakutata/decorator/di'
 import type {Plan} from 'shared'
@@ -39,18 +40,20 @@ export class VolumeController extends Controller {
      * What moving a claim to another node would do
      */
     @POST('/move/plan', VolumeMoveDTO, requires('volumes.move'))
+    @MCPTool('plan_volume_move', VolumeMoveDTO, {description: 'What moving the data of a PersistentVolumeClaim on local-path storage to another node would do, and whether it can be done. Changes nothing', readOnly: true, ...requires('volumes.move')})
     public async plan({namespace, name, to}: VolumeMoveDTO): Promise<Plan> {
         const done: () => void = PLANS.take(this.current.session)
         return this.moves.plan(namespace, name, to, this.signal ?? NEVER).finally(done)
     }
 
     @POST('/move', VolumeMoveOrderDTO, requires('volumes.move'))
+    @MCPTool('move_volume', VolumeMoveOrderDTO, {description: 'Move the data of a claim to another node, with the hash of its plan. The workloads that use it stop until it is done', destructive: true, ...requires('volumes.move')})
     public async move({namespace, name, to, plan}: VolumeMoveOrderDTO): Promise<StatusResult> {
         const session: Session = this.current.session
         const done: () => void = PLANS.take(session)
         const {id} = await this.moves.move(namespace, name, to, {
             by: {kind: 'user', name: session.identity.name}, plan: plan, allow: [],
-            vouch: (): void => this.guard.permit(this.current.session, 'volumes.move', (this.context as HTTPContext).request)
+            vouch: (): void => this.guard.permit(this.current.session, 'volumes.move', this.current.request)
         }, NEVER).finally(done)
         this.audit.record({action: 'volume.move', result: 'done', session: session, target: `${namespace}/${name}`, operation: id, params: {to: to}})
         return Result.status(202, {operation: id})

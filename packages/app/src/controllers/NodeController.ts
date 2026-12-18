@@ -1,4 +1,4 @@
-import {Controller, type HTTPContext, Result, type StatusResult} from 'lakutata/com/entrypoint'
+import {Controller, Result, type StatusResult} from 'lakutata/com/entrypoint'
 import {GET, POST, Prefix, PUT} from 'lakutata/decorator/ctrl'
 import {Inject} from 'lakutata/decorator/di'
 import type {ClusterRanges, MachineIntroduction, MachineOrder, NodeView, Operation, Plan, StructureChange, StructurePlan} from 'shared'
@@ -265,7 +265,7 @@ export class NodeController extends Controller {
      * @param permission
      */
     protected vouch(permission: Permission): void {
-        this.guard.permit(this.current.session, permission, (this.context as HTTPContext).request)
+        this.guard.permit(this.current.session, permission, this.current.request)
     }
 
     /**

@@ -15,6 +15,7 @@ import type {LogReader, LogSource} from '../logs/follow'
 import type {ClusterData, ClusterOverview, Grouping, KubeObject, LayerSpec, Layout, NamespaceOverview} from 'shared/health'
 import type {HelmApi} from '../helm/model'
 import type {CredentialsApi} from '../live/credentials'
+import type {TokensApi} from '../live/tokens'
 import type {UsersApi} from '../live/users'
 import type {Brand} from 'shared/brand'
 import type {ReleasesApi} from '../settings/model'
@@ -339,6 +340,10 @@ export interface Source {
      * What lets other programs into the cluster
      */
     readonly credentials?: CredentialsApi
+    /**
+     * What lets the programs of an AI in
+     */
+    readonly tokens?: TokensApi
 
     readonly users?: UsersApi
 

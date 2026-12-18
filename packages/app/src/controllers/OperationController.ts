@@ -1,4 +1,5 @@
-import {Controller, type HTTPContext, Result, type StatusResult} from 'lakutata/com/entrypoint'
+import {MCPTool} from '@lakutata/mcp'
+import {Controller, Result, type StatusResult} from 'lakutata/com/entrypoint'
 import {GET, POST, Prefix} from 'lakutata/decorator/ctrl'
 import {Inject} from 'lakutata/decorator/di'
 import type {Operation} from 'shared'
@@ -56,13 +57,14 @@ export class OperationController extends Controller {
      * @param input
      */
     @POST('/:id/decide', DecideDTO, requires('operations.decide'))
+    @MCPTool('decide_operation', DecideDTO, {description: 'Answer an operation that waits, was interrupted or has failed, with one of its choices. force goes on although something is lost: only when the person has said so', destructive: true, ...requires('operations.decide')})
     public async decide({id, choice}: DecideDTO): Promise<StatusResult> {
         const {kind, node} = this.operations.get(id)
         const session: Session = this.current.session
         const permission: Permission = permissionToDecide(kind)
         if (!session.may(permission)) throw new AccessException('E_FORBIDDEN', {permission: permission})
         if (FORWARD.has(choice)) {
-            this.guard.permit(session, permission, (this.context as HTTPContext).request)
+            this.guard.permit(session, permission, this.current.request)
             //Of a rebuild it is not known here whether something is lost with it
             if (kind === 'node.rebuild') session.requireFresh()
         }

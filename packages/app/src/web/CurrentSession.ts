@@ -1,5 +1,6 @@
 import {Provider} from 'lakutata'
 import {Autoload, Scoped} from 'lakutata/decorator/di'
+import type {IncomingMessage} from 'node:http'
 import {AccessException} from '../exceptions/AccessException.js'
 import type {Session} from './types.js'
 
@@ -21,4 +22,9 @@ export class CurrentSession extends Provider {
     public set session(session: Session) {
         this.#session = session
     }
+
+    /**
+     * The request it came with: that of a browser, or of a program with a token
+     */
+    public request: IncomingMessage
 }

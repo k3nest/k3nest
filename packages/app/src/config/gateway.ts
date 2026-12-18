@@ -4,6 +4,7 @@ import {ClusterApi} from '../components/ClusterApi.js'
 import {ClusterRoles} from '../components/ClusterRoles.js'
 import {Credentials} from '../components/Credentials.js'
 import {Helm} from '../components/Helm.js'
+import {PersonalKube} from '../components/PersonalKube.js'
 import {UsageHistory} from '../components/UsageHistory.js'
 import {Gateway} from '../web/Gateway.js'
 import {KubePipe} from '../web/KubePipe.js'
@@ -48,6 +49,7 @@ export function gatewayComponents(location: KubeLocation, helm: HelmPlace, publi
         kubeProxy: {class: KubeProxy},
         kubePipe: {class: KubePipe},
         liveChannel: {class: LiveChannel},
+        personalKube: {class: PersonalKube},
         gateway: {class: Gateway},
         helm: {class: Helm, ...helm},
         usageHistory: {class: UsageHistory}

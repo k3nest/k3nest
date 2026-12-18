@@ -1,15 +1,16 @@
 import type {ILogger, Module} from 'lakutata'
 import {expressHTTPEntrypoint} from 'lakutata/adapter/express'
 import type {Express, NextFunction, Request, Response} from 'express'
-import type {Server as HTTPServer} from 'node:http'
+import type {IncomingMessage, Server as HTTPServer, ServerResponse} from 'node:http'
 import {PermissionGuard} from '../middlewares/PermissionGuard.js'
 import type {Front} from './Front.js'
 import {envelope} from './responder.js'
 
 /**
  * The HTTP actions, behind the front door
+ * @param programs what answers the programs of an AI behind the same door: see mcpEntrypoint()
  */
-export function uiEntrypoint(): ReturnType<typeof expressHTTPEntrypoint> {
+export function uiEntrypoint(programs?: (request: IncomingMessage, response: ServerResponse) => void): ReturnType<typeof expressHTTPEntrypoint> {
     let front: Front
     let log: ILogger
     return expressHTTPEntrypoint({
@@ -31,7 +32,7 @@ export function uiEntrypoint(): ReturnType<typeof expressHTTPEntrypoint> {
         before: async (app: Express, {module, server}: { module: Module, server: HTTPServer }): Promise<void> => {
             front = await module.getObject<Front>('front')
             log = await module.getObject('log') as unknown as ILogger
-            await front.install(app, server)
+            await front.install(app, server, programs)
         },
         fallback: (request: Request, response: Response, next: NextFunction): void => front.serve(request, response, next)
     })

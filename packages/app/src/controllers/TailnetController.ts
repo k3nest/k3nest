@@ -1,4 +1,4 @@
-import {Controller, type HTTPContext, Result, type StatusResult} from 'lakutata/com/entrypoint'
+import {Controller, Result, type StatusResult} from 'lakutata/com/entrypoint'
 import {DELETE, GET, POST, PUT, Prefix} from 'lakutata/decorator/ctrl'
 import {Inject} from 'lakutata/decorator/di'
 import type {Permission} from 'shared/access'
@@ -115,7 +115,7 @@ export class TailnetController extends Controller {
      * @param permission
      */
     protected vouch(permission: Permission): void {
-        this.guard.permit(this.current.session, permission, (this.context as HTTPContext).request)
+        this.guard.permit(this.current.session, permission, this.current.request)
     }
 }
 
