@@ -98,6 +98,21 @@ export function Orphans({namespace, claims, grounds}: { namespace: string, claim
 }
 
 /**
+ * How far the move of a claim is. Its page shows this also while the claim is away: it is made again with its new volume
+ */
+export function MoveProgress({operation}: { operation: Operation }) {
+    const {t} = useWords()
+    return (
+        <section className={o.box}>
+            <h2>{t.operation[operation.kind]}<span className="num"><Elapsed operation={operation}/></span></h2>
+            <BuildSteps operation={operation}/>
+            <p className={s.progress}><Progress operation={operation}/></p>
+            <Decide operation={operation}/>
+        </section>
+    )
+}
+
+/**
  * What a claim asked for and what it got, who uses it, and its snapshots
  */
 export function ClaimDetail({object}: { object: KubeObject }) {
@@ -125,7 +140,7 @@ export function ClaimDetail({object}: { object: KubeObject }) {
     const moving: Operation | undefined = useMoving(namespace, name)
     return (
         <>
-            {moving ? <section className={o.box}><h2>{t.operation[moving.kind]}<span className="num"><Elapsed operation={moving}/></span></h2><BuildSteps operation={moving}/><p className={s.progress}><Progress operation={moving}/></p><Decide operation={moving}/></section> : null}
+            {moving ? <MoveProgress operation={moving}/> : null}
             <section className={o.box}><h2>{t.claim.title}</h2><dl className={o.facts}>{facts.map(([title, value]) => <div key={title} className={s.fact}><dt>{title}</dt><dd>{value}</dd></div>)}</dl></section>
             <Snapshots claim={object} grounds={grounds}/>
         </>

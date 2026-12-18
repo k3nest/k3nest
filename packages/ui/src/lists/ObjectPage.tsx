@@ -3,7 +3,7 @@
 import {lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode} from 'react'
 import {Link, useGo} from '../lib/Link'
 import {ChevronLeft, Eye, EyeOff, Pencil, RefreshCw, SearchX} from 'lucide-react'
-import type {Reason} from 'shared'
+import type {Operation, Reason} from 'shared'
 import type {InstanceView, KubeObject, NamespaceOverview, PodView, WorkloadGroup, WorkloadView} from 'shared/health'
 import {reasonOf} from '../api/http'
 import {isCustom, isSecrets, keyOfKind, kindOfKey, KINDS, pathOfKind, routeKindOf, type Kind} from '../data/kinds'
@@ -36,7 +36,8 @@ import {PodCells} from '../parts/PodCells'
 import {PodsBeside} from '../pod/PodsBeside'
 import {Controller, ControllerActs, ControllerMark} from '../network/Controller'
 import {ServiceDetail, ServiceMark} from '../network/ServiceDetail'
-import {ClaimDetail, ClaimPageActs} from '../storage/ClaimDetail'
+import {useMoving} from '../storage/ClaimActs'
+import {ClaimDetail, ClaimPageActs, MoveProgress} from '../storage/ClaimDetail'
 import {EntryActs, ObjectActs} from './ObjectActs'
 import {ScalerActs} from './Scalers'
 import {Events} from './Events'
@@ -265,6 +266,7 @@ function One({res, name, given}: { res: string, name: string, given: string | un
     //A list does not say of its objects what they are
     const {pod, workload, instance} = useJudged(res, given, name)
     const running: InstanceView | undefined = pod ? undefined : instance
+    const moving: Operation | undefined = useMoving(given, name ?? '')
     //Who may see the pods but not what they belong to sees at least those
     const hidden: boolean = !found && !!list.reason && !!running
     const object: KubeObject | undefined = useMemo(() => found ? found.kind ? found : {apiVersion: [kind?.group, kind?.version].filter(Boolean).join('/'), kind: title, ...found}
@@ -282,7 +284,7 @@ function One({res, name, given}: { res: string, name: string, given: string | un
     if (!object) {
         return (
             <Page back={back} name={name} title={null}>
-                {list.reason ? <Refused reason={list.reason}/> : !list.items ? <NotYet state={list}/> : <EmptyState icon={SearchX} title={t.object.gone}><p><code>{name}</code></p><Push onPress={() => go(hrefOf(place, scope))}>{t.place[place.name]}</Push></EmptyState>}
+                {list.reason ? <Refused reason={list.reason}/> : !list.items ? <NotYet state={list}/> : moving && res === keyOfKind(KINDS.claims) ? <div className={s.page}><header className={s.head}><span className={s.name}><h1><MiddleText text={name}/></h1></span></header><MoveProgress operation={moving}/></div> : <EmptyState icon={SearchX} title={t.object.gone}><p><code>{name}</code></p><Push onPress={() => go(hrefOf(place, scope))}>{t.place[place.name]}</Push></EmptyState>}
             </Page>
         )
     }
