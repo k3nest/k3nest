@@ -1,6 +1,8 @@
 import type {Reason} from 'shared'
 import {KEY_HEADER, POLLING_HEADER} from 'shared/access'
+import type {KubeObject} from 'shared/health'
 import {type KubeStatus, reasonOfStatus} from 'shared/live'
+import {levelOf, violationIn, warningsIn} from 'shared/security'
 import {setTime} from '../lib/clock.ts'
 import {store, type Store} from '../lib/store.ts'
 
@@ -181,17 +183,42 @@ function statusOf(code: number, text: string): KubeStatus {
 }
 
 /**
+ * The reason, when a text of Kubernetes says that the namespace allows no such pods
+ */
+function tooMuch(text: string): Reason | undefined {
+    const violation = violationIn(text)
+    return violation && {code: 'E_POD_SECURITY', params: {what: violation.what.join(', ')}, raw: text}
+}
+
+/**
  * A path of the Kubernetes API, as this person
  */
 export async function kube(path: string, call?: Call): Promise<Response> {
     const response: Response = await ask(`/api/k8s${path}`, call)
     setTime('cluster', Date.parse(response.headers.get('Date') ?? ''))
     if (response.ok) return response
-    throw new ApiError(reasonOfStatus(statusOf(response.status, await response.text().catch(() => ''))), response.status)
+    const status: KubeStatus = statusOf(response.status, await response.text().catch(() => ''))
+    //Not for who asked: nobody may make such a pod there
+    throw new ApiError(tooMuch(status.message ?? '') ?? reasonOfStatus(status), response.status)
 }
 
 export async function kubeJson<T>(path: string, call?: Call): Promise<T> {
     return await (await kube(path, call)).json() as T
+}
+
+/**
+ * Try something that makes pods. Kubernetes takes it also where the namespace allows no such pods, and only warns of it: the pods are
+ * refused later, when nobody looks
+ * @param namespace
+ * @param path with a dry run
+ * @param call
+ */
+export async function tryPods<T>(namespace: string, path: string, call: Call): Promise<T> {
+    const response: Response = await kube(path, call)
+    const warning: string | undefined = warningsIn(response.headers.get('Warning')).find(tooMuch)
+    //One may be warned of more than is refused
+    if (warning && violationIn(warning)!.level === levelOf(await kubeJson<KubeObject>(`/api/v1/namespaces/${encodeURIComponent(namespace)}`))) throw new ApiError(tooMuch(warning)!, 403)
+    return await response.json() as T
 }
 
 /**

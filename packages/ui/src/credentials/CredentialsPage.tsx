@@ -18,6 +18,7 @@ import {Field} from '../parts/Field'
 import {Window} from '../parts/Float'
 import {IconPush, Push} from '../parts/Push'
 import {Select} from '../parts/Select'
+import {Exposure} from '../security/Exposure'
 import {Refused} from '../session/Card'
 import {Refusal, useAgain} from '../session/again'
 import {Page} from '../shell/Page'
@@ -85,6 +86,7 @@ function Making({view, onClose}: { view: CredentialsView, onClose: (made: boolea
                 <Field label={t.credentials.purpose} autoComplete="off" maxLength={60} value={purpose} onChange={setPurpose} note={t.credentials.purposeNote}/>
                 <Select label={t.credentials.right} value={right} onChange={(next: string) => setRight(next as CredentialRight)} options={CREDENTIAL_RIGHTS.map((id: CredentialRight) => ({id, text: t.credentials.rightOf[id]}))} note={t.credentials.rightNote[right]}/>
                 {isOfNamespace(right) ? <Select label={t.editor.namespace} value={namespace} onChange={setNamespace} options={(spaces.items ?? []).filter(({metadata}: KubeObject) => right === 'namespaceViewer' || !SYSTEM_NAMESPACES.includes(metadata.name)).map(({metadata}: KubeObject) => ({id: metadata.name, text: metadata.name}))}/> : null}
+                {right === 'namespaceEditor' ? <Exposure spaces={spaces.items ?? []} chosen={[namespace]}/> : null}
                 <Select label={t.credentials.length} value={String(days)} onChange={(next: string) => setDays(Number(next))} options={CREDENTIAL_DAYS.map((each: number) => ({id: String(each), text: t.credentials.days(each)}))}/>
                 {ways.length > 1 ? <Select label={t.credentials.way} value={way?.address ?? ''} onChange={setAddress} options={ways.map(({server, address: at}: Way) => ({id: at, text: server ? t.credentials.direct(server) : t.credentials.through}))}/> : null}
                 <Field label={t.credentials.address} code autoComplete="off" value={address} onChange={setAddress} wrong={wrong ? t.credentials.addressWrong : undefined} note={!way ? undefined : way.server ? t.credentials.directNote : t.credentials.addressNote(view.port)}/>

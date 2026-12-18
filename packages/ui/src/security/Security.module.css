@@ -1,0 +1,32 @@
+.form {
+    display: grid;
+    gap: 14px;
+}
+
+.dim {
+    color: var(--text-2);
+}
+
+.foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+.lines {
+    display: grid;
+    gap: 6px;
+}
+
+.lines li {
+    display: flex;
+    gap: 9px;
+    color: var(--warn-text);
+    overflow-wrap: anywhere;
+}
+
+.lines svg {
+    flex: none;
+    margin-top: .16em;
+    color: var(--warn);
+}

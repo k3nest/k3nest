@@ -1,3 +1,4 @@
+import type {SecurityLevel, Unfit} from 'shared/security'
 import type {NodeView, Operation, Plan, Reason, Role} from 'shared'
 import type {Permission} from 'shared/access'
 import type {Choice} from 'shared/samples'
@@ -228,6 +229,10 @@ export interface Manager {
      * @param tell is called for each: with what went wrong, or without
      */
     removeEach(all: readonly Removal[], tell: (index: number, error?: unknown) => void): Promise<void>
+    /**
+     * The pods there are now that a namespace would refuse at a level of security. Nothing is changed
+     */
+    unfit(namespace: string, level: SecurityLevel): Promise<Unfit[]>
 }
 
 export interface Creator {

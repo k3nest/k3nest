@@ -239,6 +239,13 @@ export const TWISTS = {
         work.rollout = {changed: at, unavailable: at, refused: message}
         warn(work, setOf(work), 'FailedCreate', `Error creating: ${message}`, 18, at, now - 8 * MINUTE, 'ReplicaSet')
     },
+    podsForbidden: (work: Work, {now}: Site): void => {
+        const at: number = now - 34 * MINUTE
+        const message: string = `pods "${work.pods[0].metadata.name}" is forbidden: violates PodSecurity "baseline:latest": host namespaces (hostNetwork=true)`
+        work.pods = []
+        work.rollout = {changed: at, unavailable: at, refused: message}
+        warn(work, setOf(work), 'FailedCreate', `Error creating: ${message}`, 17, at, now - 5 * MINUTE, 'ReplicaSet')
+    },
     /**
      * The new version takes for ever to start, and was given up
      */
@@ -398,7 +405,7 @@ export const SHOP_SCENES: Record<'calm' | 'usual' | 'everything' | 'lostNode', R
         'pay-worker': 'imageMissing', search: 'restarted', checkout: 'updating', admin: 'stopped', tax: 'noStatus', 'order-sync': 'crashLoop',
         'report-renderer': 'unschedulable', notification: 'probeFailing', recommendation: 'outOfMemory', coupon: 'configMissing', 'mail-relay': 'initFailed',
         'invoice-pdf': 'imageNameInvalid', thumbnailer: 'containerNotCreated', 'feed-export': 'containerNotStarted', wishlist: 'claimFailed', 'media-library': 'mountFailed',
-        'live-chat': 'cannotEnd', 'cart-cache': 'memoryNearLimit', loyalty: 'quotaReached', 'fraud-check': 'podsRefused', pricing: 'rolloutStuck',
+        'live-chat': 'cannotEnd', 'cart-cache': 'memoryNearLimit', loyalty: 'quotaReached', 'fraud-check': 'podsRefused', 'office-tunnel': 'podsForbidden', pricing: 'rolloutStuck',
         returns: 'noneRunning', 'gift-cards': 'partlyRunning', 'import-supplier-catalogue': 'jobFailed', 'nightly-sales-report': 'lastRunFailed',
         'rebuild-search-index': 'retrying', sitemap: 'running', 'clean-abandoned-carts': 'stopped', reviews: 'pulling', newsletter: 'scheduling',
         geo: 'preparing', translations: 'initializing', 'status-page': 'starting', web: 'terminating', cart: 'evicted', user: 'warned', catalog: 'outOfMemoryOnce',

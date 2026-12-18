@@ -32,7 +32,7 @@ import type {ListSpec, ListState} from '../data/list'
 import {listOf, type Kept} from './kept'
 import {decide, drainNode, operationLog, planDrain, planRebuild, planRecovery, rebuildNode, recover, sizes, startNode} from './nodes'
 import {node, owner, plain, pod, workload} from './project'
-import {alter, alterSecret, make, open, removeEach, removeScaler, removeWorkload, replace, save, saveScaler} from './manage'
+import {alter, alterSecret, make, open, removeEach, removeScaler, removeWorkload, replace, save, saveScaler, unfit} from './manage'
 import {terminals} from './terminals'
 
 /**
@@ -326,7 +326,7 @@ class Live implements Source {
 
     public removePod = removePod
 
-    public manager = {saveScaler, removeScaler, removeWorkload, replace, open, save, make, alter, alterSecret, removeEach}
+    public manager = {saveScaler, removeScaler, removeWorkload, replace, open, save, make, alter, alterSecret, removeEach, unfit}
 
     #begin(name: string, specs: Record<string, ListSpec>): Opened {
         const lists: Lists = listsOf(specs)

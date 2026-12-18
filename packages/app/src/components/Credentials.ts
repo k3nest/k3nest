@@ -8,6 +8,7 @@ import {GatewayException} from '../exceptions/GatewayException.js'
 import {KubeException} from '../exceptions/KubeException.js'
 import {CREDENTIAL_LABEL, CREDENTIALS_NAMESPACE, credentialOf, credentialManifests, kubeconfigOf, lastingToken} from '../lib/kube/credentials.js'
 import type {KubeClient} from '../lib/kube/client.js'
+import {limitPods} from '../lib/kube/limit.js'
 import type {Manifest} from '../lib/kube/roles.js'
 import type {ClusterApi} from './ClusterApi.js'
 
@@ -61,6 +62,7 @@ export class Credentials extends Component {
         const now: number = Date.now()
         const asked: Credential = {id: id, ...order, by: by, createdAt: new Date(now).toISOString(), ...days ? {expiresAt: new Date(now + days * DAY * 1000).toISOString()} : {}}
         try {
+            if (order.right === 'namespaceEditor') await limitPods(supervisor, order.namespace!, signal)
             for (const {path, object} of credentialManifests(asked)) await supervisor.apply(path, object, {signal: signal})
             const {token, expiresAt} = days ? await this.tokenOf(supervisor, id, days, signal) : {token: await this.lastingTokenOf(supervisor, id, signal), expiresAt: undefined}
             //The cluster may allow less

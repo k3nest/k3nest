@@ -4,6 +4,7 @@ import {now} from '../lib/clock'
 import {CODES_EN, CODES_ZH} from './codes'
 import type {Format} from './format'
 import {NODE_REASONS_EN, NODE_REASONS_ZH} from './nodeReasons'
+import {violationsEn, violationsOf, violationsZh} from './podSecurity'
 
 type Params = Record<string, string | number | undefined>
 
@@ -78,6 +79,7 @@ export const REASONS_EN: Texts = catalogue({
     restarted: ({restarts, at}, format) => `Restarted ${restarts} times, last ${ago(at, format)}`,
     memoryNearLimit: ({percent}) => `Memory at ${percent} % of its limit`,
     quotaReached: ({quota}) => `Quota ${quota} is used up`,
+    podsForbidden: ({what}) => `Against the security limit of the namespace: ${violationsEn(violationsOf(what))}`,
     podsRefused: () => 'Pods are refused',
     rolloutStuck: ({updated, wanted}) => `Rollout is stuck at ${updated}/${wanted ?? '?'}`,
     noneRunning: () => 'No pod serves',
@@ -147,6 +149,7 @@ export const REASONS_ZH: Texts = catalogue({
     restarted: ({restarts, at}, format) => `共重启 ${restarts} 次，最近一次为 ${ago(at, format)}`,
     memoryNearLimit: ({percent}) => `内存用量已达限制的 ${percent}%`,
     quotaReached: ({quota}) => `资源配额 ${quota} 已用尽`,
+    podsForbidden: ({what}) => `不符合命名空间的容器组安全限制：${violationsZh(violationsOf(what))}`,
     podsRefused: () => '容器组创建请求被拒绝',
     rolloutStuck: ({updated, wanted}) => `更新停滞，已更新 ${updated}/${wanted ?? '?'}`,
     noneRunning: () => '无可用容器组',

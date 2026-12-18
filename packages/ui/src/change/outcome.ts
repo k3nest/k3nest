@@ -13,7 +13,7 @@ export interface Outcome {
 /**
  * Why no new pod comes, or not enough of them. These are said of the workload, not of a pod
  */
-const OF_THE_CHANGE: ReadonlySet<string> = new Set(['rolloutStuck', 'quotaReached', 'podsRefused'])
+const OF_THE_CHANGE: ReadonlySet<string> = new Set(['rolloutStuck', 'quotaReached', 'podsForbidden', 'podsRefused'])
 
 //The pods of a StatefulSet keep their names
 const nameOf = ({name, created}: PodView): string => `${name} ${created}`

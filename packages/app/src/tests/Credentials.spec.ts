@@ -48,6 +48,8 @@ describe('The credentials', {timeout: 60000}, (): void => {
         const file = parse(kubeconfig)
         assert.deepStrictEqual([file.clusters[0].cluster.server, file.clusters[0].cluster['tls-server-name'], file.contexts[0].context.namespace], ['https://k3nest.example.org:6443', 'kubernetes', 'shop'])
         assert.match(Buffer.from(file.clusters[0].cluster['certificate-authority-data'], 'base64').toString(), /BEGIN CERTIFICATE/)
+        //Whoever has it must not get the whole cluster with a pod
+        assert.strictEqual(kube.objects.get(kube.objects.type('', 'v1', 'namespaces')!, undefined, 'shop')!.metadata.labels?.['pod-security.kubernetes.io/enforce'], 'baseline')
         const {token} = file.users[0].user
         assert.ok(token)
         const {port, credentials} = await all()

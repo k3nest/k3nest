@@ -3,6 +3,7 @@ import {hasEnded, judgePod, PATIENCE} from './pods.js'
 import {because, isNode, reasonInfo, reasonRank, type Judgement, type ReasonCode} from './reasons.js'
 import type {Surroundings} from './surroundings.js'
 import type {KubeObject, Mark, WorkloadKind} from './types.js'
+import {violationIn} from '../security/index.js'
 
 /**
  * How long a workload may take to start for the first time, where Kubernetes sets no limit: its own default for a Deployment
@@ -313,9 +314,11 @@ export function judgeServing(kind: ServingKind, object: KubeObject, pods: Judged
  * Why no pod could be made, from the message of the controller
  * @param message
  */
-export function refusalOf(message: string): { code: 'quotaReached' | 'podsRefused', params?: Record<string, string | undefined> } {
+export function refusalOf(message: string): { code: 'quotaReached' | 'podsForbidden' | 'podsRefused', params?: Record<string, string | undefined> } {
     const quota: string | undefined = message.match(/exceeded quota: ([^,\s]+)/)?.[1] ?? message.match(/failed quota: ([^:\s]+)/)?.[1]
-    return quota ? {code: 'quotaReached', params: {quota: quota, resource: message.match(/requested: ([\w./-]+)=/)?.[1]}} : {code: 'podsRefused'}
+    if (quota) return {code: 'quotaReached', params: {quota: quota, resource: message.match(/requested: ([\w./-]+)=/)?.[1]}}
+    const violation = violationIn(message)
+    return violation ? {code: 'podsForbidden', params: {what: violation.what.join(', ')}} : {code: 'podsRefused'}
 }
 
 /**

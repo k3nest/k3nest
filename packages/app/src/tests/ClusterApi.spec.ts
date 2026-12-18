@@ -214,6 +214,27 @@ describe('ClusterApi', {timeout: 60000}, (): void => {
         await until((): boolean => bound().join() === 'shop', 'the one that was given')
     })
 
+    it('limits the pods of a namespace before operators are let in, unless somebody has decided otherwise', async (): Promise<void> => {
+        const level = (name: string): string | undefined => kube.objects.get(kube.objects.type('', 'v1', 'namespaces')!, undefined, name)!.metadata.labels?.['pod-security.kubernetes.io/enforce']
+        kube.objects.put({apiVersion: 'v1', kind: 'Namespace', metadata: {name: 'blog', labels: {team: 'a'}}})
+        kube.objects.put({apiVersion: 'v1', kind: 'Namespace', metadata: {name: 'free', labels: {'pod-security.kubernetes.io/enforce': 'privileged'}}})
+        kube.objects.put({apiVersion: 'v1', kind: 'Namespace', metadata: {name: 'tools'}})
+        //The credential of a program that may change what runs in one
+        kube.objects.put({apiVersion: 'rbac.authorization.k8s.io/v1', kind: 'RoleBinding', metadata: {name: 'k3nest:credential:a1', namespace: 'tools', labels: {'app.kubernetes.io/managed-by': 'k3nest'}}, roleRef: {kind: 'ClusterRole', name: 'k3nest:operator'}, subjects: []})
+        kube.interferences.push({verb: 'patch', resource: 'namespaces', answer: status(500, 'InternalError', 'no')})
+        await give('blog', 'free')
+        await start()
+        await until((): boolean => bound().includes('free'), 'the one that needs no limit')
+        assert.deepStrictEqual([bound(), level('blog')], [['free'], undefined], 'nobody is let in as long as it has none')
+        kube.interferences.splice(0)
+        await until((): boolean => bound().length === 2 && !!level('tools'), 'the others')
+        assert.deepStrictEqual(['blog', 'free', 'tools', 'shop'].map(level), ['baseline', 'privileged', 'baseline', undefined])
+        assert.strictEqual(kube.objects.get(kube.objects.type('', 'v1', 'namespaces')!, undefined, 'blog')!.metadata.labels!.team, 'a')
+        //Taken away by hand: it is back at once, not at the next look
+        kube.objects.put({apiVersion: 'v1', kind: 'Namespace', metadata: {name: 'blog', labels: {team: 'a'}}})
+        await until((): boolean => level('blog') === 'baseline', 'the limit again')
+    })
+
     it('waits for a namespace that is not there yet', async (): Promise<void> => {
         await give('later')
         await start()

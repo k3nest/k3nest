@@ -74,7 +74,7 @@ describe('the overviews', (): void => {
         assert.strictEqual(late.missing, undefined)
         //All that the workloads tell by themselves
         const known: (string | undefined)[] = [
-            undefined, 'stopped', 'fitsNoNode', 'suspended', 'completed', 'starting', 'updating', 'running', 'retrying', 'noneRunning', 'partlyRunning', 'rolloutStuck', 'quotaReached', 'podsRefused', 'noStatus', 'jobFailed',
+            undefined, 'stopped', 'fitsNoNode', 'suspended', 'completed', 'starting', 'updating', 'running', 'retrying', 'noneRunning', 'partlyRunning', 'rolloutStuck', 'quotaReached', 'podsForbidden', 'podsRefused', 'noStatus', 'jobFailed',
             'lastRunFailed'
         ]
         const hidden: string[] = []

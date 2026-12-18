@@ -2,6 +2,7 @@ import type {AccessCode} from 'shared/access'
 import type {HelmCode} from 'shared/helm'
 import type {ApiReasonCode, GatewayCode} from 'shared/live'
 import type {Format} from './format'
+import {violationsEn, violationsOf, violationsZh} from './podSecurity.ts'
 
 type Params = Record<string, string | number | undefined>
 type Say = (params: Params, format: Format) => string
@@ -20,6 +21,8 @@ type OwnCode =
     | 'E_TOO_MANY'
     /** Somebody else changed the same thing meanwhile */
     | 'E_CONFLICT'
+    /** The namespace allows no such pods {what}, in the words of Kubernetes */
+    | 'E_POD_SECURITY'
     /** A mistake in the page */
     | 'E_PAGE'
 
@@ -109,6 +112,7 @@ export const CODES_EN: Record<Code, Say> = {
     E_SLOW: ({seconds}) => `No answer within ${seconds ?? 30} seconds`,
     E_TOO_MANY: ({limit}) => `There are ${some(limit, (most) => `more than ${most}: `)}too many to show here`,
     E_CONFLICT: () => 'Somebody else changed this in the meantime',
+    E_POD_SECURITY: ({what}) => `Against the security limit of the namespace: ${violationsEn(violationsOf(what))}`,
     E_PAGE: () => 'Something went wrong in this page',
     K8S_Forbidden: () => 'You may not do this',
     K8S_NotFound: ({name}) => `${some(name, (which) => `${which} `, 'It ')}does not exist any more`,
@@ -195,6 +199,7 @@ export const CODES_ZH: Record<Code, Say> = {
     E_SLOW: ({seconds}) => `请求超时（${seconds ?? 30} 秒）`,
     E_TOO_MANY: ({limit}) => `${some(limit, (most) => `数量超过 ${most} 个`, '数量过多')}，无法在此处显示`,
     E_CONFLICT: () => '该资源在此期间已被修改',
+    E_POD_SECURITY: ({what}) => `不符合命名空间的容器组安全限制：${violationsZh(violationsOf(what))}`,
     E_PAGE: () => '页面发生错误',
     K8S_Forbidden: () => '权限不足',
     K8S_NotFound: ({name}) => `${some(name, (which) => `${which} `, '该资源')}不存在`,

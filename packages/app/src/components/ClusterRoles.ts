@@ -1,9 +1,11 @@
 import {Component, DTO, type ILogger} from 'lakutata'
 import {Configurable, Inject} from 'lakutata/decorator/di'
 import {setTimeout as sleep} from 'node:timers/promises'
+import {levelOf} from 'shared/security'
 import {KubeException} from '../exceptions/KubeException.js'
 import type {KubeClient} from '../lib/kube/client.js'
-import {GATEWAY, MANAGED, type Manifest, OPERATORS_BINDING, operatorsBinding, roleManifests} from '../lib/kube/roles.js'
+import {limitPods} from '../lib/kube/limit.js'
+import {GATEWAY, MANAGED, type Manifest, OPERATOR, OPERATORS_BINDING, operatorsBinding, roleManifests} from '../lib/kube/roles.js'
 import {follow, type KubeObject} from '../lib/kube/watch.js'
 import type {Rights} from './Rights.js'
 
@@ -94,8 +96,10 @@ export class ClusterRoles extends Component {
         //A namespace may be made again, or only after it was given
         const followed: Promise<void> = follow<KubeObject>(supervisor, '/api/v1/namespaces', {}, {
             all: look,
-            changed: ({metadata}: KubeObject): void => {
-                if (!this.#given.has(metadata.name) && this.rights.namespaces.includes(metadata.name)) look()
+            changed: (namespace: KubeObject): void => {
+                const {name} = namespace.metadata
+                //Or somebody has taken its limit away: without one, whoever works there has the whole cluster
+                if (this.rights.namespaces.includes(name) && (!this.#given.has(name) || !levelOf(namespace))) look()
             },
             removed: ({metadata}: KubeObject): void => void this.#given.delete(metadata.name),
             failed: (error: Error): void => this.log[error instanceof KubeException ? 'warn' : 'debug']('The namespaces cannot be followed: %s', error.message)
@@ -132,11 +136,14 @@ export class ClusterRoles extends Component {
             }
         }
         const wanted: readonly string[] = this.rights.namespaces
+        const open: Set<string> = new Set()
         //All of them, also those that were given while nobody looked. Where they cannot be listed, at least those that were made here
         await attempt('It is not known where operators may work', async (): Promise<void> => {
             const selector: string = Object.entries(MANAGED).map(([name, value]: [string, string]): string => `${name}=${value}`).join(',')
             const {items} = await supervisor.list<KubeObject>('/apis/rbac.authorization.k8s.io/v1/rolebindings', {labelSelector: selector}, signal)
             this.#given = new Set(items.filter(({metadata}: KubeObject): boolean => metadata.name === OPERATORS_BINDING).map(({metadata}: KubeObject): string => metadata.namespace!))
+            //A credential for one namespace lets somebody in as well
+            for (const {metadata, roleRef} of items as (KubeObject & { roleRef?: { name: string } })[]) if (roleRef?.name === OPERATOR) open.add(metadata.namespace!)
         })
         for (const namespace of [...this.#given].filter((name: string): boolean => !wanted.includes(name))) {
             if (await attempt(`The binding of the operators in the namespace ${namespace} cannot be removed`, (): Promise<void> => this.remove(supervisor, operatorsBinding(namespace).path, signal))) this.#given.delete(namespace)
@@ -145,6 +152,7 @@ export class ClusterRoles extends Component {
             const known: boolean = this.#given.has(namespace)
             await attempt(`Operators cannot work in the namespace ${namespace} yet`, async (): Promise<void> => {
                 try {
+                    await this.limit(supervisor, namespace, signal)
                     await this.applyOne(supervisor, operatorsBinding(namespace), signal)
                     this.#given.add(namespace)
                     if (!known) this.log.info('Operators may work in the namespace %s', namespace)
@@ -154,7 +162,17 @@ export class ClusterRoles extends Component {
                 }
             })
         }
+        for (const namespace of open) {
+            if (!wanted.includes(namespace)) await attempt(`The pods of the namespace ${namespace} cannot be limited`, (): Promise<void> => this.limit(supervisor, namespace, signal))
+        }
         return done
+    }
+
+    /**
+     * Who is let into a namespace shall not get the whole cluster with a pod that has the disk of its node
+     */
+    protected async limit(supervisor: KubeClient, namespace: string, signal: AbortSignal): Promise<void> {
+        if (await limitPods(supervisor, namespace, signal)) this.log.info('The pods of the namespace %s are limited from now on, as somebody may work there who is no administrator', namespace)
     }
 
     protected async applyOne(supervisor: KubeClient, {path, object}: Manifest, signal: AbortSignal): Promise<void> {

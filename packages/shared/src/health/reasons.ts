@@ -178,9 +178,15 @@ export const REASONS = [
         actions: ['events']
     },
     {
+        code: 'podsForbidden', of: ['workload', 'job', 'event'], marks: ['failed'],
+        params: {what: 'what they ask for, in the words of Kubernetes, with commas between'},
+        means: 'Pods are refused because they ask for more of their node than the namespace allows (its Pod Security level)',
+        actions: ['events', 'rollback']
+    },
+    {
         code: 'podsRefused', of: ['workload', 'job', 'event'], marks: ['failed'],
         params: {},
-        means: 'Pods are refused for another reason, such as a security rule or a missing service account. It is in the original text',
+        means: 'Pods are refused for another reason, such as a missing service account. It is in the original text',
         actions: ['events', 'rollback']
     },
     {

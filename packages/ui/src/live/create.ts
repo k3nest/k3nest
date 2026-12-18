@@ -1,6 +1,6 @@
 import type {Reason} from 'shared'
 import type {KubeObject} from 'shared/health'
-import {ApiError, kubeJson, pause, reasonOf} from '../api/http'
+import {ApiError, kubeJson, pause, reasonOf, tryPods} from '../api/http'
 import {pathOfKind, type Kind} from '../data/kinds'
 import {inOrder, waitsFor, type Piece} from '../create/pieces'
 import type {Creator, Trial} from '../data/model'
@@ -25,8 +25,10 @@ async function kindOf({apiVersion, kind}: Pick<Piece, 'apiVersion' | 'kind'>): P
     return found && {group, version, resource: found.name, kind, namespaced: found.namespaced}
 }
 
-const send = (kind: Kind, namespace: string | undefined, {body, type}: Piece, trial: boolean): Promise<KubeObject> =>
-    kubeJson<KubeObject>(`${pathOfKind(kind, namespace)}?fieldManager=k3nest&fieldValidation=Strict${trial ? '&dryRun=All' : ''}`, {method: 'POST', type, body})
+const send = (kind: Kind, namespace: string | undefined, {body, type}: Piece, trial: boolean): Promise<KubeObject> => {
+    const path: string = `${pathOfKind(kind, namespace)}?fieldManager=k3nest&fieldValidation=Strict${trial ? '&dryRun=All' : ''}`
+    return trial && namespace && WORKLOADS.has(kind.resource) ? tryPods<KubeObject>(namespace, path, {method: 'POST', type, body}) : kubeJson<KubeObject>(path, {method: 'POST', type, body})
+}
 
 /**
  * Ask Kubernetes what would become of objects, without making any. What can only be made after another one of them cannot be

@@ -218,9 +218,13 @@ of Samba, not yet with one of Microsoft.
 - `k3nest admin link` prints a link that works once, within 15 minutes. It sets a new password for an administrator who has forgotten
   it, or opens an emergency session of an hour.
 - Administrators give each user a role on the page Users and permissions. A viewer sees everything but the content of Secrets. An
-  operator can also start nodes, and change what is in the namespaces chosen for that operator, Secrets included: who can create pods
-  there can become root on a node. An administrator can do everything. k3nest keeps this in `/storage/ui`, and Kubernetes enforces
-  it: each such namespace gets a RoleBinding named `k3nest:operators`.
+  operator can also start nodes, and change what is in the namespaces chosen for that operator, Secrets included. An
+  administrator can do everything. k3nest keeps this in `/storage/ui`, and Kubernetes enforces it: each such namespace gets a RoleBinding
+  named `k3nest:operators`.
+- A namespace that somebody may change who is no administrator gets the Pod Security level `baseline`, unless it has one: nobody can make
+  privileged pods there, or pods with directories of the node, as these are root on the node and control the whole cluster. The window
+  for the rights names the pods that do not fit, and the service accounts of the namespace that have rights in the whole cluster: who may
+  change the namespace can use those. The level is changed in the menu of the namespace.
 - The links are made with the address of the container in the local network, or with the first name in `UI_HOSTNAMES`. Where the port is
   published under another number, name it in `UI_PUBLIC_PORT`: `-p 127.0.0.1:8000:80 -e UI_PUBLIC_PORT=8000`.
 - Over HTTP, passwords and everything on the pages cross the network as they are: fine on the machine itself and in a network

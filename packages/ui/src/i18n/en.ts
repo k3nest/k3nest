@@ -3,6 +3,8 @@ import type {GatewayState, LayerColumn} from 'shared/health'
 import type {HelmAct, HelmStatus} from 'shared/helm'
 import type {Barrier} from '../storage/claims.ts'
 import type {SnapshotState} from '../storage/snapshots.ts'
+import type {SecurityLevel} from 'shared/security'
+import {violationsEn} from './podSecurity.ts'
 
 const s = (count: number, one: string, many: string = `${one}s`): string => `${count} ${count === 1 ? one : many}`
 
@@ -275,7 +277,7 @@ export const en = {
         add: 'New credential', create: 'Create', none: 'No credentials yet', noneText: 'Creating one gives a kubeconfig file.',
         purpose: 'Purpose', purposeNote: 'Such as who or which tool uses it', right: 'Permission', length: 'Valid for', by: 'Created by', ends: 'Expires', over: 'Expired', everywhere: 'Whole cluster',
         rightOf: {administrator: 'Administrator', viewer: 'View the whole cluster', namespaceEditor: 'Edit one namespace', namespaceViewer: 'View one namespace'},
-        rightNote: {administrator: 'Can do anything, including reading Secrets and deleting everything in the cluster.', viewer: 'Can view all namespaces, but not the content of Secrets.', namespaceEditor: 'Can change the workloads, services and configuration of this namespace, and read its Secrets.', namespaceViewer: 'Can view this namespace, but not the content of Secrets.'},
+        rightNote: {administrator: 'Can do anything, including reading Secrets and deleting everything in the cluster.', viewer: 'Can view all namespaces, but not the content of Secrets.', namespaceEditor: 'Can change the workloads, services and configuration of this namespace, and read its Secrets. Where nothing is set yet, its pods get the baseline limit: no privileged containers, no directories of the node.', namespaceViewer: 'Can view this namespace, but not the content of Secrets.'},
         days: (count: number) => !count ? 'No expiry' : count === 365 ? '1 year' : count === 1 ? '1 day' : `${count} days`,
         address: 'Address of the API server', addressWrong: 'A host name or an IPv4 address, with a port if needed', addressNote: (port: number) => `Has to be reachable for whoever uses it. The container of k3nest has to publish the port ${port}.`,
         way: 'Connection', direct: (server: string) => `Directly to ${server}`, through: 'Through the port of the k3nest container', directNote: 'Port 6443 of this machine has to be reachable for whoever uses it.',
@@ -291,11 +293,27 @@ export const en = {
         find: 'Find an account', findNote: 'Type a part of the user name or of the display name. At most 20 accounts are shown', nobody: 'No account matches', allKnown: 'The accounts found have been added already. Type more of the name to find others', other: 'Choose another',
         role: 'Role', namespaces: 'Namespaces that can be changed', everywhere: 'All', nowhere: 'None', self: 'This account', without: 'No permissions', gone: 'There is no such namespace', noNamespaces: 'There is no namespace to choose', unreadable: 'The namespaces of the cluster cannot be read now',
         roleNote: {viewer: 'Can view all namespaces, but not the content of Secrets.', operator: 'Can view all namespaces, but the content of Secrets only in the chosen ones. Can change the chosen namespaces, start nodes and read their logs.', administrator: 'Can do anything, including managing nodes and users.'} as Record<Role, string>,
-        namespacesNote: 'The workloads, Services, configuration and volume claims of the chosen namespaces can be changed, and their Secrets read and changed. Who can create pods can become root on a node that way: give this only to people you trust.',
+        namespacesNote: 'The workloads, Services, configuration and volume claims of the chosen namespaces can be changed, and their Secrets read and changed. Where nothing is set yet, their pods get the baseline limit: no privileged containers, no directories of the node.',
         changeOf: (name: string) => `Change the permissions of ${name}`, save: 'Save', changed: (name: string) => `The permissions of ${name} have been changed`, changeText: 'All sessions of this user end, and the user has to sign in again. Credentials this user has created go on working: revoke them under Credentials.',
         resetOf: (name: string) => `Reset the password of ${name}`, reset: 'Reset the password', wasReset: (name: string) => `The password of ${name} has been reset`, resetText: 'All sessions of this user end. The password has to be changed at the next sign-in.',
         removeOf: (name: string) => `Delete the user ${name}`, removed: (name: string) => `The user ${name} has been deleted`, removeText: 'The account and its permissions are deleted, and all its sessions end at once. Credentials this user has created go on working: revoke them under Credentials.',
         leaveOf: (name: string) => `Remove the user ${name}`, leave: 'Remove', left: (name: string) => `The user ${name} has been removed`, leaveText: 'The permissions of this user in k3nest are removed, and all sessions end at once. The account on the LDAP server stays, and credentials this user has created go on working: revoke them under Credentials.'
+    },
+    security: {
+        title: 'Security limit of pods', titleOf: (namespace: string) => `Security limit of the pods in ${namespace}`, menu: 'What pods may use of their node',
+        about: 'Limits what the pods of this namespace may use of their node, for everybody. Without a limit, whoever may change this namespace can become root on a node with a pod, and control the whole cluster.',
+        levelOf: {privileged: 'None', baseline: 'Baseline', restricted: 'Restricted'} as Record<SecurityLevel, string>,
+        noteOf: {
+            privileged: 'Allows privileged containers, directories of the node and its network.', baseline: 'Allows no privileged containers, no directories of the node, and neither its network nor its ports. Most applications are not affected.',
+            restricted: 'Like the baseline, and containers also have to run as another user than root, without Linux capabilities. Many public images need other settings to run like this.'
+        } as Record<SecurityLevel, string>,
+        undecided: ' Nothing is set yet. The baseline is set once an operator or a credential may change the namespace, unless “None” is saved here.',
+        unfit: (pods: string) => `These pods do not fit the limit. They go on running, but cannot start again: ${pods}`,
+        save: 'Save', saved: (namespace: string) => `The security limit of ${namespace} was changed`,
+        pod: (pod: string, why: readonly string[]) => `${pod} (${violationsEn(why)})`, others: (pod: string, count: number) => `${pod} and ${count} more`, semicolon: '; ',
+        unlimited: (namespace: string) => `The pods in ${namespace} are not limited. Whoever may change it can become root on a node, and control the whole cluster.`,
+        unfitIn: (namespace: string, pods: string) => `These pods in ${namespace} do not fit the limit, and cannot start again: ${pods}. As long as they run, whoever may change the namespace may be able to control their nodes through them.`,
+        accounts: (namespace: string, names: readonly string[] | undefined) => `${names ? `The service account ${names.join(', ')}` : 'Every service account'} in ${namespace} has rights in the whole cluster. Whoever may change the namespace can use them.`
     },
     segment: {
         files: 'Download k3s', prepare: 'Make the virtual machine', power: 'Power on', copy: 'Copy k3s', wait: 'Wait for the control plane node', install: 'Install', ready: 'Wait until ready',

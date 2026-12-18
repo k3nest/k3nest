@@ -16,6 +16,7 @@ import {Choice} from '../parts/Choice'
 import {Field} from '../parts/Field'
 import {Window} from '../parts/Float'
 import {IconPush, Push} from '../parts/Push'
+import {Exposure} from '../security/Exposure'
 import {Refused} from '../session/Card'
 import {Refusal, useAgain} from '../session/again'
 import {Page} from '../shell/Page'
@@ -58,6 +59,7 @@ function Rights({value, onChange}: { value: Access, onChange: (value: Access) =>
                         </div>
                     ) : <p role="status">{spaces.items ? t.users.noNamespaces : reachable ? t.lists.reading : t.users.unreadable}</p>}
                     <p className={s.dim}>{t.users.namespacesNote}</p>
+                    <Exposure spaces={spaces.items ?? []} chosen={value.namespaces}/>
                 </div>
             ) : null}
         </>

@@ -1,6 +1,7 @@
 import type {KubeObject, WorkloadKind} from 'shared/health'
 import {goJson} from 'shared/live'
-import {ApiError, kubeJson, pause} from '../api/http'
+import {labelsOfLevel, type SecurityLevel, type Unfit, unfitIn, warningsIn} from 'shared/security'
+import {ApiError, type Call, kube, kubeJson, pause, tryPods} from '../api/http'
 import {Conflict, type Target} from '../change/orders'
 import {changesBetween, differences, patchFor, type Change, type Difference, type PatchOperation} from '../change/patch'
 import {newScaler, scalerPatch, type ScalerDraft} from '../change/scaler'
@@ -80,7 +81,7 @@ export async function save(namespace: string, step: SaveStep, trial: boolean): P
     const query: string = `?fieldManager=k3nest&fieldValidation=Strict${trial ? TRIAL : ''}`
     if (step.what === 'create') {
         const body: KubeObject = step.owner && !trial ? await owned(`${list}/${encodeURIComponent(step.owner)}`, step.object) : step.object
-        const made: KubeObject = await kubeJson<KubeObject>(`${list}${query}`, {method: 'POST', body})
+        const made: KubeObject = trial && !beside ? await tryPods<KubeObject>(namespace, `${list}${query}`, {method: 'POST', body}) : await kubeJson<KubeObject>(`${list}${query}`, {method: 'POST', body})
         //Its own page is the next one, and shall not say that there is no such workload
         if (!trial && !beside) takeEverywhere(everywhere(kind), made)
         return []
@@ -89,7 +90,13 @@ export async function save(namespace: string, step: SaveStep, trial: boolean): P
         await kubeJson(`${path}${trial ? '?dryRun=All' : ''}`, {method: 'DELETE', body: {apiVersion: 'v1', kind: 'DeleteOptions', preconditions: {uid: step.object.metadata.uid}}})
         return []
     }
-    return carry(path, step.from, step.to, trial)
+    //What stays as it is holds nobody up, whatever its pods are like: only those of a new version are refused
+    return carry(path, step.from, step.to, trial, trial && !beside && podsDiffer(step.from, step.to) ? namespace : undefined)
+}
+
+const podsDiffer = (from: KubeObject, to: KubeObject): boolean => {
+    const podsOf = ({spec}: KubeObject): string => JSON.stringify((spec?.jobTemplate?.spec ?? spec)?.template)
+    return podsOf(from) !== podsOf(to)
 }
 
 /**
@@ -102,9 +109,14 @@ async function owned(path: string, object: KubeObject): Promise<KubeObject> {
 
 /**
  * Change an object at the places where two versions of it differ, and only if these are still what they were
+ * @param path
+ * @param from
+ * @param to
+ * @param trial
+ * @param pods the namespace, when new pods come of it
  * @throws Conflict
  */
-async function carry(path: string, from: KubeObject, to: KubeObject, trial: boolean): Promise<Difference[]> {
+async function carry(path: string, from: KubeObject, to: KubeObject, trial: boolean, pods?: string): Promise<Difference[]> {
     const query: string = `?fieldManager=k3nest&fieldValidation=Strict${trial ? TRIAL : ''}`
     const changes: Change[] = changesBetween(from, to)
     const conflict = (seen: unknown, found: unknown): never => {
@@ -116,7 +128,8 @@ async function carry(path: string, from: KubeObject, to: KubeObject, trial: bool
         if (now.metadata.uid !== from.metadata.uid) throw new Conflict(from.metadata.uid, now.metadata.uid)
         const body: PatchOperation[] = patchFor(now, changes, conflict)
         try {
-            return differences(now, await kubeJson<KubeObject>(`${path}${query}`, {method: 'PATCH', type: 'application/json-patch+json', body: goJson(body)}), true)
+            const call: Call = {method: 'PATCH', type: 'application/json-patch+json', body: goJson(body)}
+            return differences(now, await (pods ? tryPods<KubeObject>(pods, `${path}${query}`, call) : kubeJson<KubeObject>(`${path}${query}`, call)), true)
         } catch (error) {
             //A test that failed: something has moved between reading and writing. What it is shows the next reading
             const moved: boolean = error instanceof ApiError && (error.status === 409 || error.status === 422)
@@ -195,4 +208,12 @@ export async function replace(path: string, base: KubeObject, next: KubeObject, 
             if (others.length) throw new Conflict(base, now)
         }
     }
+}
+
+/**
+ * The pods there are now that a namespace would refuse at a level. Nothing is changed
+ */
+export async function unfit(namespace: string, level: SecurityLevel): Promise<Unfit[]> {
+    const response: Response = await kube(`/api/v1/namespaces/${encodeURIComponent(namespace)}?dryRun=All`, {method: 'PATCH', type: 'application/merge-patch+json', body: {metadata: {labels: labelsOfLevel(level)}}})
+    return unfitIn(warningsIn(response.headers.get('Warning')))
 }

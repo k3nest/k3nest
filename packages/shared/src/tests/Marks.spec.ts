@@ -216,6 +216,9 @@ describe('the mark of a workload', (): void => {
         ['ReplicaFailure=True, something else, and the rollout given up', shop(deployment({
             ready: 2, updated: 2, progress: {status: 'False'}, others: [{type: 'ReplicaFailure', status: 'True', message: 'serviceaccount "app" not found'}]
         })), 'failed podsRefused'],
+        ['ReplicaFailure=True, more of the node than the namespace allows', shop(deployment({
+            ready: 2, updated: 2, others: [{type: 'ReplicaFailure', status: 'True', message: 'pods "app-1" is forbidden: violates PodSecurity "baseline:latest": hostPath volumes (volume "h")'}]
+        })), 'failed podsForbidden', {what: 'hostPath volumes', ready: 2, wanted: 3}],
         ['a failed pod, the others serve', shop(deployment({ready: 2}), pods(pod(), pod(), crashing)), 'failed crashLoop', {ready: 2, wanted: 3}],
         ['a pod to look at', shop(deployment(), pods(pod(), pod(), restarted)), 'warning restarted', {ready: 3, wanted: 3}],
         ['a pod on a lost node', shop(deployment({ready: 2}), pods(pod(), pod(), lost)), 'warning nodeLost', {node: 'node2', ready: 2, wanted: 3}],

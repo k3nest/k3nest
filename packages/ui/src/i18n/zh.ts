@@ -4,6 +4,8 @@ import type {HelmAct, HelmStatus} from 'shared/helm'
 import type {Barrier} from '../storage/claims.ts'
 import type {SnapshotState} from '../storage/snapshots.ts'
 import type {Messages} from './en'
+import type {SecurityLevel} from 'shared/security'
+import {violationsZh} from './podSecurity.ts'
 
 /**
  * The roles of the nodes, in the terms of Kubernetes: k3s calls them server and agent
@@ -274,7 +276,7 @@ export const zh: Messages = {
         add: '创建凭据', create: '创建', none: '尚未创建连接凭据', noneText: '创建后可获得一份 kubeconfig 文件。',
         purpose: '用途', purposeNote: '例如使用者或使用的工具', right: '权限', length: '有效期', by: '创建人', ends: '到期时间', over: '已过期', everywhere: '整个集群',
         rightOf: {administrator: '管理员', viewer: '查看整个集群', namespaceEditor: '编辑指定命名空间', namespaceViewer: '查看指定命名空间'},
-        rightNote: {administrator: '可执行任何操作，包括查看 Secret 和删除集群中的全部资源。', viewer: '可查看所有命名空间，不含 Secret 的内容。', namespaceEditor: '可修改该命名空间中的工作负载、Service 和配置，并可查看其中的 Secret。', namespaceViewer: '可查看该命名空间，不含 Secret 的内容。'},
+        rightNote: {administrator: '可执行任何操作，包括查看 Secret 和删除集群中的全部资源。', viewer: '可查看所有命名空间，不含 Secret 的内容。', namespaceEditor: '可修改该命名空间中的工作负载、Service 和配置，并可查看其中的 Secret。该命名空间如尚未设置容器组安全限制，将自动设为“基线”，不允许使用特权容器或挂载节点目录。', namespaceViewer: '可查看该命名空间，不含 Secret 的内容。'},
         days: (count: number) => !count ? '长期有效' : count === 365 ? '1 年' : `${count} 天`,
         address: 'API Server 地址', addressWrong: '须为主机名或 IPv4 地址，可附带端口', addressNote: (port: number) => `使用者须能访问该地址。启动 k3nest 容器时须发布 ${port} 端口。`,
         way: '连接方式', direct: (server: string) => `直接连接 ${server}`, through: '经由 k3nest 容器的端口', directNote: '使用者须能访问该机器的 6443 端口。',
@@ -290,11 +292,27 @@ export const zh: Messages = {
         find: '查找账号', findNote: '输入用户名或显示名称的一部分，最多显示 20 个匹配的账号', nobody: '未找到匹配的账号', allKnown: '已找到的账号均已添加，可输入更完整的名称继续查找', other: '重新选择',
         role: '角色', namespaces: '可修改的命名空间', everywhere: '全部', nowhere: '未指定', self: '当前账号', without: '未分配权限', gone: '该命名空间不存在', noNamespaces: '没有可供选择的命名空间', unreadable: '当前无法读取集群的命名空间',
         roleNote: {viewer: '可查看所有命名空间，不含 Secret 的内容。', operator: '可查看所有命名空间，但仅可查看指定命名空间中的 Secret 内容；可修改指定的命名空间，并可启动节点和查看节点日志。', administrator: '可执行任何操作，包括管理节点和用户。'} as Record<Role, string>,
-        namespacesNote: '可修改所选命名空间中的工作负载、Service、配置和存储卷声明等资源，并可查看和修改其中的 Secret。能够创建容器组的用户可借此取得节点的 root 权限，请仅授予可信任的人员。',
+        namespacesNote: '可修改所选命名空间中的工作负载、Service、配置和存储卷声明等资源，并可查看和修改其中的 Secret。所选命名空间如尚未设置容器组安全限制，将自动设为“基线”，不允许使用特权容器或挂载节点目录。',
         changeOf: (name: string) => `更改 ${name} 的权限`, save: '保存', changed: (name: string) => `${name} 的权限已更改`, changeText: '保存后，该用户的所有会话将结束，须重新登录。该用户已创建的连接凭据不受影响，如需收回，请在“连接凭据”中吊销。',
         resetOf: (name: string) => `重置 ${name} 的密码`, reset: '重置密码', wasReset: (name: string) => `${name} 的密码已重置`, resetText: '重置后，该用户的所有会话将结束，下次登录时须修改密码。',
         removeOf: (name: string) => `删除用户 ${name}`, removed: (name: string) => `用户 ${name} 已删除`, removeText: '该账号及其权限将被删除，所有会话将立即结束。该用户已创建的连接凭据不受影响，如需收回，请在“连接凭据”中吊销。',
         leaveOf: (name: string) => `移除用户 ${name}`, leave: '移除', left: (name: string) => `用户 ${name} 已移除`, leaveText: '该用户在 k3nest 中的权限将被移除，所有会话将立即结束。LDAP 服务器上的账号和该用户已创建的连接凭据不受影响，如需收回凭据，请在“连接凭据”中吊销。'
+    },
+    security: {
+        title: '容器组安全限制', titleOf: (namespace: string) => `${namespace} 的容器组安全限制`, menu: '限制容器组对节点的访问权限',
+        about: '限制该命名空间中的容器组对所在节点的访问权限，所有用户（包括管理员）创建的容器组均受限制。不限制时，可修改该命名空间的用户能够通过容器组取得节点的 root 权限，进而控制整个集群。',
+        levelOf: {privileged: '不限制', baseline: '基线', restricted: '受限'} as Record<SecurityLevel, string>,
+        noteOf: {
+            privileged: '允许使用特权容器、挂载节点目录以及使用节点的网络和端口。', baseline: '不允许使用特权容器、挂载节点目录、使用节点的网络或端口。多数应用不受影响。',
+            restricted: '除“基线”的限制外，还要求容器以非 root 用户运行、移除 Linux 权能并禁止特权提升。许多公开镜像须调整配置后才能运行。'
+        } as Record<SecurityLevel, string>,
+        undecided: '当前尚未设置。允许操作员修改该命名空间，或创建可编辑该命名空间的连接凭据时，将自动设为“基线”；保存为“不限制”后不再自动设置。',
+        unfit: (pods: string) => `以下容器组不符合所选限制，可继续运行，但在更新、删除或驱逐后无法重新创建：${pods}`,
+        save: '保存', saved: (namespace: string) => `${namespace} 的容器组安全限制已更改`,
+        pod: (pod: string, why: readonly string[]) => `${pod}（${violationsZh(why)}）`, others: (pod: string, count: number) => `${pod} 等 ${count + 1} 个`, semicolon: '；',
+        unlimited: (namespace: string) => `${namespace} 的容器组安全限制为“不限制”，可修改该命名空间的用户能够取得节点的 root 权限，进而控制整个集群。`,
+        unfitIn: (namespace: string, pods: string) => `${namespace} 中有容器组不符合“基线”限制，可继续运行，但在更新、删除或驱逐后无法重新创建；运行期间，可修改该命名空间的用户可能通过其控制所在节点：${pods}`,
+        accounts: (namespace: string, names: readonly string[] | undefined) => `${namespace} 中的${names ? `服务账号 ${names.join('、')} ` : '所有服务账号'}具有适用于整个集群的权限，可修改该命名空间的用户能够借此取得超出该命名空间的权限。`
     },
     segment: {
         files: '下载 k3s', prepare: '准备虚拟机', power: '开机', copy: '传输文件', wait: '等待控制平面节点', install: '安装', ready: '等待就绪',
