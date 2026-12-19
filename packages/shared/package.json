@@ -1,6 +1,6 @@
 {
   "name": "shared",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "What the supervisor and its UI agree on: types, codes, and the rules that judge the state of the cluster",
   "license": "MIT",
   "private": true,
