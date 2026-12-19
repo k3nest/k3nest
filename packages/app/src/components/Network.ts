@@ -58,13 +58,20 @@ export class Network extends Component {
      * and the UI its port 80, such as the management page of a NAS
      */
     protected async init(): Promise<void> {
-        const found: string | undefined = await hostInterface()
+        const found: string | undefined = await this.hostInterface()
         if (found) throw new SetupException('The container uses the network of the host ({interface} is there): it needs its own. Remove --network host, and give it an address in the local network', {interface: found})
         const ports: [string, number][] = [...this.forwardedPorts.map(([option, port]): [string, number] => [option, port]), ...Object.entries(this.ownPorts)]
         for (const [position, [option, port]] of ports.entries()) {
             const other: string | undefined = ports.slice(position + 1).find(([, otherPort]): boolean => otherPort === port)?.[0]
             if (other) throw new SetupException('{option} is {port}, and so is {other}: set it to another port', {option: option, port: port, other: other})
         }
+    }
+
+    /**
+     * An interface that only a host has, where there is one
+     */
+    protected hostInterface(): Promise<string | undefined> {
+        return hostInterface()
     }
 
     /**

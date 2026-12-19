@@ -9,6 +9,21 @@ import {ClusterSpec} from '../components/ClusterSpec.js'
 import {Network} from '../components/Network.js'
 import {hostInterface} from '../lib/interfaces.js'
 
+/**
+ * Whatever the machine is that runs the tests: one with Docker has the interface docker0
+ */
+class NetworkOfContainer extends Network {
+    protected hostInterface(): Promise<string | undefined> {
+        return Promise.resolve(undefined)
+    }
+}
+
+class NetworkOfHost extends Network {
+    protected hostInterface(): Promise<string | undefined> {
+        return Promise.resolve('docker0')
+    }
+}
+
 describe('Network', (): void => {
     let directory: string
 
@@ -29,13 +44,18 @@ describe('Network', (): void => {
         assert.strictEqual(await hostInterface(directory), 'docker0')
     })
 
+    const build = async (ports: Record<string, number>, kind: typeof Network = NetworkOfContainer): Promise<Network> => {
+        const container: Container = new Container()
+        await container.registerNamed('log', Logger, {level: 'silent'})
+        await container.registerNamed('spec', ClusterSpec, ports)
+        return container.build(kind, {ownPorts: {UI_PORT: 80, CONTROL_PORT: 7070}}).finally((): Promise<void> => container.destroy())
+    }
+
+    it('refuses the network of the host', async (): Promise<void> => {
+        await assert.rejects(build({}, NetworkOfHost), {errno: 'E_SETUP', message: /docker0 is there/})
+    })
+
     it('refuses to forward a port that something else uses', async (): Promise<void> => {
-        const build = async (ports: Record<string, number>): Promise<Network> => {
-            const container: Container = new Container()
-            await container.registerNamed('log', Logger, {level: 'silent'})
-            await container.registerNamed('spec', ClusterSpec, ports)
-            return container.build(Network, {ownPorts: {UI_PORT: 80, CONTROL_PORT: 7070}}).finally((): Promise<void> => container.destroy())
-        }
         const {forwardedPorts} = await build({apiPort: 7443})
         assert.deepStrictEqual(forwardedPorts, [['API_PORT', 7443, 6443]], 'nothing of what runs in the cluster')
         await assert.rejects(build({apiPort: 7070}), {errno: 'E_SETUP', message: /API_PORT is 7070, and so is CONTROL_PORT/})
