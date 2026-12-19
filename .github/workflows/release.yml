@@ -5,6 +5,9 @@
 #
 # The image gets the version as its tag, and latest unless it is a prerelease (0.1.0-beta.0). Started by hand on a branch
 # (Actions, Release, Run workflow), it runs the tests and builds and tries both images, and publishes nothing.
+#
+# Nothing is published unless the x86_64 image has made a cluster of one node here. That is a check of the release: where
+# K3Nest is deployed, it makes no node by itself.
 name: Release
 
 on:
@@ -92,6 +95,19 @@ jobs:
           docker exec try test -s /opt/headscale/x86_64/headscale -a -s /opt/headscale/aarch64/headscale
           docker stop try
           test "$(docker inspect --format '{{.State.ExitCode}}' try)" = 0
+      # With KVM, as people run it. Only the x86_64 machines of GitHub have it
+      - name: Try a cluster of one node
+        if: matrix.arch == 'amd64'
+        timeout-minutes: 30
+        run: |
+          docker run -d --name cluster --cap-add NET_ADMIN --device /dev/kvm --device /dev/vhost-net --device /dev/net/tun --stop-timeout 180 k3nest:try
+          trap 'docker logs cluster' ERR
+          timeout 60 sh -c 'until docker exec cluster k3nest node list; do sleep 2; done'
+          docker logs cluster 2>&1 | grep 'Guests: x86_64 on a x86_64 host, KVM'
+          timeout 900 docker exec cluster k3nest node add --role server --yes
+          docker exec cluster k3nest-ssh 1 'sudo k3s kubectl -n kube-system rollout status deployment/coredns --timeout=300s && sudo k3s kubectl get nodes,pods -A -o wide'
+          docker stop cluster
+          test "$(docker inspect --format '{{.State.ExitCode}}' cluster)" = 0
       - name: Push, without a tag yet
         if: github.ref_type == 'tag'
         env:
