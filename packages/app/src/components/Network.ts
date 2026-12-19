@@ -5,6 +5,7 @@ import {readFile, writeFile} from 'node:fs/promises'
 import {isIPv4} from 'node:net'
 import {SetupException} from '../exceptions/SetupException.js'
 import {BRIDGE} from '../lib/constants.js'
+import {type Detour, DETOUR_ADDRESS, detourLinksOf, detoursOf, detourTable} from '../lib/detour.js'
 import {hostInterface} from '../lib/interfaces.js'
 import {LAN_JUMPS, type LanInterface, lanInterfacesOf, type LanPassage, lanTables} from '../lib/lan.js'
 import {CHAINS, externalRules, type Passage, type Rule, RULE_PLACES, ruledRanges, TAILNET_TABLE, tailnetRules, tailnetRules6} from '../lib/tailnet.js'
@@ -12,6 +13,11 @@ import {run, succeeds} from '../lib/process.js'
 import type {ClusterSpec} from './ClusterSpec.js'
 
 const IP_FORWARD: string = '/proc/sys/net/ipv4/ip_forward'
+
+/**
+ * There only where the host has br_netfilter
+ */
+const BRIDGE_FILTER: string = '/proc/sys/net/bridge'
 
 /**
  * Where the DHCP server listens, and the DNS server on both protocols
@@ -98,6 +104,53 @@ export class Network extends Component {
         await this.enableForwarding()
         await this.addRule(iptables, 'nat', ['POSTROUTING', '-s', `${this.spec.netPrefix}.0/24`, '!', '-o', BRIDGE, '-j', 'MASQUERADE'])
         this.log.info('Network: %s %s/24, NAT with %s', BRIDGE, this.spec.gateway, iptables)
+        await this.openDetours()
+    }
+
+    /**
+     * What the detours were made for last
+     */
+    #detours: string = '[]'
+
+    /**
+     * Lead what comes from the local network past the mark of a bridge of the host, where it can have one: see Detour. Without it
+     * the container still works, so nothing that fails here may keep it from starting
+     */
+    protected async openDetours(): Promise<void> {
+        const links: string = await run('ip', ['-d', '-j', 'link', 'show'])
+        const detours: Detour[] = existsSync(BRIDGE_FILTER) ? detoursOf(links) : []
+        const wanted: string = JSON.stringify(detours)
+        if (wanted === this.#detours) return
+        this.#detours = wanted
+        await this.closeDetours(detourLinksOf(links))
+        try {
+            for (const detour of detours) await this.createDetour(detour)
+            if (detours.length) await run('nft', ['-f', '-'], undefined, detourTable(detours))
+            for (const {interface: name, exit} of detours) this.log.info('Network: what comes in at %s is led through %s, as the host filters the packets of its bridges', name, exit)
+        } catch (error) {
+            await this.closeDetours(detours.map(({exit}: Detour): string => exit))
+            this.log.warn('The nodes may reach no other network, and nobody the port of the Kubernetes API: the host filters the packets of its bridges, and the container cannot go around it: %s', (error as Error).message)
+        }
+    }
+
+    protected async createDetour({entry, exit, address, mtu}: Detour): Promise<void> {
+        await run('ip', ['link', 'add', exit, 'address', address, 'mtu', String(mtu), 'type', 'veth', 'peer', 'name', entry, 'mtu', String(mtu)])
+        //With 1 the system would refuse all that comes out there, also what is for the container itself
+        const strict: boolean = Math.max(...await Promise.all(['all', exit].map(async (name: string): Promise<number> => Number(await readFile(`/proc/sys/net/ipv4/conf/${name}/rp_filter`, 'utf8'))))) === 1
+        if (strict) throw new SetupException('rp_filter is 1, add --sysctl net.ipv4.conf.all.rp_filter=2')
+        for (const name of [entry, exit]) {
+            if (existsSync('/proc/net/if_inet6')) await run('ip', ['link', 'set', name, 'addrgenmode', 'none'])
+            await run('ip', ['link', 'set', name, 'up'])
+        }
+        await run('ip', ['addr', 'add', DETOUR_ADDRESS, 'dev', exit, 'scope', 'link'])
+    }
+
+    /**
+     * Take the detours away: first nothing is led there any more
+     */
+    protected async closeDetours(links: readonly string[]): Promise<void> {
+        await succeeds('nft', ['delete', 'table', 'netdev', 'k3nest'])
+        for (const name of links) await succeeds('ip', ['link', 'del', name])
     }
 
     #forwarded: string | undefined
@@ -223,6 +276,7 @@ export class Network extends Component {
      */
     public async openLan(passages: readonly LanPassage[]): Promise<void> {
         const iptables: string = await this.findIPTables()
+        await this.openDetours()
         const wanted: Map<string, string> = new Map(passages.map(({address, interface: name}: LanPassage): [string, string] => [address, name]))
         for (const [address, name] of [...this.#lanAddresses]) if (wanted.get(address) !== name) {
             await succeeds('ip', ['addr', 'del', `${address}/32`, 'dev', name])

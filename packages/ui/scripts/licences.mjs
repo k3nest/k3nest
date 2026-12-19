@@ -20,7 +20,7 @@ const MAIN = ['lakutata', '@lakutata/ldap-engine', '@lakutata/mcp', '@lakutata/n
  * the programs that are not from Debian there), and what the first start downloads
  */
 const SYSTEM = [
-    {name: 'Node.js', licence: 'MIT'}, {name: 'QEMU', licence: 'GPL-2.0'}, {name: 'EDK II (qemu-efi-aarch64)', licence: 'BSD-2-Clause-Patent'}, {name: 'dnsmasq', licence: 'GPL-2.0 / GPL-3.0'}, {name: 'iptables', licence: 'GPL-2.0'},
+    {name: 'Node.js', licence: 'MIT'}, {name: 'QEMU', licence: 'GPL-2.0'}, {name: 'EDK II (qemu-efi-aarch64)', licence: 'BSD-2-Clause-Patent'}, {name: 'dnsmasq', licence: 'GPL-2.0 / GPL-3.0'}, {name: 'iptables', licence: 'GPL-2.0'}, {name: 'nftables', licence: 'GPL-2.0'},
     {name: 'iproute2', licence: 'GPL-2.0'}, {name: 'iputils', licence: 'BSD-3-Clause / GPL-2.0+'}, {name: 'OpenSSH', licence: 'BSD'}, {name: 'OpenSSL', licence: 'Apache-2.0'}, {name: 'curl', licence: 'curl'}, {name: 'tini', licence: 'MIT'},
     {name: 'ca-certificates', licence: 'MPL-2.0 / GPL-2.0+'}, {name: 'Helm', licence: 'Apache-2.0'}, {name: 'Tailscale', licence: 'BSD-3-Clause'}, {name: 'headscale', licence: 'BSD-3-Clause'}, {name: 'k3s', licence: 'Apache-2.0', downloaded: true}, {name: 'Ubuntu Cloud Image', licence: '', downloaded: true}
 ]

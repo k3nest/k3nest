@@ -30,8 +30,8 @@ describe('The local network', (): void => {
     it('never comes to the ports of k3nest itself through the address of a machine', (): void => {
         const rules = lanRules([{interface: 'eth1', address: '192.168.1.51', machine: '10.89.0.13'}])
         assert.deepStrictEqual(rules.map(({table, rule}): string => `${table} ${rule.join(' ')}`), [
-            'nat -i eth1 -d 192.168.1.51 -p tcp -m multiport ! --dports 22,2379:2381,6443,10248:10260 -j DNAT --to-destination 10.89.0.13',
-            'nat -i eth1 -d 192.168.1.51 -p udp -m multiport ! --dports 8472 -j DNAT --to-destination 10.89.0.13',
+            'nat ! -i k3br0 -d 192.168.1.51 -p tcp -m multiport ! --dports 22,2379:2381,6443,10248:10260 -j DNAT --to-destination 10.89.0.13',
+            'nat ! -i k3br0 -d 192.168.1.51 -p udp -m multiport ! --dports 8472 -j DNAT --to-destination 10.89.0.13',
             'nat -d 192.168.1.51 -j ACCEPT',
             'filter -d 192.168.1.51 -p icmp -j ACCEPT',
             'filter -d 192.168.1.51 -j REJECT'

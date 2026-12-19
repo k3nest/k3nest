@@ -79,7 +79,7 @@ FROM node:24-trixie-slim
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       qemu-system-x86 qemu-system-arm qemu-efi-aarch64 qemu-utils \
-      iproute2 iptables dnsmasq-base iputils-ping \
+      iproute2 iptables nftables dnsmasq-base iputils-ping \
       ca-certificates curl tini openssh-client openssl \
  && rm -rf /var/lib/apt/lists/*
 # K3NEST_CLUSTER: the supervisor creates the network and the virtual machines only where it is 1

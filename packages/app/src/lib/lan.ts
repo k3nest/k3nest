@@ -64,13 +64,14 @@ export function isReserved(address: string, {subnet, own}: LanNetwork): boolean 
 
 /**
  * The rules for the addresses of the machines. They are addresses of the container to the system, so what is not translated here would
- * come to the ports of k3nest itself: its pages, and those that lead to the server. That is why they end here, whatever it is
+ * come to the ports of k3nest itself: its pages, and those that lead to the server. That is why they end here, whatever it is.
+ * The rules do not name the interface of the local network: what comes in there may come through another one, see Detour
  * @param passages
  */
 export function lanRules(passages: readonly LanPassage[]): Rule[] {
-    return passages.flatMap(({interface: name, address, machine}: LanPassage): Rule[] => [
-        {table: 'nat', chain: LAN_CHAINS.nat, rule: ['-i', name, '-d', address, '-p', 'tcp', '-m', 'multiport', '!', '--dports', CLOSED.tcp, '-j', 'DNAT', '--to-destination', machine]},
-        {table: 'nat', chain: LAN_CHAINS.nat, rule: ['-i', name, '-d', address, '-p', 'udp', '-m', 'multiport', '!', '--dports', CLOSED.udp, '-j', 'DNAT', '--to-destination', machine]},
+    return passages.flatMap(({address, machine}: LanPassage): Rule[] => [
+        {table: 'nat', chain: LAN_CHAINS.nat, rule: ['!', '-i', BRIDGE, '-d', address, '-p', 'tcp', '-m', 'multiport', '!', '--dports', CLOSED.tcp, '-j', 'DNAT', '--to-destination', machine]},
+        {table: 'nat', chain: LAN_CHAINS.nat, rule: ['!', '-i', BRIDGE, '-d', address, '-p', 'udp', '-m', 'multiport', '!', '--dports', CLOSED.udp, '-j', 'DNAT', '--to-destination', machine]},
         {table: 'nat', chain: LAN_CHAINS.nat, rule: ['-d', address, '-j', 'ACCEPT']},
         {table: 'filter', chain: LAN_CHAINS.input, rule: ['-d', address, '-p', 'icmp', '-j', 'ACCEPT']},
         {table: 'filter', chain: LAN_CHAINS.input, rule: ['-d', address, '-j', 'REJECT']}

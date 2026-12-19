@@ -105,12 +105,13 @@ jobs:
           docker exec try test -s /opt/headscale/x86_64/headscale -a -s /opt/headscale/aarch64/headscale
           docker stop try
           test "$(docker inspect --format '{{.State.ExitCode}}' try)" = 0
-      # With KVM, as people run it. Only the x86_64 machines of GitHub have it
+      # As people run it: with KVM, which only the x86_64 machines of GitHub have, and in a local network like that of a NAS
       - name: Try a cluster of one node
         if: matrix.arch == 'amd64'
         timeout-minutes: 30
         run: |
-          docker run -d --name cluster --cap-add NET_ADMIN --device /dev/kvm --device /dev/vhost-net --device /dev/net/tun --stop-timeout 180 k3nest:try
+          sudo .github/bridged-lan.sh
+          docker run -d --name cluster --network lan --ip 192.168.90.2 --cap-add NET_ADMIN --device /dev/kvm --device /dev/vhost-net --device /dev/net/tun --stop-timeout 180 k3nest:try
           trap 'docker logs cluster' ERR
           timeout 60 sh -c 'until docker exec cluster k3nest node list; do sleep 2; done'
           docker logs cluster 2>&1 | grep 'Guests: x86_64 on a x86_64 host, KVM'
@@ -119,6 +120,11 @@ jobs:
           docker exec cluster k3nest-ssh 1 'sudo k3s kubectl -n kube-system wait --for=create deployment/coredns --timeout=120s'
           docker exec cluster k3nest-ssh 1 'sudo k3s kubectl -n kube-system rollout status deployment/coredns --timeout=300s'
           docker exec cluster k3nest-ssh 1 'sudo k3s kubectl get nodes,pods -A -o wide'
+          # The node reaches the internet, and a device in the local network the pages and the Kubernetes API
+          docker exec cluster k3nest-ssh 1 'curl -fsS --max-time 60 -o /dev/null https://github.com/'
+          seen() { sudo ip netns exec router curl -sk --max-time 20 -o /dev/null -w '%{http_code}' "$1"; }
+          test "$(seen http://192.168.90.2/)" = 200
+          test "$(seen https://192.168.90.2:6443/)" = 401
           docker stop cluster
           test "$(docker inspect --format '{{.State.ExitCode}}' cluster)" = 0
       - name: Push, without a tag yet
