@@ -1,13 +1,19 @@
 {
   "name": "shared",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "What the supervisor and its UI agree on: types, codes, and the rules that judge the state of the cluster",
   "license": "MIT",
   "private": true,
   "type": "module",
   "exports": {
-    ".": {"types": "./build/index.d.ts", "default": "./build/index.js"},
-    "./*": {"types": "./build/*/index.d.ts", "default": "./build/*/index.js"}
+    ".": {
+      "types": "./build/index.d.ts",
+      "default": "./build/index.js"
+    },
+    "./*": {
+      "types": "./build/*/index.d.ts",
+      "default": "./build/*/index.js"
+    }
   },
   "scripts": {
     "clean": "lakutata clean",

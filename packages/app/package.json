@@ -1,6 +1,6 @@
 {
   "name": "app",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "The k3nest supervisor: virtual machines, internal network, cluster setup and management UI",
   "license": "MIT",
   "private": true,
@@ -24,7 +24,7 @@
     "@lakutata/netif": "^3.3.0",
     "express": "^5.2.1",
     "lakutata": "^3.3.0",
-    "shared": "^0.0.1",
+    "shared": "^0.1.0",
     "ssh2": "^1.17.0",
     "ws": "^8.23.2",
     "yaml": "^2.9.1"
@@ -33,6 +33,6 @@
     "@types/express": "^5.0.6",
     "@types/ssh2": "^1.15.6",
     "@types/ws": "^8.18.2",
-    "ui": "^0.0.1"
+    "ui": "^0.1.0"
   }
 }
