@@ -66,8 +66,7 @@ RUN set -e; for pair in amd64:x86_64:4f55dc066924bdc234a4b300c7330df4fbd89d42ba1
       echo "$sum  /opt/headscale/$name/headscale" | sha256sum -c -; \
     done
 
-# The image. Both QEMUs are installed so that the guests of either architecture can be tried on one machine; a release
-# image needs only the QEMU and the firmware of its own architecture
+# The image. Both QEMUs are installed: GUEST_ARCH may name the architecture that is not the one of the host
 FROM node:24-trixie-slim
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
@@ -86,6 +85,10 @@ RUN chmod +x packages/cli/build/App.js packages/app/resources/k3nest-ssh \
  && ln -s /opt/k3nest/packages/cli/build/App.js /usr/local/bin/k3nest \
  && ln -s /opt/k3nest/packages/app/resources/k3nest-ssh /usr/local/bin/k3nest-ssh \
  && own="$(uname -m)" && ln -s "/opt/tailscale/$own/tailscale" /usr/local/bin/tailscale && ln -s "/opt/tailscale/$own/tailscaled" /usr/local/sbin/tailscaled
+# What GitHub shows on the page of the image, and the repository it belongs to
+LABEL org.opencontainers.image.source="https://github.com/k3nest/k3nest" \
+      org.opencontainers.image.title="K3Nest" \
+      org.opencontainers.image.description="Run and manage a complete Kubernetes cluster from one container"
 VOLUME /storage
 STOPSIGNAL SIGTERM
 # The supervisor runs as root: it creates the bridge, the taps and the firewall rules, and opens /dev/kvm.
