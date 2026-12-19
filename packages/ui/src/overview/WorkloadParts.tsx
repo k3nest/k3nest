@@ -3,7 +3,7 @@
 import type {ReactNode} from 'react'
 import {ArrowUpRight} from 'lucide-react'
 import type {NodeView} from 'shared'
-import {DEFAULT_LAYER, type EntryView, type Layout, type RouteKind, type WorkloadView} from 'shared/health'
+import {DEFAULT_LAYER, isPast, type EntryView, type Layout, type RouteKind, type WorkloadView} from 'shared/health'
 import {useLayout, useNodes} from '../data/store'
 import {hrefOf, isPage, type EntryPorts} from '../lib/entry'
 import {useEntryPorts} from '../network/asking'
@@ -24,13 +24,15 @@ export function StateBlock({workload: one}: { workload: WorkloadView }) {
     const {t, reasons, format} = words
     const serve: string = serving(one, words)
     const expression: string | undefined = one.schedule?.expression
+    //It is well again: that comes first
+    const past: boolean = isPast(one)
     return (
         <div className={s.state} data-state={one.mark}>
             <StatusMark mark={one.mark} size={18} silent/>
             <div>
-                <p className={s.reason}>{one.reason ? reasons.text(one.reason, words) : t.mark[one.mark]}</p>
+                <p className={s.reason}>{one.reason && !past ? reasons.text(one.reason, words) : t.mark[one.mark]}</p>
                 <p className={s.serving}>
-                    {[serve, one.since && one.mark !== 'ok' ? <Age key="since" at={one.since} form="span"/> : null, expression ? <code key="cron">{expression}</code> : null, one.schedule?.last ? t.workload.lastRun(format.moment(one.schedule.last)) : null, one.schedule?.next ? t.workload.nextRun(format.moment(one.schedule.next)) : null, one.paused ? t.workload.paused : null]
+                    {[past ? reasons.text(one.reason!, words) : null, serve, one.since && one.mark !== 'ok' ? <Age key="since" at={one.since} form="span"/> : null, expression ? <code key="cron">{expression}</code> : null, one.schedule?.last ? t.workload.lastRun(format.moment(one.schedule.last)) : null, one.schedule?.next ? t.workload.nextRun(format.moment(one.schedule.next)) : null, one.paused ? t.workload.paused : null]
                         .filter(Boolean).map((part: ReactNode, i: number) => <span key={i}>{part}</span>)}
                 </p>
                 {one.reason?.raw ? <Fold className={s.raw} title={t.workload.raw} quiet><pre>{one.reason.raw}</pre></Fold> : null}

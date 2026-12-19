@@ -3,7 +3,7 @@
 import {memo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type Ref} from 'react'
 import {ViewTransition} from 'react'
 import {Ellipsis, ScrollText} from 'lucide-react'
-import {isInstance, type Running, type WorkloadKind} from 'shared/health'
+import {isInstance, isPast, type Running, type WorkloadKind} from 'shared/health'
 import {cx} from '../lib/cx'
 import {useClock} from '../lib/clock'
 import {useWords, type Messages, type Words} from '../i18n'
@@ -146,7 +146,7 @@ export const Tile = memo(function Tile({workload: one, form, tabIndex, faint, fl
                         {!well ? reason : form === 'row' ? null
                             : <><span className={cx(s.tag, 'mono')}>{one.tag}</span>{!isInstance(one) && one.paused ? <span className={s.faintly}>{t.workload.paused}</span> : one.changedAt && one.kind !== 'CronJob' ? <Changed at={one.changedAt}/> : null}</>}
                         {well && !isInstance(one) && one.schedule?.next ? <span className={s.faintly}>{t.workload.nextRun(words.format.moment(one.schedule.next))}</span> : null}
-                        {well && one.reason ? <span className={s.faintly}>{reasons.text(one.reason, words)}</span> : null}
+                        {well && one.reason ? <span className={s.faintly}>{isPast(one) ? t.workload.restarts(Number(one.reason.params?.restarts ?? 0)) : reasons.text(one.reason, words)}</span> : null}
                     </span>
                 ) : null}
                 {flash ? <i key={flash} className={s.ring} aria-hidden/> : null}

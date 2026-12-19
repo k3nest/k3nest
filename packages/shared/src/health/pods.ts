@@ -16,8 +16,8 @@ export const PATIENCE: number = MINUTE
 const PULL_PATIENCE: number = 5 * MINUTE
 
 /**
- * For how long a container that ended is worth a look, although it runs again. One that runs this long is not held back any
- * more by Kubernetes when it ends again
+ * For how long it is told that a container ended. One that runs this long is not held back any more by Kubernetes when it ends
+ * again
  */
 const RESTART_MEMORY: number = 10 * MINUTE
 
@@ -268,6 +268,16 @@ function endedReason(pod: KubeObject, {status, container}: Inside, last: Contain
 }
 
 /**
+ * What is told of a container that ended and is well again: how often, or that it was the memory. Not the health check, which passes
+ * now
+ */
+function pastReason(pod: KubeObject, {status, container, last}: End): Reason {
+    return last?.reason === 'OOMKilled'
+        ? because('outOfMemory', {container: status.name, limit: container?.resources?.limits?.memory, restarts: restartsOf(pod), at: last.finishedAt}, last.message || undefined)
+        : because('restarted', {container: status.name, exitCode: last?.exitCode, restarts: restartsOf(pod), at: last?.finishedAt}, last?.message || undefined)
+}
+
+/**
  * The messages of the warnings with a reason about a pod, the newest first
  */
 function warningsFor(pod: KubeObject, reason: string, around: Surroundings): string[] {
@@ -438,7 +448,8 @@ function judgeMemory(pod: KubeObject, around: Surroundings): Judgement | undefin
 /**
  * Judge a pod. The first that is true is told:
  *  it has ended; its node is gone, whatever else it says; it is ending; it waits for a node; a container cannot run; it is
- *  being prepared; a container ended a short while ago; it is not ready; it needs too much memory; it is all right
+ *  being prepared; it is ready: it needs too much memory, or it is all right, also when a container ended a short while ago; a
+ *  container ended a short while ago; it is not ready
  * @param pod
  * @param around
  */
@@ -474,13 +485,16 @@ export function judgePod(pod: KubeObject, around: Surroundings): Judgement {
         if (found) return found
     }
     if (statuses.length < main.length || statuses.some((status: ContainerStatus): boolean => !!status.state?.waiting)) return judgePreparing(pod, around)
-    const end: End | undefined = lastEnd(pod)
-    if (end && around.now - timeOf(end.at) < RESTART_MEMORY && !endedWithItsNode(pod, end)) {
+    const ready: boolean = conditionOf(pod, 'Ready')?.status === 'True'
+    const latest: End | undefined = lastEnd(pod)
+    const end: End | undefined = latest && around.now - timeOf(latest.at) < RESTART_MEMORY && !endedWithItsNode(pod, latest) ? latest : undefined
+    //What is well again needs nobody, whatever it ended of (the user's decision, 2026-12-20). It is told, and no more
+    if (ready && !end?.status.state?.terminated) return judgeMemory(pod, around) ?? {mark: 'ok', ...end ? {reason: pastReason(pod, end)} : {}}
+    if (end) {
         const again: boolean = !!end.status.state?.terminated && endsAgain(end.status, end.last)
         return {mark: again ? 'failed' : 'warning', reason: endedReason(pod, end, end.last, false, again ? 'crashLoop' : 'restarted', around), since: end.at}
     }
-    if (conditionOf(pod, 'Ready')?.status !== 'True') return judgeNotReady(pod, around)
-    return judgeMemory(pod, around) ?? {mark: 'ok'}
+    return judgeNotReady(pod, around)
 }
 
 /**

@@ -94,7 +94,7 @@ describe('the samples', (): void => {
     it('have only a few things wrong in usual', (): void => {
         for (const workloads of SIZES) {
             const overview: NamespaceOverview = page(sample({workloads: workloads}))
-            assert.deepStrictEqual(overview.attention.map(({subject, reason}: Attention): string => `${subject.name} ${reason.code}`), ['pay-worker imagePullFailed', 'search restarted'])
+            assert.deepStrictEqual(overview.attention.map(({subject, reason}: Attention): string => `${subject.name} ${reason.code}`), ['pay-worker imagePullFailed', 'search memoryNearLimit'])
             assert.deepStrictEqual([overview.attention[0].reason.params!.ready, overview.attention[0].reason.params!.wanted], [2, 3])
             assert.deepStrictEqual([overview.counts.progress, overview.counts.idle], [1, workloads < 50 ? 1 : 2])
             assert.deepStrictEqual(overview.elsewhere, ['media'])
@@ -142,7 +142,7 @@ describe('the samples', (): void => {
 
     it('have five different marks in everything already with five workloads', (): void => {
         const {counts}: NamespaceOverview = page(sample({workloads: 5, scene: 'everything'}))
-        assert.deepStrictEqual(counts, {failed: 1, warning: 2, unknown: 1, progress: 1, ok: 1, idle: 1})
+        assert.deepStrictEqual(counts, {failed: 1, warning: 1, unknown: 1, progress: 1, ok: 2, idle: 1})
     })
 
     it('leave out what belongs to a namespace when none is open', (): void => {
@@ -174,7 +174,7 @@ describe('a sample that moves on', (): void => {
             if (tick === 10) assert.ok(overview.attention.some(({reason}: Attention): boolean => reason.code === 'imagePullFailed'))
             if (tick === 13) assert.ok(!overview.attention.some(({reason}: Attention): boolean => reason.code === 'imagePullFailed'))
         }
-        assert.deepStrictEqual([...seen].sort(), ['failed imagePullFailed', 'progress updating', 'warning restarted'])
+        assert.deepStrictEqual([...seen].sort(), ['failed imagePullFailed', 'ok restarted', 'progress updating'])
         assert.strictEqual(JSON.stringify(before), copy)
     })
 

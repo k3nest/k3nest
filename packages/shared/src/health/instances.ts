@@ -57,7 +57,7 @@ export function instancesOf(pods: readonly KubeObject[], owners: readonly KubeOb
     return [...groups.values()].map(({maker, pods: own}): JudgedInstance => {
         const views: PodView[] = own.map((pod: KubeObject): PodView => podView(pod, around)).sort((a: PodView, b: PodView): number => byName(a.name, b.name))
         const mark: Mark = MARKS.find((each: Mark): boolean => views.some((view: PodView): boolean => view.mark === each)) ?? 'ok'
-        const worst: PodView = views.find((view: PodView): boolean => view.mark === mark)!
+        const worst: PodView = views.find((view: PodView): boolean => view.mark === mark && !!view.reason) ?? views.find((view: PodView): boolean => view.mark === mark)!
         const images: string[] = [...new Set(own.flatMap(({spec}: KubeObject): string[] => (spec?.containers ?? []).map(({image}: { image?: string }): string => image ?? '')))].filter(Boolean)
         const object: KubeObject | undefined = maker.kind === 'Pod' ? own[0] : owners.find(({metadata}: KubeObject): boolean => !!maker.uid && metadata.uid === maker.uid)
         const view: InstanceView = {

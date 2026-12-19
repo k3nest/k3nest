@@ -112,7 +112,7 @@ describe('what needs a person', (): void => {
     })
 
     it('puts what has nothing running first, then what failed, then the rest, and the newest of them first', (): void => {
-        const restarted = (seconds: number): object => ({status: {containerStatuses: [container({restartCount: 1, lastState: ended(seconds)})]}})
+        const restarted = (seconds: number): object => ({ready: 'False', readySince: seconds, status: {containerStatuses: [container({ready: false, restartCount: 1, lastState: ended(seconds)})]}})
         const down = (name: string, seconds: number): KubeObject => deployment({name: name, ready: 0, available: {lastTransitionTime: ago(seconds)}})
         const stuck = (name: string, seconds: number): KubeObject => deployment({name: name, progress: {status: 'False', reason: 'ProgressDeadlineExceeded', lastTransitionTime: ago(seconds)}})
         const data: ClusterData = {

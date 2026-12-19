@@ -307,7 +307,9 @@ export function judgeServing(kind: ServingKind, object: KubeObject, pods: Judged
         if (first || coming.length || ready >= wanted || (kind === 'DaemonSet' && !pods && missing <= around.joining.size)) return start()
         return say('warning', 'partlyRunning', unavailableSince)
     }
-    return {mark: 'ok', lostNodes: nodes, other: other?.judgement}
+    //A container ended a short while ago, and all is well again: that is told, without a trouble
+    const [again]: JudgedPod[] = (pods ?? []).filter(({judgement}: JudgedPod): boolean => judgement.mark === 'ok' && !!judgement.reason).sort((a: JudgedPod, b: JudgedPod): number => standsFor(a, b) ? -1 : 1)
+    return again ? tell('ok', again.judgement) : {mark: 'ok', lostNodes: nodes, other: other?.judgement}
 }
 
 /**

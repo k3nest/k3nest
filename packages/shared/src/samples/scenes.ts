@@ -400,12 +400,12 @@ function unbound(claim: KubeObject, created: number): void {
 export const SHOP_SCENES: Record<'calm' | 'usual' | 'everything' | 'lostNode', Record<string, TwistName>> = {
     calm: {},
     lostNode: {},
-    usual: {'pay-worker': 'imageMissing', search: 'restarted', 'order-api': 'updating', admin: 'stopped'},
+    usual: {'pay-worker': 'imageMissing', search: 'memoryNearLimit', 'order-api': 'updating', admin: 'stopped'},
     everything: {
-        'pay-worker': 'imageMissing', search: 'restarted', checkout: 'updating', admin: 'stopped', tax: 'noStatus', 'order-sync': 'crashLoop',
+        'pay-worker': 'imageMissing', search: 'memoryNearLimit', checkout: 'updating', admin: 'stopped', tax: 'noStatus', 'order-sync': 'crashLoop',
         'report-renderer': 'unschedulable', notification: 'probeFailing', recommendation: 'outOfMemory', coupon: 'configMissing', 'mail-relay': 'initFailed',
         'invoice-pdf': 'imageNameInvalid', thumbnailer: 'containerNotCreated', 'feed-export': 'containerNotStarted', wishlist: 'claimFailed', 'media-library': 'mountFailed',
-        'live-chat': 'cannotEnd', 'cart-cache': 'memoryNearLimit', loyalty: 'quotaReached', 'fraud-check': 'podsRefused', 'office-tunnel': 'podsForbidden', pricing: 'rolloutStuck',
+        'live-chat': 'cannotEnd', 'cart-cache': 'restarted', loyalty: 'quotaReached', 'fraud-check': 'podsRefused', 'office-tunnel': 'podsForbidden', pricing: 'rolloutStuck',
         returns: 'noneRunning', 'gift-cards': 'partlyRunning', 'import-supplier-catalogue': 'jobFailed', 'nightly-sales-report': 'lastRunFailed',
         'rebuild-search-index': 'retrying', sitemap: 'running', 'clean-abandoned-carts': 'stopped', reviews: 'pulling', newsletter: 'scheduling',
         geo: 'preparing', translations: 'initializing', 'status-page': 'starting', web: 'terminating', cart: 'evicted', user: 'warned', catalog: 'outOfMemoryOnce',

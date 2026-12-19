@@ -75,12 +75,12 @@ export const REASONS = [
         actions: ['events', 'rollback']
     },
     {
-        code: 'outOfMemory', of: ['pod', 'workload', 'job'], marks: ['failed', 'warning'],
+        code: 'outOfMemory', of: ['pod', 'workload', 'job'], marks: ['failed', 'warning', 'ok'],
         params: {
             container: 'its name', 'limit?': 'its memory limit, as written, when it has one',
             restarts: 'how often the containers of the pod were started again, altogether', at: 'when it was killed the last time'
         },
-        means: 'A container was killed because it used more memory than it may. warning: it runs again',
+        means: 'A container was killed because it used more memory than it may. warning: it is started again. ok: it runs and is ready again',
         actions: ['logs', 'rollback']
     },
     {
@@ -104,7 +104,7 @@ export const REASONS = [
         actions: ['events', 'rollback']
     },
     {
-        code: 'containerNotStarted', of: ['pod', 'workload', 'job', 'event'], marks: ['failed'],
+        code: 'containerNotStarted', of: ['pod', 'workload', 'job', 'event'], marks: ['failed', 'warning'],
         params: {'container?': 'its name'},
         means: 'A container cannot be started, for example because its command does not exist. Why is in the original text',
         actions: ['events', 'rollback']
@@ -155,12 +155,12 @@ export const REASONS = [
         actions: ['events', 'node']
     },
     {
-        code: 'restarted', of: ['pod', 'workload', 'job'], marks: ['warning', 'failed'],
+        code: 'restarted', of: ['pod', 'workload', 'job'], marks: ['warning', 'failed', 'ok'],
         params: {
             container: 'its name', 'exitCode?': 'of the last time', restarts: 'of all containers of the pod, altogether',
             at: 'when it ended the last time'
         },
-        means: 'A container ended in the last 10 minutes and was started again. Kubernetes keeps only the total and the last time',
+        means: 'A container ended in the last 10 minutes and was started again. Kubernetes keeps only the total and the last time. ok: it runs and is ready again',
         actions: ['logs', 'rollback']
     },
     {
@@ -472,3 +472,8 @@ export function because(code: ReasonCode, params: Record<string, string | number
 export function isNode(judgement: Pick<Judgement, 'reason'>): boolean {
     return judgement.reason?.code === 'nodeLost' || judgement.reason?.code === 'nodeNotReady'
 }
+
+/**
+ * Whether a reason tells of something that is over: all is well again, and nobody is needed
+ */
+export const isPast = ({mark, reason}: { mark: Mark, reason?: { code: string } }): boolean => mark === 'ok' && (reason?.code === 'restarted' || reason?.code === 'outOfMemory')

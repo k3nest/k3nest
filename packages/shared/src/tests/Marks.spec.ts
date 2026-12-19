@@ -86,10 +86,11 @@ describe('the mark of a pod', (): void => {
         ['CreateContainerConfigError, something else', failing('CreateContainerConfigError', 'container has runAsNonRoot and image will run as root'), 'failed containerNotCreated'],
         ['CreateContainerError', failing('CreateContainerError'), 'failed containerNotCreated'],
         ['RunContainerError', failing('RunContainerError'), 'failed containerNotStarted'],
-        ['ready again, a container ended 599 s ago', pod({status: {containerStatuses: [container({restartCount: 7, lastState: ended(599, 2)})]}}), 'warning restarted', {restarts: 7, exitCode: 2, at: ago(599)}],
+        ['ready again, a container ended 599 s ago', pod({status: {containerStatuses: [container({restartCount: 7, lastState: ended(599, 2)})]}}), 'ok restarted', {restarts: 7, exitCode: 2, at: ago(599)}],
+        ['ready again, killed for its memory', pod({status: {containerStatuses: [container({restartCount: 2, lastState: ended(30, 137, 'OOMKilled')})]}}), 'ok outOfMemory', {restarts: 2}],
         ['ready again, a container ended 10 min ago', pod({status: {containerStatuses: [container({restartCount: 7, lastState: ended(600)})]}}), 'ok'],
         ['started again with its node, 60 s ago', rebooted(90), 'ok'],
-        ['started again with its node, and ended by itself since', rebooted(30), 'warning restarted'],
+        ['started again with its node, and ended by itself since', rebooted(30), 'ok restarted'],
         ['starting again after it ended', pod({ready: 'False', readySince: 5, status: {containerStatuses: [container({ready: false, restartCount: 2, lastState: ended(5)})]}}), 'warning restarted'],
         ['between the end and the next start', pod({ready: 'False', readySince: 5, status: {containerStatuses: [container({ready: false, state: ended(5, 3)})]}}), 'warning restarted', {exitCode: 3}],
         ['ended again, and not yet held back', pod({ready: 'False', readySince: 900, status: {containerStatuses: [container({ready: false, restartCount: 7, state: ended(1, 3), lastState: ended(300, 3)})]}}), 'failed crashLoop', {exitCode: 3, restarts: 7}],
@@ -136,7 +137,7 @@ describe('the mark of a pod', (): void => {
         assert.strictEqual(judge(ended(20, 0), {...check, lastTimestamp: ago(900)}), 'failed crashLoop 0 7', 'that was long ago')
         assert.strictEqual(judge(ended(20, 0), {...check, message: 'Readiness probe failed: 503'}), 'failed crashLoop 0 7', 'nothing is ended because of that one')
         assert.strictEqual(judge(ended(20, 0), {...check, involvedObject: {...check.involvedObject, fieldPath: 'spec.containers{other}'}}), 'failed crashLoop 0 7')
-        assert.strictEqual(found(judgePod(pod({status: {containerStatuses: [container({restartCount: 1, lastState: ended(60, 137)})]}}), surroundings({warnings: [check]}, NOW))), 'warning probeFailing')
+        assert.strictEqual(found(judgePod(pod({status: {containerStatuses: [container({restartCount: 1, lastState: ended(60, 137)})]}}), surroundings({warnings: [check]}, NOW))), 'ok restarted', 'it passes again')
     })
 
     it('finds the ConfigMap or Secret in which a volume lacks a key', (): void => {
@@ -204,7 +205,7 @@ describe('the mark of a workload', (): void => {
         ['none available for an hour', shop(deployment({ready: 0})), 'failed noneRunning', {ready: 0, wanted: 3}],
         ['none available, and why', shop(deployment({ready: 0}), pods(unready, unready, unready)), 'failed probeFailing', {ready: 0, wanted: 3}],
         ['none available for 59 s', shop(deployment({ready: 0, available: {lastTransitionTime: ago(59)}})), 'progress starting'],
-        ['none available for 59 s, but crashing', shop(deployment({ready: 0, available: {lastTransitionTime: ago(59)}}), pods(restarted)), 'failed restarted'],
+        ['none available for 59 s, but crashing', shop(deployment({ready: 0, available: {lastTransitionTime: ago(59)}}), pods(crashing)), 'failed crashLoop'],
         ['a first start', shop(deployment({ready: 0, ...fresh})), 'progress starting'],
         ['a first start that pulls its image', shop(deployment({ready: 0, wanted: 1, ...fresh}), pods(unscheduled(20))), 'progress scheduling'],
         ['a first start with a health check that does not pass', shop(deployment({ready: 0, wanted: 1, ...fresh}), pods(unready)), 'warning probeFailing', {ready: 0, wanted: 1}],
@@ -220,7 +221,8 @@ describe('the mark of a workload', (): void => {
             ready: 2, updated: 2, others: [{type: 'ReplicaFailure', status: 'True', message: 'pods "app-1" is forbidden: violates PodSecurity "baseline:latest": hostPath volumes (volume "h")'}]
         })), 'failed podsForbidden', {what: 'hostPath volumes', ready: 2, wanted: 3}],
         ['a failed pod, the others serve', shop(deployment({ready: 2}), pods(pod(), pod(), crashing)), 'failed crashLoop', {ready: 2, wanted: 3}],
-        ['a pod to look at', shop(deployment(), pods(pod(), pod(), restarted)), 'warning restarted', {ready: 3, wanted: 3}],
+        ['a pod that is well again', shop(deployment(), pods(pod(), pod(), restarted)), 'ok restarted', {ready: 3, wanted: 3}],
+        ['a pod to look at', shop(deployment({ready: 2}), pods(pod(), pod(), unready)), 'warning probeFailing', {ready: 2, wanted: 3}],
         ['a pod on a lost node', shop(deployment({ready: 2}), pods(pod(), pod(), lost)), 'warning nodeLost', {node: 'node2', ready: 2, wanted: 3}],
         ['all pods on a lost node', shop(deployment({ready: 0, wanted: 1}), pods(lost)), 'failed nodeLost', {ready: 0}],
         ['too few, and nobody knows why', shop(deployment({ready: 2})), 'warning partlyRunning', {ready: 2, wanted: 3}],

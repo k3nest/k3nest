@@ -11,7 +11,7 @@
  */
 export * from './types.js'
 export {CHECK_NAMESPACE, namespaceOverview, clusterOverview, type ClusterOptions, type OverviewOptions} from './overview.js'
-export {REASONS, reasonInfo, type Judgement, type ReasonCode, type ReasonInfo} from './reasons.js'
+export {isPast, REASONS, reasonInfo, type Judgement, type ReasonCode, type ReasonInfo} from './reasons.js'
 export {surroundings, type Surroundings} from './surroundings.js'
 export {judgePod, podView} from './pods.js'
 export {dutiesOf, judgeNode} from './nodes.js'
