@@ -72,12 +72,14 @@ describe('NodeAccess', {timeout: 60000}, (): void => {
                 connectionCount++
                 client.on('session', (accept): void => void accept().on('exec', (acceptExec, _reject, {command}): void => {
                     const channel: ServerChannel = acceptExec()
-                    const child = spawn('sh', ['-c', command])
+                    //A group of its own: where the shell starts the command as a process beside it, ending the shell alone
+                    //leaves the command running, and the tests never end
+                    const child = spawn('sh', ['-c', command], {detached: true})
                     mostRunning = Math.max(mostRunning, ++running)
                     channel.on('error', (): void => undefined).pipe(child.stdin.on('error', (): void => undefined))
                     //No faster than it is read
                     child.stdout.pipe(channel, {end: false})
-                    channel.on('close', (): unknown => child.kill())
+                    channel.on('close', (): unknown => child.exitCode === null && child.signalCode === null && process.kill(-child.pid!))
                     child.stderr.on('data', (data: Buffer): unknown => channel.stderr.write(data))
                     child.on('close', (code: number | null): void => {
                         running--
@@ -203,9 +205,11 @@ describe('NodeAccess', {timeout: 60000}, (): void => {
     })
 
     it('reports a lost connection, then connects again', async (): Promise<void> => {
-        const running: Promise<string> = guest.run('node1', 'sleep 3')
-        setTimeout((): void => connections.forEach((connection: Connection): unknown => connection.end()), 300)
-        await assert.rejects(running, /the connection was lost/)
+        const command: Promise<string> = guest.run('node1', 'sleep 3')
+        const lost: Promise<void> = assert.rejects(command, /the connection was lost/)
+        while (running === 0) await sleep(20)
+        connections.forEach((connection: Connection): unknown => connection.end())
+        await lost
         assert.strictEqual(await guest.run('node1', 'echo back'), 'back\n')
     })
 

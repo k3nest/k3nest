@@ -171,11 +171,18 @@ if (process.argv[1] === PROGRAM) {
     process.send!({port: ui.port, controlPort: controlPort})
 }
 
+/**
+ * A free port below those that a system gives out by itself, from 32768 on in Linux: one of those may be given out again
+ * before the supervisor listens on it, even to the UI of the same supervisor (seen)
+ */
 async function freePort(): Promise<number> {
     const {createServer} = await import('node:net')
-    const server = createServer().listen(0, '127.0.0.1')
-    await once(server, 'listening')
-    const {port} = server.address() as { port: number }
-    server.close()
-    return port
+    for (; ;) {
+        const port: number = 20000 + Math.floor(Math.random() * 12000)
+        const server = createServer().listen(port, '127.0.0.1')
+        if (!await once(server, 'listening').then((): boolean => true, (): boolean => false)) continue
+        server.close()
+        await once(server, 'close')
+        return port
+    }
 }
