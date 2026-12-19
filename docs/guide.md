@@ -167,9 +167,13 @@ and disable accounts and set passwords on the LDAP server, and assign permission
 role cannot sign in. If an account is deleted or disabled on the server, its open sessions end within five minutes. Changing a password does not end
 any session.
 
-At first, no account has a role. Run `docker exec k3nest k3nest admin link`, open the link, choose **Emergency sign-in**, and appoint an administrator
-on the **Users and permissions** page. While the LDAP server cannot be reached, nobody can sign in with an account, but open sessions continue and
-one-time links still work. With `ldap://` and without `LDAP_START_TLS`, passwords are sent unencrypted.
+With `LDAP_ADMIN_FILTER`, your LDAP server determines who is an administrator. Accounts that match the filter need no role in K3Nest, and their role
+cannot be changed in K3Nest. Once an account no longer matches, it loses the role and its sessions end within five minutes. A role assigned in K3Nest
+before is not restored and has to be assigned again.
+
+Without `LDAP_ADMIN_FILTER`, no account has a role at first. Run `docker exec k3nest k3nest admin link`, open the link, choose **Emergency sign-in**,
+and appoint an administrator on the **Users and permissions** page. While the LDAP server cannot be reached, nobody can sign in with an account, but
+open sessions continue and one-time links still work. With `ldap://` and without `LDAP_START_TLS`, passwords are sent unencrypted.
 
 With Active Directory, `LDAP_BIND_DN` can also have the form `name@example.com`. With `LDAP_USER_ATTRIBUTE=userPrincipalName`, people sign in with names
 of this form. Active Directory usually rejects passwords sent without encryption, so use `ldaps://` or `LDAP_START_TLS=1`.

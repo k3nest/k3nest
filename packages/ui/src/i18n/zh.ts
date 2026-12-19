@@ -301,7 +301,7 @@ export const zh: Messages = {
         add: '创建用户', create: '创建', addOutside: '添加用户', addGo: '添加', added: (name: string) => `用户 ${name} 已添加`, none: '尚无用户',
         nameNote: '可包含中文、字母、数字和 . _ - @，须以中文、字母或数字开头。字母统一保存为小写，创建后无法更改。', displayName: '显示名称', displayNameNote: '可选', password: '初始密码', passwordNote: '至少 15 个字符，该用户首次登录时须修改密码',
         find: '查找账号', findNote: '输入用户名或显示名称的一部分，最多显示 20 个匹配的账号', nobody: '未找到匹配的账号', allKnown: '已找到的账号均已添加，可输入更完整的名称继续查找', other: '重新选择',
-        role: '角色', namespaces: '可修改的命名空间', everywhere: '全部', nowhere: '未指定', self: '当前账号', without: '未分配权限', gone: '该命名空间不存在', noNamespaces: '没有可供选择的命名空间', unreadable: '当前无法读取集群的命名空间',
+        role: '角色', namespaces: '可修改的命名空间', everywhere: '全部', nowhere: '未指定', self: '当前账号', byFilter: (role: string) => `${role}（由 LDAP 指定）`, without: '未分配权限', gone: '该命名空间不存在', noNamespaces: '没有可供选择的命名空间', unreadable: '当前无法读取集群的命名空间',
         roleNote: {viewer: '可查看所有命名空间，不含 Secret 的内容。', operator: '可查看所有命名空间，但仅可查看指定命名空间中的 Secret 内容；可修改指定的命名空间，并可启动节点和查看节点日志。', administrator: '可执行任何操作，包括管理节点和用户。'} as Record<Role, string>,
         namespacesNote: '可修改所选命名空间中的工作负载、Service、配置和存储卷声明等资源，并可查看和修改其中的 Secret。所选命名空间如尚未设置容器组安全限制，将自动设为“基线”，不允许使用特权容器或挂载节点目录。',
         changeOf: (name: string) => `更改 ${name} 的权限`, save: '保存', changed: (name: string) => `${name} 的权限已更改`, changeText: '保存后，该用户的所有会话将结束，须重新登录，该账号的 AI 工具令牌随之适用新权限。该用户已创建的 kubeconfig 和其他账号的令牌不受影响，如需收回，请在“连接凭据”中吊销。',

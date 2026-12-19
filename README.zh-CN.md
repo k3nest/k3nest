@@ -242,10 +242,11 @@ docker run -d --name k3nest … \
 | `LDAP_BIND_PASSWORD` | | 直接指定上述密码，与 `LDAP_BIND_PASSWORD_FILE` 二选一 |
 | `LDAP_USER_ATTRIBUTE` | `sAMAccountName` 或 `uid` | 用作登录名的属性 |
 | `LDAP_USER_FILTER` | `(objectClass=person)` | 可登录账号的筛选条件 |
+| `LDAP_ADMIN_FILTER` | | 管理员账号的筛选条件，例如 `(memberOf=cn=admins,ou=groups,dc=example,dc=com)`。须同时符合 `LDAP_USER_FILTER`。 |
 | `LDAP_START_TLS` | `0` | 设为 `1` 时，在 `ldap://` 连接上启用 TLS |
 | `LDAP_CA_FILE` | 系统信任的 CA | 用于验证服务器证书的 CA 证书在容器中的路径，PEM 格式 |
 
-LDAP 账号初始没有角色，因此无法登录。首次使用时执行 `docker exec k3nest k3nest admin link`，打开生成的一次性链接，选择“应急登录”，并在“用户与权限”中指定管理员。
+符合 `LDAP_ADMIN_FILTER` 的账号以管理员身份登录，其他账号由管理员在“用户与权限”中分配角色，未分配角色的账号无法登录。未设置 `LDAP_ADMIN_FILTER` 时，所有账号初始均没有角色：请执行 `docker exec k3nest k3nest admin link`，打开生成的一次性链接，选择“应急登录”，并指定管理员。
 
 ## 使用 Docker Compose
 

@@ -14,6 +14,11 @@ import {writeDurably} from '../lib/durableFile.js'
 export interface RightsRecord extends Access {
     readonly name: string
     readonly displayName: string
+    /**
+     * An administrator because the LDAP server outside says so (LDAP_ADMIN_FILTER), and only as long as it does: see
+     * OutsideAccounts.settle()
+     */
+    readonly byFilter?: true
 }
 
 /**

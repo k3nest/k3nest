@@ -239,6 +239,58 @@ describe('The users', {timeout: 60000}, (): void => {
             assert.deepStrictEqual((await (await signedIn('liu')).send('/api/session')).body.data.identity.namespaces, ['shop'])
         })
 
+        it('are administrators where the filter for them says so, and only as long as it does', async (): Promise<void> => {
+            const title = (uid: string, operation: 'add' | 'delete'): Promise<unknown> => client.modify(`uid=${uid},ou=people,${BASE}`, {operation: operation, attribute: 'title', ...operation === 'add' ? {values: 'admin'} : {}})
+            for (const uid of ['chen', 'sun']) {
+                await make(uid)
+                await title(uid, 'add')
+            }
+            await client.modify(`uid=sun,ou=people,${BASE}`, {operation: 'replace', attribute: 'pwdAccountLockedTime', values: '000001010000Z'})
+            ui = await SupervisorProcess.start({env: env({LDAP_ADMIN_FILTER: '(title=admin)'})})
+            assert.strictEqual((await ui.browser().send('/api/setup')).body.data.state, 'ready', 'the form has to be there for the first one')
+            assert.deepStrictEqual(await enter('liu'), [403, 'E_NO_ACCESS'])
+            assert.deepStrictEqual(await enter('chen', 'wrong'), [403, 'E_CREDENTIALS'])
+            assert.deepStrictEqual(await enter('sun'), [403, 'E_CREDENTIALS'], 'a locked account, though it matches')
+            const chen: Browser = await signedIn('chen')
+            assert.deepStrictEqual((({role, emergency}): unknown[] => [role, emergency])((await chen.send('/api/session')).body.data.identity), ['administrator', false])
+            const link: Browser = await emergency()
+            const {id, access, byFilter} = await userOf(link, 'chen')
+            assert.deepStrictEqual([access, byFilter], [{role: 'administrator', namespaces: []}, true])
+            //Nobody changes here what the server says, but a program can act for the account as for any other
+            assert.deepStrictEqual(await codes(link.send(`/api/users/${id}/access`, {method: 'PUT', body: {role: 'viewer'}})), [409, 'E_ROLE_OUTSIDE'])
+            assert.deepStrictEqual(await codes(link.send(`/api/users/${id}`, {method: 'DELETE'})), [409, 'E_ROLE_OUTSIDE'])
+            assert.match((await ui.call('accessTokens', 'make', {purpose: 'a program', account: id, days: 30}, 'chen')).secret, /^k3nest_/)
+            assert.strictEqual((await chen.send('/api/session')).status, 200)
+            //What was given here before is replaced, and does not come back
+            await link.send('/api/users', {method: 'POST', body: {name: 'liu', role: 'viewer'}})
+            await title('liu', 'add')
+            const liu: Browser = await signedIn('liu')
+            assert.strictEqual((await liu.send('/api/session')).body.data.identity.role, 'administrator')
+            await title('liu', 'delete')
+            await title('chen', 'delete')
+            //As who is signed in is asked for again every few minutes
+            assert.strictEqual(await ui.call('accounts', 'identity', id) ?? undefined, undefined)
+            assert.deepStrictEqual(await codes(chen.send('/api/session')), [401, 'E_SIGN_IN'])
+            assert.deepStrictEqual((await viewOf(link)).users, [])
+            assert.deepStrictEqual(await codes(liu.send('/api/session')), [401, 'E_SIGN_IN'])
+            for (const name of ['chen', 'liu']) assert.deepStrictEqual(await enter(name), [403, 'E_NO_ACCESS'], name)
+        })
+
+        it('are no administrators any more once the filter is not set', async (): Promise<void> => {
+            await make('qian', {cn: 'boss'})
+            ui = await SupervisorProcess.start({env: env({LDAP_ADMIN_FILTER: '(cn=boss)'})})
+            await signedIn('qian')
+            await ui.stop(true)
+            ui = await SupervisorProcess.start({env: env(), storage: ui.storage})
+            assert.strictEqual((await ui.browser().send('/api/setup')).body.data.state, 'noAdministrator')
+            assert.deepStrictEqual(await enter('qian'), [403, 'E_NO_ACCESS'])
+            await ui.stop(true)
+            //With a mistake the server finds nobody, and says nothing
+            ui = await SupervisorProcess.start({env: env({LDAP_ADMIN_FILTER: '(cn=bos)'}), storage: ui.storage})
+            assert.deepStrictEqual(await enter('qian'), [403, 'E_NO_ACCESS'])
+            assert.match(ui.output, /LDAP_ADMIN_FILTER finds nobody/)
+        })
+
         it('are changed there, not here', async (): Promise<void> => {
             ui = await SupervisorProcess.start({env: env()})
             const link: Browser = await emergency()
@@ -309,6 +361,7 @@ describe('The users', {timeout: 60000}, (): void => {
                 [{LDAP_BIND_PASSWORD_FILE: '/run/secrets/ldap'}, /not both/],
                 [{LDAP_CA_FILE: '/nowhere.pem'}, /LDAP_CA_FILE.*ENOENT/],
                 [{LDAP_USER_FILTER: '(uid='}, /LDAP_USER_FILTER/],
+                [{LDAP_ADMIN_FILTER: '(uid='}, /LDAP_ADMIN_FILTER/],
                 [{LDAP_START_TLS: 'true'}, /LDAP_START_TLS/]
             ]
             for (const [changes, reason] of refused) assert.throws((): object => outsideOptions(env(changes)), reason)

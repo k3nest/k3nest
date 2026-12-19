@@ -215,13 +215,13 @@ export function UsersPage() {
     }, [])
     const outside: boolean = view?.mode === 'external'
     const columns: Column[] = useMemo(() => [{name: t.users.displayName}, {name: t.users.role}, {name: t.users.namespaces}], [t])
-    const rows: Row[] = useMemo(() => (view?.users ?? []).map(({id, name, displayName, access, self}: UserView): Row => ({
+    const rows: Row[] = useMemo(() => (view?.users ?? []).map(({id, name, displayName, access, byFilter, self}: UserView): Row => ({
         key: id, name, ...self ? {why: t.users.self} : access ? {} : {why: t.users.without},
-        cells: [displayName === name ? '' : displayName, access ? t.role[access.role] : '', access?.role === 'administrator' ? t.users.everywhere : access?.role === 'operator' ? format.list(access.namespaces) || t.users.nowhere : '']
+        cells: [displayName === name ? '' : displayName, access ? byFilter ? t.users.byFilter(t.role[access.role]) : t.role[access.role] : '', access?.role === 'administrator' ? t.users.everywhere : access?.role === 'operator' ? format.list(access.namespaces) || t.users.nowhere : '']
     })), [view, t, format])
     const acts = (row: Row): ReactNode => {
         const user: UserView = view!.users.find(({id}: UserView) => id === row.key)!
-        if (user.self) return null
+        if (user.self || user.byFilter) return null
         return (
             <>
                 <IconPush icon={ShieldCheck} size={15} label={t.users.changeOf(user.name)} onPress={() => setOpen({what: 'change', user})}/>

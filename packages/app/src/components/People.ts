@@ -242,9 +242,10 @@ export abstract class People extends Component {
      * Write down what somebody may do, and end the sessions with the former rights
      * @param person
      * @param access
+     * @param byFilter whether the directory gives it, and nobody here
      */
-    protected async give({id, name, displayName}: Person, access: Access): Promise<void> {
-        await this.rights.set(id, {name: name, displayName: displayName, role: access.role, namespaces: access.namespaces})
+    protected async give({id, name, displayName}: Person, access: Access, byFilter?: true): Promise<void> {
+        await this.rights.set(id, {name: name, displayName: displayName, role: access.role, namespaces: access.namespaces, ...byFilter ? {byFilter: byFilter} : {}})
         this.changed({id: id, name: name}, 'accessChanged')
     }
 

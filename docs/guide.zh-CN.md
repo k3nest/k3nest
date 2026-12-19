@@ -94,7 +94,9 @@ docker exec k3nest k3nest operation <id> cancel               # 或 continue、f
 
 各环境变量见 [README](../README.zh-CN.md#外部-ldap-服务器)。设置 `LDAP_URL` 后，使用该服务器（例如 OpenLDAP 或 Active Directory）中的账号，不再使用内置账号，两者不能同时使用。K3Nest 只读取账号和验证密码。创建、停用账号和设置密码须在该服务器上进行；账号在 K3Nest 中的权限仍在“用户与权限”页面分配，未分配角色的账号无法登录。在服务器上删除或停用账号后，已有的会话会在5 分钟内结束；修改密码不会结束会话。
 
-初始状态下所有账号都没有角色：请执行 `k3nest admin link`，通过链接应急登录，并在“用户与权限”页面指定管理员。LDAP 服务器无法访问时不能登录，但已有的会话继续有效，一次性链接也仍可使用。使用 `ldap://` 且未设置 `LDAP_START_TLS` 时，密码在网络中以明文传输。
+设置 `LDAP_ADMIN_FILTER` 后，由 LDAP 服务器决定哪些账号是管理员。符合该筛选条件的账号无需在 K3Nest 中分配角色，其角色也无法在 K3Nest 中更改。账号不再符合条件后，将失去管理员角色，已有的会话会在 5 分钟内结束；此前在 K3Nest 中为该账号分配的角色不会恢复，需要重新分配。
+
+未设置 `LDAP_ADMIN_FILTER` 时，初始状态下所有账号都没有角色：请执行 `k3nest admin link`，通过链接应急登录，并在“用户与权限”页面指定管理员。LDAP 服务器无法访问时不能登录，但已有的会话继续有效，一次性链接也仍可使用。使用 `ldap://` 且未设置 `LDAP_START_TLS` 时，密码在网络中以明文传输。
 
 使用 Active Directory 时，`LDAP_BIND_DN` 也可以是 `name@example.com` 的形式；设置 `LDAP_USER_ATTRIBUTE=userPrincipalName` 后，用户可以该形式的名称登录。Active Directory 通常不接受未加密的密码验证，请使用 `ldaps://` 或 `LDAP_START_TLS=1`。
 

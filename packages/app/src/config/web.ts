@@ -128,17 +128,19 @@ export function outsideOptions(env: Environment): object {
     if (!env.LDAP_BIND_DN !== !password) throw new SetupException('LDAP_BIND_DN and its password belong together: set both, or none')
     //Not taken for no: the passwords would go without encryption
     if (env.LDAP_START_TLS && !['0', '1'].includes(env.LDAP_START_TLS)) throw new SetupException('LDAP_START_TLS has to be 0 or 1')
-    if (env.LDAP_USER_FILTER) {
+    for (const option of ['LDAP_USER_FILTER', 'LDAP_ADMIN_FILTER']) {
+        const filter: string | undefined = env[option]
+        if (!filter) continue
         try {
-            Filter.parse(env.LDAP_USER_FILTER)
+            Filter.parse(filter)
         } catch (error) {
-            throw new SetupException('LDAP_USER_FILTER: {reason}', {reason: (error as Error).message})
+            throw new SetupException('{option}: {reason}', {option: option, reason: (error as Error).message})
         }
     }
     return {
         servers: servers,
         base: env.LDAP_BASE_DN,
-        ...given({bindDN: env.LDAP_BIND_DN, bindPassword: password, nameAttribute: env.LDAP_USER_ATTRIBUTE, filter: env.LDAP_USER_FILTER}),
+        ...given({bindDN: env.LDAP_BIND_DN, bindPassword: password, nameAttribute: env.LDAP_USER_ATTRIBUTE, filter: env.LDAP_USER_FILTER, adminFilter: env.LDAP_ADMIN_FILTER}),
         startTLS: env.LDAP_START_TLS === '1',
         ...env.LDAP_CA_FILE ? {authority: contentOf('LDAP_CA_FILE', env.LDAP_CA_FILE)} : {}
     }

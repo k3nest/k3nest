@@ -255,6 +255,10 @@ export interface UserView {
      */
     access?: Access
     /**
+     * The LDAP server outside says that this is an administrator: nothing to change here
+     */
+    byFilter?: true
+    /**
      * Who asks
      */
     self?: true
@@ -343,6 +347,7 @@ export type AccessCode =
     | 'E_DIRECTORY_PASSWORD'
     /** 409: the accounts of an LDAP server outside are changed there */
     | 'E_DIRECTORY_OUTSIDE'
+    | 'E_ROLE_OUTSIDE'
     /** 429: {seconds} */
     | 'E_TOO_MANY_ATTEMPTS'
     /** 429 */

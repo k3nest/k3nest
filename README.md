@@ -270,11 +270,13 @@ docker run -d --name k3nest … \
 | `LDAP_BIND_PASSWORD` | | Password of `LDAP_BIND_DN`. Set either this or `LDAP_BIND_PASSWORD_FILE`, not both |
 | `LDAP_USER_ATTRIBUTE` | `sAMAccountName` or `uid` | Attribute with the name people sign in with |
 | `LDAP_USER_FILTER` | `(objectClass=person)` | Filter for the accounts that can sign in |
+| `LDAP_ADMIN_FILTER` | | Filter for the accounts that are administrators, such as `(memberOf=cn=admins,ou=groups,dc=example,dc=com)`. They must also match `LDAP_USER_FILTER` |
 | `LDAP_START_TLS` | `0` | `1` encrypts `ldap://` connections with StartTLS |
 | `LDAP_CA_FILE` | The CAs of the system | Path in the container of the CA certificate used to verify the server, in PEM format |
 
-LDAP accounts have no role at first, so nobody can sign in yet. Run `docker exec k3nest k3nest admin link`, open the link it prints, choose
-**Emergency sign-in**, and make one of the accounts an administrator under **Users and permissions**.
+Accounts that match `LDAP_ADMIN_FILTER` sign in as administrators. Administrators assign roles to all other accounts under **Users and permissions**; an account
+without a role cannot sign in. Without `LDAP_ADMIN_FILTER`, no account has a role at first: run `docker exec k3nest k3nest admin link`, open the link it
+prints, choose **Emergency sign-in**, and make one of the accounts an administrator.
 
 ## Docker Compose
 

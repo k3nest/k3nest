@@ -1,7 +1,7 @@
 import {DTO} from 'lakutata'
 import {Configurable} from 'lakutata/decorator/di'
 import {type AuthenticationResult, createLDAPClient, type Entry, Filter, guidToString, LDAPInvalidCredentialsException, type LDAPPool, parseUserAccountControl} from '@lakutata/ldap-engine'
-import type {AccessCode, AccountsMode, FoundUser, Identity, NewUser, SetupView, UserView} from 'shared/access'
+import type {Access, AccessCode, AccountsMode, FoundUser, Identity, NewUser, SetupView, UserView} from 'shared/access'
 import {AccessException} from '../exceptions/AccessException.js'
 import {complain} from '../lib/complain.js'
 import {type Check, People, type Person, type Vouched} from './People.js'
@@ -46,7 +46,8 @@ const TOLD: Readonly<Record<string, AccessCode>> = {passwordExpired: 'E_DIRECTOR
 /**
  * The people of an LDAP server outside, such as OpenLDAP or Active Directory, set by the environment of the container (user's
  * decision, 2026-12-16). k3nest reads there and checks passwords, and changes nothing: accounts are made, changed and removed in
- * the tool of that server. Who of them may do what is kept by k3nest, and somebody without a role is not let in
+ * the tool of that server. Who of them may do what is kept by k3nest, and somebody without a role is not let in. Only who is an
+ * administrator may be left to that server, with a filter (user's wish, 2026-12-19)
  */
 export class OutsideAccounts extends People {
     public readonly mode: AccountsMode = 'external'
@@ -85,6 +86,12 @@ export class OutsideAccounts extends People {
     @Configurable(DTO.String())
     protected readonly filter: string = '(objectClass=person)'
 
+    /**
+     * Which of them are administrators, without anybody giving them the role
+     */
+    @Configurable(DTO.String())
+    protected readonly adminFilter: string | undefined
+
     @Configurable(DTO.Boolean())
     protected readonly startTLS: boolean = false
 
@@ -104,8 +111,11 @@ export class OutsideAccounts extends People {
 
     #who: Filter
 
+    #admins: Filter | undefined
+
     protected async init(): Promise<void> {
         this.#who = Filter.parse(this.filter)
+        this.#admins = this.adminFilter ? Filter.parse(this.adminFilter) : undefined
         //It connects once somebody asks
         this.#client = createLDAPClient({
             url: [...this.servers],
@@ -124,6 +134,11 @@ export class OutsideAccounts extends People {
         const servers: string = this.servers.join(', ')
         if (!this.startTLS && this.servers.some((url: string): boolean => url.startsWith('ldap:'))) this.log.warn('The passwords go to the LDAP server without encryption: use ldaps:// or LDAP_START_TLS=1 where it has TLS')
         await this.ask(this.#client.search(this.base, {scope: 'base', attributes: ['objectClass'], sizeLimit: 1})).then((): void => this.log.info('The accounts are those of %s', servers), (): void => undefined)
+        if (!this.#admins) return
+        //A filter with a mistake is no error for the server: it finds nobody
+        await this.ask(this.#client.search(this.base, {filter: Filter.and(this.#who, this.#admins), attributes: this.attributes, sizeLimit: 1})).then(({entries}): void => {
+            if (!entries.length) this.log.warn('LDAP_ADMIN_FILTER finds nobody who could be an administrator')
+        }, (): void => undefined)
     }
 
     protected async destroy(): Promise<void> {
@@ -139,19 +154,23 @@ export class OutsideAccounts extends People {
 
     public async state(): Promise<SetupView['state']> {
         if (!this.rights.available) return 'accountsUnavailable'
-        return (await this.administrators()).length ? 'ready' : 'noAdministrator'
+        //Who they are is seen when they sign in. Nothing is asked for it, as anybody can have this answered
+        return this.#admins || (await this.administrators()).length ? 'ready' : 'noAdministrator'
     }
 
     public async administrators(): Promise<string[]> {
-        return this.rights.all().filter(([, {role}]: [string, RightsRecord]): boolean => role === 'administrator').map(([, {name}]: [string, RightsRecord]): string => name).sort()
+        //One by a filter that is not set any more is none, though nobody has taken the record away yet
+        return this.rights.all().filter(([, {role, byFilter}]: [string, RightsRecord]): boolean => role === 'administrator' && (!byFilter || !!this.#admins)).map(([, {name}]: [string, RightsRecord]): string => name).sort()
     }
 
     /**
      * Who was given something. All the others of the directory may be thousands: they are looked for by name
      */
     public async users(): Promise<UserView[]> {
+        //Who is no administrator any more there is none here either. A server that does not answer changes nothing
+        await Promise.all(this.rights.all().filter(([, {byFilter}]: [string, RightsRecord]): boolean => !!byFilter).map(([id]: [string, RightsRecord]): Promise<unknown> => this.identity(id).catch((): void => undefined)))
         return this.rights.all()
-            .map(([id, {name, displayName, role, namespaces}]: [string, RightsRecord]): UserView => ({id: id, name: name, displayName: displayName, access: {role: role, namespaces: namespaces}}))
+            .map(([id, {name, displayName, role, namespaces, byFilter}]: [string, RightsRecord]): UserView => ({id: id, name: name, displayName: displayName, access: {role: role, namespaces: namespaces}, ...byFilter ? {byFilter: byFilter} : {}}))
             .sort((one: UserView, other: UserView): number => one.name.localeCompare(other.name))
     }
 
@@ -163,8 +182,51 @@ export class OutsideAccounts extends People {
         return entries.map((entry: Entry): Person | undefined => this.personIn(entry)).filter((person: Person | undefined): person is Person => !!person)
     }
 
+    public async setAccess(id: string, access: Access, signal?: AbortSignal): Promise<void> {
+        if (this.rights.of(id)?.byFilter) throw new AccessException('E_ROLE_OUTSIDE')
+        return super.setAccess(id, access, signal)
+    }
+
+    /**
+     * Somebody as they are now, administrator or not any more as the directory says
+     * @param id
+     */
+    public async identity(id: string): Promise<Identity | undefined> {
+        const person: Person | undefined = await this.person(id)
+        await this.settle(id, person)
+        return person && this.identityOf(person)
+    }
+
+    /**
+     * Keep the record of somebody as LDAP_ADMIN_FILTER has it now: who matches it is an administrator, whatever was given here
+     * before, and who does not any more has nothing left. It is a record like any other, as the list of the users and the tokens of
+     * their programs go by it
+     * @param id
+     * @param person undefined when the account is gone or disabled
+     */
+    protected async settle(id: string, person: Person | undefined): Promise<void> {
+        const matches: boolean = !!person && await this.isAdministrator(person)
+        if (matches === !!this.rights.of(id)?.byFilter) return
+        await this.inTurn(async (): Promise<void> => {
+            const record: RightsRecord | undefined = this.rights.of(id)
+            if (matches === !!record?.byFilter) return
+            if (matches) return this.give(person!, {role: 'administrator', namespaces: []}, true)
+            await this.rights.set(id, undefined)
+            this.changed({id: id, name: record!.name}, 'accessChanged')
+        })
+    }
+
+    /**
+     * The server decides, never this side: what a filter asks for, such as memberOf, may be made by the server for the question only
+     */
+    protected async isAdministrator({id, name}: Person): Promise<boolean> {
+        if (!this.#admins) return false
+        const {entries} = await this.ask(this.#client.search(this.base, {filter: Filter.and(this.#admins, this.filterOf(name)), attributes: this.attributes, sizeLimit: 2}))
+        return entries.some((entry: Entry): boolean => this.personIn(entry)?.id === id)
+    }
+
     protected async hasAdministratorBeside(id: string): Promise<boolean> {
-        return this.rights.all().some(([other, {role}]: [string, RightsRecord]): boolean => other !== id && role === 'administrator')
+        return !!this.#admins || this.rights.all().some(([other, {role}]: [string, RightsRecord]): boolean => other !== id && role === 'administrator')
     }
 
     public async add({name: typed, role, namespaces}: NewUser, signal?: AbortSignal): Promise<Person> {
@@ -185,6 +247,7 @@ export class OutsideAccounts extends People {
             this.checkOrder(signal)
             const record: RightsRecord | undefined = this.rights.of(id)
             if (!record) throw new AccessException('E_USER_UNKNOWN')
+            if (record.byFilter) throw new AccessException('E_ROLE_OUTSIDE')
             await this.keepAdministrator(id)
             await this.rights.set(id, undefined)
             this.changed({id: id, name: record.name}, 'accessChanged')
@@ -231,6 +294,7 @@ export class OutsideAccounts extends People {
         //It is right, but was given by somebody else: it is changed there, as k3nest cannot
         if (result.mustChangePassword) return {ok: false, name: name, reason: 'mustChangePassword', code: 'E_DIRECTORY_PASSWORD'}
         await this.renamed(person)
+        await this.settle(person.id, person)
         return {ok: true, person: person, mustChangePassword: false}
     }
 

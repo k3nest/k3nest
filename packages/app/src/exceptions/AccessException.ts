@@ -29,6 +29,7 @@ const REFUSALS: Readonly<Record<AccessCode, [status: number, message: string]>> 
     E_DIRECTORY_PASSWORD: [403, 'The password has expired or has to be changed, in the LDAP server'],
     E_DIRECTORY_OUTSIDE: [409, 'The accounts are in an LDAP server outside, and are changed there'],
     E_TOO_MANY_ATTEMPTS: [429, 'Too many wrong passwords. Wait {seconds} s, or make a link: k3nest admin link'],
+    E_ROLE_OUTSIDE: [409, 'The LDAP server outside says that this is an administrator'],
     E_LIMIT: [429, 'Too much at once'],
     E_BUSY_SIGN_IN: [503, 'Too many passwords are being checked'],
     E_ACCOUNTS: [503, 'The accounts cannot be read or written, see the log of the container']
