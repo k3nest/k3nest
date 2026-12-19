@@ -3,8 +3,9 @@
 #   npx lakutata version 0.1.0 --git      # or major, minor, patch: gives all packages the version, commits it and tags it v0.1.0
 #   git push origin main v0.1.0
 #
-# The image gets the version as its tag, and latest unless it is a prerelease (0.1.0-beta.0). Started by hand on a branch
-# (Actions, Release, Run workflow), it runs the tests and builds and tries both images, and publishes nothing.
+# The tag has to name the version of the packages, and its commit has to be on main. The image gets the version as its tag,
+# and latest unless it is a prerelease (0.1.0-beta.0). Started by hand on a branch (Actions, Release, Run workflow), it runs
+# the tests and builds and tries both images, and publishes nothing.
 #
 # Nothing is published unless the x86_64 image has made a cluster of one node here. That is a check of the release: where
 # K3Nest is deployed, it makes no node by itself.
@@ -37,6 +38,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # All commits, to see whether main has the one of the tag
+          fetch-depth: 0
+      - name: The tag, which has to be on main
+        if: github.ref_type == 'tag'
+        run: |
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::The commit of $GITHUB_REF_NAME is not on main: nothing is published"
+            exit 1
+          fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
