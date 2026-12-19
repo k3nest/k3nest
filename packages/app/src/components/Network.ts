@@ -262,6 +262,8 @@ export class Network extends Component {
      * answers no ping
      */
     public async isTaken(address: string, {interface: name}: LanInterface): Promise<boolean> {
+        //What is remembered of a device that has just been switched off would still count for some seconds
+        await succeeds('ip', ['neigh', 'del', address, 'dev', name])
         await succeeds('ping', ['-c', '1', '-W', '1', '-I', name, address])
         const neighbours = JSON.parse(await run('ip', ['-j', 'neigh', 'show', address, 'dev', name]) || '[]') as { lladdr?: string, state?: string[] }[]
         return neighbours.some(({lladdr, state}): boolean => !!lladdr && !state?.includes('FAILED'))
