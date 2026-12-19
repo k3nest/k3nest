@@ -105,7 +105,10 @@ jobs:
           timeout 60 sh -c 'until docker exec cluster k3nest node list; do sleep 2; done'
           docker logs cluster 2>&1 | grep 'Guests: x86_64 on a x86_64 host, KVM'
           timeout 900 docker exec cluster k3nest node add --role server --yes
-          docker exec cluster k3nest-ssh 1 'sudo k3s kubectl -n kube-system rollout status deployment/coredns --timeout=300s && sudo k3s kubectl get nodes,pods -A -o wide'
+          # A node is ready before k3s has made the Deployment
+          docker exec cluster k3nest-ssh 1 'sudo k3s kubectl -n kube-system wait --for=create deployment/coredns --timeout=120s'
+          docker exec cluster k3nest-ssh 1 'sudo k3s kubectl -n kube-system rollout status deployment/coredns --timeout=300s'
+          docker exec cluster k3nest-ssh 1 'sudo k3s kubectl get nodes,pods -A -o wide'
           docker stop cluster
           test "$(docker inspect --format '{{.State.ExitCode}}' cluster)" = 0
       - name: Push, without a tag yet
