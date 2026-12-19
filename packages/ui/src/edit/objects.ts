@@ -60,7 +60,7 @@ export const bare = <T extends { origin?: unknown }>(list: readonly T[]): Omit<T
 
 export type Part = 'basic' | 'containers' | 'storage' | 'advanced' | 'network'
 
-export type Problem = 'required' | 'name' | 'port' | 'quantity' | 'variable' | 'twice' | 'mount' | 'number' | 'share' | 'host' | 'path' | 'nodePort' | 'unknownService' | 'noMount' | 'selector' | 'unportable' | 'call' | 'either'
+export type Problem = 'required' | 'name' | 'port' | 'quantity' | 'variable' | 'twice' | 'mount' | 'number' | 'share' | 'host' | 'path' | 'nodePort' | 'unknownService' | 'noMount' | 'selector' | 'unportable' | 'call' | 'either' | 'loop'
 
 /**
  * A problem of a field: <part>|<which one>|<field>

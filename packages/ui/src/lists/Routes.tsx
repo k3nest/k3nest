@@ -8,6 +8,7 @@ import {keyOfKind, KINDS, pathOfKind, ROUTES} from '../data/kinds'
 import type {ListState} from '../data/list'
 import {useList} from '../data/store'
 import {useWords} from '../i18n'
+import {redirectsTo} from '../edit/routes'
 import {isOfTraefik, useDoors, useGatewayClasses, useGateways} from '../network/asking'
 import {EmptyState} from '../overview/Empty'
 import {objectHref} from '../shell/nav'
@@ -68,7 +69,7 @@ export function Routes({namespace, judged, tools}: { namespace: string, judged: 
         return {
             key: `${kind}/${metadata.name}`, uid: metadata.uid, name: metadata.name, namespace: metadata.namespace, labels: metadata.labels, at: metadata.creationTimestamp, href: objectHref(keyOfKind(ROUTES[kind]), metadata.namespace, metadata.name),
             ...said ? {mark: said.mark, ...said.why ? {why: said.why} : {}} : {},
-            cells: [t.route.short[kind], hosts.join(', '), https, [...new Set(parents.map(({name}: Parent) => name))].join(', '), [...new Set(backends)].join(', ')]
+            cells: [t.route.short[kind], hosts.join(', '), https, [...new Set(parents.map(({name}: Parent) => name))].join(', '), [...new Set([...backends, ...kind === 'HTTPRoute' ? redirectsTo({spec}).map(t.route.sendsTo) : []])].join(', ')]
         }
     })}), [...lists.map(({items}: ListState) => items), judged, gateways, classes, doors.TCPRoute, doors.UDPRoute, t]) // eslint-disable-line react-hooks/exhaustive-deps
     const selectors: ReactNode = <Selectors example="metadata.name=example"/>

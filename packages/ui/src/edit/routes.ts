@@ -28,10 +28,23 @@ export interface RawBackend {
     filters?: object[]
 }
 
+interface RawRedirect {
+    scheme?: string
+    hostname?: string
+    port?: number
+    statusCode?: number
+    path?: object
+}
+
+interface RawFilter {
+    type?: string
+    requestRedirect?: RawRedirect
+}
+
 interface RawRule {
     matches?: RawMatch[]
     backendRefs?: RawBackend[]
-    filters?: object[]
+    filters?: RawFilter[]
 }
 
 interface RawParent {
@@ -71,9 +84,30 @@ export interface BackendEntry {
     origin?: RawBackend
 }
 
+/**
+ * Where a rule sends the browser, in place of passing the request on to a backend. The path stays as it was asked for
+ */
+export interface RedirectEntry {
+    host: string
+    /**
+     * Empty: that of the request. Behind a proxy that ends the encryption this is always http, so it is not offered for a new one
+     */
+    scheme: string
+    /**
+     * Empty: the usual one of the scheme
+     */
+    port: string
+    status: string
+    origin?: RawRedirect
+}
+
 export interface RouteRuleEntry {
     matches: MatchEntry[]
     backends: BackendEntry[]
+    /**
+     * Where it is there, the rule has no backends. Those of the draft are kept for who changes their mind
+     */
+    redirect?: RedirectEntry
     origin?: RawRule
 }
 
@@ -107,6 +141,13 @@ export interface RouteEntry {
 
 export const PATH_TYPES: readonly string[] = ['PathPrefix', 'Exact', 'RegularExpression']
 
+export const SCHEMES: readonly string[] = ['https', 'http']
+
+/**
+ * For good, which browsers remember, or for now. Every Gateway knows these two
+ */
+export const REDIRECT_CODES: readonly string[] = ['301', '302']
+
 export const CALL_TYPES: readonly string[] = ['Exact', 'RegularExpression']
 
 /**
@@ -131,8 +172,24 @@ const anyMatch = (kind: RouteKind): MatchEntry => kind === 'HTTPRoute' ? {path: 
 
 const backendDraft = (origin: RawBackend): BackendEntry => ({service: origin.name, port: text(origin.port), weight: origin.weight === undefined || origin.weight === 1 ? '' : text(origin.weight), origin})
 
+const isRedirect = ({type}: RawFilter): boolean => type === 'RequestRedirect'
+
+//302 is what the API means where nothing is said
+const redirectDraft = (origin: RawRedirect): RedirectEntry => ({host: origin.hostname ?? '', scheme: origin.scheme ?? '', port: text(origin.port), status: text(origin.statusCode ?? 302), origin})
+
+/**
+ * What the rule redirects to, if that is what it does: only an HTTPRoute can
+ */
+const redirectOfRule = (kind: RouteKind, {filters, backendRefs}: RawRule): RawRedirect | undefined => kind === 'HTTPRoute' && !backendRefs?.length ? filters?.find(isRedirect)?.requestRedirect : undefined
+
 //A rule without a match is for everything
-const ruleDraft = (kind: RouteKind, origin: RawRule): RouteRuleEntry => ({matches: !hasMatches(kind) ? [] : origin.matches?.length ? origin.matches.map((match: RawMatch) => matchDraft(kind, match)) : [anyMatch(kind)], backends: (origin.backendRefs ?? []).map(backendDraft), origin})
+function ruleDraft(kind: RouteKind, origin: RawRule): RouteRuleEntry {
+    const redirect: RawRedirect | undefined = redirectOfRule(kind, origin)
+    return {
+        matches: !hasMatches(kind) ? [] : origin.matches?.length ? origin.matches.map((match: RawMatch) => matchDraft(kind, match)) : [anyMatch(kind)],
+        backends: (origin.backendRefs ?? []).map(backendDraft), ...redirect ? {redirect: redirectDraft(redirect)} : {}, origin
+    }
+}
 
 export const hostsOf = (hosts: string): string[] => hosts.split(/[\s,，]+/).map((host: string) => host.trim().toLowerCase()).filter(Boolean)
 
@@ -179,17 +236,39 @@ function backendOf(entry: BackendEntry): RawBackend {
     return having(origin, {name: service.trim(), port: numeric(port), weight: weight.trim() ? numeric(weight) : origin?.weight === 1 ? 1 : undefined}) as unknown as RawBackend
 }
 
+/**
+ * What only means something for a request that is passed on. The API refuses some of them beside a redirect
+ */
+const PASSING_ON: ReadonlySet<string | undefined> = new Set(['URLRewrite', 'RequestMirror', 'RequestHeaderModifier'])
+
+function redirectOf(entry: RedirectEntry): RawRedirect {
+    const {host, scheme, port, status, origin} = entry
+    if (origin && same(bare([redirectDraft(origin)]), bare([entry]))) return origin
+    return having(origin, {scheme: scheme || undefined, hostname: host.trim().toLowerCase() || undefined, port: numeric(port), statusCode: Number(status)}) ?? {}
+}
+
+/**
+ * The filters of a rule with its redirect, or without one. Others stay
+ */
+function filtersOf({redirect, origin}: RouteRuleEntry): RawFilter[] {
+    const before: RawFilter[] = origin?.filters ?? []
+    if (!redirect) return before.some(isRedirect) ? before.filter((one: RawFilter) => !isRedirect(one)) : before
+    const next: RawFilter = {type: 'RequestRedirect', requestRedirect: redirectOf(redirect)}
+    return before.some(isRedirect) ? before.map((one: RawFilter) => isRedirect(one) ? {...one, ...next} : one) : [...before.filter(({type}: RawFilter) => !PASSING_ON.has(type)), next]
+}
+
 function ruleOf(kind: RouteKind, entry: RouteRuleEntry): RawRule {
-    const {matches, backends, origin} = entry
+    const {matches, backends, redirect, origin} = entry
     const before: RouteRuleEntry | undefined = origin && ruleDraft(kind, origin)
     //With what the form does not show: two may differ only by a method or a header
     const kept: boolean = !!before && same(before.matches, matches)
-    const built: RawBackend[] = backends.map(backendOf)
-    if (origin && kept && same(built, origin.backendRefs ?? [])) return origin
+    const built: RawBackend[] = redirect ? [] : backends.map(backendOf)
+    const filters: RawFilter[] = filtersOf(entry)
+    if (origin && kept && same(built, origin.backendRefs ?? []) && same(filters, origin.filters ?? [])) return origin
     const next: RawMatch[] = matches.map((match: MatchEntry) => matchOf(kind, match))
     //An empty one says nothing: it is for everything, as no match at all is
     const all: boolean = !next.length || next.length === 1 && !Object.keys(next[0]).length
-    return having(origin, {matches: kept ? origin!.matches : all ? undefined : next, backendRefs: built.length ? built : undefined}) as RawRule
+    return having(origin, {matches: kept ? origin!.matches : all ? undefined : next, filters: filters.length ? filters : undefined, backendRefs: built.length ? built : undefined}) as RawRule
 }
 
 /**
@@ -242,6 +321,20 @@ const CALL: Readonly<Record<keyof Call, RegExp>> = {service: /^\.?[a-z_][a-z_0-9
 const isCall = ({service, method}: Call): boolean => (!service.trim() || CALL.service.test(service.trim())) && (!method.trim() || CALL.method.test(method.trim()))
 
 /**
+ * What is wrong with a redirect. To a host the route itself is for, the browser would come back again and again
+ * @param hosts those of the route
+ */
+function judgeRedirect({host, port, origin}: RedirectEntry, hosts: readonly string[], say: (field: string, problem: Problem) => void): void {
+    const wanted: string = host.trim().toLowerCase()
+    //Another path or port of the same host is a way one can go, which only YAML sets up
+    if (origin && (origin.hostname ?? '') === wanted && text(origin.port) === port) return
+    if (!wanted) say('to', 'required')
+    else if (wanted.startsWith('*') || !HOST.test(wanted)) say('to', 'host')
+    else if (hosts.includes(wanted)) say('to', 'loop')
+    else if (port.trim() && !isPort(port)) say('toPort', 'port')
+}
+
+/**
  * What is wrong with a route
  * @param services the names it can lead to
  */
@@ -255,15 +348,17 @@ export function judgeRoute(entry: RouteEntry, taken: readonly string[], services
     if (hasHosts(kind) && hostsOf(hosts).some((host: string) => !HOST.test(host))) say('hosts', 'host')
     if (kind === 'TLSRoute' && !hostsOf(hosts).length) say('hosts', 'required')
     if (!rules.length) say('rules', 'required')
-    rules.forEach(({matches, backends, origin: rule}: RouteRuleEntry, r: number) => {
+    rules.forEach(({matches, backends, redirect, origin: rule}: RouteRuleEntry, r: number) => {
         matches.forEach((match: MatchEntry, m: number) => {
             const {path, type, call} = match
             //Beside another one it would make that one needless
             if (call && matches.length > 1 && isForAll(match)) say(`match.${r}.${m}`, 'either')
             else if (type !== 'RegularExpression' && (call ? !isCall(call) : !path.trim().startsWith('/'))) say(`match.${r}.${m}`, call ? 'call' : 'path')
         })
-        //A rule that redirects needs none
-        if (!backends.length && !rule?.filters?.length) say(`rule.${r}`, 'required')
+        if (redirect) return judgeRedirect(redirect, hasHosts(kind) ? hostsOf(hosts) : [], (field: string, problem: Problem) => say(`${field}.${r}`, problem))
+        //One that had none, and no redirect either, may have a filter that answers by itself
+        const answers: boolean = !!rule?.filters?.length && !rule.backendRefs?.length && !redirectOfRule(kind, rule)
+        if (!backends.length && !answers) say(`rule.${r}`, 'required')
         backends.forEach(({service, port, weight, origin: was}: BackendEntry, b: number) => {
             if (was && same(bare([backendDraft(was)]), bare([{service, port, weight, origin: was}]))) return
             if (!services.has(service.trim())) say(`back.${r}.${b}`, service.trim() ? 'unknownService' : 'required')
@@ -276,6 +371,8 @@ export function judgeRoute(entry: RouteEntry, taken: readonly string[], services
 export const newMatch = anyMatch
 
 export const newRouteRule = (service: string = '', port: string = '', kind: RouteKind = 'HTTPRoute'): RouteRuleEntry => ({matches: hasMatches(kind) ? [anyMatch(kind)] : [], backends: [{service, port, weight: ''}]})
+
+export const newRedirect = (): RedirectEntry => ({host: '', scheme: 'https', port: '', status: '301'})
 
 export const emptyRoute = (kind: RouteKind = 'HTTPRoute', gateway: string = '', listener: string = ''): RouteEntry => ({key: newKey(), kind, name: '', gateway, listener, hosts: '', rules: [newRouteRule('', '', kind)]})
 
@@ -292,12 +389,22 @@ export function hiddenInRoute({spec = {}}: KubeObject, kind: RouteKind = 'HTTPRo
     if (hasHosts(kind) && parentRefs.some(({sectionName}: RawParent) => sectionName)) found.push('parentRefs.sectionName')
     if (!partner && parentRefs.some(({port}: RawParent) => port !== undefined)) found.push('parentRefs.port')
     for (const rule of rules) {
-        found.push(...Object.keys(rule).filter((name: string) => name !== 'matches' && name !== 'backendRefs').map((name: string) => `rules.${name}`))
+        const redirect: RawRedirect | undefined = redirectOfRule(kind, rule)
+        found.push(...Object.keys(rule).filter((name: string) => name !== 'matches' && name !== 'backendRefs' && (name !== 'filters' || !redirect || rule.filters!.length > 1)).map((name: string) => `rules.${name}`))
+        if (redirect?.path) found.push('rules.filters.requestRedirect.path')
         found.push(...(rule.matches ?? []).flatMap((match: RawMatch) => Object.keys(match).filter((name: string) => name !== shown)).map((name: string) => `rules.matches.${name}`))
         if (rule.backendRefs?.some(({filters}: RawBackend) => filters?.length)) found.push('rules.backendRefs.filters')
     }
     return [...new Set(found)]
 }
+
+/**
+ * Where the rules of a route redirect to, as one reads it. Nothing of those that only change to HTTPS
+ */
+export const redirectsTo = ({spec}: Partial<KubeObject>): string[] => ((spec?.rules ?? []) as RawRule[]).flatMap((rule: RawRule) => {
+    const {scheme, hostname, port} = redirectOfRule('HTTPRoute', rule) ?? {}
+    return hostname ? [`${scheme ? `${scheme}://` : ''}${hostname}${port ? `:${port}` : ''}`] : []
+})
 
 /**
  * Whether a route leads to one of some Services

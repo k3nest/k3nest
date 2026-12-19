@@ -177,6 +177,7 @@
 .servicePort,
 .match,
 .backend,
+.redirect,
 .path {
     display: grid;
     gap: 8px;
@@ -292,6 +293,10 @@
 
 .backend[data-shared] {
     grid-template-columns: minmax(0, 1.4fr) minmax(0, .8fr) minmax(0, .6fr) 28px;
+}
+
+.redirect {
+    grid-template-columns: 110px minmax(0, 1.6fr) 96px minmax(0, 1fr);
 }
 
 /* A field with proposals, as the other fields of a form: its name above it, what is to be said below */
@@ -654,5 +659,9 @@
 
     .match[data-call] > :first-child {
         grid-column: 1 / -1;
+    }
+
+    .redirect {
+        grid-template-columns: 110px minmax(0, 1fr);
     }
 }

@@ -185,7 +185,7 @@ function Form({kind, namespace, namespaces, base, partner, first: begun, carried
                     ) : isRouteKind(kind) ? (
                         <>
                             <Group title={t.route.way}><RouteGateway {...ofRoute} namespace={namespace}/>{hasHosts(kind) ? <RouteHosts {...ofRoute}/> : <RouteListener {...ofRoute}/>}<RouteHttps {...ofRoute} namespace={namespace} ways={ways}/></Group>
-                            <Group title={hasMatches(kind) ? t.entry.rules : t.service.backends} wide note={kind === 'HTTPRoute' ? t.route.rulesNote : kind === 'GRPCRoute' ? t.route.callsNote : undefined}><RouteRules {...ofRoute} namespace={namespace} services={named(services)} first={firstBackend} portsOf={portsOf}/></Group>
+                            <Group title={kind === 'HTTPRoute' ? t.route.rules : hasMatches(kind) ? t.entry.rules : t.service.backends} wide note={kind === 'HTTPRoute' ? t.route.rulesNote : kind === 'GRPCRoute' ? t.route.callsNote : undefined}><RouteRules {...ofRoute} namespace={namespace} services={named(services)} first={firstBackend} portsOf={portsOf} redirects/></Group>
                         </>
                     ) : (
                         <>

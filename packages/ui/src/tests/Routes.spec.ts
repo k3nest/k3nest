@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {describe, it} from 'node:test'
 import type {KubeObject, RouteKind} from 'shared/health'
-import {emptyRoute, hiddenInRoute, hostsOf, isNear, judgeRoute, newRouteRule, routeDraft, routeOf, routesTo, type RouteEntry} from '../edit/routes.ts'
+import {emptyRoute, hiddenInRoute, hostsOf, isNear, judgeRoute, newRedirect, newRouteRule, redirectsTo, routeDraft, routeOf, routesTo, type RedirectEntry, type RouteEntry} from '../edit/routes.ts'
 
 const read = (name: string, spec: object): KubeObject => ({apiVersion: 'gateway.networking.k8s.io/v1', kind: 'HTTPRoute', metadata: {name, namespace: 'shop', uid: name}, spec: {parentRefs: [{group: 'gateway.networking.k8s.io', kind: 'Gateway', name: 'web', namespace: 'traefik'}], ...spec}}) as unknown as KubeObject
 
@@ -40,6 +40,33 @@ describe('an HTTPRoute in its form', () => {
         const rich = after(RICH, ({rules}) => ({rules: rules.with(0, {...rules[0], matches: rules[0].matches.with(0, {...rules[0].matches[0], path: '/b'})})}))
         assert.deepEqual((rich.rules as { matches: object[], timeouts: object }[])[0].matches, [{path: {type: 'Exact', value: '/b'}, method: 'GET', headers: [{name: 'x', value: 'y'}]}, {headers: [{name: 'z', value: '1'}]}])
         assert.deepEqual([(rich.rules as { timeouts: object }[])[0].timeouts, (rich.rules as object[])[1]], [{request: '10s'}, {backendRefs: [to('web')]}])
+    })
+
+    it('sends to another address in place of a Service, and back', () => {
+        const rulesOf = (object: KubeObject): object[] => object.spec!.rules as object[]
+        const said = (entry: RouteEntry): Record<string, string> => {
+            const found: Record<string, string> = {}
+            judgeRoute(entry, [], new Set(['web', 'api']), (field, problem) => void (found[field] = problem))
+            return found
+        }
+        const apex: RouteEntry = {...emptyRoute('HTTPRoute', 'traefik/web'), name: 'to-www', hosts: 'shop.test', rules: [{...newRouteRule('web', '80'), redirect: {...newRedirect(), host: 'WWW.shop.test '}}]}
+        assert.deepEqual(rulesOf(routeOf(apex, 'shop')), [{matches: ALL, filters: [{type: 'RequestRedirect', requestRedirect: {scheme: 'https', hostname: 'www.shop.test', statusCode: 301}}]}])
+        assert.deepEqual(said(apex), {})
+        const to = (redirect: Partial<RedirectEntry>): Record<string, string> => said({...apex, rules: [{...apex.rules[0], redirect: {...newRedirect(), ...redirect}}]})
+        assert.deepEqual([to({}), to({host: '*.shop.test'}), to({host: 'Shop.test'}), to({host: 'a.test', port: '70000'}), to({host: 'a.test', port: '9443'})], [{'to.0': 'required'}, {'to.0': 'host'}, {'to.0': 'loop'}, {'toPort.0': 'port'}, {}])
+        //One that is there: only what was changed, and what the form does not know stays
+        const path = {type: 'ReplaceFullPath', replaceFullPath: '/new'}, header = {type: 'ResponseHeaderModifier', responseHeaderModifier: {set: [{name: 'a', value: 'b'}]}}
+        const moved: KubeObject = read('moved', {hostnames: ['old.test'], rules: [{matches: ALL, filters: [header, {type: 'RequestRedirect', requestRedirect: {hostname: 'new.test', path, statusCode: 308}}]}]})
+        const draft: RouteEntry = routeDraft(moved)
+        assert.deepEqual([draft.rules[0].redirect!.status, draft.rules[0].redirect!.scheme, routeOf(draft, 'shop'), said(draft)], ['308', '', moved, {}])
+        assert.deepEqual(hiddenInRoute(moved), ['rules.filters', 'rules.filters.requestRedirect.path'])
+        assert.deepEqual(rulesOf(routeOf({...draft, rules: [{...draft.rules[0], redirect: {...draft.rules[0].redirect!, host: 'newer.test'}}]}, 'shop')), [{matches: ALL, filters: [header, {type: 'RequestRedirect', requestRedirect: {hostname: 'newer.test', path, statusCode: 308}}]}])
+        assert.deepEqual(rulesOf(routeOf({...draft, rules: [{...draft.rules[0], redirect: undefined, backends: [{service: 'web', port: '80', weight: ''}]}]}, 'shop')), [{matches: ALL, filters: [header], backendRefs: [{name: 'web', port: 80}]}])
+        assert.deepEqual(said({...draft, rules: [{...draft.rules[0], redirect: undefined}]}), {'rule.0': 'required'})
+        //A redirect goes with nothing that is for a Service
+        const rewriting: KubeObject = read('rewriting', {rules: [{matches: ALL, filters: [{type: 'URLRewrite', urlRewrite: {}}, header], backendRefs: [{name: 'web', port: 80}]}]})
+        assert.deepEqual(rulesOf(routeOf({...routeDraft(rewriting), rules: [{...routeDraft(rewriting).rules[0], redirect: {...newRedirect(), host: 'a.test'}}]}, 'shop')), [{matches: ALL, filters: [header, {type: 'RequestRedirect', requestRedirect: {scheme: 'https', hostname: 'a.test', statusCode: 301}}]}])
+        assert.deepEqual([redirectsTo(routeOf(apex, 'shop')), redirectsTo(moved), redirectsTo(REDIRECT), redirectsTo(PLAIN)], [['https://www.shop.test'], ['new.test'], [], []])
     })
 
     it('goes to another Gateway without the listener of the one before, and leaves the others', () => {
@@ -83,7 +110,7 @@ describe('an HTTPRoute in its form', () => {
     })
 
     it('names what it does not show', () => {
-        assert.deepEqual([PLAIN, SPLIT, REDIRECT].map((one: KubeObject) => hiddenInRoute(one)), [[], [], ['rules.filters']])
+        assert.deepEqual([PLAIN, SPLIT, REDIRECT].map((one: KubeObject) => hiddenInRoute(one)), [[], [], []])
         assert.deepEqual(hiddenInRoute(RICH), ['parentRefs', 'parentRefs.sectionName', 'rules.timeouts', 'rules.matches.method', 'rules.matches.headers'])
     })
 

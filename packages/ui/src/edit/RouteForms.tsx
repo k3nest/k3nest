@@ -9,12 +9,13 @@ import {Link} from '../lib/Link'
 import {isOfTraefik, useDoors, useGatewayClasses, useGateways} from '../network/asking'
 import {HostWindow, securePortOf} from '../network/HostWindow'
 import {Check} from '../parts/Check'
+import {Choice} from '../parts/Choice'
 import {Combo} from '../parts/Combo'
 import {Select} from '../parts/Select'
-import {HOST} from './objects'
+import {HOST, text} from './objects'
 import {Add, Cell, Drop, Pick, Table, Wrong} from './parts'
 import {gateOf, redirectingOf, securedOf, type Gate, type Redirecting, type Ways} from './secure'
-import {CALL_TYPES, hasMatches, hostsOf, idOfGateway, isNear, newMatch, newRouteRule, PATH_TYPES, type BackendEntry, type MatchEntry, type RouteEntry, type RouteRuleEntry} from './routes'
+import {CALL_TYPES, hasMatches, hostsOf, idOfGateway, isNear, newMatch, newRedirect, newRouteRule, PATH_TYPES, REDIRECT_CODES, SCHEMES, type BackendEntry, type MatchEntry, type RedirectEntry, type RouteEntry, type RouteRuleEntry} from './routes'
 import s from './EditPage.module.css'
 
 /*
@@ -109,11 +110,43 @@ export function RouteHttps({entry, put, namespace, ways}: Omit<Of, 'wrong'> & { 
 }
 
 /**
+ * The redirects that browsers remember
+ */
+const LASTING: ReadonlySet<string> = new Set(['301', '308'])
+
+/**
+ * Where a rule sends to
+ */
+function Redirect({entry, said: [host, port], put}: { entry: RedirectEntry, said: (string | undefined)[], put: (next: Partial<RedirectEntry>) => void }) {
+    const {t} = useWords()
+    const {problem} = t.editor
+    //What is there and is none of the usual ones stays, and can be seen
+    const schemes: readonly string[] = entry.origin && !entry.origin.scheme ? ['', ...SCHEMES] : SCHEMES
+    const codes: readonly string[] = REDIRECT_CODES.includes(text(entry.origin?.statusCode ?? 302)) ? REDIRECT_CODES : [...REDIRECT_CODES, text(entry.origin?.statusCode)]
+    return (
+        <>
+            <Table>
+                <div className={s.redirect}>
+                    <Pick label={t.editor.protocol} value={entry.scheme} options={schemes.map((id: string) => ({id, text: id ? id.toUpperCase() : t.route.sameScheme}))} onChange={(scheme: string) => put({scheme})}/>
+                    <Cell label={t.route.target} value={entry.host} wrong={!!host} onChange={(next: string) => put({host: next})}/>
+                    <Cell label={t.edit.port} numeric value={entry.port} placeholder={t.route.usualPort} wrong={!!port} onChange={(next: string) => put({port: next})}/>
+                    <Pick label={t.route.lasting} value={entry.status} options={codes.map((id: string) => ({id, text: t.route.lastingOf[id] ?? id}))} onChange={(status: string) => put({status})}/>
+                    <Wrong>{host ?? (port === problem.port ? t.network.portWrong.port : port)}</Wrong>
+                </div>
+            </Table>
+            <p className={s.note}>{entry.origin?.path ? t.route.sendNoteQuery : t.route.sendNote}</p>
+            {LASTING.has(entry.status) ? <p className={s.note}>{t.route.sendNoteLasting}</p> : null}
+        </>
+    )
+}
+
+/**
  * @param services the names to choose from
  * @param usual the Service that is meant when none is named
  * @param first what a new rule leads to
+ * @param redirects whether a rule may send to another address: not beside a workload, as it would lead to that no more
  */
-export function RouteRules({entry, put, wrong, namespace, services, usual = '', first, portsOf}: Of & { namespace: string, services: readonly string[], usual?: string, first: () => { service: string, port: string }, portsOf: (service: string) => string[] }) {
+export function RouteRules({entry, put, wrong, namespace, services, usual = '', first, portsOf, redirects}: Of & { namespace: string, services: readonly string[], usual?: string, first: () => { service: string, port: string }, portsOf: (service: string) => string[], redirects?: boolean }) {
     const {t} = useWords()
     const {kind, rules} = entry
     const {problem} = t.editor
@@ -123,7 +156,7 @@ export function RouteRules({entry, put, wrong, namespace, services, usual = '', 
     const add = (): BackendEntry => ({...first(), weight: ''})
     return (
         <>
-            {rules.map(({matches, backends, origin}: RouteRuleEntry, r: number) => (
+            {rules.map(({matches, backends, redirect, origin}: RouteRuleEntry, r: number) => (
                 <div key={r} className={s.inner}>
                     {looks ? <div className={s.ruleHead}><h4>{t.route.rule(r + 1)}</h4>{rules.length > 1 ? <Drop label={t.route.dropRule(r + 1)} onPress={() => put({rules: rules.toSpliced(r, 1)})}/> : null}</div> : null}
                     {looks ? <Table>{matches.map((match: MatchEntry, m: number) => {
@@ -142,24 +175,28 @@ export function RouteRules({entry, put, wrong, namespace, services, usual = '', 
                         )
                     })}</Table> : null}
                     {looks ? <Add onPress={() => putRule(r, {matches: [...matches, newMatch(kind)]})}>{kind === 'GRPCRoute' ? t.route.addCall : t.editor.addPath}</Add> : null}
-                    <Table>{backends.map((backend: BackendEntry, b: number) => {
+                    {kind === 'HTTPRoute' && (redirects || redirect) ? <div><Choice<'pass' | 'redirect'> label={t.route.does} value={redirect ? 'redirect' : 'pass'} options={[{id: 'pass', text: t.route.passOn}, {id: 'redirect', text: t.route.sendTo}]}
+                        onChange={(next: 'pass' | 'redirect') => putRule(r, next === 'redirect' ? {redirect: newRedirect()} : {redirect: undefined, backends: backends.length ? backends : [add()]})}/></div> : null}
+                    {redirect ? <Redirect entry={redirect} said={[wrong(`to.${r}`), wrong(`toPort.${r}`)]} put={(next: Partial<RedirectEntry>) => putRule(r, {redirect: {...redirect, ...next}})}/> : <><Table>{backends.map((backend: BackendEntry, b: number) => {
                         const set = (next: Partial<BackendEntry>): void => putRule(r, {backends: backends.with(b, {...backend, ...next})})
                         const [service, port, weight]: (string | undefined)[] = ['back', 'port', 'weight'].map((field: string) => wrong(`${field}.${r}.${b}`))
                         const shared: boolean = backends.length > 1
+                        //Only a filter that may answer by itself leaves a rule without any
+                        const alone: boolean = !shared && (!origin?.filters?.length || origin.filters.some(({type}) => type === 'RequestRedirect'))
                         if (!isNear(backend.origin, namespace)) return <p key={b} className={s.note}><code>{backend.origin!.namespace ? `${backend.origin!.namespace}/` : ''}{backend.service}</code> {t.route.otherBackend}</p>
                         return (
-                            <div key={b} className={s.backend} data-shared={shared || undefined} data-alone={!shared && !origin?.filters?.length || undefined}>
+                            <div key={b} className={s.backend} data-shared={shared || undefined} data-alone={alone || undefined}>
                                 <Cell label={t.editor.services} value={backend.service} placeholder={usual || t.editor.services} options={services} wrong={!!service} onChange={(next: string) => set({service: next})}/>
                                 <Cell label={t.editor.port} value={backend.port} options={portsOf(backend.service.trim() || usual).filter((port: string) => /^\d+$/.test(port))} wrong={!!port} onChange={(next: string) => set({port: next})}/>
                                 {shared ? <Cell label={t.route.weight} numeric value={backend.weight} placeholder="1" wrong={!!weight} onChange={(next: string) => set({weight: next})}/> : null}
-                                {shared || origin?.filters?.length ? <Drop label={t.editor.drop} onPress={() => putRule(r, {backends: backends.toSpliced(b, 1)})}/> : null}
+                                {!alone ? <Drop label={t.editor.drop} onPress={() => putRule(r, {backends: backends.toSpliced(b, 1)})}/> : null}
                                 <Wrong>{service ?? (port === problem.port ? t.network.portWrong.port : port) ?? weight}</Wrong>
                             </div>
                         )
                     })}</Table>
                     <Wrong>{wrong(`rule.${r}`)}</Wrong>
                     <Add onPress={() => putRule(r, {backends: [...backends, add()]})}>{t.route.addBackend}</Add>
-                    {backends.length > 1 ? <p className={s.note}>{t.route.weightNote}</p> : null}
+                    {backends.length > 1 ? <p className={s.note}>{t.route.weightNote}</p> : null}</>}
                 </div>
             ))}
             <Wrong>{wrong('rules')}</Wrong>
