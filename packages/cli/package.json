@@ -1,6 +1,6 @@
 {
   "name": "cli",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Operate the K3Nest supervisor running in this container",
   "license": "MIT",
   "private": true,
@@ -19,6 +19,6 @@
   "dependencies": {
     "commander": "^15.0.0",
     "lakutata": "^3.3.0",
-    "shared": "^0.1.2"
+    "shared": "^0.1.3"
   }
 }
