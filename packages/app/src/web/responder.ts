@@ -24,7 +24,7 @@ export function describe(error: unknown, log: ILogger): { status: number, body: 
     const status: number = statusOfError(error)
     if (status === 500 || (status > 500 && !(error instanceof Exception))) {
         const number: string = reportUnexpected(error, log)
-        return {status: 500, body: {errno: 'E_INTERNAL', errMsg: `Something went wrong, see the log of the container for ${number}`, params: {number: number}, data: null}}
+        return {status: 500, body: {errno: 'E_INTERNAL', errMsg: `Something went wrong, see the log of K3Nest for ${number}`, params: {number: number}, data: null}}
     }
     const {errno, errMsg} = describeError(error)
     const params: Record<string, string | number> = {}

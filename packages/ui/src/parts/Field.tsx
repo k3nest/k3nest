@@ -19,21 +19,32 @@ export interface FieldProps extends Omit<TextFieldProps, 'children' | 'className
      */
     wrong?: string
     code?: boolean
+    /**
+     * One of the Rows of a group: its name stands before what is typed
+     */
+    row?: boolean
     placeholder?: string
     className?: string
 }
 
 /**
+ * Fields that belong together, in one box with lines between them, as in the settings of iOS
+ */
+export function Rows({wrong = false, children}: { wrong?: boolean, children: ReactNode }) {
+    return <div className={s.rows} data-wrong={wrong || undefined}>{children}</div>
+}
+
+/**
  * Something to type in, with its name above it
  */
-export function Field({label, note, wrong, code, placeholder, className, type, ...rest}: FieldProps) {
+export function Field({label, note, wrong, code, row, placeholder, className, type, ...rest}: FieldProps) {
     const {t} = useWords()
     const secret: boolean = type === 'password'
     const [seen, setSeen] = useState<boolean>(false)
     const [capsLock, setCapsLock] = useState<boolean>(false)
     const below: ReactNode = wrong ?? (secret && capsLock ? t.sign.capsLock : note)
     return (
-        <TextField {...rest} type={secret && seen ? 'text' : type} isInvalid={!!wrong || rest.isInvalid} className={cx(s.field, className)}
+        <TextField {...rest} type={secret && seen ? 'text' : type} isInvalid={!!wrong || rest.isInvalid} className={cx(s.field, className)} data-row={row || undefined}
             onKeyUp={(event) => secret && setCapsLock(event.getModifierState('CapsLock'))}>
             <Label className={s.label}>{label}</Label>
             <span className={s.box}>

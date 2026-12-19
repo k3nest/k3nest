@@ -5,20 +5,26 @@ import {TriangleAlert} from 'lucide-react'
 import type {Reason} from 'shared'
 import {useWords, type Words} from '../i18n'
 import {brand} from '../lib/brand'
-import {Logo} from '../shell/Brand'
+import {Emblem} from './Emblem'
 import s from './Card.module.css'
 
 /**
- * What stands alone on a page before anybody is signed in. It says nothing about the cluster
+ * What stands alone on a page before anybody is signed in. It says nothing about the cluster, nor how k3nest is deployed (user's
+ * wish, 2026-12-19): anybody can open it. Without a title it has the name of k3nest
  */
-export function Card({title, text, children, below}: { title: ReactNode, text?: ReactNode, children: ReactNode, below?: ReactNode }) {
+export function Card({title, text, children, below}: { title?: ReactNode, text?: ReactNode, children: ReactNode, below?: ReactNode }) {
+    const {name, logo} = brand.use()
     return (
-        <main className={s.page} id="main">
+        <main className={s.page} id="main" data-apart data-titled={title ? true : undefined}>
+            <div className={s.ground} aria-hidden/>
             <div className={s.card}>
-                <Logo logo={brand.use().logo} size={44}/>
-                <h1>{title}</h1>
-                {text ? <p className={s.text}>{text}</p> : null}
-                {children}
+                <header className={s.head}>
+                    <div className={s.mark}>{logo ? <img src={logo} alt=""/> : <Emblem/>}</div>
+                    {title ? <p className={s.name}>{name}</p> : null}
+                    <h1>{title ?? name}</h1>
+                    {text ? <p className={s.text}>{text}</p> : null}
+                </header>
+                <div className={s.body}>{children}</div>
             </div>
             {below ? <div className={s.below}>{below}</div> : null}
         </main>

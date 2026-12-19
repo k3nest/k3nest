@@ -36,7 +36,7 @@ const PASSED_HEADERS: readonly string[] = ['content-type', 'content-encoding', '
 export function tellable(error: unknown, log: ILogger): GatewayException | KubeException {
     if (error instanceof GatewayException || error instanceof KubeException) return error
     const number: string = reportUnexpected(error, log)
-    return new GatewayException('E_INTERNAL', 'Something went wrong in k3nest, see the log of the container for {number}', {number: number})
+    return new GatewayException('E_INTERNAL', 'Something went wrong in k3nest, see the log of K3Nest for {number}', {number: number})
 }
 
 /**

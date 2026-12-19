@@ -1,23 +1,18 @@
 'use client'
 
-import {useEffect, useRef, useState, type FormEvent, type ReactNode} from 'react'
-import {LockOpen} from 'lucide-react'
+import {useEffect, useRef, useState, type FormEvent} from 'react'
 import type {Reason} from 'shared'
 import type {SetupView} from 'shared/access'
 import {reasonOf} from '../api/http'
 import {signIn} from '../api/session'
+import {LockOpen} from 'lucide-react'
 import {useWords} from '../i18n'
 import {brand} from '../lib/brand'
-import {Field} from '../parts/Field'
-import {Fold} from '../parts/Fold'
+import {Field, Rows} from '../parts/Field'
 import {Push} from '../parts/Push'
 import {Card, Refused} from './Card'
 import {given} from './given'
 import s from './Card.module.css'
-
-function Help({title, children}: { title: string, children: ReactNode }) {
-    return <Fold title={title} quiet><div className={s.help}>{children}</div></Fold>
-}
 
 /**
  * The way in. After a session has ended it stands over the page, with the name of who was there
@@ -35,6 +30,11 @@ export function SignIn({setup, before}: { setup?: SetupView, before?: { name: st
     useEffect(() => {
         if (alone) document.title = own
     }, [alone, own])
+    //What was wrong is not any more once something else is typed
+    const type = (set: (value: string) => void) => (value: string): void => {
+        set(value)
+        setReason(undefined)
+    }
     const submit = (event: FormEvent): void => {
         event.preventDefault()
         if (busy) return
@@ -53,23 +53,18 @@ export function SignIn({setup, before}: { setup?: SetupView, before?: { name: st
             form.current?.querySelector<HTMLInputElement>('input[autocomplete="current-password"]')?.focus()
         })
     }
-    const none: boolean = setup?.state === 'noAdministrator'
+    const wrong: string | undefined = setup?.state === 'noAdministrator' ? t.sign.none : setup?.state === 'accountsUnavailable' ? t.sign.broken : undefined
     return (
-        <Card title={before ? t.sign.ended : own} text={before ? t.sign.endedText(before.displayName || before.name) : none ? t.sign.none : setup?.state === 'accountsUnavailable' ? t.sign.broken : undefined} below={(
-            <>
-                {none ? null : <Help title={t.sign.forgotten}><p>{setup?.mode === 'external' ? t.sign.forgottenOutside : t.sign.forgottenText}</p><code>{t.sign.command}</code></Help>}
-                {location.protocol === 'https:' ? <Help title={t.sign.certificate}><p>{t.sign.certificateText}</p><a href="/ca.crt" download>{t.sign.certificateGet}</a></Help> : null}
-                {isSecureContext ? null : <p className={s.plain}><LockOpen size={14} strokeWidth={1.75} aria-hidden/>{t.sign.plain}</p>}
-            </>
-        )}>
-            {none ? <div className={s.form}><p>{t.sign.noneText}</p><code>{t.sign.command}</code></div> : (
-                <form ref={form} className={s.form} onSubmit={submit} noValidate>
-                    <Field label={t.sign.name} name="username" autoComplete="username" value={name} onChange={setName} code autoFocus={!before}/>
-                    <Field label={t.sign.password} name="password" type="password" autoComplete="current-password" value={password} onChange={setPassword} autoFocus={!!before}/>
-                    <Refused reason={reason}/>
-                    <Push type="submit" look="main" isPending={busy}>{busy ? t.sign.busy : t.sign.go}</Push>
-                </form>
-            )}
+        <Card title={before ? t.sign.ended : undefined} text={before ? t.sign.endedText(before.displayName || before.name) : wrong}
+            below={isSecureContext ? null : <><LockOpen size={15} strokeWidth={1.75} aria-hidden/><p>{t.sign.plain}</p></>}>
+            <form ref={form} className={s.form} onSubmit={submit} noValidate>
+                <Rows wrong={reason?.code === 'E_CREDENTIALS'}>
+                    <Field row label={t.sign.name} name="username" autoComplete="username" value={name} onChange={type(setName)} code autoFocus={!before}/>
+                    <Field row label={t.sign.password} name="password" type="password" autoComplete="current-password" value={password} onChange={type(setPassword)} autoFocus={!!before}/>
+                </Rows>
+                <Refused reason={reason}/>
+                <Push type="submit" look="main" isPending={busy}>{busy ? t.sign.busy : t.sign.go}</Push>
+            </form>
         </Card>
     )
 }

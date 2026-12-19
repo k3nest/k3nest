@@ -2,6 +2,9 @@ import {describe, it} from 'node:test'
 import assert from 'node:assert/strict'
 import {globSync, readFileSync} from 'node:fs'
 import path from 'node:path'
+import {CODES_EN, CODES_ZH} from '../i18n/codes.ts'
+import {en} from '../i18n/en.ts'
+import {zh} from '../i18n/zh.ts'
 
 const SOURCES: string = path.join(import.meta.dirname, '..')
 const read = (file: string): string => readFileSync(path.join(SOURCES, file), 'utf8')
@@ -42,6 +45,19 @@ describe('The name of the product', () => {
         const written: RegExp = /k3nest (admin|node|operations?|status)\b|k3nest-gateway|k3nest:/g
         const found: string[] = [...TEXTS, 'i18n/en.ts'].flatMap((file: string) => read(file).split('\n').flatMap((line: string, i: number) => /^\s*(\*|\/\*|\/\/|import)/.test(line) || !line.replace(written, '').includes('k3nest') ? [] : [`${file}:${i + 1}`]))
         assert.deepEqual(found, [])
+    })
+})
+
+describe('The pages that anybody can open', () => {
+    it('say nothing of how K3Nest is deployed', () => {
+        for (const [language, {sign, enter}] of Object.entries({zh, en})) {
+            const texts: string = JSON.stringify([sign, enter], (_: string, value: unknown) => typeof value === 'function' ? value('') as string : value)
+            assert.doesNotMatch(texts, /docker|container|容器|k3nest admin|主机/i, language)
+        }
+        //What goes wrong there is shown as well
+        const codes: readonly (keyof typeof CODES_ZH)[] = ['E_CREDENTIALS', 'E_NO_ACCESS', 'E_TOO_MANY_ATTEMPTS', 'E_LINK', 'E_DIRECTORY', 'E_DIRECTORY_PASSWORD', 'E_ACCOUNTS', 'E_INTERNAL']
+        const format: never = new Proxy({}, {get: () => () => ''}) as never
+        for (const words of [CODES_ZH, CODES_EN]) for (const code of codes) assert.doesNotMatch(words[code]({seconds: 5, number: 'a1'}, format), /docker|container|容器|k3nest admin|主机/i, code)
     })
 })
 

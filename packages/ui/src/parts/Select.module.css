@@ -19,9 +19,9 @@
 .input {
     width: 100%;
     min-width: 0;
-    min-height: 38px;
+    min-height: var(--field, 38px);
     border: 1px solid var(--edge);
-    border-radius: var(--r-md);
+    border-radius: var(--field-round, var(--r-md));
     background: var(--surface);
     color: var(--text);
     font: var(--t-body);

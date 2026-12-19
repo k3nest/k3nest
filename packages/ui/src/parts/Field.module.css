@@ -15,10 +15,10 @@
 
 .input {
     width: 100%;
-    min-height: 38px;
+    min-height: var(--field, 38px);
     padding: 0 12px;
     border: 1px solid var(--edge);
-    border-radius: var(--r-md);
+    border-radius: var(--field-round, var(--r-md));
     background: var(--surface);
     font: var(--t-body);
     outline-offset: 0;
@@ -87,5 +87,116 @@
 
     .eye {
         width: 42px;
+    }
+}
+
+.rows {
+    --ring: var(--accent-text);
+    --label: 76px;
+    --high: 42px;
+    display: grid;
+    border: 1px solid var(--edge);
+    border-radius: 12px;
+    background: light-dark(#FFFFFF, #14171E);
+}
+
+.rows:lang(en) {
+    --label: 92px;
+}
+
+/* One line around the whole: the name of the row that has the focus says which */
+.rows:has(input:focus) {
+    border-color: var(--ring);
+    box-shadow: 0 0 0 1px var(--ring);
+}
+
+.rows[data-wrong] {
+    --ring: var(--bad);
+    border-color: var(--bad);
+}
+
+.field[data-row] {
+    position: relative;
+    gap: 0;
+}
+
+.field[data-row] + .field[data-row]::before {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    top: 0;
+    left: 14px;
+    right: 14px;
+    height: 1px;
+    background: var(--line);
+}
+
+.field[data-row] .label {
+    position: absolute;
+    z-index: 1;
+    top: 0;
+    left: 14px;
+    font: 400 .8125rem/var(--high) var(--font-ui);
+    color: var(--text-2);
+    pointer-events: none;
+}
+
+.field[data-row]:has(input:focus) .label {
+    color: var(--ring);
+}
+
+.field[data-row] .input {
+    min-height: var(--high);
+    padding: 0 14px 0 var(--label);
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    /* Drawn around the group; seen again where colours are forced */
+    outline: 2px solid transparent;
+}
+
+.field[data-row]:first-child .input {
+    border-radius: 11px 11px 0 0;
+}
+
+.field[data-row]:last-child .input {
+    border-radius: 0 0 11px 11px;
+}
+
+.field[data-row] .input:focus {
+    background: color-mix(in srgb, var(--ring) 4%, transparent);
+}
+
+/* What the browser fills in has a colour of its own otherwise, with square corners */
+.field[data-row] .input:autofill {
+    box-shadow: inset 0 0 0 64px light-dark(#EEF2FC, #1E2638);
+    -webkit-text-fill-color: var(--text);
+}
+
+.field[data-row] .box:has(.eye) .input {
+    padding-right: 46px;
+}
+
+.field[data-row] .eye {
+    right: 5px;
+}
+
+.field[data-row] .note {
+    padding: 0 14px 8px;
+}
+
+/* For fingers, and 16 px so that an iPhone does not zoom into it */
+@media (any-pointer: coarse) {
+    .rows {
+        --label: 88px;
+        --high: 48px;
+    }
+
+    .rows:lang(en) {
+        --label: 104px;
+    }
+
+    .field[data-row] .label {
+        font-size: .9375rem;
     }
 }

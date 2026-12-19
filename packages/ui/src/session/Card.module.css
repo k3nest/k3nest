@@ -1,39 +1,144 @@
+/*
+ * The pages before the sign-in: light falls from above on the ground of the product, and a sheet lies on it that is clear glass
+ * where the logo is and solid where one types. All colours are of one family with small steps between them, and nothing moves
+ */
 .page {
+    /* How round the button and the fields are, as in the product itself. The sheet is round by this and by the distance to them */
+    --round: 12px;
+    --pad: 24px;
+    --mark: 56px;
+    /* The sheet, from the logo to the fields */
+    --fall: 180deg;
+    --clear: light-dark(rgb(240 246 255 / .58), rgb(132 156 232 / .08));
+    --half: light-dark(rgb(252 253 255 / .82), rgb(32 37 50 / .72));
+    --solid: light-dark(#FFFFFF, #171C29);
+    /* The two blues the light begins with */
+    --from: light-dark(#CAD6F8, #1B2340);
+    --to: light-dark(#CFE1F8, #18283C);
+    position: relative;
+    isolation: isolate;
     display: grid;
-    align-content: center;
+    align-content: start;
     justify-items: center;
-    gap: 20px;
     min-height: 100dvh;
-    padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+    /* Not centred: a line that appears must not move what is above it */
+    padding: max(24px, calc((100dvh - var(--high, 380px)) * .46)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    overflow-x: clip;
     background: var(--page);
 }
 
+/* These are of very different length */
+.page[data-titled] {
+    --mark: 44px;
+    align-content: safe center;
+    padding-top: max(24px, env(safe-area-inset-top));
+}
+
+.ground {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background:
+        linear-gradient(180deg,
+            transparent 0%,
+            color-mix(in srgb, var(--page) 18%, transparent) 22%,
+            color-mix(in srgb, var(--page) 48%, transparent) 46%,
+            color-mix(in srgb, var(--page) 79%, transparent) 70%,
+            color-mix(in srgb, var(--page) 95%, transparent) 88%,
+            var(--page) 100%),
+        linear-gradient(100deg, var(--from) 8%, var(--to) 92%);
+}
+
 .card {
-    display: grid;
-    gap: 14px;
+    position: relative;
     width: 100%;
-    max-width: 360px;
-    padding: 28px 28px 24px;
-    border-radius: var(--r-xl);
-    background: var(--surface);
-    box-shadow: 0 0 0 1px var(--line);
+    max-width: 368px;
+    padding: 32px var(--pad) var(--pad);
+    border-radius: calc(var(--round) + var(--pad) - 8px);
+    background: linear-gradient(var(--fall), var(--clear), var(--half) 40%, var(--solid) 70%);
+    box-shadow:
+        0 0 0 1px light-dark(rgb(42 62 124 / .07), rgb(0 0 0 / .45)),
+        0 2px 4px light-dark(rgb(30 46 98 / .04), rgb(0 0 0 / .25)),
+        0 12px 28px -8px light-dark(rgb(30 46 98 / .10), rgb(0 0 0 / .35)),
+        0 32px 44px -28px light-dark(rgb(30 46 98 / .26), rgb(0 0 0 / .6));
 }
 
-.card > :is(svg, img) {
-    justify-self: center;
+/* The light on its edge: full at the top, gone at the sides, a trace at the foot */
+.card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    padding: 1px;
+    border-radius: inherit;
+    background: linear-gradient(180deg, light-dark(#FFFFFF, rgb(255 255 255 / .18)), light-dark(rgb(255 255 255 / .5), rgb(255 255 255 / .08)) 30%, light-dark(rgb(255 255 255 / 0), rgb(255 255 255 / .05)) 70%, light-dark(#FFFFFF, rgb(255 255 255 / .10)));
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    pointer-events: none;
 }
 
-.card h1 {
-    font: var(--t-title-lg);
+.head {
+    display: grid;
+    grid-template-columns: minmax(0, auto);
+    justify-content: center;
+    justify-items: center;
     text-align: center;
+}
+
+.mark {
+    display: grid;
+    justify-items: center;
+    max-width: 100%;
+    margin-bottom: 12px;
+}
+
+.mark > * {
+    width: auto;
+    max-width: min(160px, 100%);
+    height: var(--mark);
+    object-fit: contain;
+}
+
+/* Somebody's own may be a full disc, which looks larger, or white on the light sheet: a hair of an edge keeps its shape */
+.mark > img {
+    height: min(var(--mark), 52px);
+    filter: drop-shadow(0 0 1px light-dark(rgb(24 34 66 / .45), rgb(255 255 255 / .6)));
+}
+
+.name {
+    font: 600 .8125rem/1.25rem var(--font-ui);
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+}
+
+.head h1 {
+    font: 650 1.375rem/1.75rem var(--font-ui);
+    letter-spacing: -.012em;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+}
+
+.page[data-titled] .mark {
+    margin-bottom: 8px;
 }
 
 .text {
-    font: var(--t-ui);
+    margin-top: 6px;
+    font: var(--t-body);
     color: var(--text-2);
-    text-align: center;
+    text-wrap: balance;
 }
 
+.body {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+    margin-top: 24px;
+}
+
+.page[data-titled] .body {
+    margin-top: 20px;
+}
+
+/* Also in the windows of the pages (Confirm, OwnPassword), which have the usual sizes */
 .form {
     display: grid;
     gap: 14px;
@@ -41,6 +146,30 @@
 
 .form button[type="submit"] {
     min-height: 40px;
+}
+
+@media (any-pointer: coarse) {
+    .form button[type="submit"] {
+        min-height: 46px;
+    }
+}
+
+.card .form {
+    --field: 40px;
+    --field-round: 10px;
+    gap: 14px;
+}
+
+.card .form button[type="submit"],
+.card .form > button,
+.emergency > button {
+    min-height: 42px;
+    border-radius: var(--round);
+    font: 600 .9375rem/1.375rem var(--font-ui);
+}
+
+.card .form button[type="submit"] {
+    margin-top: 2px;
 }
 
 .refused {
@@ -60,49 +189,26 @@
     transform: translateY(2px);
 }
 
-.below {
-    display: grid;
-    gap: 4px;
-    width: 100%;
-    max-width: 360px;
+.card .refused {
     font: var(--t-ui);
 }
 
-.help {
-    display: grid;
-    gap: 8px;
-    padding: 0 0 10px 20px;
-    color: var(--text-2);
-}
-
-.below code {
-    display: block;
-    padding: 8px 10px;
-    border-radius: var(--r-sm);
-    background: var(--sunken);
-    color: var(--text);
-    user-select: all;
-}
-
-.below a {
-    justify-self: start;
-    color: var(--accent-text);
-    text-decoration: underline;
-    text-underline-offset: 3px;
-}
-
-.below .plain {
+.below {
     display: flex;
-    align-items: baseline;
     gap: 7px;
-    padding: 6px 0;
+    max-width: 368px;
+    margin-top: 18px;
+    font: .75rem/1.125rem var(--font-ui);
     color: var(--text-2);
 }
 
-.plain svg {
+.below p {
+    text-wrap: balance;
+}
+
+.below svg {
     flex: none;
-    color: var(--text-3);
-    transform: translateY(2px);
+    margin-top: 2px;
 }
 
 .or {
@@ -135,10 +241,8 @@
     color: var(--text-2);
 }
 
-@media (any-pointer: coarse) {
-    .form button[type="submit"] {
-        min-height: 46px;
-    }
+.emergency > button {
+    margin-top: 6px;
 }
 
 .done {
@@ -148,9 +252,142 @@
     padding: 6px 0 10px;
 }
 
-.form > code {
-    padding: 8px 10px;
-    border-radius: var(--r-sm);
-    background: var(--sunken);
-    user-select: all;
+/* A tablet on its side: the keyboard takes the lower half */
+@media (pointer: coarse) and (orientation: landscape) and (min-height: 620px) and (max-height: 900px) {
+    .page {
+        padding-top: max(24px, calc((100dvh - var(--high, 380px)) * .25));
+    }
+}
+
+/* Wide and low: the sheet lies on its side, and so does the glass */
+@media (min-width: 560px) and (max-height: 619.98px) {
+    .page {
+        --fall: 90deg;
+        padding-top: max(16px, calc((100dvh - 230px) * .46));
+    }
+
+    .card {
+        display: grid;
+        grid-template-columns: minmax(140px, 1fr) minmax(0, 320px);
+        align-items: center;
+        max-width: 560px;
+        padding: var(--pad) var(--pad) var(--pad) 0;
+    }
+
+    .head {
+        padding: 0 20px;
+    }
+
+    .head h1 {
+        font-size: 1.25rem;
+        line-height: 1.625rem;
+    }
+
+    .body,
+    .page[data-titled] .body {
+        margin-top: 0;
+    }
+
+    .below {
+        margin-top: 18px;
+    }
+}
+
+/* A phone: the screen itself is the sheet, and the form stands so high that the keyboard leaves it alone */
+@media (max-width: 559.98px) {
+    .page {
+        --mark: 64px;
+        --from: light-dark(#DCE5FA, #1B2340);
+        --to: light-dark(#DDEAF9, #18283C);
+        /* The fields lie on the ground itself here, which is darker than the sheet */
+        --edge: light-dark(#6E7686, #7A8292);
+        padding: max(20px, env(safe-area-inset-top), calc((100dvh - 400px) * .18)) 20px max(20px, env(safe-area-inset-bottom));
+    }
+
+    .page[data-titled] {
+        align-content: start;
+        padding-top: max(20px, env(safe-area-inset-top));
+    }
+
+    .card {
+        padding: 0;
+        border-radius: 0;
+        background: none;
+        box-shadow: none;
+    }
+
+    .card::before {
+        content: none;
+    }
+
+    .mark {
+        margin-bottom: 16px;
+    }
+
+    .head h1 {
+        font-size: 1.5rem;
+        line-height: 2rem;
+    }
+
+    /* For fingers */
+    .card .form {
+        --field: 46px;
+    }
+
+    .card .form button[type="submit"],
+    .card .form > button,
+    .emergency > button {
+        min-height: 48px;
+        font-size: 1rem;
+    }
+
+    .body {
+        margin-top: 28px;
+    }
+
+    .below {
+        width: 100%;
+        margin-top: 20px;
+        padding: 0 16px;
+    }
+}
+
+/* What is left of it with the keyboard open */
+@media (max-width: 559.98px) and (max-height: 519.98px) {
+    .page {
+        --mark: 40px;
+        padding-top: 16px;
+    }
+
+    .page:not([data-titled]) .head {
+        grid-template-columns: auto minmax(0, auto);
+        align-items: center;
+        gap: 12px;
+        text-align: start;
+    }
+
+    .mark,
+    .page[data-titled] .mark {
+        margin-bottom: 0;
+    }
+
+    .head h1 {
+        font-size: 1.25rem;
+        line-height: 1.625rem;
+    }
+
+    .body,
+    .page[data-titled] .body {
+        margin-top: 16px;
+    }
+
+    .below {
+        margin-top: 16px;
+    }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    .card {
+        background: var(--solid);
+    }
 }

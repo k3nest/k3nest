@@ -64,6 +64,7 @@ export const TYPES: ResourceType[] = [
     type('gateway.networking.k8s.io', 'v1', 'tcproutes', 'TCPRoute', true),
     type('gateway.networking.k8s.io', 'v1', 'udproutes', 'UDPRoute', true),
     type('gateway.networking.k8s.io', 'v1', 'referencegrants', 'ReferenceGrant', true),
+    type('traefik.io', 'v1alpha1', 'middlewares', 'Middleware', true),
     type('storage.k8s.io', 'v1', 'storageclasses', 'StorageClass', false),
     type('metrics.k8s.io', 'v1beta1', 'pods', 'PodMetrics', true),
     type('metrics.k8s.io', 'v1beta1', 'nodes', 'NodeMetrics', false),

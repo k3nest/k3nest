@@ -51,7 +51,7 @@ export class AdminController extends Controller {
      */
     @ServiceAction({cmd: 'admin.link'})
     public async link(): Promise<AdminLink> {
-        if (!this.front.listening) throw new RefusedException('The management UI is closed, see the log of the container')
+        if (!this.front.listening) throw new RefusedException('The management UI is closed, see the log of K3Nest')
         const {secret, expiresAt} = this.signIn.createLink()
         return {
             url: this.front.url(`/enter/#${secret}`),

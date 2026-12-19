@@ -52,8 +52,8 @@ export function Enter() {
         inside()
     }
     const home = <Push onPress={inside}>{t.enter.toSignIn}</Push>
-    if (secret === '') return <Card title={t.enter.without} text={t.enter.withoutText}><div className={s.form}><code>{t.sign.command}</code>{home}</div></Card>
-    if (reason && !link) return <Card title={t.enter.title}><div className={s.form}><Refused reason={reason}/><code>{t.sign.command}</code>{home}</div></Card>
+    if (secret === '') return <Card title={t.enter.without} text={t.enter.withoutText}><div className={s.form}>{home}</div></Card>
+    if (reason && !link) return <Card title={t.enter.title}><div className={s.form}><Refused reason={reason}/>{home}</div></Card>
     if (!link) return <Card title={t.enter.title} text={t.enter.looking}>{null}</Card>
     //Where the accounts are somebody else's, or cannot be read, there is no password to set
     const only: boolean = !link.administrators.length

@@ -144,9 +144,9 @@ Each K3Nest container manages one cluster. To manage another cluster, start anot
 - With HTTP, passwords and the content of the pages are sent unencrypted. Use it only on the host itself or in a network you trust. Otherwise use
   HTTPS: put a reverse proxy in front of K3Nest (see `UI_TRUSTED_PROXIES`), or set `UI_TLS`, which serves the UI on port 443.
 - With `UI_TLS=self`, browsers show a warning because they do not trust the CA of K3Nest. Compare the fingerprint of the certificate with the one
-  printed by `docker exec k3nest k3nest admin link`, or install `https://<address>/ca.crt` on your devices. The CA is valid only for the names in
-  `UI_HOSTNAMES` and for private addresses. If you add a host name later, K3Nest needs a new CA, which you have to install again. This does not apply
-  to a new private address.
+  printed by `docker exec k3nest k3nest admin link`, or install `https://<address>/ca.crt` on your devices. On an iPhone, live data works only if this
+  certificate is installed and trusted. The CA is valid only for the names in `UI_HOSTNAMES` and for private addresses. If you add a host name later,
+  K3Nest needs a new CA, which you have to install again. This does not apply to a new private address.
 - One-time links use the address of the container in the local network, or the first name in `UI_HOSTNAMES`. If the UI is published at a different
   port, set `UI_PUBLIC_PORT`, for example: `-p 127.0.0.1:8000:80 -e UI_PUBLIC_PORT=8000`.
 - If you use a host name, give the UI one of its own, because browsers send the cookies of a host to all its ports. The cookie alone does not give

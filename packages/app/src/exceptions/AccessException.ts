@@ -16,7 +16,7 @@ const REFUSALS: Readonly<Record<AccessCode, [status: number, message: string]>> 
     E_PROXY: [403, 'The page was opened over HTTPS, and K3Nest was asked over HTTP. The reverse proxy between them has to send X-Forwarded-Proto, and UI_TRUSTED_PROXIES has to name its address'],
     E_JSON_ONLY: [415, 'The body has to be JSON'],
     E_BODY: [400, 'The body cannot be read'],
-    E_LINK: [403, 'The link is wrong, used or too old. Make a new one: k3nest admin link'],
+    E_LINK: [403, 'The link is wrong, used or too old'],
     E_PASSWORD: [400, 'The password is not accepted: {reason}'],
     E_USERNAME: [400, 'The user name is not accepted: use letters, digits and . _ - @'],
     E_LOGO: [400, 'The logo has to be a PNG or an SVG, and not too large'],
@@ -25,14 +25,14 @@ const REFUSALS: Readonly<Record<AccessCode, [status: number, message: string]>> 
     E_USER_UNKNOWN: [404, 'There is no such user'],
     E_LAST_ADMINISTRATOR: [409, 'This is the last administrator'],
     E_OWN_ACCOUNT: [409, 'Nobody changes their own rights'],
-    E_DIRECTORY: [503, 'The LDAP server does not answer as it should, see the log of the container'],
+    E_DIRECTORY: [503, 'The LDAP server does not answer as it should, see the log of K3Nest'],
     E_DIRECTORY_PASSWORD: [403, 'The password has expired or has to be changed, in the LDAP server'],
     E_DIRECTORY_OUTSIDE: [409, 'The accounts are in an LDAP server outside, and are changed there'],
-    E_TOO_MANY_ATTEMPTS: [429, 'Too many wrong passwords. Wait {seconds} s, or make a link: k3nest admin link'],
     E_ROLE_OUTSIDE: [409, 'The LDAP server outside says that this is an administrator'],
+    E_TOO_MANY_ATTEMPTS: [429, 'Too many wrong passwords. Wait {seconds} s'],
     E_LIMIT: [429, 'Too much at once'],
     E_BUSY_SIGN_IN: [503, 'Too many passwords are being checked'],
-    E_ACCOUNTS: [503, 'The accounts cannot be read or written, see the log of the container']
+    E_ACCOUNTS: [503, 'The accounts cannot be read or written, see the log of K3Nest']
 }
 
 /**

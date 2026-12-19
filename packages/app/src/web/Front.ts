@@ -266,7 +266,7 @@ export class Front extends Component implements IInterfaceListener {
      */
     public serve(request: Request, response: Response, next: NextFunction): void {
         if (this.#pages) return void this.#pages.handler(request, response, next)
-        response.status(503).set('Cache-Control', 'no-store').type('text').send('The pages of the UI cannot be read, see the log of the container')
+        response.status(503).set('Cache-Control', 'no-store').type('text').send('The pages of the UI cannot be read, see the log of K3Nest')
     }
 
     /**
@@ -350,6 +350,7 @@ export class Front extends Component implements IInterfaceListener {
         }
         door.on('error', (error: Error): void => this.log.error('Management UI: %s', error.message))
         this.log.info('Management UI on %s port %d%s', this.host, this.port, this.certificates.enabled ? ', with HTTPS' : ', over HTTP: what is typed and shown crosses the network as it is. UI_TLS turns HTTPS on')
+        if (this.certificates.authority) this.log.info('Browsers warn about the certificate until the device trusts the CA of the UI: install /ca.crt of the management UI there')
     }
 
     /**

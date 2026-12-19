@@ -84,7 +84,7 @@ docker exec k3nest k3nest operation <id> cancel               # 或 continue、f
 ## HTTPS 与反向代理
 
 - 使用 HTTP 时，密码和页面内容在网络中以明文传输，仅适合在本机或可信任的网络中使用。其他情况请使用 HTTPS：在 K3Nest 前设置反向代理（见 `UI_TRUSTED_PROXIES`），或设置 `UI_TLS`，此时管理界面使用 443 端口。
-- 使用 `UI_TLS=self` 时，浏览器不信任 K3Nest 的 CA，会显示警告。请将证书指纹与 `k3nest admin link` 输出的指纹进行核对，或在设备上安装 `https://<地址>/ca.crt`。该 CA 仅对 `UI_HOSTNAMES` 中的名称和私有地址有效。之后新增主机名时会生成新的 CA，需要重新安装；新增私有地址则不需要。
+- 使用 `UI_TLS=self` 时，浏览器不信任 K3Nest 的 CA，会显示警告。请将证书指纹与 `k3nest admin link` 输出的指纹进行核对，或在设备上安装 `https://<地址>/ca.crt`。在 iPhone 上，须安装并信任该证书，才能使用实时数据。该 CA 仅对 `UI_HOSTNAMES` 中的名称和私有地址有效。之后新增主机名时会生成新的 CA，需要重新安装；新增私有地址则不需要。
 - 一次性链接使用容器的局域网地址，或 `UI_HOSTNAMES` 中的第一个名称。以其他端口号发布时，请在 `UI_PUBLIC_PORT` 中指定：`-p 127.0.0.1:8000:80 -e UI_PUBLIC_PORT=8000`。
 - 使用主机名访问时，建议为管理界面使用单独的主机名，因为浏览器会将同一主机的 Cookie 发送到其所有端口。仅凭 Cookie 无法登录。
 - `UI_TRUSTED_PROXIES` 指定可信任的反向代理，K3Nest 将采信其提供的访问者地址和协议。发布了管理界面的端口时，不要填写 Docker 网络的网关，也不要填写包含该网关的整个网段：经发布端口进入的请求可能带有该网关的地址，任何人都可以借此伪造来源地址。请为代理使用单独的网络和固定地址，仅填写该地址，并且不要发布端口。

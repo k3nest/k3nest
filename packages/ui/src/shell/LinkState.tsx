@@ -47,7 +47,7 @@ export function Links() {
                 <li data-state={third}><StatusMark mark={third} size={13}/><span>{third === 'ok' ? t.link.allNodes : third === 'unknown' ? t.mark.unknown : t.link.someNodes}</span></li>
                 <li><b>{t.place.nodes}</b></li>
             </ol>
-            {link.polling ? <p className={s.polling}>{t.link.pollingText} <a href="/ca.crt" download>{t.sign.certificateGet}</a></p> : null}
+            {link.polling ? <p className={s.polling}>{t.link.pollingText}</p> : null}
         </PopTrigger>
     )
 }
