@@ -1,6 +1,5 @@
 import {afterEach, describe, it} from 'node:test'
 import assert from 'node:assert'
-import {setTimeout as sleep} from 'node:timers/promises'
 import {uiPort, webComponents} from '../config/web.js'
 import {type Answer, type Browser, PASSWORD} from './fixtures/Browser.js'
 import {SupervisorProcess} from './fixtures/SupervisorProcess.js'
@@ -22,7 +21,7 @@ describe('The front door', {timeout: 60000}, (): void => {
         ui = await SupervisorProcess.start({components: {front: {refused: ['127.0.0.0/8']}}})
         await assert.rejects(ui.browser().send('/health'), /disconnected|ECONNRESET|hang up/)
         await assert.rejects(ui.browser(false).send('/health'), /ECONNRESET|hang up/)
-        assert.match(ui.output, /refused a connection from 127\.0\.0\.1/)
+        await ui.said(/refused a connection from 127\.0\.0\.1/)
     })
 
     it('believes a reverse proxy it was told of', async (): Promise<void> => {
@@ -46,8 +45,7 @@ describe('The front door', {timeout: 60000}, (): void => {
         await ui.call('audit', 'written')
         //The browser may claim anything: what the proxies added counts. What the process has written arrives a moment later
         const made: RegExp = /"action":"password\.reset".*"address":"192\.168\.1\.50"/
-        for (const deadline: number = Date.now() + 5000; !made.test(ui.output) && Date.now() < deadline;) await sleep(20)
-        assert.match(ui.output, made)
+        await ui.said(made)
     })
 
     it('believes nobody else', async (): Promise<void> => {
@@ -80,7 +78,7 @@ describe('The front door', {timeout: 60000}, (): void => {
         assert.ok(body.errno === null || body.errno !== 'E_ORIGIN', body.errno ?? '')
         const left: Answer = await nas.send('/api/session', {method: 'DELETE'})
         assert.match(left.headers['set-cookie']![0], /^k3nest-8080=; Path=\/; HttpOnly; SameSite=Strict; Max-Age=0$/)
-        assert.match(ui.output, /over HTTP/)
+        await ui.said(/over HTTP/)
     })
 
     it('takes a simple password only where it was told to', async (): Promise<void> => {
@@ -93,7 +91,7 @@ describe('The front door', {timeout: 60000}, (): void => {
         assert.deepStrictEqual([refused.status, refused.body.errno, refused.body.params], [400, 'E_PASSWORD', {reason: 'tooShort'}])
         await ui.stop()
         assert.strictEqual((await create({UI_SIMPLE_PASSWORDS: '1'})).status, 200)
-        assert.match(ui.output, /any password is accepted/)
+        await ui.said(/any password is accepted/)
         const alice: Browser = ui.browser()
         assert.strictEqual((await alice.enter('/api/session', {username: 'alice', password: '12345678'})).status, 200)
         assert.strictEqual((await alice.send('/api/profile/password', {method: 'POST', body: {current: '12345678', next: '1234'}})).status, 200)

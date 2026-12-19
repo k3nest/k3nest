@@ -1,6 +1,8 @@
+import assert from 'node:assert'
 import {type ChildProcess, fork} from 'node:child_process'
 import {once} from 'node:events'
 import {chmodSync, existsSync, readFileSync, rmSync} from 'node:fs'
+import {setTimeout as sleep} from 'node:timers/promises'
 import {fileURLToPath} from 'node:url'
 import type {Role} from 'shared'
 import type {UserView} from 'shared/access'
@@ -63,6 +65,14 @@ export class SupervisorProcess {
         })]) as [{ port: number, controlPort: number }]
         Object.assign(supervisor, ready)
         return supervisor
+    }
+
+    /**
+     * Wait until it has written something to its log. That comes by another way than the answers, and may be later than them
+     */
+    public async said(what: RegExp): Promise<void> {
+        for (const deadline: number = Date.now() + 5000; !what.test(this.output) && Date.now() < deadline;) await sleep(20)
+        assert.match(this.output, what)
     }
 
     public browser(secure: boolean = this.secure, host?: string): Browser {

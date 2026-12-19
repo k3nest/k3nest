@@ -121,7 +121,7 @@ describe('Certificates', {timeout: 60000}, (): void => {
             await restart('nas.lan,k3nest.home')
             assert.notStrictEqual(authority().fingerprint256, ca.fingerprint256)
             assert.ok(existsSync(`${ui.storage}/ui/tls/ca.pem.old`))
-            assert.match(ui.output, /not good for k3nest\.home.*install \/ca\.crt again/)
+            await ui.said(/not good for k3nest\.home.*install \/ca\.crt again/)
             assert.ok(typeof await shown(ui.port, 'k3nest.home', authority()) !== 'string')
         })
 
@@ -152,11 +152,11 @@ describe('Certificates', {timeout: 60000}, (): void => {
             //A minute is the difference of two clocks, not a wrong one
             ui = await SupervisorProcess.start({storage: ui.storage, clock: -60000})
             assert.strictEqual(authority().fingerprint256, first.fingerprint256)
-            assert.match(ui.output, /New certificate of the UI/)
+            await ui.said(/New certificate of the UI/)
             await ui.stop(true)
             //Made while the clock was ten days ahead
             ui = await SupervisorProcess.start({storage: ui.storage, clock: -10 * DAY})
-            assert.match(ui.output, /The CA of the UI is good only from .* A new one is made/)
+            await ui.said(/The CA of the UI is good only from .* A new one is made/)
             assert.ok(existsSync(`${ui.storage}/ui/tls/ca.pem.old`))
         })
 
@@ -166,7 +166,7 @@ describe('Certificates', {timeout: 60000}, (): void => {
             writeFileSync(`${ui.storage}/ui/tls/ca.pem`, 'damaged')
             ui = await SupervisorProcess.start({storage: ui.storage})
             assert.strictEqual(await ui.call('front', 'listening'), false)
-            assert.match(ui.output, /ca\.pem is damaged.*Remove it/)
+            await ui.said(/ca\.pem is damaged.*Remove it/)
             assert.strictEqual(readFileSync(`${ui.storage}/ui/tls/ca.pem`, 'utf8'), 'damaged')
         })
 
@@ -183,7 +183,7 @@ describe('Certificates', {timeout: 60000}, (): void => {
             }
             ui = await SupervisorProcess.start({storage: storage, env: {UI_TLS: 'files', UI_TLS_CERT_FILE: certificateFile, UI_TLS_KEY_FILE: keyFile}})
             assert.strictEqual(await ui.call('front', 'listening'), false)
-            assert.match(ui.output, /stays closed until it has a certificate/)
+            await ui.said(/stays closed until it has a certificate/)
             const first: CertifiedKey = await put(100)
             await ui.call('certificates', 'refresh')
             while (!ui.port) ui.port = await ui.call('front', 'port') ?? 0
