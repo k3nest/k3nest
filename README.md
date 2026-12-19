@@ -342,3 +342,8 @@ npm run dev              # the UI of the K3Nest running at http://localhost, wit
 | `packages/ui` | The web UI, built with Next.js |
 | `packages/cli` | The `k3nest` command |
 | `packages/shared` | Types and rules that the packages share |
+
+## License
+
+K3Nest is released under the [MIT License](LICENSE). The image also contains third-party software, such as QEMU and Helm, which is covered
+by its own licenses. For details, see **Settings → Third-party licences** in the UI.

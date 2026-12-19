@@ -32,7 +32,9 @@ RUN set -e; arch="$(dpkg --print-architecture)"; \
     esac; \
     curl -fsSLo /tmp/helm.tar.gz "https://get.helm.sh/helm-$HELM_VERSION-linux-$arch.tar.gz"; \
     echo "$sum  /tmp/helm.tar.gz" | sha256sum -c -; \
-    tar -xzf /tmp/helm.tar.gz -C /usr/local/bin --strip-components=1 "linux-$arch/helm"
+    tar -xzf /tmp/helm.tar.gz -C /usr/local/bin --strip-components=1 "linux-$arch/helm"; \
+    mkdir -p /usr/share/doc/helm; \
+    tar -xzOf /tmp/helm.tar.gz "linux-$arch/LICENSE" > /usr/share/doc/helm/copyright
 
 # Tailscale, of both architectures: the container is the router of the virtual machines in the network of the external
 # nodes, and the external nodes get it from here. The sums are those of pkgs.tailscale.com
@@ -49,7 +51,10 @@ RUN set -e; for pair in amd64:x86_64:c5913f5e0ffe507759df6bdc318c6668b808dd798dd
       mkdir -p "/opt/tailscale/$name"; \
       tar -xzf /tmp/tailscale.tgz -C "/opt/tailscale/$name" --strip-components=1; \
       echo "$TAILSCALE_VERSION" > "/opt/tailscale/$name/VERSION"; \
-    done
+    done; \
+    mkdir -p /usr/share/doc/tailscale; \
+    curl -fsSLo /usr/share/doc/tailscale/copyright "https://raw.githubusercontent.com/tailscale/tailscale/v$TAILSCALE_VERSION/LICENSE"; \
+    echo "a7ca6186a7963a0a60740f6047760eecd7a0234e8c38bd7e1e0bbcb324bda45b  /usr/share/doc/tailscale/copyright" | sha256sum -c -
 
 # headscale, of both architectures: installed from here on a host of the person, for the network of the external nodes. The sums are
 # those of its release
@@ -64,7 +69,10 @@ RUN set -e; for pair in amd64:x86_64:4f55dc066924bdc234a4b300c7330df4fbd89d42ba1
       mkdir -p "/opt/headscale/$name"; \
       curl -fsSLo "/opt/headscale/$name/headscale" "https://github.com/juanfont/headscale/releases/download/v${HEADSCALE_VERSION}/headscale_${HEADSCALE_VERSION}_linux_$arch"; \
       echo "$sum  /opt/headscale/$name/headscale" | sha256sum -c -; \
-    done
+    done; \
+    mkdir -p /usr/share/doc/headscale; \
+    curl -fsSLo /usr/share/doc/headscale/copyright "https://raw.githubusercontent.com/juanfont/headscale/v$HEADSCALE_VERSION/LICENSE"; \
+    echo "e77c52635a2043a215a2905d3cf5288562acdf119a32bc8fd794d45b542c9fd8  /usr/share/doc/headscale/copyright" | sha256sum -c -
 
 # The image. Both QEMUs are installed: GUEST_ARCH may name the architecture that is not the one of the host
 FROM node:24-trixie-slim
@@ -81,7 +89,13 @@ COPY --from=build /opt/k3nest ./
 COPY --from=helm /usr/local/bin/helm /usr/local/bin/helm
 COPY --from=tailscale /opt/tailscale /opt/tailscale
 COPY --from=headscale /opt/headscale /opt/headscale
+# The licences, where Debian has those of its packages
+COPY LICENSE /usr/share/doc/k3nest/copyright
+COPY --from=helm /usr/share/doc/helm /usr/share/doc/helm
+COPY --from=tailscale /usr/share/doc/tailscale /usr/share/doc/tailscale
+COPY --from=headscale /usr/share/doc/headscale /usr/share/doc/headscale
 RUN chmod +x packages/cli/build/App.js packages/app/resources/k3nest-ssh \
+ && mkdir -p /usr/share/doc/nodejs && ln -s /usr/local/LICENSE /usr/share/doc/nodejs/copyright \
  && ln -s /opt/k3nest/packages/cli/build/App.js /usr/local/bin/k3nest \
  && ln -s /opt/k3nest/packages/app/resources/k3nest-ssh /usr/local/bin/k3nest-ssh \
  && own="$(uname -m)" && ln -s "/opt/tailscale/$own/tailscale" /usr/local/bin/tailscale && ln -s "/opt/tailscale/$own/tailscaled" /usr/local/sbin/tailscaled

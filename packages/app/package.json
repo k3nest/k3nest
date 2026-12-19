@@ -2,6 +2,7 @@
   "name": "app",
   "version": "0.0.1",
   "description": "The k3nest supervisor: virtual machines, internal network, cluster setup and management UI",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "main": "build/App.js",

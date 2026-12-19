@@ -1,6 +1,7 @@
 {
   "name": "k3nest",
   "version": "0.0.1",
+  "license": "MIT",
   "private": true,
   "workspaces": [
     "packages/*"

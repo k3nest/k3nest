@@ -2,6 +2,7 @@
   "name": "cli",
   "version": "0.0.1",
   "description": "Operate the K3Nest supervisor running in this container",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "main": "build/App.js",

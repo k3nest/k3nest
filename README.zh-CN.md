@@ -311,3 +311,7 @@ npm run dev              # 连接到 http://localhost 上运行的 K3Nest，支�
 | `packages/ui` | 管理界面，基于 Next.js |
 | `packages/cli` | `k3nest` 命令 |
 | `packages/shared` | 各部分共用的类型和规则 |
+
+## 许可证
+
+K3Nest 采用 [MIT 许可证](LICENSE)发布。镜像中包含的第三方软件（如 QEMU、Helm）适用各自的许可证，详见管理界面“设置”中的“第三方软件许可”。
