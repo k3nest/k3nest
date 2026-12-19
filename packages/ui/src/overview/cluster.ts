@@ -106,3 +106,8 @@ export function brokenNodes(nodes: readonly NodeView[], states: ReadonlyMap<stri
  * The namespaces with something to look at first, otherwise as they were
  */
 export const troubledFirst = (all: readonly NamespaceSummary[]): NamespaceSummary[] => all.toSorted((one: NamespaceSummary, other: NamespaceSummary) => Number(other.needy > 0) - Number(one.needy > 0))
+
+/**
+ * The workloads of a namespace, and what runs beside them
+ */
+export const runsIn = ({total, instances = 0}: NamespaceSummary): number => total + instances

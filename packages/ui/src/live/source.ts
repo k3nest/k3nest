@@ -1,5 +1,5 @@
 import type {NodeView, Reason} from 'shared'
-import {clusterOverview, LAYOUT_NAME, layoutOf, namespaceOverview, quantityOf, REDIRECTOR, type ClusterData, type Grouping, type InstanceView, type KubeObject, type Layout, type NamespaceOverview} from 'shared/health'
+import {clusterOverview, LAYOUT_NAME, layoutOf, namespaceOverview, quantityOf, REDIRECTOR, type ClusterData, type ClusterOptions, type ClusterOverview, type Grouping, type InstanceView, type KubeObject, type Layout, type NamespaceOverview} from 'shared/health'
 import type {ApiState} from 'shared/live'
 import {kubeJson, reach} from '../api/http'
 import {session, type SessionState} from '../api/session'
@@ -392,6 +392,31 @@ class Live implements Source {
     }
 
     /**
+     * How many run beside the workloads, by namespace, as they were when its pods were here last: a number that came and went from one
+     * page to the next would say less
+     */
+    readonly #beside: Map<string, number> = new Map()
+
+    /**
+     * The cluster, with the pods there are: of all namespaces, or of those that are open
+     */
+    #overview(): ClusterOverview {
+        const data: ClusterData = this.#data('*all')
+        const options: ClusterOptions = {now: this.#at()}
+        if (!this.#opened.has('*all')) {
+            const open: [string, KubeObject[]][] = [...this.#opened].flatMap(([name, {lists}]): [string, KubeObject[]][] => lists.pods?.state.items && !name.startsWith('*') ? [[name, lists.pods.state.items]] : [])
+            if (open.length) Object.assign(data, {pods: open.flatMap(([, pods]) => pods)})
+            options.podsOf = new Set(open.map(([name]) => name))
+        }
+        const overview: ClusterOverview = clusterOverview(data, options)
+        for (const one of overview.namespaces) {
+            if (one.instances !== undefined) this.#beside.set(one.name, one.instances)
+            else if (this.#beside.has(one.name)) one.instances = this.#beside.get(one.name)
+        }
+        return overview
+    }
+
+    /**
      * The time to judge at: what was right then is not made worse by a connection that is gone
      */
     #at(): Date {
@@ -443,7 +468,7 @@ class Live implements Source {
         const person: Snapshot['person'] = who.state === 'in' || who.state === 'covered' ? {name: who.view.identity.displayName || who.view.identity.name, role: who.view.identity.role} : undefined
         const next: Snapshot = {
             link, person, may: who.state === 'in' || who.state === 'covered' ? who.view.permissions : [],
-            cluster: this.#ready('*all') ? clusterOverview(this.#data('*all'), {now: this.#at()}) : before.cluster,
+            cluster: this.#ready('*all') ? this.#overview() : before.cluster,
             nodes: (nodeViews.get() ?? []) as NodeView[],
             nodesKnown: nodeViews.get() !== undefined,
             starting: STARTING.has(doing.get() ?? ''),

@@ -28,6 +28,13 @@ export interface OverviewOptions {
     grouping?: Grouping
 }
 
+export interface ClusterOptions extends Pick<OverviewOptions, 'now'> {
+    /**
+     * The namespaces whose pods are among those given. Without it they are the pods of all
+     */
+    podsOf?: ReadonlySet<string>
+}
+
 /**
  * The lists that are loaded for the whole cluster
  */
@@ -335,7 +342,7 @@ function workloadFinder(data: ClusterData, namespace: string): (kind: string, na
  * @param data the pods of a namespace count when there is one of it at all
  * @param options
  */
-export function clusterOverview(data: ClusterData, options: Pick<OverviewOptions, 'now'>): ClusterOverview {
+export function clusterOverview(data: ClusterData, options: ClusterOptions): ClusterOverview {
     const common: Common = commonOf(data, options.now)
     const loaded: Set<string | undefined> = new Set((data.pods ?? []).map((pod: KubeObject): string | undefined => pod.metadata.namespace))
     const found: [string, Found][] = [...byNamespace(data)]
@@ -354,7 +361,7 @@ export function clusterOverview(data: ClusterData, options: Pick<OverviewOptions
         }
         const usage: Usage | undefined = usageOf(data, name)
         const changed: string | undefined = views.map(({changedAt}: WorkloadView): string | undefined => changedAt).reduce(later, undefined)
-        if (instances.length) summary.instances = instances.length
+        if (data.pods && (!options.podsOf || options.podsOf.has(name))) summary.instances = instances.length
         if (usage) summary.usage = usage
         if (changed) summary.changedAt = changed
         return summary

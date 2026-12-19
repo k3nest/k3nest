@@ -48,7 +48,7 @@ function Form({former, values, api, onClose, onDone}: { former?: Former, values:
     const [running, setRunning] = useState<HelmOrder>()
     const reachable: boolean = useReachable('cluster')
     const namespaces: string[] = useNamespaces(true)
-    const services: ListState = useList({path: pathOfKind(KINDS.services), fieldSelector: 'spec.type=LoadBalancer'})
+    const services: ListState = useList({path: pathOfKind(KINDS.services), fieldSelector: 'spec.type!=ClusterIP'})
     const problems = portProblems(draft, services.items ?? [], former?.service)
     const put = (next: Partial<TraefikSettings>): void => setDraft((before: TraefikSettings) => ({...before, ...next}))
     const wrong = (which: 'http' | 'https'): string | undefined => {

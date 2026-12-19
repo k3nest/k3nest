@@ -15,14 +15,37 @@ export interface OpenPort {
     protocol: string
     namespace: string
     service: string
+    /**
+     * NodePort: the number Kubernetes opens on every node. A LoadBalancer has such numbers too, beside its own ports
+     */
+    type: 'LoadBalancer' | 'NodePort'
+    /**
+     * Those of the nodes that answer there. Of a NodePort that is every node, and there are none here
+     */
     addresses: string[]
 }
+
+interface ServicePort {
+    port: number
+    nodePort?: number
+    protocol?: string
+}
+
+/**
+ * Whether a Service has not got its port: another one may have it
+ */
+export const waits = ({type, addresses}: OpenPort): boolean => type === 'LoadBalancer' && !addresses.length
 
 /**
  * Who has which port of the nodes. Only one Service can have a port: the others wait, and have no address
  */
 export function portsOf(services: readonly KubeObject[]): OpenPort[] {
-    return services.filter(({spec}: KubeObject) => spec?.type === 'LoadBalancer').flatMap(({metadata, spec, status}: KubeObject): OpenPort[] => (spec.ports ?? []).map(({port, protocol = 'TCP'}: { port: number, protocol?: string }) => ({
-        port, protocol, namespace: metadata.namespace ?? '', service: metadata.name, addresses: (status?.loadBalancer?.ingress ?? []).map(({ip, hostname}: { ip?: string, hostname?: string }) => ip ?? hostname ?? '').filter(Boolean)
-    }))).sort((one: OpenPort, other: OpenPort) => one.port - other.port || Number(!one.addresses.length) - Number(!other.addresses.length) || one.service.localeCompare(other.service))
+    return services.filter(({spec}: KubeObject) => spec?.type === 'LoadBalancer' || spec?.type === 'NodePort').flatMap(({metadata, spec, status}: KubeObject): OpenPort[] => {
+        const of = {namespace: metadata.namespace ?? '', service: metadata.name}
+        const addresses: string[] = (status?.loadBalancer?.ingress ?? []).map(({ip, hostname}: { ip?: string, hostname?: string }) => ip ?? hostname ?? '').filter(Boolean)
+        return ((spec.ports ?? []) as ServicePort[]).flatMap(({port, nodePort, protocol = 'TCP'}: ServicePort): OpenPort[] => [
+            ...spec.type === 'LoadBalancer' ? [{...of, port, protocol, type: 'LoadBalancer' as const, addresses}] : [],
+            ...nodePort ? [{...of, port: nodePort, protocol, type: 'NodePort' as const, addresses: []}] : []
+        ])
+    }).sort((one: OpenPort, other: OpenPort) => one.port - other.port || Number(waits(one)) - Number(waits(other)) || one.service.localeCompare(other.service))
 }

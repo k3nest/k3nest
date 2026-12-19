@@ -133,6 +133,9 @@ describe('the overviews', (): void => {
             assert.ok(!row.actions.includes('restart') && !row.actions.includes('rollback'))
             const cluster: ClusterOverview = clusterOverview(data, {now: NOW})
             assert.deepStrictEqual([cluster.total, cluster.namespaces[0].total, cluster.namespaces[0].instances, cluster.namespaces[0].needy, cluster.namespaces[0].mark], [2, 1, 1, 1, 'failed'])
+            assert.deepStrictEqual(['shop', 'another'].map((name: string): unknown => clusterOverview(data, {now: NOW, podsOf: new Set([name])}).namespaces[0].instances), [1, undefined])
+            //0 is a number, and not the same as not known
+            assert.deepStrictEqual([clusterOverview({...data, pods: []}, {now: NOW}), clusterOverview({...data, pods: undefined}, {now: NOW})].map(({namespaces}: ClusterOverview): unknown => namespaces[0].instances), [0, undefined])
         })
 
         it('has no layer until its resource is loaded, and none of another one that had its name', (): void => {

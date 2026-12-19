@@ -50,6 +50,7 @@ import {EntryActs, ObjectActs} from './ObjectActs'
 import {RemoveChosen} from './RemoveChosen'
 import {Routes} from './Routes'
 import {NewScaler, Scalers} from './Scalers'
+import {Others} from './Others'
 import {useSelecting} from './selecting'
 import type {Selecting} from './terms'
 import {Selectors} from './Selectors'
@@ -78,11 +79,21 @@ const workloadsIn = (overview: NamespaceOverview): WorkloadView[] => overview.gr
 const WORKLOAD_KINDS: readonly WorkloadKind[] = ['Deployment', 'StatefulSet', 'DaemonSet', 'CronJob', 'Job']
 
 /**
+ * Other: what runs beside the workloads
+ */
+type KindShown = WorkloadKind | 'Other'
+
+/**
  * Which workloads the list shows: the sidebar says it in the address, or the switch above the list where there is no sidebar
  */
-const useKindShown = (): WorkloadKind => {
+const useKindShown = (): KindShown => {
     const asked: string | undefined = useQuery('kind')
-    return WORKLOAD_KINDS.find((kind: WorkloadKind) => kind === asked) ?? 'Deployment'
+    return asked === 'Other' ? asked : WORKLOAD_KINDS.find((kind: WorkloadKind) => kind === asked) ?? 'Deployment'
+}
+
+function WorkloadKinds({kind}: { kind: KindShown }) {
+    const {t} = useWords()
+    return <div data-in-menu><Choice<KindShown> label={t.object.kind} value={kind} onChange={(next: KindShown) => setQuery({kind: next, fields: undefined})} options={[...WORKLOAD_KINDS.map((each: WorkloadKind) => ({id: each, text: t.kindShort[each]})), {id: 'Other', text: t.sub.Other}]}/></div>
 }
 
 /**
@@ -102,14 +113,13 @@ function Several({namespace, rows, clear, may, removes}: { namespace: string, ro
     )
 }
 
-function Workloads({overview}: { overview: NamespaceOverview }) {
+function Workloads({overview, kind}: { overview: NamespaceOverview, kind: WorkloadKind }) {
     const [acting, setActing] = useState<{ workload: WorkloadView, at: Element }>()
     const {namespace} = overview
     const may: boolean = useKindRight(KINDS.deployments, namespace, 'update')
     const removes: boolean = useKindRight(KINDS.deployments, namespace, 'delete')
     const words: Words = useWords()
     const {t, reasons} = words
-    const kind: WorkloadKind = useKindShown()
     const all: WorkloadView[] = useMemo(() => workloadsIn(overview).filter((one: WorkloadView) => one.kind === kind), [overview, kind])
     const described: boolean = all.some((one: WorkloadView) => one.description)
     const columns: Column[] = useMemo(() => [...kind === 'CronJob' ? [] : [{name: t.lists.wanted}, {name: t.lists.serving}], {name: t.lists.image, code: true}, ...described ? [{name: t.lists.description}] : [], {name: t.lists.layer, wide: true}, {name: t.lists.node, wide: true}], [t, described, kind])
@@ -129,13 +139,15 @@ function Workloads({overview}: { overview: NamespaceOverview }) {
     const none: ReactNode = !narrowed ? <EmptyState icon={Inbox} title={t.lists.none(t.kind[kind])}/> : narrowed.reason ? <Refused reason={narrowed.reason}/> : fits ? <NoneFits/> : <NotYet state={{}}/>
     return <><Actions target={acting} entries={overview.entries ?? []} onClose={() => setActing(undefined)}/><Selectors example="metadata.name=example"/>
         <DataTable key={kind} label={t.kind[kind]} columns={columns} rows={rows} labelled acts={acts} choice={(chosen: Row[], clear: () => void) => <Several namespace={namespace} rows={chosen} clear={clear} may={may} removes={removes}/>} empty={none}
-        tools={<div data-in-menu><Choice<WorkloadKind> label={t.object.kind} value={kind} onChange={(next: WorkloadKind) => setQuery({kind: next, fields: undefined})} options={WORKLOAD_KINDS.map((each: WorkloadKind) => ({id: each, text: t.kindShort[each]}))}/></div>}/></>
+        tools={<WorkloadKinds kind={kind}/>}/></>
 }
 
 export function WorkloadsPage() {
     const {t} = useWords()
-    const kind: WorkloadKind = useKindShown()
-    return <Frame name={t.place.workloads} makes={(namespace, small) => <><NamespaceMenu namespace={namespace}/><NewWorkload namespace={namespace} kind={kind} small={small}/></>}>{(namespace) => <Judge namespace={namespace}>{(overview) => <Workloads overview={overview}/>}</Judge>}</Frame>
+    const kind: KindShown = useKindShown()
+    //The resource of an operator is made on the page of its kind
+    const makes = (namespace: string, small: boolean): ReactNode => <><NamespaceMenu namespace={namespace}/>{kind === 'Other' ? null : <NewWorkload namespace={namespace} kind={kind} small={small}/>}</>
+    return <Frame name={t.place.workloads} makes={makes}>{(namespace) => <Judge namespace={namespace}>{(overview) => kind === 'Other' ? <Others overview={overview} tools={<WorkloadKinds kind={kind}/>}/> : <Workloads overview={overview} kind={kind}/>}</Judge>}</Frame>
 }
 
 function Pods({overview}: { overview: NamespaceOverview }) {

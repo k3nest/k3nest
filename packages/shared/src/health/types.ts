@@ -349,7 +349,7 @@ export interface NamespaceSummary {
      */
     total: number
     /**
-     * What runs beside them. Absent when there is nothing, or when its pods are not loaded
+     * What runs beside them. Absent when its pods are not loaded, as it is not known then
      */
     instances?: number
     /**

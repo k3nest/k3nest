@@ -61,10 +61,20 @@
     color: var(--text);
 }
 
-/* What people call it is the title. The name of the object, which logs and events go by, follows it and gives way first */
+/*
+ * What people call it is the title. The name of the object, which logs and events go by, follows it and gives way first: with less than
+ * 56 px it would be a few letters, so it goes to a second line, which is out of sight. 23 px: the mark
+ */
+.name:has(.called) {
+    flex-wrap: wrap;
+    align-content: flex-start;
+    height: 1lh;
+    overflow: hidden;
+}
+
 .called {
-    flex: 0 1 auto;
-    min-width: 0;
+    flex: none;
+    max-width: calc(100% - 23px);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -72,7 +82,8 @@
 
 .name small {
     display: flex;
-    flex: 0 4 auto;
+    flex: 1 1 56px;
+    max-width: max-content;
     min-width: 0;
     font: var(--t-small);
     color: var(--text-3);
@@ -85,7 +96,6 @@
 }
 
 .kind[data-named] {
-    flex: 0 2 auto;
     max-width: 45%;
     overflow: hidden;
     text-overflow: ellipsis;

@@ -15,6 +15,7 @@ import {useNamespaceName, useQuery} from '../lib/address'
 import {cx} from '../lib/cx'
 import {useWords} from '../i18n'
 import {currentStep, isOver, segmentOf, type NodeState} from '../nodes/state'
+import {runsIn} from '../overview/cluster'
 import {IconPush, Tip} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
 import {Account} from './Account'
@@ -97,7 +98,8 @@ export function Sidebar({folded, onFold}: { folded: boolean, onFold: (next: bool
     const summaries: NamespaceSummary[] | undefined = useSnapshot(namespacesOf)
     const nodes: NodeView[] = useNodes()
     const running: number = useOperations().filter((each: Operation) => !isOver(each)).length
-    const workloads: number | undefined = summaries?.find((one: NamespaceSummary) => one.name === namespace)?.total
+    const summary: NamespaceSummary | undefined = summaries?.find((one: NamespaceSummary) => one.name === namespace)
+    const workloads: number | undefined = summary && runsIn(summary)
     const cluster: readonly Place[] = usePlaces(CLUSTER)
     const base: readonly Place[] = usePlaces(BASE)
     const own: Brand = brand.use()

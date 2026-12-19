@@ -11,13 +11,8 @@ import {Push} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
 import {overviewHref} from '../shell/nav'
 import {useHeld} from './Band'
-import {troubledFirst, troublesIn} from './cluster'
+import {runsIn, troubledFirst, troublesIn} from './cluster'
 import s from './NamespaceCards.module.css'
-
-/**
- * The workloads, and what runs beside them
- */
-export const runsIn = ({total, instances = 0}: NamespaceSummary): number => total + instances
 
 /**
  * Several namespaces as if they were one, for the folded card of the system

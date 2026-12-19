@@ -60,8 +60,8 @@ export const CLUSTER: readonly Place[] = [
  */
 export const SPACE: readonly Place[] = [
     place('overview', '/overview/', LayoutGrid, true),
-    //One kind at a time (user's decision, 2026-12-17): all of them together are on the overview
-    {...place('workloads', '/workloads/', Layers, true), children: (['Deployment', 'StatefulSet', 'DaemonSet', 'CronJob', 'Job'] as const).map((kind) => ({name: kind, query: {kind}}))},
+    //One kind at a time (user's decision, 2026-12-17): all of them together are on the overview. Other: what runs beside the workloads
+    {...place('workloads', '/workloads/', Layers, true), children: (['Deployment', 'StatefulSet', 'DaemonSet', 'CronJob', 'Job', 'Other'] as const).map((kind) => ({name: kind, query: {kind}}))},
     place('pods', '/pods/', Boxes, true),
     {...place('services', '/services/', Cable, true), children: ofKinds(['services', 'services'], ['routes', 'routes'], ['ingresses', 'ingresses'], ['policies', 'policies'])},
     place('scalers', '/scalers/', Gauge, true),

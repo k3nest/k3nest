@@ -40,7 +40,7 @@ export const zh: Messages = {
         nodes: '节点', activity: '操作记录', settings: '设置', resources: '资源', search: '搜索'
     },
     sub: {
-        Deployment: '部署', StatefulSet: '有状态副本集', DaemonSet: '守护进程集', CronJob: '定时任务', Job: '任务',
+        Deployment: '部署', StatefulSet: '有状态副本集', DaemonSet: '守护进程集', CronJob: '定时任务', Job: '任务', Other: '其他类型',
         nodeList: '集群结构', tailnet: '外部节点网络',
         ingressClasses: '入口类', gateways: '网关', ports: '端口占用', drivers: '存储驱动', storageClasses: '存储类', persistentVolumes: '存储卷',
         releases: '已安装', charts: 'Chart', repositories: '仓库',
@@ -158,7 +158,7 @@ export const zh: Messages = {
         addHost: '添加域名', wayOf: {https: 'HTTPS', terminate: 'TLS（网关解密）', passthrough: 'TLS（直通）'}, wayNote: {https: '由网关解密，请求通过 HTTP 路由或 gRPC 路由转发。', terminate: '由网关解密（Terminate），连接通过 TLS 路由转发，适用于不使用 HTTP 的应用。', passthrough: '网关不解密（Passthrough），证书由应用自行提供，连接通过 TLS 路由转发。'}, hostNoteTls: '以 *. 开头表示泛域名。', hostNote: '留空表示所有域名。以 *. 开头表示泛域名。', hostWrong: {host: '域名无效', twice: '该域名已存在', required: '必填项'}, certificateIn: '证书所在命名空间', certificateNote: 'TLS 类型的 Secret', noCertificates: '该命名空间中没有 TLS 类型的 Secret。请先在该命名空间的“配置”中创建，类型选择“TLS 证书”。', noCertificatesMake: '该命名空间中没有 TLS 类型的 Secret，可点击“新建证书”创建。', newCertificate: '新建证书', chooseCertificate: '选择证书', hostAdded: (host: string) => `已添加域名：${host}`,
         dropHost: (host: string) => `删除域名：${host}`, dropHostText: '删除后，通过该域名的加密访问将立即中断。', dropHostKept: '证书所在的 Secret 予以保留。',
         without: '尚未创建网关，网关路由不会生效。', noGateway: '尚未创建网关', noGatewayText: '创建网关后，网关路由才能生效。', makeGateway: '创建网关', gatewayMade: '网关已创建', noApi: 'Gateway API 未启用', noApiText: '在 Traefik 设置中启用后，即可使用网关路由。', noControllerGateway: '请先安装支持 Gateway API 的控制器，如 Traefik。', noDefinitions: '集群中没有 Gateway API 的自定义资源定义（CRD），请先安装。', toSettings: '前往 Traefik 设置', waiting: (count: number) => `已有 ${count} 个应用路由在等待入口控制器`,
-        ports: '端口占用', portsText: 'LoadBalancer 类型的 Service 会占用所有节点的对应端口，同一端口只能由一个 Service 使用。', port: '端口', service: 'Service', addresses: '节点地址', taken: '等待分配，端口可能已被占用', noPorts: '没有 LoadBalancer 类型的 Service', noPortsText: '安装入口控制器后，其端口将显示在此处。',
+        ports: '端口占用', portsText: 'LoadBalancer 和 NodePort 类型的 Service 会占用所有节点的对应端口，同一端口只能由一个 Service 使用。Kubernetes 通常还会为 LoadBalancer 类型的 Service 分配节点端口（NodePort），在表中单独列出。', everyNode: '所有节点', port: '端口', service: 'Service', addresses: '节点地址', taken: '等待分配，端口可能已被占用', noPorts: '暂无占用端口的 Service', noPortsText: '安装入口控制器，或创建 LoadBalancer、NodePort 类型的 Service 后，其端口将显示在此处。',
         newPolicy: '创建网络策略', open: '前往“网络”页面', untaken: '没有与之对应的入口控制器，应用路由将不会生效。', untakenNone: '集群中尚未安装入口控制器，应用路由将不会生效。'
     },
     storage: {
@@ -645,7 +645,7 @@ export const zh: Messages = {
             none: '没有符合条件的资源', noneText: '请检查标签选择算符和字段选择器。'
         },
         reading: '正在加载', readingMany: (count: number) => `正在加载，已读取 ${count} 个`, filter: '按任意列筛选', count: (count: number) => `共 ${count} 个`, name: '名称', age: '存在时长',
-        none: (kind: string) => `暂无${/^[A-Za-z]/.test(kind) ? ' ' : ''}${kind}`, noneText: '该命名空间中没有此类资源。', noneAll: '集群中没有此类资源。',
+        none: (kind: string) => `暂无${/^[A-Za-z]/.test(kind) ? ' ' : ''}${kind}`, noneText: '该命名空间中没有此类资源。', noOthers: '暂无其他类型的工作负载', noOthersText: '容器组由 Operator 直接管理的自定义资源（例如 CloudNativePG 的 Cluster），以及单独创建的容器组，将显示在此处。', noneAll: '集群中没有此类资源。',
         columns: {
             Ready: '就绪', Status: '状态', Type: '类型', Data: '条目数', Reason: '原因', Message: '消息', Schedule: '调度计划', Suspend: '已暂停', Capacity: '容量', Class: '所属类', Hosts: '域名', Hostnames: '域名', Address: '地址', Ports: '端口', 'Port(s)': '端口', 'Cluster-IP': '集群 IP', 'External-IP': '外部 IP',
             StorageClass: '存储类', Version: '版本', Versions: '版本', Scope: '作用域', Labels: '标签', Roles: '角色', Controller: '控制器', Node: '节点', Restarts: '重启次数', Available: '可用', 'Up-to-date': '已更新', Desired: '期望', Completions: '完成数', Volume: '存储卷', 'Access Modes': '访问模式', Provisioner: '制备器', ReclaimPolicy: '回收策略', 'Reclaim Policy': '回收策略', VolumeBindingMode: '绑定时机', AllowVolumeExpansion: '允许扩容', Claim: '存储卷声明', Images: '镜像', Revision: '修订版本', Duration: '耗时'

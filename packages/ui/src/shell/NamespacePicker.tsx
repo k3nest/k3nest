@@ -11,7 +11,7 @@ import {ListBox, ListBoxItem, ListBoxSection} from 'react-aria-components/ListBo
 import {SearchField} from 'react-aria-components/SearchField'
 import {Check, ChevronsUpDown, Group, Search} from 'lucide-react'
 import type {ClusterOverview, NamespaceSummary} from 'shared/health'
-import {useSnapshot} from '../data/store'
+import {useSnapshot, useWanted} from '../data/store'
 import type {Snapshot} from '../data/model'
 import {setQuery, useNamespaceName} from '../lib/address'
 import {cx} from '../lib/cx'
@@ -19,6 +19,7 @@ import {useGo} from '../lib/Link'
 import {useScreen} from '../lib/size'
 import {useWords} from '../i18n'
 import {Pop, Window} from '../parts/Float'
+import {runsIn} from '../overview/cluster'
 import {IconPush} from '../parts/Push'
 import {StatusMark} from '../parts/StatusMark'
 import {overviewHref, staysFor} from './nav'
@@ -30,6 +31,8 @@ function Choices({onDone}: { onDone: () => void }) {
     const {t} = useWords()
     const go = useGo()
     const path: string = usePathname()
+    //What runs beside the workloads is known by the pods only: they are there as long as the list is open
+    useWanted('all')
     const cluster: ClusterOverview | undefined = useSnapshot(clusterOf)
     const here: string | undefined = useNamespaceName()
     //A keyboard that comes up would cover half of the list
@@ -43,7 +46,7 @@ function Choices({onDone}: { onDone: () => void }) {
             <span className={s.label}>{one.name}</span>
             {here === one.name ? tick : null}
             {one.needy ? <span className={s.needy}>{t.overview.needyShort(one.needy)}</span> : null}
-            <span className={cx(s.total, 'num')}>{one.total}</span>
+            <span className={cx(s.total, 'num')}>{one.total || one.instances !== undefined ? runsIn(one) : null}</span>
         </ListBoxItem>
     )
     return (

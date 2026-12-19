@@ -24,7 +24,7 @@ import {saying} from '../shell/notice'
 import {Page} from '../shell/Page'
 import {useHasTraefik} from './asking'
 import {Gateways} from './Gateways'
-import {portsOf, type OpenPort} from './ports'
+import {portsOf, waits, type OpenPort} from './ports'
 import {seenAs} from './ways'
 import {releaseOf} from './traefik'
 import {TraefikWindow} from './TraefikWindow'
@@ -76,12 +76,13 @@ function Classes({classes, ingresses}: { classes: readonly KubeObject[], ingress
 function Ports({ports}: { ports: OpenPort[] }) {
     const {t} = useWords()
     const nodes: NodeView[] = useNodes()
-    const columns: Column[] = useMemo(() => [{name: t.network.service}, {name: t.editor.namespace}, {name: t.network.addresses, code: true}], [t])
-    const rows: Row[] = useMemo(() => ports.map(({port, protocol, namespace, service, addresses}: OpenPort): Row => {
-        const there: boolean = addresses.length > 0
+    const columns: Column[] = useMemo(() => [{name: t.network.service}, {name: t.editor.namespace}, {name: t.object.kind}, {name: t.network.addresses, code: true}], [t])
+    const rows: Row[] = useMemo(() => ports.map((one: OpenPort): Row => {
+        const {port, protocol, namespace, service, type, addresses} = one
+        const there: boolean = !waits(one)
         return {
-            key: `${port}/${protocol}/${namespace}/${service}`, name: `${port}/${protocol}`, href: objectHref(keyOfKind(KINDS.services), namespace, service), mark: there ? 'ok' : 'warning', ...there ? {} : {why: t.network.taken},
-            cells: [service, namespace, addresses.map((address: string) => seenAs(address, nodes)).join(', ')]
+            key: `${port}/${protocol}/${type}/${namespace}/${service}`, name: `${port}/${protocol}`, href: objectHref(keyOfKind(KINDS.services), namespace, service), mark: there ? 'ok' : 'warning', ...there ? {} : {why: t.network.taken},
+            cells: [service, namespace, type, type === 'NodePort' ? t.network.everyNode : addresses.map((address: string) => seenAs(address, nodes)).join(', ')]
         }
     }), [ports, nodes, t])
     return <DataTable label={t.network.ports} columns={columns} rows={rows} aged={false} title={t.network.port} empty={<EmptyState icon={Inbox} title={t.network.noPorts}><p>{t.network.noPortsText}</p></EmptyState>}/>
@@ -97,7 +98,7 @@ export function NetworkPage() {
     const administrator: boolean = useSnapshot(isAdministrator)
     const classes: ListState = useList({path: pathOfKind(KINDS.ingressClasses)})
     const ingresses: ListState = useList({path: pathOfKind(KINDS.ingresses)})
-    const services: ListState = useList({path: pathOfKind(KINDS.services), fieldSelector: 'spec.type=LoadBalancer'})
+    const services: ListState = useList({path: pathOfKind(KINDS.services), fieldSelector: 'spec.type!=ClusterIP'})
     const ports: OpenPort[] = useMemo(() => portsOf(services.items ?? []), [services.items])
     const none: boolean = classes.items?.length === 0
     const waiting: number = none ? ingresses.items?.length ?? 0 : 0
